@@ -253,3 +253,15 @@ function installProductionSheetInput() {
   if (!runtime) throw Error('Bind the original workbooks and private checkpoint first.');
   return runtime.setup();
 }
+
+// Probe the same quota used by normal operational notifications without dispatching mail.
+function inspectProductionMailQuota() {
+  const {project} = productionOwner_();
+  const remainingRecipients = MailApp.getRemainingDailyQuota();
+  if (!Number.isSafeInteger(remainingRecipients) || remainingRecipients < 0)
+    throw Error('Google did not return the remaining recipient allowance.');
+  const result = {project, checkedAt: new Date().toISOString(), remainingRecipients};
+  PropertiesService.getScriptProperties().setProperty('production.mailQuotaReceipt', JSON.stringify(result));
+  console.log('Production mail quota verified. Remaining recipient allowance: ' + remainingRecipients);
+  return remainingRecipients;
+}

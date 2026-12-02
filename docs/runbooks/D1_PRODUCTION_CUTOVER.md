@@ -142,3 +142,9 @@ File sharing does not grant a D1 role. Keep the private editor journal, publishe
 checkpoint and verified confirmation Form separate from both original workbooks.
 The production sheet callbacks stay idle until the custodian binds these
 resources through the dedicated project's `production.workbooks` property.
+
+Before transferring operational notifications, run `inspectProductionMailQuota`
+as the custodian in the production script. It reads the current MailApp recipient
+allowance and saves the time and quota in Script Properties. Google may ask the
+custodian to authorize the existing adapter manifest's mail scope. This check
+does not send a message or enable notification delivery.
