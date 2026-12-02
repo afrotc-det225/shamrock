@@ -197,3 +197,22 @@ test('plain attendance answers generate the same command as the private choices 
   const input={binding:{...f.binding,kind:'attendance',events:['q-0'],scope:['q-1'],present:['q-2'],completeness:'complete'},editions:{[p.edition.editionId]:p.edition},principals:principal,config,signer};
   assert.deepEqual(commandsFromManagedForm({...input,submission:restored}),commandsFromManagedForm({...input,submission:old}));
 });
+
+test('production catalogs bind plain choices on a closed verified original and retain native question IDs', () => {
+  for (const key of ['attendance', 'excusals', 'directory']) {
+    const f = fixture(key);
+    Object.assign(f.snapshot, {environment:'production', generation:2});
+    f.current.acceptingResponses = false;
+    const input = {...f, signer, plainLabels:true};
+    const planned = planNativeFormPublication(input);
+    assert.equal(planned.edition.generation, 2);
+    assert.equal(planned.edition.formId, f.current.formId);
+    assert.deepEqual(planned.expectedAfter.items.map(i=>i.itemId), f.current.items.map(i=>i.itemId));
+    assert(Object.values(planned.edition.references).every(r=>r.label && r.questionId));
+    for (const override of [
+      {plainLabels:false}, {snapshot:{...f.snapshot,generation:1}},
+      {current:{...f.current,acceptingResponses:true}}, {current:{...f.current,settings:{emailCollectionType:'RESPONDER_INPUT'}}},
+      {binding:{...f.binding,linkedSheetId:''}}, {binding:{...f.binding,formId:'other'}}
+    ]) assert.throws(()=>planNativeFormPublication({...input,...override}), {code:'forms_publication'});
+  }
+});

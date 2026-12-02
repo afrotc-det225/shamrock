@@ -125,9 +125,14 @@ function choiceCandidates(snapshot: FormCatalogSnapshot, source: FormChoiceSourc
 export function planNativeFormPublication(input: { snapshot: FormCatalogSnapshot; binding: ManagedFormBinding; current: NativeFormRead; signer: Signer; previousEdition?: FormEdition; plainLabels?: boolean }): NativeFormPlan {
   const { snapshot, signer } = input;
   const configured = input.binding, original = input.current;
+  const production = snapshot.environment === 'production';
+  if (production && (!Number.isSafeInteger(snapshot.generation) || snapshot.generation < 2 || !input.plainLabels
+    || !configured.formId || !configured.resourceKey || !configured.linkedSheetId || original.acceptingResponses)) {
+    fail('Production publication requires a closed original Form, its response destination and plain respondent labels.');
+  }
   const expanded = configured.attendanceLayout ? expandAttendanceLayout(snapshot, configured, original, signer, input.previousEdition) : undefined;
   const binding = expanded?.binding ?? configured, current = expanded?.current ?? original;
-  if (!['local', 'staging'].includes(snapshot.environment) || current.formId !== binding.formId || !current.revisionId
+  if (!['local', 'staging', 'production'].includes(snapshot.environment) || current.formId !== binding.formId || !current.revisionId
     || current.info.title !== binding.expectedTitle || current.linkedSheetId !== binding.linkedSheetId
     || current.settings.emailCollectionType !== 'VERIFIED' || !Array.isArray(current.items) || current.items.length > 300
     || binding.choices.length > (binding.attendanceLayout ? 250 : 150) || new Set(binding.choices.map(b => b.itemId)).size !== binding.choices.length) fail('Existing verified Form bindings differ from the reviewed resource.');

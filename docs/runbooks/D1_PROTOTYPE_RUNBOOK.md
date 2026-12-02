@@ -236,3 +236,7 @@ Future roster policy and operator create/update helpers are documented in
 [reviewed future event rosters](D1_EVENT_ROSTERS.md).
 
 Audited Flight/Squadron catalog changes and submitted Excusal ownership are described in [D1_ORGANIZATIONAL_CATALOG.md](D1_ORGANIZATIONAL_CATALOG.md).
+
+### Original Form choice catalogs at handoff
+
+Generate the production choice catalog against the production snapshot after closing the original Form and verifying its response destination and verified-email setting. Publish human-readable labels and retain the edition, generation, native question IDs and effective time privately for response matching. Catalog planning alone does not open intake.
