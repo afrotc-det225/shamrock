@@ -28,6 +28,8 @@ node scripts/prepare-native-cutover.mjs dashboard "$packet" "$capture" "$reporti
 
 The rehearsal replays the Table and Form updates in memory. It checks original positions, question identity, choices, branching destinations encoded by the REST API, verified-email settings, and previously recorded answers. Dashboard preparation generates a separate original-workbook batch. The Sheets API keeps the file and tab identifiers when editing in place. The Forms API exposes the responder URL, linked response spreadsheet and revision on the original Form. [Sheets identifiers](https://developers.google.com/workspace/sheets/api/guides/concepts) · [Forms resource](https://developers.google.com/workspace/forms/api/reference/rest/v1/forms)
 
+If an operator has identified a stray attendance value in the otherwise unlabeled trailing Table column, pass an additional private JSON file before the output path in the `prepare` command. Supply its one-based `row` and `column`, literal `expected` value, and `rowSha256` from `importDigest` of the complete original capture row. The first publication reuses this cell for the hidden row key. Retain the original in the backup. A changed row or another populated unassigned cell blocks the plan.
+
 ### What to review in the packets
 
 - Main’s identity batch adds hidden stable keys to the existing Tables and changes the Attendance machine headers to event keys. Directory rows are matched by school email and name, then Attendance is resolved through the Directory identity and original cohort/flight fields. Leadership matches the reviewed original contact fields to the published D1 contact key. Original row order is retained. Canceled, absent event columns stay absent.
@@ -55,3 +57,7 @@ If reverting, restore the old runtime and original content **into the same files
 ## Release boundary
 
 The planner and rehearsal have no Google write transport. The existing isolated Google host enforces staging resource names and ownership, while the original Main and Archive are in a Shared Drive. An explicitly bound production host, its Shared Drive permission checks, fresh private state, a production D1 generation and single-writer trigger handoff are required to execute this procedure. A staging deploy or rerun of fictional Table initialization is unsuitable for a populated original. See [native bootstrap](D1_NATIVE_BOOTSTRAP.md), [protection model](D1_PROTECTION_MODEL.md) and [operator deployment gates](../plans/D1_REDESIGN_AND_MIGRATION.md).
+
+### Production adapter owner preflight
+
+In the dedicated custodian-owned production script, install the committed `apps/google-adapter/production/Cutover.gs` with the adapter manifest. Place the private JSON binding file in the custodian's Drive, named `SHAMROCK production bindings <script ID>`. Its fields are `scriptId`, `owner`, `environment` (production), `mainId`, `backendId`, `managementId` and `forms` (attendance, excusals, directory). Run `inspectProductionBindings` as the custodian in the script editor. Retain the latest matching private receipt. It records native page-break navigation, item IDs, workbook tab IDs, Form response destinations, and triggers belonging to the new script. Independently inventory the legacy project's triggers. This preflight leaves both writers under their existing controls.

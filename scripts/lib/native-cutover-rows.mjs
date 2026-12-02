@@ -29,7 +29,7 @@ function identity(fields, row) {
     )
   );
 }
-function tableRows(packet, capture, role, name) {
+function tableRows(packet, capture, role, name, ignoredCell) {
   const target = packet.books[role],
     tab = target.tabs[name];
   const book = capture.resources.find((r) => r.key === role);
@@ -58,17 +58,28 @@ function tableRows(packet, capture, role, name) {
   const headers = rows[0].map(value);
   while (headers.length && headers.at(-1) === null) headers.pop();
   unique(headers, (h) => h);
+  // One explicitly reviewed literal may occupy the future hidden key column.
+  // Keep the original capture immutable and reject a moved row, formula, or annotation.
+  if (ignoredCell) {
+    const { row, column, expected, rowSha256 } = ignoredCell;
+    const cell = rows[row - 1]?.[column - 1];
+    check(role === 'main' && name === 'Attendance' && Number.isInteger(row) && row >= 3 && row <= range.endRowIndex &&
+      column === headers.length + 1 && column === range.endColumnIndex && /^Column \d+$/.test(value(rows[1][column - 1])) &&
+      typeof expected === 'string' && expected.length > 0 && cell?.userEnteredValue?.stringValue === expected &&
+      value(cell) === expected && !cell.note && !cell.chipRuns?.length && importDigest(rows[row - 1]) === rowSha256,
+      'Reviewed unassigned attendance cell has changed');
+  }
   const records = [];
   for (let i = 2; i < rows.length; i++) {
     const data = rows[i].map(value);
     if (data.every((v) => v === null || v === '')) continue;
     check(
-      i < range.endRowIndex && data.slice(headers.length).every((v) => v === null || v === ''),
+      i < range.endRowIndex && data.slice(headers.length).every((v, j) => v === null || v === '' || (ignoredCell?.row === i + 1 && j === 0)),
       'Unmapped data outside reviewed columns or rows'
     );
     records.push({ sheetRow: i + 1, values: Object.fromEntries(headers.map((h, j) => [h, data[j] ?? null])) });
   }
-  return { table, sheet, headers, records };
+  return { table, sheet, headers, records, ignoredCell };
 }
 function writeColumn(sheetId, columnIndex, startRowIndex, strings) {
   return {
@@ -89,7 +100,7 @@ function keyRequests(source, keyHeader, keyLabel, bindings) {
   const originalLabel = value(sheet.rows[1][k]);
   check(
     (originalLabel === null || (end === k + 1 && /^Column \d+$/.test(originalLabel))) &&
-      sheet.rows.every((r, i) => i === 1 || !(r[k]?.userEnteredValue || r[k]?.chipRuns?.length || r[k]?.note)),
+      sheet.rows.every((r, i) => i === 1 || source.ignoredCell?.row === i + 1 || !(r[k]?.userEnteredValue || r[k]?.chipRuns?.length || r[k]?.note)),
     'Identity destination is occupied'
   );
   const requests = [];
@@ -122,7 +133,7 @@ function keyRequests(source, keyHeader, keyLabel, bindings) {
   });
   return requests;
 }
-export function prepareNativeRows(packet, { capture, projection, operational, events }) {
+export function prepareNativeRows(packet, { capture, projection, operational, events, ignoredAttendanceCell }) {
   const { snapshotSha256, ...body } = capture;
   check(
     capture.consistent &&
@@ -144,7 +155,7 @@ export function prepareNativeRows(packet, { capture, projection, operational, ev
     ['leadership', 'Leadership'],
     ['attendance', 'Attendance']
   ]) {
-    const source = tableRows(packet, capture, 'main', name),
+    const source = tableRows(packet, capture, 'main', name, kind === 'attendance' ? ignoredAttendanceCell : undefined),
       plan = projection.plans[kind];
     check(
       isDeepStrictEqual(plan.nextBaseline.revision, projection.revision) &&
@@ -271,6 +282,7 @@ export function prepareNativeRows(packet, { capture, projection, operational, ev
   return {
     snapshotSha256,
     resourceDigests,
+    ...(ignoredAttendanceCell ? { ignoredAttendanceCell } : {}),
     revision: projection.revision,
     marks,
     percentages,

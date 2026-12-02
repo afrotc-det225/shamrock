@@ -51,11 +51,11 @@ export async function run(args) {
     const token = Buffer.concat(chunks).toString('utf8').trim();
     if (!token || /\s/.test(token)) throw new Error('Expected one short-lived Google access token on stdin');
     await saveNew(paths[2], await collect(await read(paths[0]), await read(paths[1]), token));
-  } else if (command === 'prepare' && paths.length === 7) {
-    const [manifest, inventory, capture, projection, operational, events] = await Promise.all(paths.slice(0, -1).map(read));
+  } else if (command === 'prepare' && [7, 8].includes(paths.length)) {
+    const [manifest, inventory, capture, projection, operational, events, ignoredAttendanceCell] = await Promise.all(paths.slice(0, -1).map(read));
     const packet = prepareNativeCutover(inventory, manifest);
     verifyNativeContinuity(packet, inventory.production);
-    packet.rows = prepareNativeRows(packet, { capture, projection, operational, events });
+    packet.rows = prepareNativeRows(packet, { capture, projection, operational, events, ignoredAttendanceCell });
     packet.publication = prepareFirstPublication(packet, capture, projection);
     await saveNew(paths.at(-1), packet);
     console.log('Matched ' + packet.rows.marks + ' attendance cells and ' + packet.rows.percentages + ' percentages.');

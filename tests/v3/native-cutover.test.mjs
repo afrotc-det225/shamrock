@@ -261,3 +261,26 @@ test('freeze detects an edit after the last reviewed capture even if the native 
   seal(f.capture);
   assert.throws(() => verifyFrozenSources(p, f.capture), /changed since preparation/);
 });
+
+test('only the reviewed literal in the unassigned Attendance column can make room for the stable key', () => {
+  const f = fixture();
+  const main = f.capture.resources.find(r => r.key === 'main');
+  const sheet = main.sheets.find(s => s.metadata.properties.title === 'Attendance');
+  const original = f.inventory.production.books.main.sheets.find(s => s.properties.title === 'Attendance');
+  for (const s of [sheet.metadata, original]) {
+    s.properties.gridProperties.columnCount++;
+    s.tables[0].range.endColumnIndex++;
+    s.tables[0].columnProperties.push({columnName:'Column 9'});
+  }
+  sheet.rows[1].push(cell('Column 9'));
+  sheet.rows[2].push(cell('N/A'));
+  seal(f.capture);
+  f.operational.snapshotSha256 = f.capture.snapshotSha256;
+  assert.throws(() => prepare(f), /Unmapped data/);
+  f.ignoredAttendanceCell = {row:3, column:sheet.rows[2].length, expected:'N/A', rowSha256:importDigest(sheet.rows[2])};
+  const packet = prepare(f);
+  assert.deepEqual(packet.rows.ignoredAttendanceCell, f.ignoredAttendanceCell);
+  rehearseNativeCutover(packet, f.inventory, f.capture);
+  f.ignoredAttendanceCell.expected = 'P';
+  assert.throws(() => prepare(f), /cell has changed/);
+});
