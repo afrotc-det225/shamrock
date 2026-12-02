@@ -27,7 +27,12 @@ export class SchoolAccounts {
     this.storage=storage;this.pepper=pepper;this.derive=derive;this.now=now;this.queue=Promise.resolve();this.waiting=0;
   }
   async run(input) {
-    if(this.waiting>=4)return {ok:false,code:"SIGN_IN_LIMIT",message:"Sign-in is busy. Please try again shortly.",status:429};
+    // Session checks and mailbox resolution must not queue behind password KDFs.
+    if(["resolve","status","version"].includes(input?.op)) {
+      try{return {ok:true,value:await this.operation(input)};}
+      catch(e){return {ok:false,code:e.code||"AUTH_STORE_UNAVAILABLE",message:e.code?e.message:"Sign-in is temporarily unavailable.",status:e.status||503};}
+    }
+    if(this.waiting>=16)return {ok:false,code:"SIGN_IN_LIMIT",message:"Sign-in is busy. Please try again shortly.",status:429};
     this.waiting++;
     const task=this.queue.then(()=>this.operation(input));
     this.queue=task.catch(()=>{});

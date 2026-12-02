@@ -140,3 +140,12 @@ test("An established verified-email account signs in during an operational datab
  const login=await mailbox(offline);
  assert.equal((await session(request("/api/cadet",undefined,login.cookie),offline)).google_sub,"known-subject");
 });
+
+
+test("Ordinary account and session reads do not wait behind password hashing",async()=>{
+ const storage=new MemoryStorage();let entered,release;const started=new Promise(resolve=>{entered=resolve;});
+ const accounts=new SchoolAccounts(storage,pepper,{derive:(...args)=>new Promise(resolve=>{release=()=>resolve(fastDerive(...args));entered();})});
+ const hashing=accounts.run({op:"passwordLogin",email,password,ip:"fictional"});await started;
+ const reads=await Promise.all(Array.from({length:25},(_,i)=>accounts.run({op:i%2?"status":"version",email})));
+ assert.ok(reads.every(r=>r.ok));release();assert.equal((await hashing).code,"INVALID_CREDENTIALS");
+});
