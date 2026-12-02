@@ -20,3 +20,21 @@ test('fresh production schema starts paused and refuses to adopt a populated tar
     db.exec('ROLLBACK');
   } finally { db.close(); }
 });
+
+test('production web registration preserves the paused authority and rejects test sources', async () => {
+  const {productionSourceRegistryUpgrade} = await import('../../scripts/lib/production-schema.mjs');
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec((await productionBootstrap(2,'a'.repeat(40))).sql);
+    const upgrade = generation => db.exec('BEGIN;' + productionSourceRegistryUpgrade(generation).join(';') + ';COMMIT;');
+    assert.throws(() => upgrade(1), /CHECK constraint/);
+    db.exec('ROLLBACK');
+    upgrade(2);
+    assert.throws(() => db.exec("INSERT INTO adapter_sources VALUES('test','fixture',1)"), /CHECK constraint/);
+    assert.throws(() => db.exec("INSERT INTO adapter_sources VALUES('web','other',1)"), /CHECK constraint/);
+    db.exec("INSERT INTO adapter_sources VALUES('web','shamrock-web',1)");
+    assert.throws(() => upgrade(2), /CHECK constraint/);
+    db.exec('ROLLBACK');
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM adapter_sources').get().n,1);
+  } finally { db.close(); }
+});

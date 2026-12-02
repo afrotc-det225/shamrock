@@ -1,3 +1,4 @@
+import { isEnvironment, type Environment } from './environment.js';
 import { directoryLeadershipRole, operationallyActive, type DirectoryRecord, type FrontendSnapshot, type LeadershipRecord, type SnapshotRevision } from './admin.js';
 
 /** Internal bounded transport. It reconstructs the existing snapshot before any publication. */
@@ -9,7 +10,7 @@ export const FRONTEND_SECTION_BOUNDS: Record<FrontendSection,number> = {people:5
 export const FRONTEND_PAGE_MAX_BYTES = 128000;
 export interface FrontendReadScope {termId:string;currentTermId:string;}
 export interface FrontendPageManifest {
-  contractVersion:typeof FRONTEND_PAGE_VERSION;section:'manifest';environment:'local'|'staging';generation:number;revision:SnapshotRevision;
+  contractVersion:typeof FRONTEND_PAGE_VERSION;section:'manifest';environment:Environment;generation:number;revision:SnapshotRevision;
   sections:{section:FrontendSection;count:number}[];diagnostics:{code:string;count:number}[];
   /** A page-specific manifest is not a complete publication snapshot. */
   partial?:true;
@@ -28,7 +29,7 @@ const sameRevision=(a:SnapshotRevision,b:SnapshotRevision)=>a?.operations===b?.o
 export function assembleFrontendSnapshotPages(manifest:FrontendPageManifest,pages:FrontendDataPage[],verified:FrontendVerifyPage):FrontendSnapshot {
   check(manifest?.partial!==true);
   check(manifest?.contractVersion===FRONTEND_PAGE_VERSION&&manifest.section==='manifest'&&verified?.contractVersion===FRONTEND_PAGE_VERSION&&verified.section==='verify'&&verified.verified===true&&sameRevision(manifest.revision,verified.revision));
-  check(['local','staging'].includes(manifest.environment)&&Number.isSafeInteger(manifest.generation)&&manifest.generation>0);
+  check(isEnvironment(manifest.environment)&&Number.isSafeInteger(manifest.generation)&&manifest.generation>0);
   check(Number.isSafeInteger(manifest.revision.operations)&&manifest.revision.operations>=0&&Number.isSafeInteger(manifest.revision.administration)&&manifest.revision.administration>=0);
   check(JSON.stringify(manifest.effect??null)===JSON.stringify(verified.effect??null));
   check(JSON.stringify(manifest.scope??null)===JSON.stringify(verified.scope??null));

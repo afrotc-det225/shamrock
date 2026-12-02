@@ -1,3 +1,4 @@
+import { sourceMatchesEnvironment } from '../../../packages/domain/src/environment.js';
 import { readCloseoutNoticeContext } from './closeout.js';
 import { effectiveAdminGrants } from './permission-grants.js';
 /** Suppressed planning/status API and local-only transport rehearsal. No mail provider binding. */
@@ -22,7 +23,7 @@ interface PlanCommand {
     evidence: 'google-edit' | 'authenticated-confirmation' | 'registered-automation';
   };
   source: {
-    kind: 'sheet' | 'test';
+    kind: 'sheet' | 'test' | 'web';
     resourceKey: string;
     submissionId: string;
     revision: number;
@@ -57,7 +58,7 @@ function parsePlan(input: unknown, env: NotificationEnv): PlanCommand {
   const payload = record(row.payload, ['kind', 'asOf', 'requestId']);
   if (row.contractVersion !== 1 || row.operation !== 'notifications.plan' || row.environment !== env.ENVIRONMENT || row.generation !== Number(env.GENERATION))
     return invalid();
-  if (source.kind !== 'test' && source.kind !== 'sheet')
+  if ((source.kind !== 'test' && source.kind !== 'sheet' && source.kind !== 'web') || !sourceMatchesEnvironment(env.ENVIRONMENT,source.kind,source.resourceKey,actor.evidence))
     return invalid();
   if (actor.evidence !== 'authenticated-confirmation' && actor.evidence !== 'registered-automation' && !(actor.evidence === 'google-edit' && source.kind === 'sheet'))
     return invalid();
@@ -263,7 +264,7 @@ export async function notificationStatus(env: NotificationEnv, input: unknown): 
 /** Each committed excusal version is frozen at acceptance; later decisions cannot erase its notice. */
 export async function processNotificationTask(env: NotificationEnv, input: unknown): Promise<unknown> {
   const r = record(input, ['environment', 'generation', 'principalId', 'sourceKind', 'sourceResource', 'taskId']);
-  if (r.environment !== env.ENVIRONMENT || r.generation !== Number(env.GENERATION) || !['sheet', 'test'].includes(String(r.sourceKind))) return invalid();
+  if (r.environment !== env.ENVIRONMENT || r.generation !== Number(env.GENERATION) || !['sheet', 'test'].includes(String(r.sourceKind)) || !sourceMatchesEnvironment(env.ENVIRONMENT,r.sourceKind,r.sourceResource,'registered-automation')) return invalid();
   const principalId = adminIdentifier(r.principalId), taskId = adminIdentifier(r.taskId), resourceKey = adminIdentifier(r.sourceResource);
   const auth = authority(env, principalId);
   const allowed = await statement(env.DB, `SELECT (${auth.sql} AND EXISTS(SELECT 1 FROM adapter_sources WHERE source_kind=? AND resource_key=? AND active=1)) AS allowed`, ...auth.values, String(r.sourceKind), resourceKey).first<{allowed: number}>();

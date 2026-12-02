@@ -1,3 +1,4 @@
+import { type Environment, panelSource } from '../../../packages/domain/src/environment.js';
 import { parsePublicationPin, retainedPublicationPin, reviewedPublicationGuard, reviewedPublicationState, reviewedPublicationToken } from './reviewed-publication.js';
 import { excusalScopeSelect, excusalScopeJoin } from './excusal-scope.js';
 import { frontendAttendanceVersions } from '../../../packages/domain/src/frontend-transport.js';
@@ -34,7 +35,7 @@ function commandAuth(env: AdminEnv, c: AdminCommand, capability: string, scopes:
     ? { sql: 'EXISTS(SELECT 1 FROM principals WHERE principal_id=? AND person_id=? AND active=1)', values: [c.actor.principalId, c.payload.personId] }
     : c.operation === 'directory.enroll' ? { sql: '(NOT EXISTS(SELECT 1 FROM principals WHERE principal_id=?) OR EXISTS(SELECT 1 FROM principals WHERE principal_id=? AND person_id=? AND active=1))', values: [c.actor.principalId, c.actor.principalId, targetId] }
     : permission(c.actor.principalId, capability, scopes);
-  if (!directoryDelegation && c.operation === 'directory.selfUpdate' && c.source.resourceKey === 'admin-staging-web') {
+  if (!directoryDelegation && c.operation === 'directory.selfUpdate' && c.source.resourceKey === panelSource(env.ENVIRONMENT).resourceKey) {
     p.sql += ` AND EXISTS(SELECT 1 FROM principals p JOIN principal_accounts a USING(principal_id)
       JOIN directory_profiles d ON d.person_id=p.person_id AND lower(d.email)=a.email
       JOIN memberships m ON m.person_id=p.person_id AND m.unit_id=d.flight_id AND m.active=1
@@ -106,7 +107,7 @@ export async function acceptAdminCommand(env: AdminEnv, input: unknown, director
   if (previous)
     return previous;
   function validateWebFields(fields: object, original: object = {}) {
-    if (c.source.resourceKey !== "admin-staging-web" && !(env.ENVIRONMENT === "local" && c.source.resourceKey === "admin-panel")) return;
+    if (c.source.resourceKey !== panelSource(env.ENVIRONMENT).resourceKey && !(env.ENVIRONMENT === "local" && c.source.resourceKey === "admin-panel")) return;
     const saved = original as Record<string, unknown>;
     const broadArea = (fields as Partial<DirectoryRecord>).cipBroadArea;
     for (const [key,value] of Object.entries(fields)) {
@@ -437,7 +438,7 @@ export async function frontendSnapshot(env: AdminEnv, input: unknown, scope?:Fro
   const diagnostics = [{ code: 'PEOPLE_MISSING_PROFILES', count: Number(counts.peopleMissingProfiles) }, { code: 'EVENTS_MISSING_DETAILS', count: Number(counts.eventsMissingDetails) },
     { code: 'FLIGHTS_MISSING_SQUADRON', count: flights.filter(f => f.squadronId === null).length },
     { code: 'EVENTS_MISSING_ROSTER', count: events.filter(event => event.eligiblePersonIds === null).length }].filter(d => d.count > 0);
-  return { contractVersion: 1, environment: req.environment as 'local' | 'staging', generation: req.generation, revision: results[1].results[0] as unknown as FrontendSnapshot['revision'], people, leadership, flights, squadrons,
+  return { contractVersion: 1, environment: req.environment as Environment, generation: req.generation, revision: results[1].results[0] as unknown as FrontendSnapshot['revision'], people, leadership, flights, squadrons,
     terms: results[6].results.map(t => ({ ...t, isCurrent: !!t.isCurrent, ...(rosters.has(String(t.termId)) ? {roster:rosters.get(String(t.termId))} : {}) })) as unknown as FrontendSnapshot['terms'], events, corrections: results[12].results as unknown as FrontendSnapshot['corrections'], attendanceVersions: scope?frontendAttendanceVersions([...results[9].results,...results[10].results,...results[12].results,...results[15].results]):results[13].results as unknown as FrontendSnapshot['attendanceVersions'], eventFlights: results[8].results as unknown as FrontendSnapshot['eventFlights'], observations: results[9].results as unknown as FrontendSnapshot['observations'], requests: results[10].results.map(r=>({...r,legacyStateOnly:r.legacyStateOnly===1})) as unknown as FrontendSnapshot['requests'], legacyBaselines:results[15].results as unknown as FrontendSnapshot['legacyBaselines'], diagnostics };
 }
 export async function getAdminReceipt(env: AdminEnv, url: URL): Promise<unknown> {

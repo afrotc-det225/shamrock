@@ -1,3 +1,4 @@
+import { type Environment } from '../../../packages/domain/src/environment.js';
 import { retainedPublicationPin, reviewedPublicationGuard, reviewedPublicationState } from './reviewed-publication.js';
 import { excusalScopeSelect, excusalScopeJoin } from './excusal-scope.js';
 import { effectiveAdminGrants } from './permission-grants.js';
@@ -137,9 +138,9 @@ export async function frontendSnapshotPage(env:Env,input:unknown,forEffect=false
   if(section==='manifest'){
     const counts=results[resultIndex]?.results[0]??{};
     const sections=selectedSections.map(section=>({section,count:Number(counts[section])}));if(sections.some(s=>s.count>FRONTEND_SECTION_BOUNDS[s.section]))fail(409,'SNAPSHOT_TOO_LARGE');
-    if(partial)return {contractVersion:FRONTEND_PAGE_VERSION,section:'manifest',environment:req.environment as 'local'|'staging',generation:Number(req.generation),revision,scope,sections,diagnostics:[],partial:true,...(effect?{effect}:{})};
+    if(partial)return {contractVersion:FRONTEND_PAGE_VERSION,section:'manifest',environment:req.environment as Environment,generation:Number(req.generation),revision,scope,sections,diagnostics:[],partial:true,...(effect?{effect}:{})};
     const diagnostics=results[resultIndex+1].results[0];
-    return {contractVersion:FRONTEND_PAGE_VERSION,section:'manifest',environment:req.environment as 'local'|'staging',generation:Number(req.generation),revision,scope,previousTerms:results[resultIndex+2].results as unknown as NonNullable<FrontendPageManifest['previousTerms']>,sections,diagnostics:[{code:'PEOPLE_MISSING_PROFILES',count:Number(diagnostics.peopleMissingProfiles)},{code:'EVENTS_MISSING_DETAILS',count:Number(diagnostics.eventsMissingDetails)}].filter(d=>d.count>0),...(effect?{effect}:{})};
+    return {contractVersion:FRONTEND_PAGE_VERSION,section:'manifest',environment:req.environment as Environment,generation:Number(req.generation),revision,scope,previousTerms:results[resultIndex+2].results as unknown as NonNullable<FrontendPageManifest['previousTerms']>,sections,diagnostics:[{code:'PEOPLE_MISSING_PROFILES',count:Number(diagnostics.peopleMissingProfiles)},{code:'EVENTS_MISSING_DETAILS',count:Number(diagnostics.eventsMissingDetails)}].filter(d=>d.count>0),...(effect?{effect}:{})};
   }
   if(catalogs.includes(String(section))){
     const source=results[resultIndex].results,rows:Record<string,unknown>[]=[];let usedBytes=1000;

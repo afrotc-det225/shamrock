@@ -1,3 +1,4 @@
+import { environments, panelSource, sourceMatchesEnvironment } from './environment.js';
 /** Bounded administrative commands for the isolated backend. Stable identity is never an email. */
 import { DomainError, type ActorEvidence, type CommandSource, type Environment, type AttendanceCode } from './index.js';
 export const AS_YEARS = ['AS100', 'AS150', 'AS200', 'AS250', 'AS300', 'AS400', 'AS500', 'AS700', 'AS800', 'AS900', 'AF Civ'] as const;
@@ -295,12 +296,13 @@ export function parseAdminCommand(value: unknown): AdminCommand {
   if (c.contractVersion !== 1)
     return invalid('contractVersion', 'Unsupported contract version.');
   const self = c.operation === 'directory.selfUpdate' || c.operation === 'directory.enroll';
-  const sourceKind = choice(s.kind, self ? ['form','test'] as const : ['sheet', 'test'] as const, 'source.kind');
+  if (!sourceMatchesEnvironment(c.environment,s.kind,s.resourceKey,a.evidence)) return invalid('source.kind','Unregistered source for this environment.');
+  const sourceKind = choice(s.kind, self ? ['form','test','web'] as const : ['sheet', 'test', 'web'] as const, 'source.kind');
   const evidence = choice(a.evidence, self ? ['google-form','authenticated-confirmation'] as const : ['google-edit', 'authenticated-confirmation'] as const, 'actor.evidence');
-  if (self && (sourceKind === 'form' ? evidence !== 'google-form' : evidence !== 'authenticated-confirmation' || s.resourceKey !== 'admin-staging-web')) return invalid('actor.evidence','Self-service requires verified account evidence.');
+  if (self && (sourceKind === 'form' ? evidence !== 'google-form' : evidence !== 'authenticated-confirmation' || s.resourceKey !== panelSource(String(c.environment)).resourceKey)) return invalid('actor.evidence','Self-service requires verified account evidence.');
   if (evidence === 'google-edit' && sourceKind !== 'sheet')
     return invalid('actor.evidence', 'Actor evidence does not match the source.');
-  const envelope: Envelope = { commandId: adminIdentifier(c.commandId, 'commandId'), contractVersion: 1, environment: choice(c.environment, ['local', 'staging'] as const, 'environment'), generation: integer(c.generation, 'generation', 1), actor: { principalId: adminIdentifier(a.principalId, 'actor.principalId'), evidence }, source: { kind: sourceKind, resourceKey: adminIdentifier(s.resourceKey, 'source.resourceKey'), submissionId: adminIdentifier(s.submissionId, 'source.submissionId'), revision: integer(s.revision, 'source.revision', 1) } };
+  const envelope: Envelope = { commandId: adminIdentifier(c.commandId, 'commandId'), contractVersion: 1, environment: choice(c.environment, environments, 'environment'), generation: integer(c.generation, 'generation', 1), actor: { principalId: adminIdentifier(a.principalId, 'actor.principalId'), evidence }, source: { kind: sourceKind, resourceKey: adminIdentifier(s.resourceKey, 'source.resourceKey'), submissionId: adminIdentifier(s.submissionId, 'source.submissionId'), revision: integer(s.revision, 'source.revision', 1) } };
   if (c.operation === 'directory.enroll') {
     const p = object(c.payload, 'payload', ['verifiedEmail', 'flightId', 'profile']);
     const verifiedEmail = email(p.verifiedEmail, 'payload.verifiedEmail'), record = profile(p.profile);
@@ -312,7 +314,7 @@ export function parseAdminCommand(value: unknown): AdminCommand {
     const p = object(c.payload, 'payload', ['personId', 'expectedVersion', 'changes']);
     if (!p.changes || typeof p.changes !== 'object' || Array.isArray(p.changes)) return invalid('payload.changes', 'Expected profile changes.');
     const changes = p.changes as Record<string, unknown>, keys = Object.keys(changes);
-    const allowed: readonly string[] = sourceKind === "test" ? WEB_SELF_FIELDS : DIRECTORY_SELF_FIELDS;
+    const allowed: readonly string[] = sourceKind !== "form" ? WEB_SELF_FIELDS : DIRECTORY_SELF_FIELDS;
     if (!keys.length || keys.some(k => !allowed.includes(k))) return invalid('payload.changes', 'Only self-service profile fields may be changed.');
     const {contactEmail, ...directoryChanges} = changes;
     const validated = profile({ lastName: 'Unchanged', firstName: 'Unchanged', asYear: 'AS100', rank: '', role: '', university: '', email: '', phone: '', dorm: '', cipBroadArea: '', cipCode: '', afsc: '', homeTown: '', homeState: '', classYear: '', dateOfBirth: null, flightPathStatus: 'Active 3/4', photoLink: '', ...directoryChanges });

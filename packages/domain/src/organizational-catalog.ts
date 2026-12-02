@@ -1,3 +1,4 @@
+import { isEnvironment, sourceMatchesEnvironment } from './environment.js';
 /** Explicit current catalog commands. Captured request/event identities are immutable. */
 import { adminIdentifier } from './admin.js';
 import { DomainError, type ActorEvidence, type CommandSource, type Environment } from './index.js';
@@ -54,7 +55,7 @@ const integer = (v: unknown, path: string, min = 0) => typeof v === 'number' && 
 const text = (v: unknown, path: string, max = 120) => typeof v === 'string' && v.length > 0 && v.length <= max && v === v.trim() && !/[\u0000-\u001f\u007f]/.test(v) ? v : fail(path);
 export function parseCatalogCommand(value: unknown): CatalogCommand {
     const c = record(value, ['contractVersion', 'commandId', 'environment', 'generation', 'actor', 'source', 'operation', 'payload'], 'command'), a = record(c.actor, ['principalId', 'evidence'], 'actor'), s = record(c.source, ['kind', 'resourceKey', 'submissionId', 'revision'], 'source');
-    if (c.contractVersion !== 1 || !['local', 'staging'].includes(String(c.environment)) || !['sheet', 'test'].includes(String(s.kind)) || !['google-edit', 'authenticated-confirmation'].includes(String(a.evidence)) || a.evidence === 'google-edit' && s.kind !== 'sheet')
+    if (c.contractVersion !== 1 || !isEnvironment(c.environment) || !sourceMatchesEnvironment(c.environment,s.kind,s.resourceKey,a.evidence) || !['sheet', 'test', 'web'].includes(String(s.kind)) || !['google-edit', 'authenticated-confirmation'].includes(String(a.evidence)) || a.evidence === 'google-edit' && s.kind !== 'sheet')
         return fail('envelope');
     const envelope = { contractVersion: 1 as const, commandId: adminIdentifier(c.commandId), environment: c.environment as Environment, generation: integer(c.generation, 'generation', 1), actor: { principalId: adminIdentifier(a.principalId), evidence: a.evidence as ActorEvidence['evidence'] }, source: { kind: s.kind as CommandSource['kind'], resourceKey: adminIdentifier(s.resourceKey), submissionId: adminIdentifier(s.submissionId), revision: integer(s.revision, 'source.revision', 1) } };
     if (c.operation === 'flight.upsert') {

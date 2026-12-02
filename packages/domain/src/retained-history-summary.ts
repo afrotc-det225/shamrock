@@ -1,3 +1,4 @@
+import { type Environment } from './environment.js';
 /** Bounded saved-value summaries. They never reconstruct a person's historical identity or eligibility. */
 import { AS_YEAR_DISPLAY_ORDER } from './cadet-display-order.js';
 export const RETAINED_HISTORY_SUMMARY_VERSION = 'retained-history-summary-v1' as const;
@@ -10,7 +11,7 @@ export interface RetainedHistorySummary extends RetainedHistorySelection {
   overall: SavedPercentageSummary; llab: SavedPercentageSummary;
   attendanceByYear: { asYear: string; rows: number; overall: SavedPercentageSummary; llab: SavedPercentageSummary }[];
 }
-export interface RetainedHistorySummaryResponse { contractVersion: typeof RETAINED_HISTORY_SUMMARY_VERSION; environment: 'local' | 'staging'; generation: number; summaries: RetainedHistorySummary[] }
+export interface RetainedHistorySummaryResponse { contractVersion: typeof RETAINED_HISTORY_SUMMARY_VERSION; environment: Environment; generation: number; summaries: RetainedHistorySummary[] }
 export const retainedHistoryCanonical = (value: unknown): string => JSON.stringify(value, (_key, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]])) : v);
 const object = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const id = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);

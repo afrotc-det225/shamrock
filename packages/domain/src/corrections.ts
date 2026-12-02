@@ -1,3 +1,4 @@
+import { isEnvironment, sourceMatchesEnvironment } from './environment.js';
 import { ATTENDANCE_CODES, DomainError, type ActorEvidence, type AttendanceCode, type CommandSource, type Environment } from './index.js';
 import { adminIdentifier } from './admin.js';
 
@@ -42,8 +43,8 @@ export function parseAttendanceCorrection(input: unknown): AttendanceCorrectionC
   const source = record(command.source, 'source', ['kind', 'resourceKey', 'submissionId', 'revision']);
   const payload = record(command.payload, 'payload', ['personId', 'eventId', 'expectedBaseVersion', 'expectedEventVersion', 'code', 'reason']);
   if (command.contractVersion !== 1 || command.operation !== 'attendance.correct') invalid('operation', 'Unsupported correction contract.');
-  if (command.environment !== 'local' && command.environment !== 'staging') invalid('environment', 'Unsupported environment.');
-  if (source.kind !== 'sheet' && source.kind !== 'test') invalid('source.kind', 'A registered sheet or test source is required.');
+  if (!isEnvironment(command.environment)) invalid('environment', 'Unsupported environment.');
+  if ((source.kind !== 'sheet' && source.kind !== 'test' && source.kind !== 'web') || !sourceMatchesEnvironment(command.environment,source.kind,source.resourceKey,actor.evidence)) invalid('source.kind', 'A registered attendance source is required.');
   if (actor.evidence !== 'authenticated-confirmation' && !(actor.evidence === 'google-edit' && source.kind === 'sheet')) {
     invalid('actor.evidence', 'Verified editor identity or authenticated confirmation is required.');
   }

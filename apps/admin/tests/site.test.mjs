@@ -22,3 +22,17 @@ test('signed records handlers receive only the selected data and verification ke
   assert.equal(fixture.AUTH_STORE,undefined);assert.equal(fixture.ASSISTANT_KEY,undefined);
   assert.throws(()=>recordsEnvironment(req('primary'),{...env,REHEARSAL_KEY_ID:'primary'}));
 });
+
+test('production signs canonical web requests for its own generation and omits rehearsal authority',()=>{
+  const prod={ENVIRONMENT:'production',GENERATION:'2',APP_ORIGIN:siteOrigin,BACKEND_ORIGIN:siteOrigin,
+    BACKEND_SERVICE_NAME:'shamrock',DB:db,BACKEND:{},BRIDGE_SECRET:'p'.repeat(40),BRIDGE_KEY_ID:'prod',
+    SOURCE_KIND:'web',SOURCE_RESOURCE:'shamrock-web'};
+  const api=new HostedBackend(prod,'operator');
+  assert.deepEqual(api.identity(),{environment:'production',generation:2,principalId:'operator'});
+  assert.equal(api.envelope('excusal.decide',{},'fixture').source.kind,'web');
+  assert.equal(api.dataset,'production');
+  assert.notEqual(api.binding,new HostedBackend(env,'operator').binding);
+  assert.throws(()=>new HostedBackend({...prod,SOURCE_KIND:'test'},'operator'));
+  assert.throws(()=>recordsEnvironment(req('fictional'),{...prod,REHEARSAL_DB:rehearsal}));
+  assert.equal(recordsEnvironment(req('old-key'),prod).BRIDGE_KEY_ID,'prod');
+});

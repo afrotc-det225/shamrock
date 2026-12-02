@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import vm from 'node:vm';
+import test from 'node:test';
+
+const source=await readFile(new URL('../../apps/google-adapter/production/Cutover.gs',import.meta.url),'utf8');
+function fixture() {
+  const forms={attendance:'form-a',excusals:'form-e',directory:'form-d'};
+  const triggers=[], properties=new Map(), receipts=[];
+  const config={scriptId:'project',owner:'custodian@example.invalid',environment:'production',mainId:'main',backendId:'back',managementId:'manage',forms};
+  const user={getEmail:()=>config.owner};
+  const file={getOwner:()=>user,getSharingAccess:()=>'private',getEditors:()=>[],getViewers:()=>[],getSize:()=>200,getBlob:()=>({getDataAsString:()=>JSON.stringify(config)})};
+  let interrupt=false;
+  const script={getScriptId:()=>config.scriptId,TriggerSource:{FORMS:'FORMS'},EventType:{ON_FORM_SUBMIT:'SUBMIT'},getProjectTriggers:()=>triggers.slice(),
+    newTrigger:handler=>({forForm:id=>({onFormSubmit:()=>({create:()=>{
+      if(interrupt && triggers.length===1)throw Error('interrupted');
+      const uid='uid-'+id;
+      const t={getHandlerFunction:()=>handler,getTriggerSourceId:()=>id,getTriggerSource:()=>'FORMS',getEventType:()=>'SUBMIT',getUniqueId:()=>uid};
+      triggers.push(t);return t;
+    }})})})};
+  const ctx=vm.createContext({ScriptApp:script,Session:{getEffectiveUser:()=>user,getActiveUser:()=>user},
+    DriveApp:{Access:{PRIVATE:'private'},getFilesByName:()=>{let next=true;return {hasNext:()=>next,next:()=>{next=false;return file;}};},createFile:(name,data)=>receipts.push(JSON.parse(data))},
+    FormApp:{openById:id=>({getId:()=>id,getDestinationId:()=>config.backendId})},
+    LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},MimeType:{PLAIN_TEXT:'text/plain'},
+    Utilities:{DigestAlgorithm:{SHA_256:'sha256'},Charset:{UTF_8:'utf8'},computeDigest:(alg,s)=>createHash(alg).update(s).digest(),base64EncodeWebSafe:b=>b.toString('base64url')},
+    PropertiesService:{getScriptProperties:()=>({getProperty:k=>properties.get(k)??null,setProperty:(k,v)=>properties.set(k,v)})}});
+  vm.runInContext(source,ctx);
+  return {ctx,forms,triggers,properties,receipts,interrupt:value=>{interrupt=value;}};
+}
+
+test('owner installs three capture-only triggers, resumes partial installation, and deduplicates genuine deliveries',()=>{
+  const f=fixture();
+  f.interrupt(true);assert.throws(()=>f.ctx.installProductionFormIntake(),/interrupted/);
+  assert.equal(f.triggers.length,1);assert.equal(f.properties.size,0);
+  f.interrupt(false);f.ctx.installProductionFormIntake();f.ctx.installProductionFormIntake();
+  assert.equal(f.triggers.length,3);assert.equal(f.receipts.at(-1).mode,'capture-only');
+  const event={source:{getId:()=>f.forms.excusals},triggerUid:'uid-'+f.forms.excusals,
+    response:{getId:()=>'fictional-response',getTimestamp:()=>new Date('2026-01-02T03:04:05Z')}};
+  f.ctx.receiveProductionForm(event);f.ctx.receiveProductionForm(event);
+  assert.equal(f.properties.size,2);
+  assert.throws(()=>f.ctx.receiveProductionForm({...event,triggerUid:'wrong'}),/Unknown/);
+  assert.equal(f.properties.size,2);
+  f.triggers.pop();
+  assert.throws(()=>f.ctx.installProductionFormIntake(),/retained/);assert.equal(f.triggers.length,2);
+});

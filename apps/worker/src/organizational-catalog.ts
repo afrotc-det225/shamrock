@@ -1,3 +1,4 @@
+import { type Environment } from '../../../packages/domain/src/environment.js';
 import { markManagedFutureRosters } from './event-rosters.js';
 import { parseCatalogCommand, type CatalogCommand, type OrganizationalCatalog } from '../../../packages/domain/src/organizational-catalog.js';
 import { adminIdentifier } from '../../../packages/domain/src/admin.js';
@@ -31,7 +32,7 @@ export async function readOrganizationalCatalog(env: Env, input: unknown): Promi
         throw new HttpError(403, 'NOT_AUTHORIZED', 'Current Wing Directory management authority is required.');
     if (rows[2].results.length > 1000 || rows[3].results.length > 20)
         throw new HttpError(409, 'CATALOG_TOO_LARGE', 'The catalog exceeds its reviewed bound.');
-    return { contractVersion: 1, environment: env.ENVIRONMENT as 'local' | 'staging', generation: Number(env.GENERATION), revision: rows[1].results[0] as unknown as OrganizationalCatalog['revision'], flights: rows[2].results.map(f => ({ ...f, active: !!f.active })) as unknown as OrganizationalCatalog['flights'], squadrons: rows[3].results as unknown as OrganizationalCatalog['squadrons'] };
+    return { contractVersion: 1, environment: env.ENVIRONMENT as Environment, generation: Number(env.GENERATION), revision: rows[1].results[0] as unknown as OrganizationalCatalog['revision'], flights: rows[2].results.map(f => ({ ...f, active: !!f.active })) as unknown as OrganizationalCatalog['flights'], squadrons: rows[3].results as unknown as OrganizationalCatalog['squadrons'] };
 }
 async function receipt(env: Env, c: CatalogCommand, digest: string) {
     const a = authority(env, c.actor.principalId, true), r = await stmt(env.DB, `SELECT payload_hash AS hash,actor_id AS actor,receipt_json AS receipt,

@@ -1,3 +1,4 @@
+import { panelSource } from '../../../packages/domain/src/environment.js';
 // The school sign-in and an administrator's audited preview use the same Directory read model.
 import {
   directoryLeadershipRole,
@@ -427,8 +428,7 @@ export async function cadetRoute(
       evidence: "authenticated-confirmation",
     },
     source: {
-      kind: "test",
-      resourceKey: "admin-staging-web",
+      ...panelSource(env.ENVIRONMENT),
       submissionId: commandId,
       revision: 1,
     },
@@ -704,7 +704,7 @@ export async function cadetRoute(
     env.DB.prepare(
       `INSERT INTO cadet_workspace_actions SELECT ?,?,?,?,?,?,?,?,? WHERE ${permissionGuard.sql}
       AND EXISTS(SELECT 1 FROM system_control WHERE environment=? AND generation=? AND accepting_commands=1)
-      AND EXISTS(SELECT 1 FROM adapter_sources WHERE source_kind='test' AND resource_key='admin-staging-web' AND active=1)
+      AND EXISTS(SELECT 1 FROM adapter_sources WHERE source_kind=? AND resource_key=? AND active=1)
       AND EXISTS(SELECT 1 FROM permission_policy_control WHERE singleton=1 AND enabled=1)
       ON CONFLICT DO NOTHING`,
     ).bind(
@@ -713,6 +713,7 @@ export async function cadetRoute(
       ...permissionGuard.values,
       env.ENVIRONMENT,
       Number(env.GENERATION),
+      panelSource(env.ENVIRONMENT).kind, panelSource(env.ENVIRONMENT).resourceKey,
     ),
     env.DB.prepare(
       "SELECT action_id,kind,actor_person_id,subject_person_id,flight_id,event_id,parent_id,detail FROM cadet_workspace_actions WHERE action_id=?",

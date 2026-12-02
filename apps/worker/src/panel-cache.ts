@@ -21,7 +21,7 @@ async function cacheAddress(origin:string, path:string, parts:unknown[]) {
 }
 
 export async function cachedPanelRead(env: ReadEnv, url: URL, body: string, load: (bookmark?: string) => Promise<Response>): Promise<Response> {
-  if (env.ENVIRONMENT !== 'staging' || typeof caches === 'undefined' || !env.DB.withSession) return load();
+  if (!['staging','production'].includes(env.ENVIRONMENT) || typeof caches === 'undefined' || !env.DB.withSession) return load();
   const {bookmark:version,rowsRead} = await primaryVersion(env.DB);
   if (!version) return load();
   const input=env.WING_MATRICES || url.pathname==='/v1/admin/panel/browse' ? JSON.parse(body) : {};

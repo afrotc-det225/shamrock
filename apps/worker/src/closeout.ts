@@ -1,3 +1,4 @@
+import { sourceMatchesEnvironment } from '../../../packages/domain/src/environment.js';
 import { effectiveAdminGrants } from './permission-grants.js';
 /** Bounded automatic Sunday finalization. All writes are append-only, audited and staging mail is suppressed. */
 import { adminIdentifier, type FrontendSnapshot } from '../../../packages/domain/src/admin.js';
@@ -46,7 +47,7 @@ function parse(input: unknown, env: Env, extra: string[] = []): Identity & Recor
         return bad();
     const r = input as Record<string, unknown>;
     const keys = ['environment', 'generation', 'principalId', 'sourceKind', 'sourceResource', 'policyVersion', ...extra];
-    if (Object.keys(r).length !== keys.length || keys.some(k => !Object.hasOwn(r, k)) || r.environment !== env.ENVIRONMENT || r.generation !== Number(env.GENERATION) || r.policyVersion !== CLOSEOUT_POLICY.version || !['sheet', 'test'].includes(String(r.sourceKind)))
+    if (Object.keys(r).length !== keys.length || keys.some(k => !Object.hasOwn(r, k)) || r.environment !== env.ENVIRONMENT || r.generation !== Number(env.GENERATION) || r.policyVersion !== CLOSEOUT_POLICY.version || !['sheet', 'test'].includes(String(r.sourceKind)) || !sourceMatchesEnvironment(env.ENVIRONMENT,r.sourceKind,r.sourceResource,'registered-automation'))
         return bad();
     adminIdentifier(r.principalId);
     adminIdentifier(r.sourceResource);

@@ -1,8 +1,8 @@
 // Run from the dedicated production adapter project as the SHAMROCK custodian.
-function inspectProductionBindings() {
+function productionBindings_() {
   const project = ScriptApp.getScriptId();
   const account = Session.getEffectiveUser().getEmail();
-  if (!account || Session.getActiveUser().getEmail() !== account) throw Error('Use the custodian account in the script editor.');
+  if (!account) throw Error('The custodian identity is unavailable.');
   const files = DriveApp.getFilesByName('SHAMROCK production bindings ' + project);
   if (!files.hasNext()) throw Error('Production bindings are missing.');
   const file = files.next();
@@ -14,6 +14,17 @@ function inspectProductionBindings() {
   const roles = ['attendance', 'excusals', 'directory'];
   const ids = [config.mainId, config.backendId, config.managementId, ...roles.map(role => config.forms[role])];
   if (ids.some(id => typeof id !== 'string' || !/^[\w-]+$/.test(id)) || new Set(ids).size !== ids.length) throw Error('Invalid or duplicate binding.');
+  return {config, account, project, roles, ids};
+}
+
+function productionOwner_() {
+  const bound = productionBindings_();
+  if (Session.getActiveUser().getEmail() !== bound.account) throw Error('Use the custodian account in the script editor.');
+  return bound;
+}
+
+function inspectProductionBindings() {
+  const {config, project, roles, ids} = productionOwner_();
   const books = ids.slice(0, 3).map(id => {
     const book = SpreadsheetApp.openById(id);
     if (book.getId() !== id) throw Error('Workbook identity changed.');
@@ -37,4 +48,70 @@ function inspectProductionBindings() {
     handlers: ScriptApp.getProjectTriggers().map(t => ({id:t.getUniqueId(), handler:t.getHandlerFunction()}))};
   DriveApp.createFile('SHAMROCK production binding receipt ' + project, JSON.stringify(receipt), MimeType.PLAIN_TEXT);
   console.log('Production workbooks, Form items, and section navigation verified. Receipt saved to your Drive.');
+}
+
+
+// Record original response references while the existing Google writer continues to operate.
+// Each trigger is installed in this project under the custodian account. Re-running setup
+// adopts a successfully created trigger after an interruption, without duplicating it.
+function installProductionFormIntake() {
+  const {config, roles, project} = productionOwner_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    for (const role of roles) {
+      const form = FormApp.openById(config.forms[role]);
+      if (form.getId() !== config.forms[role] || form.getDestinationId() !== config.backendId)
+        throw Error('Original Form identity or response destination changed.');
+    }
+    const props = PropertiesService.getScriptProperties();
+    const name = 'receiveProductionForm';
+    const existing = ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === name);
+    if (existing.some(t => !Object.values(config.forms).includes(t.getTriggerSourceId()) ||
+        t.getTriggerSource() !== ScriptApp.TriggerSource.FORMS || t.getEventType() !== ScriptApp.EventType.ON_FORM_SUBMIT))
+      throw Error('Unexpected production intake trigger binding.');
+    const previous = props.getProperty('production.formIntake');
+    if (previous) {
+      const retained = JSON.parse(previous);
+      if (retained.project !== project || retained.owner !== config.owner || !roles.every(role => {
+        const b = retained.bindings[role];
+        return b && b.formId === config.forms[role] && existing.some(t => t.getTriggerSourceId() === b.formId && String(t.getUniqueId()) === b.triggerUid);
+      })) throw Error('The retained production intake binding changed.');
+    }
+    const bindings = {};
+    for (const role of roles) {
+      const id = config.forms[role], matches = existing.filter(t => t.getTriggerSourceId() === id);
+      if (matches.length > 1) throw Error('Duplicate production intake triggers.');
+      const trigger = matches[0] || ScriptApp.newTrigger(name).forForm(id).onFormSubmit().create();
+      bindings[role] = {formId:id, triggerUid:String(trigger.getUniqueId())};
+    }
+    const readback = ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === name);
+    if (readback.length !== roles.length || !roles.every(role => readback.some(t =>
+        String(t.getUniqueId()) === bindings[role].triggerUid && t.getTriggerSourceId() === bindings[role].formId &&
+        t.getTriggerSource() === ScriptApp.TriggerSource.FORMS && t.getEventType() === ScriptApp.EventType.ON_FORM_SUBMIT)))
+      throw Error('Production intake trigger readback failed.');
+    const pin = JSON.stringify({project,owner:config.owner,bindings});
+    if (previous && previous !== pin) throw Error('The retained production intake binding changed.');
+    props.setProperty('production.formIntake',pin);
+    const receipt = {scriptId:project,mode:'capture-only',generatedAt:new Date().toISOString(),bindings};
+    DriveApp.createFile('SHAMROCK production Form intake receipt ' + project, JSON.stringify(receipt), MimeType.PLAIN_TEXT);
+    console.log('Verified three original Form intake triggers. Incoming response references will be retained.');
+  } finally { lock.releaseLock(); }
+}
+
+function receiveProductionForm(event) {
+  const props = PropertiesService.getScriptProperties();
+  const pin = JSON.parse(props.getProperty('production.formIntake') || 'null');
+  if (!pin || pin.project !== ScriptApp.getScriptId() || pin.owner !== Session.getEffectiveUser().getEmail())
+    throw Error('Production Form intake binding is unavailable.');
+  const formId = event.source.getId(), uid = String(event.triggerUid);
+  const matches = Object.entries(pin.bindings).filter(([,b]) => b.formId === formId && b.triggerUid === uid);
+  if (matches.length !== 1) throw Error('Unknown production Form trigger.');
+  const responseId = event.response.getId(), time = event.response.getTimestamp().toISOString();
+  if (typeof responseId !== 'string' || !responseId || responseId.length > 512) throw Error('Missing native response identity.');
+  const reference = JSON.stringify({role:matches[0][0],formId,responseId,time});
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, reference, Utilities.Charset.UTF_8);
+  const key = 'production.response.' + Utilities.base64EncodeWebSafe(bytes);
+  // Duplicate deliveries write exactly the same value. Google's original Forms retain all answers.
+  props.setProperty(key,reference);
 }

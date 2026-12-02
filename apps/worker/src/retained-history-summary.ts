@@ -1,3 +1,4 @@
+import { type Environment } from '../../../packages/domain/src/environment.js';
 import { legacySourceLabelSql } from './legacy-history-source.js';
 import { legacySourceDataStartRow } from '../../../packages/domain/src/legacy-history.js';
 import { effectiveAdminGrants } from './permission-grants.js';
@@ -66,7 +67,7 @@ export async function retainedHistorySummary(env: Env, input: unknown): Promise<
     try { legacySourceDataStartRow(JSON.parse(String(metadata.metadata))); return buildRetainedHistorySummary(selection, Number(metadata.rowCount), results[2 + i * 2].results as unknown as RetainedSummaryBin[]); }
     catch { return fail(409, 'INVALID_LEGACY_HISTORY'); }
   });
-  const response: RetainedHistorySummaryResponse = { contractVersion: RETAINED_HISTORY_SUMMARY_VERSION, environment: env.ENVIRONMENT as 'local' | 'staging', generation: Number(env.GENERATION), summaries };
+  const response: RetainedHistorySummaryResponse = { contractVersion: RETAINED_HISTORY_SUMMARY_VERSION, environment: env.ENVIRONMENT as Environment, generation: Number(env.GENERATION), summaries };
   if (new TextEncoder().encode(JSON.stringify(response)).length > 16000) fail(409, 'LEGACY_HISTORY_CAPACITY');
   return response;
 }

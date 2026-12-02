@@ -1,3 +1,4 @@
+import { sourceMatchesEnvironment } from '../../../packages/domain/src/environment.js';
 import { prepareTransitionPermissions, permissionManagerSql } from './permissions.js';
 import { noticeLocalClock } from '../../../packages/domain/src/notifications.js';
 /** Isolated, explicitly reviewed term transitions. No Google or mail IO in the Worker. */
@@ -51,7 +52,7 @@ export function parseTransitionCommand(value: unknown, env: TransitionEnv): Tran
     const source = record(c.source, ['kind', 'resourceKey', 'submissionId', 'revision']);
     if (c.contractVersion !== 1 || c.environment !== env.ENVIRONMENT || c.generation !== Number(env.GENERATION)
         || !['transition.prepare', 'transition.accept', 'transition.cancel', 'transition.complete'].includes(String(c.operation))
-        || !['sheet', 'test'].includes(String(source.kind)) || !Number.isSafeInteger(source.revision) || Number(source.revision) < 1
+        || !sourceMatchesEnvironment(env.ENVIRONMENT,source.kind,source.resourceKey,actor.evidence) || !['sheet', 'test', 'web'].includes(String(source.kind)) || !Number.isSafeInteger(source.revision) || Number(source.revision) < 1
         || !(actor.evidence === 'authenticated-confirmation' || actor.evidence === 'google-edit' && source.kind === 'sheet'))
         fail('INVALID_TRANSITION', 'Invalid transition identity.', 400);
     const prepare = c.operation === 'transition.prepare';

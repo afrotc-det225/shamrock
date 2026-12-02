@@ -1,3 +1,4 @@
+import { panelSource } from '../../../packages/domain/src/environment.js';
 import { flightRoleOptions } from "../../../packages/domain/src/flight-roles.js";
 import { flightRolePolicy } from "./permissions.js";
 import { HttpError } from "./http-error.js";
@@ -75,7 +76,7 @@ export async function assignFlightRole(
         .prepare(
           `INSERT INTO command_assertions VALUES(?,(${guard.sql}) AND (${policy.assertion.sql})
         AND EXISTS(SELECT 1 FROM system_control WHERE singleton=1 AND environment=? AND generation=? AND accepting_commands=1)
-        AND EXISTS(SELECT 1 FROM adapter_sources WHERE source_kind='test' AND resource_key='admin-staging-web' AND active=1)
+        AND EXISTS(SELECT 1 FROM adapter_sources WHERE source_kind=? AND resource_key=? AND active=1)
         AND EXISTS(SELECT 1 FROM directory_profiles d JOIN memberships m ON m.person_id=d.person_id AND m.unit_id=d.flight_id AND m.active=1
           WHERE d.person_id=? AND d.version=? AND d.role=? AND d.flight_id=? AND d.flight_path_status NOT IN ('Inactive','Dropped','Commissioned')))`,
         )
@@ -85,6 +86,7 @@ export async function assignFlightRole(
           ...policy.assertion.values,
           env.ENVIRONMENT,
           Number(env.GENERATION),
+          panelSource(env.ENVIRONMENT).kind, panelSource(env.ENVIRONMENT).resourceKey,
           id,
           version,
           target.role,
@@ -95,7 +97,7 @@ export async function assignFlightRole(
         .bind(commandId),
       db
         .prepare(
-          "INSERT INTO admin_commands VALUES(?,?,?,?,?,'flight.role',?,'test','admin-staging-web',?,1,?,?)",
+          "INSERT INTO admin_commands VALUES(?,?,?,?,?,'flight.role',?,?,?,?,1,?,?)",
         )
         .bind(
           commandId,
@@ -104,6 +106,7 @@ export async function assignFlightRole(
           operation,
           id,
           JSON.stringify([flightId]),
+          panelSource(env.ENVIRONMENT).kind, panelSource(env.ENVIRONMENT).resourceKey,
           commandId,
           now,
           JSON.stringify(receipt),

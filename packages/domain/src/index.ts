@@ -1,3 +1,4 @@
+import { environments, sourceMatchesEnvironment, type Environment } from './environment.js';
 /**
  * Policy-neutral contracts for the isolated D1 prototype.
  *
@@ -14,7 +15,7 @@ export type RequestedOutcome = typeof REQUESTED_OUTCOMES[number];
 export const EXCUSAL_DECISIONS = ['Approved', 'Denied', 'Withdrawn', 'Superseded'] as const;
 export type ExcusalDecision = typeof EXCUSAL_DECISIONS[number];
 export type ExcusalStatus = 'Submitted' | ExcusalDecision;
-export type Environment = 'local' | 'staging';
+export type { Environment } from './environment.js';
 
 export interface ActorEvidence {
   principalId: string;
@@ -22,7 +23,7 @@ export interface ActorEvidence {
 }
 
 export interface CommandSource {
-  kind: 'form' | 'sheet' | 'test';
+  kind: 'form' | 'sheet' | 'test' | 'web';
   /** Logical configured resource; never accept an arbitrary spreadsheet as trusted. */
   resourceKey: string;
   submissionId: string;
@@ -229,17 +230,18 @@ export function parseCommand(input: unknown): Command {
   if (raw.contractVersion !== 1) invalid('command.contractVersion', 'Unsupported contract version.');
   const actor = object(raw.actor, 'command.actor', ['principalId', 'evidence']);
   const source = object(raw.source, 'command.source', ['kind', 'resourceKey', 'submissionId', 'revision']);
+  if (!sourceMatchesEnvironment(raw.environment, source.kind, source.resourceKey, actor.evidence)) invalid('command.source', 'Unregistered source for this environment.');
   const envelope: CommandEnvelope = {
     commandId: id(raw.commandId, 'command.commandId'),
     contractVersion: 1,
-    environment: choice(raw.environment, 'command.environment', ['local', 'staging']),
+    environment: choice(raw.environment, 'command.environment', environments),
     generation: positiveInteger(raw.generation, 'command.generation'),
     actor: {
       principalId: id(actor.principalId, 'command.actor.principalId'),
       evidence: choice(actor.evidence, 'command.actor.evidence', ['google-form', 'google-edit', 'authenticated-confirmation']),
     },
     source: {
-      kind: choice(source.kind, 'command.source.kind', ['form', 'sheet', 'test']),
+      kind: choice(source.kind, 'command.source.kind', ['form', 'sheet', 'test', 'web']),
       resourceKey: id(source.resourceKey, 'command.source.resourceKey'),
       submissionId: sourceId(source.submissionId, 'command.source.submissionId'),
       revision: positiveInteger(source.revision, 'command.source.revision'),

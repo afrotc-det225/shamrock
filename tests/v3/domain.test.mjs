@@ -205,7 +205,15 @@ test('decision binds to exact request and version and retains actor/provenance',
 
 test('unknown operation, fields and unsafe environment fail closed', () => {
   rejectsInvalid({ ...report(), operation: 'sql.execute' });
-  rejectsInvalid({ ...report(), environment: 'production' });
+  rejectsInvalid({ ...report(), environment: 'unknown' });
+  const production = {...report(), environment:'production', source:{...report().source,kind:'form'}};
+  assert.equal(parseCommand(production).environment,'production');
+  const web = {...production, actor:{...production.actor,evidence:'authenticated-confirmation'}, source:{...production.source,kind:'web',resourceKey:'shamrock-web'}};
+  assert.equal(parseCommand(web).source.kind,'web');
+  rejectsInvalid({...web,actor:production.actor});
+  rejectsInvalid({...web,environment:'staging'});
+  rejectsInvalid({...web,source:{...web.source,resourceKey:'admin-staging-web'}});
+  rejectsInvalid({ ...report(), environment:'production', source:{...report().source,kind:'test'} });
   rejectsInvalid({ ...report(), contractVersion: 2 });
   rejectsInvalid({ ...report(), authority: 'admin' });
   rejectsInvalid(report({ sql: 'unsupported-input' }));

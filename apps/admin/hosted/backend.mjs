@@ -1,4 +1,4 @@
-import {isUnifiedSite} from "./site.mjs";
+import {isUnifiedSite, isProductionSite} from "./site.mjs";
 import { createHash, createHmac } from "node:crypto";
 import { PanelError } from "../errors.mjs";
 import { boundedJson } from "./http.mjs";
@@ -26,21 +26,22 @@ const paths = new Set([
 export class HostedBackend {
   constructor(env, principalId, preview = null) {
     const origin = new URL(env.BACKEND_ORIGIN);
-    const dataset = env.STAGING_DATASET ?? "fictional";
+    const production = isProductionSite(env);
+    const dataset = production ? "production" : env.STAGING_DATASET ?? "fictional";
     const realStaging = dataset === "real" &&
       typeof env.BACKEND_SERVICE_NAME === "string" &&
       /^[a-z0-9-]+-real-parity$/.test(env.BACKEND_SERVICE_NAME) &&
       origin.hostname === `${env.BACKEND_SERVICE_NAME}.${origin.hostname.split(".")[1]}.workers.dev` &&
       !origin.port;
     if (
-      env.ENVIRONMENT !== "staging" ||
+      (env.ENVIRONMENT !== "staging" && !production) ||
       !(dataset === "fictional" && origin.hostname.includes("staging") || realStaging || isUnifiedSite(env)) ||
       origin.protocol !== "https:" ||
       origin.origin !== env.BACKEND_ORIGIN ||
       !env.BACKEND ||
       !env.BRIDGE_SECRET ||
       env.BRIDGE_SECRET.length < 32 ||
-      !["sheet", "test"].includes(env.SOURCE_KIND)
+      (production ? env.SOURCE_KIND !== "web" || env.SOURCE_RESOURCE !== "shamrock-web" : !["sheet", "test"].includes(env.SOURCE_KIND))
     )
       throw new PanelError(
         "CONFIGURATION",
@@ -52,7 +53,7 @@ export class HostedBackend {
     this.principalId = principalId;
     this.preview = preview;
     this.viewRevision = null;
-    this.environment = "staging";
+    this.environment = env.ENVIRONMENT;
     this.generation = Number(env.GENERATION);
     this.calls = 0;
     if (!Number.isSafeInteger(this.generation) || this.generation < 1)
@@ -64,7 +65,7 @@ export class HostedBackend {
     this.binding = createHash("sha256")
       .update(
         JSON.stringify([
-          isUnifiedSite(env) ? env.RECEIPT_BINDING_ORIGIN : env.BACKEND_ORIGIN,
+          isUnifiedSite(env) && !production ? env.RECEIPT_BINDING_ORIGIN : env.BACKEND_ORIGIN,
           this.generation,
           principalId,
           env.SOURCE_KIND,
@@ -77,7 +78,7 @@ export class HostedBackend {
   }
   identity() {
     return {
-      environment: "staging",
+      environment: this.environment,
       generation: this.generation,
       principalId: this.principalId,
     };
@@ -85,7 +86,7 @@ export class HostedBackend {
   envelope(operation, payload, commandId) {
     return {
       contractVersion: 1,
-      environment: "staging",
+      environment: this.environment,
       generation: this.generation,
       commandId,
       actor: {

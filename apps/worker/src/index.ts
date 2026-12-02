@@ -1,3 +1,4 @@
+import { isEnvironment } from '../../../packages/domain/src/environment.js';
 import { cadetRoute, knownDirectoryEmail } from './cadet-workspace.js';
 import { delegatePanel, previewCadetWorkspace } from './panel-view-as.js';
 import {attendanceDelta} from './panel-delta.js';
@@ -56,7 +57,7 @@ const digest = async (value: string) => hex(await crypto.subtle.digest('SHA-256'
 const identifier = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
 
 function configuration(env: Env): void {
-  if (!['local', 'staging'].includes(env.ENVIRONMENT) || !/^[1-9]\d*$/.test(env.GENERATION)
+  if (!isEnvironment(env.ENVIRONMENT) || !/^[1-9]\d*$/.test(env.GENERATION)
     || !Number.isSafeInteger(Number(env.GENERATION)) || !identifier(env.BRIDGE_KEY_ID)
     || typeof env.BRIDGE_SECRET !== 'string' || env.BRIDGE_SECRET.length < 32) {
     throw new HttpError(503, 'NOT_CONFIGURED', 'The isolated adapter is not configured.');
@@ -482,7 +483,7 @@ const worker = {
       configuration(env);
       const url = new URL(request.url);
       if (request.method === 'GET' && url.pathname === '/health') {
-        return json({ service: 'shamrock', phase: 'isolated-prototype', contractVersion: 1 });
+        return json({ service: 'shamrock', phase: env.ENVIRONMENT === 'production' ? 'production' : 'isolated-prototype', contractVersion: 1 });
       }
       const body = await boundedBody(request);
       await authenticate(request, env, body);

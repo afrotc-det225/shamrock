@@ -1,3 +1,4 @@
+import { isEnvironment } from './environment.js';
 import { directoryLeadershipRole, type DirectoryRecord, type FrontendSnapshot, type SnapshotRevision } from './admin.js';
 import type { PermissionFlight, PermissionMember } from './permissions.js';
 import { FRONTEND_SECTION_BOUNDS, frontendAttendanceVersions } from './frontend-transport.js';
@@ -106,7 +107,7 @@ export function assemblePanelSnapshotPages(manifest: PanelPage, pages: PanelPage
     const coherent = (page: PanelPage) => page?.contractVersion === PANEL_PAGE_VERSION && page.environment === manifest.environment && page.generation === manifest.generation
         && same(page.revision, manifest.revision) && same(page.scope, manifest.scope) && same(page.access, manifest.access);
     assertPage(manifest?.contractVersion === PANEL_PAGE_VERSION && manifest.section === 'manifest' && coherent(verified) && verified.section === 'verify' && verified.verified === true);
-    assertPage(['local', 'staging'].includes(manifest.environment) && Number.isSafeInteger(manifest.generation) && manifest.generation > 0);
+    assertPage(isEnvironment(manifest.environment) && Number.isSafeInteger(manifest.generation) && manifest.generation > 0);
     assertPage(manifest.scope?.termId === manifest.scope?.currentTermId && typeof manifest.scope.termId === 'string');
     assertPage(manifest.revision && [manifest.revision.operations, manifest.revision.administration].every(v => Number.isSafeInteger(v) && v >= 0) && /^[a-f0-9]{64}$/.test(manifest.revision.access));
     assertPage(manifest.sections?.length === PANEL_SECTIONS.length && manifest.sections.every((s, i) => s.section === PANEL_SECTIONS[i] && Number.isSafeInteger(s.count) && s.count >= 0 && s.count <= FRONTEND_SECTION_BOUNDS[s.section]));

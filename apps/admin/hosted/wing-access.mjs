@@ -43,10 +43,10 @@ export async function applyWingGrant(env,actor,id){
   const now=new Date().toISOString();
   await db.batch([
     sql(`INSERT OR IGNORE INTO command_registry SELECT ?,'admin' WHERE ${manager}
-      AND EXISTS(SELECT 1 FROM system_control WHERE singleton=1 AND environment='staging' AND generation=? AND accepting_commands=1)
+      AND EXISTS(SELECT 1 FROM system_control WHERE singleton=1 AND environment=? AND generation=? AND accepting_commands=1)
       AND EXISTS(SELECT 1 FROM directory_profiles WHERE person_id=? AND version=? AND lower(trim(email))=? AND ${active})
       AND NOT EXISTS(SELECT 1 FROM principals WHERE principal_id=? AND (active<>1 OR person_id IS NOT ?))`,
-      id,actor,Number(env.GENERATION),a.personId,a.version,a.email,a.principal,a.personId),
+      id,actor,env.ENVIRONMENT,Number(env.GENERATION),a.personId,a.version,a.email,a.principal,a.personId),
     sql(`INSERT OR IGNORE INTO admin_commands(command_id,payload_hash,actor_id,operation,target_id,capability,scopes_json,source_kind,source_resource,source_submission,source_revision,accepted_at,receipt_json) SELECT ?,?,?,?,?,?,'["wing"]','sheet','assistant-wing-access',?,1,?,'{}'
       FROM command_registry WHERE command_id=? AND ledger='admin'`,id,id,actor,operation,a.principal,"permission.manage",id,now,id),
     sql(`INSERT OR IGNORE INTO principals SELECT ?,?,1 WHERE ${pending}`,a.principal,a.personId,...guard),
