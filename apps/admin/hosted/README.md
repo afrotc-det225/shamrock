@@ -131,8 +131,8 @@ and [JWT validation](https://developers.cloudflare.com/cloudflare-one/access-con
 
 The Cloudflare Access organization uses the free built-in login-page branding:
 SHAMROCK organization name, the public `/shamrock.png` logo on the canonical
-Worker, navy background `#0c2340`, white surrounding text `#ffffff`, header
-`Detachment 225`, and footer `Sign in with the school email listed in SHAMROCK.`
+Worker, navy background `#0c2340`, white surrounding text `#ffffff`, no custom
+header, and footer `Sign in with the school email listed in SHAMROCK.`
 Maintain these in **Zero Trust → Reusable components → Custom pages → Access
 login page**, or the organization's `login_design` API field. These settings
 apply to every Access application in that account and survive Worker deployments.
