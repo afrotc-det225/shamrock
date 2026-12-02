@@ -10,14 +10,17 @@ Internal architecture rules live in `docs/system/SYSTEM_SPEC.md`. Deployment and
 
 ## Web Sign-in
 
-The SHAMROCK website supports Google school sign-in and, when configured,
-Microsoft school sign-in for Trine and Holy Cross. Use the school email listed
-in SHAMROCK. Notre Dame, Saint Mary’s and Valparaiso use the Google option.
-A Microsoft account needs no separate Google account. School sign-in identifies
-the cadet; existing Directory and staff permission checks still apply. If the
-Microsoft option is unavailable, contact the SHAMROCK administrator.
-This does not change Google Sheets or Forms access. Maintainers should follow
-[Microsoft setup and validation](../../apps/admin/hosted/README.md#school-sign-in-google-and-microsoft).
+Use the school email listed in SHAMROCK. Notre Dame, Saint Mary’s and Valparaiso
+can use **Sign in with Google**. Trine, Holy Cross and anyone blocked by Microsoft
+app approval can choose **Email me a sign-in code** and enter the code sent to their
+school inbox. Codes expire after ten minutes; check junk mail if one does not arrive.
+Configured Microsoft SSO remains available.
+
+School sign-in identifies the cadet; existing Directory and staff permission checks
+still apply. It does not change Google Sheets or Forms access. After deployment,
+validate code delivery, the matching cadet profile, sign-out and a rejected expired
+code. Administrators can disable the email option without changing existing Google
+access. See [email-code setup, limits and recovery](../../apps/admin/hosted/README.md#school-email-codes).
 
 ## Feature Index
 

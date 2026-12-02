@@ -13,8 +13,8 @@ The instructions below record the earlier separate-Worker installation for maint
 Google remains at `/auth/login` and `/auth/callback`. Microsoft work/school
 accounts use `/auth/microsoft/login` and `/auth/microsoft/callback`.
 `GET /auth/providers` reports availability without returning client IDs or secrets.
-The login page shows Microsoft when both Microsoft credentials are configured;
-otherwise it explains that Microsoft access needs administrator setup.
+The login page shows Microsoft when both Microsoft credentials are configured.
+If a school requires administrator consent, use the school email-code option below.
 
 | School | Student email domain | Current provider |
 | --- | --- | --- |
@@ -65,10 +65,66 @@ existing browser binding, single-use callback, PKCE, limits and session protecti
 
 First login creates the same `school.<email-hash>` principal as a verified Google
 school account. It does not grant staff access, replace/reactivate a binding or
-silently link two providers to a principal. If a cadet already has a different
+silently link two SSO subjects to a principal. The email-code flow below can
+resume an existing school binding after independent mailbox verification. If a cadet already has a different
 subject bound to that address, a custodian must review the identity transition
 and invalidate old sessions explicitly. Privately reviewed invitations can be
 consumed by either provider only after the provider’s identity checks pass.
+
+## School email codes
+
+The login page also offers **Email me a sign-in code** at `/auth/email/login`.
+This works with all five accepted school domains, including Trine and Holy Cross,
+without Microsoft application consent. Cloudflare Access sends a one-time PIN to
+that school inbox; the code expires after ten minutes. Google and configured
+Microsoft SSO remain available. Mailbox login does not grant Google Sheets or
+Forms access, and Directory matching and backend staff grants remain authoritative.
+
+Configuration (project-owned Cloudflare account):
+
+1. Enable a Zero Trust organization and an explicit **One-time PIN** identity
+   provider. Use the existing free plan; no paid subscription is needed for its
+   first 50 Access users. Monitor that account-wide seat allowance before wider
+   rollout; Google/Microsoft SSO does not consume these email-login seats. Do not
+   upgrade a subscription automatically.
+2. Create one self-hosted Access app protecting **only**
+   `shamrock.det225.workers.dev/auth/email/callback`, with a 15-minute application
+   session. Select only the One-time PIN provider. Its Allow policy includes the
+   exact domains `nd.edu`, `saintmarys.edu`, `hcc-nd.edu`, `my.trine.edu` and
+   `valpo.edu`, and requires that OTP login method. No bypass, service-token or
+   alternative identity provider policy is permitted for this application.
+   Keep unmatched requests public and do not protect the entire Worker.
+3. Set private deployment bindings `EMAIL_ACCESS_ISSUER` to the exact HTTPS team
+   origin (no trailing slash) and `EMAIL_ACCESS_AUD` to that app's AUD tag.
+   Preserve both on releases; never infer them from a request or JWT. No sender
+   password, custom email API key or database migration is needed. Keep the
+   existing Google secret, which seals every school-session cookie.
+4. Verify `/auth/providers` reports `email: true`. Exercise the full hosted flow
+   with a school mailbox: receive a code, reach the matching cadet profile, sign
+   out, and confirm revoked access fails. Test a wrong/expired code and signed-out
+   API denials. Confirm `/`, Google and Microsoft remain outside Access protection.
+   Local signed-JWT tests do not establish real email delivery.
+5. Codes come from `noreply@notify.cloudflare.com`. If delivery is blocked, check
+   junk/quarantine or ask the school's mail administrator to allow that sender.
+   The university does not need to approve an OAuth application for this flow.
+
+The Worker verifies the Access assertion's RS256 signature, fixed issuer and app
+AUD, token type, subject, age/expiry and exact school domain. A separate ten-minute,
+provider-tagged state binds completion to the browser and is consumed atomically.
+The existing auth limits, eight-hour sessions and sealed email cookie apply.
+First login creates a `school.<email-hash>` principal with an `email.<email-hash>`
+identity. Email login can resume an existing single active school binding while
+retaining its subject, so revocation still closes all sessions. It never claims
+an arbitrary staff invitation, revives a revoked binding or resolves an ambiguous
+identity. Legacy `google.<hash>` and other reviewed staff bindings need explicit
+custodian review. An account first opened by email can also resume that same
+mailbox binding through verified school SSO. No additional staff grants are made.
+
+To disable email codes, remove `EMAIL_ACCESS_AUD` from the Worker and redeploy;
+provider discovery hides the button and email routes fail closed. Keep Google and
+Microsoft credentials and the control store. Do not delete the Access app while
+its AUD remains configured. See Cloudflare's [OTP setup](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/)
+and [JWT validation](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/).
 
 ## Archived separate-Worker rehearsal setup
 

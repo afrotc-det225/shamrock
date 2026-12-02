@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { verifyMicrosoftIdentity } from "./microsoft-identity.mjs";
+import { emailAccessReady, verifyEmailIdentity } from "./email-identity.mjs";
 import {schoolWingAccess} from "./wing-access.mjs";
 import {isUnifiedSite} from "./site.mjs";
 import { HostedBackend } from "./backend.mjs";
@@ -49,7 +50,7 @@ export async function verifyGoogleIdentity(token, clientId, nonce, jwks = keys) 
     typeof payload.sub !== "string" ||
     payload.sub.length > 255 ||
     !payload.sub ||
-    payload.sub.startsWith("microsoft.") ||
+    /^(microsoft|email)\./.test(payload.sub) ||
     payload.nonce !== nonce ||
     payload.email_verified !== true ||
     typeof payload.exp !== "number" ||
@@ -101,6 +102,28 @@ async function resolveLoginBinding(env, identity, now) {
   ]);
   return results[2].results[0] || null;
 }
+async function issueSession(env, identity, now) {
+  const token = random(),
+    csrf = random(),
+    subject = identity.subject;
+  const savedSession = await env.PANEL_DB.prepare(
+    "INSERT INTO sessions SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM sessions)<2000 AND (SELECT COUNT(*) FROM sessions WHERE google_sub=?)<20",
+  )
+    .bind(await sha(token), subject, csrf, now + 8 * 3600000, subject)
+    .run();
+  if (!savedSession.meta.changes)
+    throw new PanelError(
+      "SIGN_IN_LIMIT",
+      "Too many sessions are open. Sign out on another device or try again later.",
+      429,
+    );
+  return redirect("/", [
+    setCookie("__Host-shamrock-v2", token, 8 * 3600),
+    setCookie("__Host-shamrock-school", identity.schoolEmail ? await sealSchoolEmail(identity.schoolEmail,env,await sha(token)) : "", identity.schoolEmail ? 8*3600 : 0),
+    setCookie("__Host-shamrock-auth-v2", "", 0),
+  ]);
+}
+
 export async function session(request, env) {
   const token = cookie(request, "__Host-shamrock-v2");
   if (!/^[A-Za-z0-9_-]{43}$/.test(token))
@@ -154,20 +177,24 @@ export async function csrfCheck(request, env, bodySession) {
 export async function authRoute(
   request,
   env,
-  { fetcher = fetch, verify = verifyGoogleIdentity, verifyMicrosoft = verifyMicrosoftIdentity } = {},
+  { fetcher = fetch, verify = verifyGoogleIdentity, verifyMicrosoft = verifyMicrosoftIdentity, verifyEmail = verifyEmailIdentity } = {},
 ) {
   const url = new URL(request.url),
     now = Date.now();
+  const email = url.pathname.startsWith("/auth/email/");
+  const emailReady = emailAccessReady(env);
   const microsoft = url.pathname.startsWith("/auth/microsoft/");
   const microsoftReady = !!(env.MICROSOFT_CLIENT_ID && env.MICROSOFT_CLIENT_SECRET);
   if (url.pathname === "/auth/providers" && request.method === "GET")
-    return json({google:true, microsoft:microsoftReady});
+    return json({google:true, microsoft:microsoftReady, email:emailReady});
+  if (email && !emailReady)
+    throw new PanelError("EMAIL_NOT_CONFIGURED", "School email sign-in is unavailable. Contact your administrator.", 503);
   if (microsoft && !microsoftReady)
     throw new PanelError("MICROSOFT_NOT_CONFIGURED", "Microsoft sign-in is not configured. Contact your administrator.", 503);
   const clientId = microsoft ? env.MICROSOFT_CLIENT_ID : env.GOOGLE_CLIENT_ID;
   const callback = env.APP_ORIGIN + (microsoft ? "/auth/microsoft/callback" : "/auth/callback");
   const providerLabel = microsoft ? "Microsoft" : "Google";
-  if (["/auth/login", "/auth/microsoft/login"].includes(url.pathname) && request.method === "GET") {
+  if (["/auth/login", "/auth/microsoft/login", "/auth/email/login"].includes(url.pathname) && request.method === "GET") {
     const previous = cookie(request, "__Host-shamrock-v2");
     if (/^[A-Za-z0-9_-]{43}$/.test(previous)) {
       try {
@@ -201,7 +228,7 @@ export async function authRoute(
     const inserted = await env.PANEL_DB.prepare(
       "INSERT INTO oauth_states SELECT ?,?,?,?,? WHERE (SELECT COUNT(*) FROM oauth_states)<2000",
     )
-      .bind(await sha(state), await sha(browser), microsoft ? "microsoft:" + verifier : verifier, nonce, now + 600000)
+      .bind(await sha(state), await sha(browser), email ? "email:" + verifier : microsoft ? "microsoft:" + verifier : verifier, nonce, now + 600000)
       .run();
     if (!inserted.meta.changes)
       throw new PanelError(
@@ -209,6 +236,10 @@ export async function authRoute(
         "Sign-in is busy. Please try again later.",
         429,
       );
+    if (email) return redirect(env.APP_ORIGIN + "/auth/email/callback?state=" + state, [
+      setCookie("__Host-shamrock-auth-v2", browser, 600),
+      setCookie("__Host-shamrock-v2", "", 0),
+    ]);
     const auth = new URL(microsoft ? "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize" : "https://accounts.google.com/o/oauth2/v2/auth");
     const challenge = b64(
       new Uint8Array(
@@ -231,7 +262,7 @@ export async function authRoute(
       setCookie("__Host-shamrock-v2", "", 0),
     ]);
   }
-  if (["/auth/callback", "/auth/microsoft/callback"].includes(url.pathname) && request.method === "GET") {
+  if (["/auth/callback", "/auth/microsoft/callback", "/auth/email/callback"].includes(url.pathname) && request.method === "GET") {
     const state = url.searchParams.get("state"),
       browser = cookie(request, "__Host-shamrock-auth-v2");
     if (
@@ -248,12 +279,44 @@ export async function authRoute(
     )
       .bind(await sha(state), await sha(browser), now)
       .first();
-    if (!saved || saved.verifier.startsWith("microsoft:") !== microsoft)
+    if (!saved || saved.verifier.startsWith("microsoft:") !== microsoft ||
+        saved.verifier.startsWith("email:") !== email || url.searchParams.getAll("state").length !== 1)
       throw new PanelError(
         "SIGN_IN_EXPIRED",
         "Please start sign-in again.",
         401,
       );
+    if (email) {
+      let identity;
+      try {
+        identity = await verifyEmail(request.headers.get("cf-access-jwt-assertion"), env);
+        identity.emailHash = await sha(identity.schoolEmail);
+      } catch {
+        throw new PanelError("INVALID_IDENTITY", "Your school email could not be verified. Start sign-in again.", 401);
+      }
+      // Mailbox proof may resume an existing school account, never an arbitrary
+      // staff invitation or a revoked/ambiguous binding. Reuse its subject so
+      // revocation still invalidates sessions from every sign-in method.
+      const schoolId = "school." + identity.emailHash;
+      const subject = "email." + identity.emailHash;
+      const bindings = await env.PANEL_DB.prepare(`SELECT google_sub,principal_id,active FROM identity_bindings
+        WHERE principal_id IN (?,?) OR google_sub=?`).bind(schoolId,"google."+identity.emailHash,subject).run();
+      if (bindings.results.length) {
+        const existing = bindings.results[0];
+        if (bindings.results.length !== 1 || existing.active !== 1 || existing.principal_id !== schoolId)
+          throw new PanelError("ACCESS_NOT_GRANTED", "Contact your administrator to review this school account.", 403);
+        identity.subject = existing.google_sub;
+      } else {
+        identity.subject = subject;
+        const inserted = await env.PANEL_DB.prepare(`INSERT INTO identity_bindings(google_sub,principal_id,active)
+          SELECT ?,?,1 WHERE NOT EXISTS(SELECT 1 FROM identity_bindings WHERE google_sub=? OR principal_id IN (?,?))
+          AND NOT EXISTS(SELECT 1 FROM login_invitations WHERE email_sha256=?)
+          AND (SELECT COUNT(*) FROM identity_bindings)<2000 ON CONFLICT DO NOTHING RETURNING principal_id`)
+          .bind(subject,schoolId,subject,schoolId,"google."+identity.emailHash,identity.emailHash).first();
+        if (!inserted) throw new PanelError("ACCESS_NOT_GRANTED", "Contact your administrator to review this school account.", 403);
+      }
+      return issueSession(env, identity, now);
+    }
     const code = url.searchParams.get("code");
     if (
       !code ||
@@ -317,6 +380,16 @@ export async function authRoute(
       if(known.known===true) identity.schoolEmail=identity.ownedEmail;
     }
     if (!binding && identity.schoolEmail) {
+      // An account first opened by mailbox proof remains usable with school SSO.
+      // This only resumes the exact active mailbox binding, never a staff invitation.
+      const mailbox = await env.PANEL_DB.prepare(`SELECT google_sub,principal_id FROM identity_bindings
+        WHERE google_sub=? AND principal_id=? AND active=1
+        AND NOT EXISTS(SELECT 1 FROM identity_bindings WHERE principal_id=? AND google_sub<>?)
+        AND NOT EXISTS(SELECT 1 FROM identity_bindings WHERE google_sub=?)`)
+        .bind("email."+identity.emailHash,"school."+identity.emailHash,"school."+identity.emailHash,"email."+identity.emailHash,identity.subject).first();
+      if (mailbox) { binding = mailbox; identity.subject = mailbox.google_sub; }
+    }
+    if (!binding && identity.schoolEmail) {
       const schoolId = "school." + identity.emailHash;
       binding = await env.PANEL_DB.prepare(`INSERT INTO identity_bindings(google_sub,principal_id,active)
         SELECT ?,?,1 WHERE NOT EXISTS(SELECT 1 FROM identity_bindings WHERE google_sub=? OR principal_id IN (?,?))
@@ -330,25 +403,7 @@ export async function authRoute(
         identity.claimedSchoolEmail && !identity.schoolEmail ? "Ask your SHAMROCK administrator to confirm this Google account for your school address." : `This ${providerLabel} account does not have SHAMROCK access. Contact your administrator.`,
         403,
       );
-    const token = random(),
-      csrf = random(),
-      subject = identity.subject;
-    const savedSession = await env.PANEL_DB.prepare(
-      "INSERT INTO sessions SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM sessions)<2000 AND (SELECT COUNT(*) FROM sessions WHERE google_sub=?)<20",
-    )
-      .bind(await sha(token), subject, csrf, now + 8 * 3600000, subject)
-      .run();
-    if (!savedSession.meta.changes)
-      throw new PanelError(
-        "SIGN_IN_LIMIT",
-        "Too many sessions are open. Sign out on another device or try again later.",
-        429,
-      );
-    return redirect("/", [
-      setCookie("__Host-shamrock-v2", token, 8 * 3600),
-      setCookie("__Host-shamrock-school", identity.schoolEmail ? await sealSchoolEmail(identity.schoolEmail,env,await sha(token)) : "", identity.schoolEmail ? 8*3600 : 0),
-      setCookie("__Host-shamrock-auth-v2", "", 0),
-    ]);
+    return issueSession(env, identity, now);
   }
   if (url.pathname === "/api/session" && request.method === "POST") {
     originCheck(request, env.APP_ORIGIN);

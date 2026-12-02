@@ -20,12 +20,15 @@ SHAMROCK is an Apps Script system (TypeScript, V8 runtime) that provisions and o
   - Admins operate the system via custom menus and controlled backend edits.
 
 The separate hosted web application accepts verified Google school identities and
-configured Microsoft organizational identities. Microsoft requires a signed,
+configured Microsoft organizational identities, plus independently verified school
+mailboxes through an OTP-only Cloudflare Access application on the email callback. Microsoft requires a signed,
 tenant-scoped immutable identity and a domain-owner-verified email in the existing
 school allowlist. Login does not create operational staff grants, reactivate
-revoked identities or merge provider identities. Existing sessions remain bound
+revoked identities or merge SSO subjects. Mailbox proof may resume only a single
+active matching school binding; arbitrary staff invitations, revoked and ambiguous
+bindings fail closed. Existing sessions remain bound
 to their stored identity and verified school email. See the
-[hosted authentication contract](../../apps/admin/hosted/README.md#school-sign-in-google-and-microsoft).
+[hosted authentication contract](../../apps/admin/hosted/README.md#school-email-codes).
 
 ## 2. Supported Baseline
 The checked-in source and this documentation describe the supported SHAMROCK v2 baseline.

@@ -388,7 +388,7 @@ export default {
               location:
                 "/?signin=" +
                 encodeURIComponent(
-                  ["MICROSOFT_NOT_CONFIGURED", "ACCESS_NOT_GRANTED", "SIGN_IN_LIMIT", "AUTH_STORE_UNAVAILABLE"].includes(code)
+                  ["EMAIL_NOT_CONFIGURED", "MICROSOFT_NOT_CONFIGURED", "ACCESS_NOT_GRANTED", "SIGN_IN_LIMIT", "AUTH_STORE_UNAVAILABLE"].includes(code)
                     ? code
                     : "SIGN_IN_FAILED",
                 ),

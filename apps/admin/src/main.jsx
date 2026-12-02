@@ -40,6 +40,7 @@ function App() {
     [readOutage, setReadOutage] = useState(null),
     [sync, setSync] = useState("");
   const [microsoftSignIn, setMicrosoftSignIn] = useState(null);
+  const [emailSignIn, setEmailSignIn] = useState(null);
   const [routeFamily, setRouteFamily] = useState(workspaceFromUrl);
   const [destination, setDestination] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -345,14 +346,16 @@ function App() {
     fetch("/auth/providers", {cache:"no-store"}).then(response => {
       if (!response.ok) throw new Error("Provider discovery failed");
       return response.json();
-    }).then(providers => { if (active) setMicrosoftSignIn(providers.microsoft === true); })
-      .catch(() => { if (active) setMicrosoftSignIn(false); });
+    }).then(providers => { if (active) { setMicrosoftSignIn(providers.microsoft === true); setEmailSignIn(providers.email === true); } })
+      .catch(() => { if (active) { setMicrosoftSignIn(false); setEmailSignIn(false); } });
     return () => { active = false; };
   }, [signIn]);
   if (signIn) {
     const code = new URLSearchParams(location.search).get("signin");
     const message =
-      code === "MICROSOFT_NOT_CONFIGURED"
+      code === "EMAIL_NOT_CONFIGURED"
+        ? "School email sign-in is temporarily unavailable. Please contact your SHAMROCK administrator."
+        : code === "MICROSOFT_NOT_CONFIGURED"
         ? "Microsoft sign-in is not configured yet. Please contact your SHAMROCK administrator."
         : code === "SERVICE_LIMIT_REACHED"
         ? "The previous attempt hit a service limit. Please try signing in again."
@@ -380,12 +383,15 @@ function App() {
           <a className="google-sign-in" onClick={rememberSignInPage} href="/auth/login">
             Sign in with Google
           </a>
+          {emailSignIn === true && <a className="google-sign-in microsoft-sign-in" onClick={rememberSignInPage} href="/auth/email/login">
+            Email me a sign-in code
+          </a>}
           {microsoftSignIn === true && <a className="google-sign-in microsoft-sign-in" onClick={rememberSignInPage} href="/auth/microsoft/login">
             Sign in with Microsoft
           </a>}
           <small>Sign in with the school email listed in SHAMROCK.</small>
-          <small>Notre Dame, Saint Mary’s and Valparaiso: Google. Trine and Holy Cross: Microsoft.</small>
-          {microsoftSignIn === false && <p role="status">Microsoft sign-in is not available yet. Trine and Holy Cross cadets should contact their SHAMROCK administrator.</p>}
+          <small>Notre Dame, Saint Mary’s and Valparaiso: use Google. Trine, Holy Cross or blocked Microsoft sign-in: use an email code.</small>
+          {emailSignIn === true && <small>We’ll send a code to your school inbox. No Microsoft app approval is needed.</small>}
         </main>
       </div>
     );

@@ -301,14 +301,20 @@ For any operational change:
 - Add a validation checklist.
 - Remove stale compatibility notes or migration instructions when the current baseline no longer supports them.
 
-## Hosted Microsoft School Login
+## Hosted School Login
 
-For Trine and Holy Cross web access, follow the
-[Microsoft app registration, secrets and acceptance checks](../../apps/admin/hosted/README.md#school-sign-in-google-and-microsoft).
-Configure both Microsoft credentials and required ID-token claims before release;
-then validate real school sign-ins and repeat Google login/logout checks. Preserve
-the authentication control store and existing Google secret. No Apps Script push
-or control-store schema migration is needed. A school’s consent refusal requires
-its IT administrator; do not bypass verified-email checks or rebind accounts from
-an email supplied in chat. This feature does not provide Microsoft accounts with
-Google Sheets or Google Forms access.
+For Trine, Holy Cross or a Microsoft consent block, use
+[school email codes](../../apps/admin/hosted/README.md#school-email-codes).
+Configure the OTP-only Access app on the email callback path and preserve its
+issuer/AUD bindings. Verify real code delivery, Directory matching, logout,
+expired-code denial, revoked access and unchanged Google login. Monitor the free
+Access plan's 50-user allowance; no paid upgrade is automatic. Removing the AUD
+binding disables this option without changing other providers.
+
+Optional [Microsoft SSO setup](../../apps/admin/hosted/README.md#school-sign-in-google-and-microsoft)
+still requires both Microsoft credentials and the verified-email token claims.
+A school's OAuth consent refusal requires its IT administrator; email codes verify
+mailbox access independently. Preserve the control store and existing Google secret.
+No Apps Script push or control-store schema migration is needed. Never rebind a
+staff identity from an email supplied in chat. These web login methods do not
+provide Google Sheets or Forms access.

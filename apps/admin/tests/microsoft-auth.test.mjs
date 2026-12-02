@@ -104,7 +104,7 @@ test('Microsoft callback preserves browser, provider, replay and binding boundar
       },verifyMicrosoft:(token,client,nonce)=>verifyMicrosoftIdentity(token,client,nonce,jwks),
     });
   };
-  assert.deepEqual(await (await authRoute(new Request(origin+'/auth/providers'),env)).json(),{google:true,microsoft:true});
+  assert.deepEqual(await (await authRoute(new Request(origin+'/auth/providers'),env)).json(),{google:true,microsoft:true,email:false});
   const absent={...env,MICROSOFT_CLIENT_SECRET:''};
   assert.equal((await (await authRoute(new Request(origin+'/auth/providers'),absent)).json()).microsoft,false);
   await assert.rejects(()=>authRoute(new Request(origin+'/auth/microsoft/login'),absent),{code:'MICROSOFT_NOT_CONFIGURED'});
