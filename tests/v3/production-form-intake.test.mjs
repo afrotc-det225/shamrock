@@ -82,3 +82,18 @@ test('binding disabled original workbook controls is repeatable and never instal
   delete docs.front.enabled;docs.access.stateFileId='journal';
   assert.throws(()=>f.ctx.prepareProductionWorkbookControls(),/independent journals/);
 });
+
+test('the legacy standby serves the web menu and leaves all writer and scheduler callbacks inert',async()=>{
+ const source=await readFile(new URL('../../apps/google-adapter/production/LegacyStandby.gs',import.meta.url),'utf8');
+ const calls=[];
+ const menu={addItem(label,handler){calls.push([label,handler]);return menu;},addToUi(){}};
+ const ctx=vm.createContext({SpreadsheetApp:{getUi:()=>({createMenu:()=>menu})}});
+ vm.runInContext(source,ctx);
+ for(const handler of ['onAttendanceFormSubmit','onExcusalsFormSubmit','onDirectoryFormSubmit','onFrontendEdit',
+   'onBackendEdit','onExcusalsManagementEdit','sendDailyEventAttendanceNotices','sendSundayAttendanceCloseout',
+   'reconcilePendingDirectoryEdits','cleanupExpiredTransitionArchivesV2']) {
+   assert.equal(ctx[handler]({}),undefined);
+ }
+ assert.deepEqual(calls,[]);
+ ctx.onBackendOpen();assert.deepEqual(calls,[['Open SHAMROCK','openShamrockPanel']]);
+});

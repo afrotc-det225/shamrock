@@ -200,3 +200,15 @@ on each book and updates field protections. If sharing has changed, reconcile
 the pinned inventory before resuming.
 
 Use the custodian-only JSON file named `SHAMROCK production workbook controls <script ID>` for the original workbook binding. Include the separate permission configuration ID with the publisher and input configuration IDs. Run `prepareProductionWorkbookControls` while all three configurations are disabled. It verifies the installed bridge receipt, original resource IDs, independent journals and custodian ownership before saving the binding. After the protected ranges and native triggers pass verification, `resumeProductionSheetInput` resumes the previously installed input setup.
+
+At the single-writer handoff, the original bound project can use
+`apps/google-adapter/production/LegacyStandby.gs` as its index. First archive
+and compare every deployed source file, verify that the index owns every global
+entry point, and compare the complete installed handler and source inventory.
+Close original intake and hold workbook edits before substituting the index.
+Read back all project files and allow already running executions to drain.
+The installed trigger IDs and schedules survive this substitution. The standby
+menu opens the canonical site. Before D1 accepts operational writes, rollback
+consists of restoring the archived index, verifying the exact deployed files
+and trigger inventory, then restoring the prior input state. After D1 accepts
+writes, reconcile those receipts into Google before returning writer authority.
