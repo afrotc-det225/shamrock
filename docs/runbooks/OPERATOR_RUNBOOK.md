@@ -300,3 +300,15 @@ For any operational change:
 - Update the system spec if invariants changed.
 - Add a validation checklist.
 - Remove stale compatibility notes or migration instructions when the current baseline no longer supports them.
+
+## Hosted Microsoft School Login
+
+For Trine and Holy Cross web access, follow the
+[Microsoft app registration, secrets and acceptance checks](../../apps/admin/hosted/README.md#school-sign-in-google-and-microsoft).
+Configure both Microsoft credentials and required ID-token claims before release;
+then validate real school sign-ins and repeat Google login/logout checks. Preserve
+the authentication control store and existing Google secret. No Apps Script push
+or control-store schema migration is needed. A school’s consent refusal requires
+its IT administrator; do not bypass verified-email checks or rebind accounts from
+an email supplied in chat. This feature does not provide Microsoft accounts with
+Google Sheets or Google Forms access.

@@ -813,6 +813,9 @@ h1 {
   font-weight: 600;
   font-size: 14px;
 }
+.microsoft-sign-in {
+  margin-top: 12px;
+}
 .google-sign-in:hover {
   background: #143865;
 }

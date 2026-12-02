@@ -8,6 +8,17 @@ Use this file to answer: what does the feature do, where does an operator use it
 
 Internal architecture rules live in `docs/system/SYSTEM_SPEC.md`. Deployment and recovery procedures live in `docs/runbooks/OPERATOR_RUNBOOK.md`.
 
+## Web Sign-in
+
+The SHAMROCK website supports Google school sign-in and, when configured,
+Microsoft school sign-in for Trine and Holy Cross. Use the school email listed
+in SHAMROCK. Notre Dame, Saint Mary’s and Valparaiso use the Google option.
+A Microsoft account needs no separate Google account. School sign-in identifies
+the cadet; existing Directory and staff permission checks still apply. If the
+Microsoft option is unavailable, contact the SHAMROCK administrator.
+This does not change Google Sheets or Forms access. Maintainers should follow
+[Microsoft setup and validation](../../apps/admin/hosted/README.md#school-sign-in-google-and-microsoft).
+
 ## Feature Index
 
 | Feature | Primary Surfaces | Entry Points | Status |

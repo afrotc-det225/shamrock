@@ -1,12 +1,74 @@
 # SHAMROCK web application
 
-Use **https://shamrock.det225.workers.dev/** for cadets and staff. Google returns to `/auth/callback`. The same Worker serves the panel, static files and the signed `/v1/` API. Internal panel reads call the records handler in-process. Only the hourly panel cleanup is scheduled. The live Google Sheets installation remains independently operated until cutover.
+Use **https://shamrock.det225.workers.dev/** for cadets and staff. Google returns to `/auth/callback`; configured Microsoft sign-in returns to `/auth/microsoft/callback`. The same Worker serves the panel, static files and the signed `/v1/` API. Internal panel reads call the records handler in-process. Only the hourly panel cleanup is scheduled. The live Google Sheets installation remains independently operated until cutover.
 
 Use `wrangler.canonical.jsonc` as the template for the named Worker. Supply the existing private binding IDs, secrets and key IDs from the installation. Preserve the authentication Durable Object namespace, its original installation origin, and the original receipt-binding origin on upgrades. Those values identify existing sessions and receipts. The persisted command environment and generation must still match D1.
 
 The fictional regression database is reachable only with its independently verified adapter signature. It has separate credentials, storage and mail settings. Browser accounts always use the cadet database. Older Google adapter configurations keep their saved checkpoints and send signed API calls to the canonical address. Verify both signers, all signed-out denials, Google’s exact callback, the health of the existing control store, and closed write gates after deployment.
 
 The instructions below record the earlier separate-Worker installation for maintainers restoring a rehearsal. Use the configuration above for releases to the current site.
+
+## School sign-in (Google and Microsoft)
+
+Google remains at `/auth/login` and `/auth/callback`. Microsoft work/school
+accounts use `/auth/microsoft/login` and `/auth/microsoft/callback`.
+`GET /auth/providers` reports availability without returning client IDs or secrets.
+The login page shows Microsoft when both Microsoft credentials are configured;
+otherwise it explains that Microsoft access needs administrator setup.
+
+| School | Student email domain | Current provider |
+| --- | --- | --- |
+| Notre Dame | `nd.edu` | Google |
+| Saint Mary’s | `saintmarys.edu` | Google |
+| Holy Cross | `hcc-nd.edu` | Microsoft 365 |
+| Trine | `my.trine.edu` | Microsoft 365 |
+| Valparaiso | `valpo.edu` | Google |
+
+Checked against the schools’ published student technology guidance:
+[Notre Dame](https://oit.nd.edu/services/new-to-nd/),
+[Saint Mary’s](https://ask.saintmarys.edu/TDClient/277/Portal/Requests/Service/3080/Email-Gmail),
+[Holy Cross](https://www.hcc-nd.edu/provided-services/),
+[Trine](https://www.trine.edu/admission-aid/dual-enrollment/getting-started/student.aspx),
+and [Valparaiso](https://www.valpo.edu/student-life/resources/checklist/).
+These are login guidance, not provider-based grants. Either provider can verify
+an accepted school domain if a school changes its platform.
+
+Before enabling Microsoft on a release:
+
+1. Create a project-owned Microsoft Entra **Web** app registration supporting
+   accounts in **any organizational directory** (work/school accounts, not personal
+   Microsoft accounts). Register the exact redirect URI
+   `https://shamrock.det225.workers.dev/auth/microsoft/callback`.
+   For a separate staging host register that host’s exact callback independently.
+2. Add the ID-token optional claims `email` and `xms_edov` in Token configuration
+   (or the app manifest). The callback requires the boolean `xms_edov: true`;
+   it never substitutes `preferred_username`, UPN or an unverified email.
+   See Microsoft’s [optional claims reference](https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims-reference).
+3. Store `MICROSOFT_CLIENT_ID` and `MICROSOFT_CLIENT_SECRET` as private Worker
+   secrets. Preserve them on subsequent releases. Keep the existing Google secret,
+   which also seals school-session cookies. No new database migration is required.
+4. Request only `openid email profile`. No Graph, mailbox, offline or refresh-token
+   permissions are used. A university may require its administrator to approve
+   the application under its tenant consent policy; do not weaken verification
+   to bypass a refusal.
+5. After an explicitly authorized deployment, exercise a real Trine and Holy Cross
+   school login, the matching Directory profile, logout and revoked access.
+   Recheck Google login and confirm `/auth/providers` reports Microsoft available.
+   Local signed-token tests do not prove university consent or hosted login.
+
+Microsoft tokens require an RS256 signature, matching audience, exact tenant issuer,
+matching signing-key issuer, nonce, bounded age/expiry, tenant ID, immutable object
+ID and a domain-verified email in the existing school-domain allowlist. The stored
+subject is `microsoft.<tenant-id>.<object-id>` in the existing `google_sub` column;
+that legacy column is an opaque identity key. Provider-tagged state retains the
+existing browser binding, single-use callback, PKCE, limits and session protections.
+
+First login creates the same `school.<email-hash>` principal as a verified Google
+school account. It does not grant staff access, replace/reactivate a binding or
+silently link two providers to a principal. If a cadet already has a different
+subject bound to that address, a custodian must review the identity transition
+and invalidate old sessions explicitly. Privately reviewed invitations can be
+consumed by either provider only after the provider’s identity checks pass.
 
 ## Archived separate-Worker rehearsal setup
 
@@ -170,9 +232,9 @@ Both consumption fields start null. Keep the invitation count below 2,000, remov
 expired unused invitations during reviewed maintenance, and retain consumed rows
 as private enrollment evidence. No UI or public API creates invitations.
 
-The account holder uses the normal hosted Google login with only `openid email`
-consent. After signature, issuer, audience, nonce, PKCE and verified-email checks,
-the callback hashes Google's signed email claim and atomically creates the subject
+The account holder uses hosted Google login (`openid email`) or configured
+Microsoft school login (`openid email profile`). After signature, issuer, audience, nonce, PKCE and verified-email checks,
+the callback hashes the provider’s verified school/email claim and atomically creates the subject
 binding and consumes the matching unexpired invitation. No subject is inferred
 from email. An existing subject is never replaced or reactivated, and a principal
 that already has a login binding cannot acquire another through this mechanism.
@@ -258,7 +320,7 @@ not a free-tier capacity guarantee.
 
 - Public page loads the designed sign-in interface; anonymous `/api/state` and
   `/api/session` requests cannot access records or mint an authenticated session.
-- Login redirects only to Google, with the exact callback and minimal scopes.
+- Login redirects only to Google or Microsoft, with the provider-specific exact callback and minimal scopes.
   Sign in as the explicitly authorized operator. Confirm the correct principal
   appears in backend audit evidence after a fictional change.
 - An unregistered Google account is refused. Wrong nonce/audience/signature,

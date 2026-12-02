@@ -1,4 +1,5 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { verifyMicrosoftIdentity } from "./microsoft-identity.mjs";
 import {schoolWingAccess} from "./wing-access.mjs";
 import {isUnifiedSite} from "./site.mjs";
 import { HostedBackend } from "./backend.mjs";
@@ -48,6 +49,7 @@ export async function verifyGoogleIdentity(token, clientId, nonce, jwks = keys) 
     typeof payload.sub !== "string" ||
     payload.sub.length > 255 ||
     !payload.sub ||
+    payload.sub.startsWith("microsoft.") ||
     payload.nonce !== nonce ||
     payload.email_verified !== true ||
     typeof payload.exp !== "number" ||
@@ -77,6 +79,7 @@ async function resolveLoginBinding(env, identity, now) {
     "SELECT principal_id FROM identity_bindings WHERE google_sub=? AND active=1",
   ).bind(identity.subject).first();
   if (existing || !identity.emailHash) return existing;
+  // The legacy google_sub column stores opaque provider-scoped identities.
   // The two writes and readback share one control-store transaction. An invitation never
   // replaces a subject binding, reactivates one, or adds a login to a bound principal.
   const results = await env.PANEL_DB.batch([
@@ -151,11 +154,20 @@ export async function csrfCheck(request, env, bodySession) {
 export async function authRoute(
   request,
   env,
-  { fetcher = fetch, verify = verifyGoogleIdentity } = {},
+  { fetcher = fetch, verify = verifyGoogleIdentity, verifyMicrosoft = verifyMicrosoftIdentity } = {},
 ) {
   const url = new URL(request.url),
     now = Date.now();
-  if (url.pathname === "/auth/login" && request.method === "GET") {
+  const microsoft = url.pathname.startsWith("/auth/microsoft/");
+  const microsoftReady = !!(env.MICROSOFT_CLIENT_ID && env.MICROSOFT_CLIENT_SECRET);
+  if (url.pathname === "/auth/providers" && request.method === "GET")
+    return json({google:true, microsoft:microsoftReady});
+  if (microsoft && !microsoftReady)
+    throw new PanelError("MICROSOFT_NOT_CONFIGURED", "Microsoft sign-in is not configured. Contact your administrator.", 503);
+  const clientId = microsoft ? env.MICROSOFT_CLIENT_ID : env.GOOGLE_CLIENT_ID;
+  const callback = env.APP_ORIGIN + (microsoft ? "/auth/microsoft/callback" : "/auth/callback");
+  const providerLabel = microsoft ? "Microsoft" : "Google";
+  if (["/auth/login", "/auth/microsoft/login"].includes(url.pathname) && request.method === "GET") {
     const previous = cookie(request, "__Host-shamrock-v2");
     if (/^[A-Za-z0-9_-]{43}$/.test(previous)) {
       try {
@@ -189,7 +201,7 @@ export async function authRoute(
     const inserted = await env.PANEL_DB.prepare(
       "INSERT INTO oauth_states SELECT ?,?,?,?,? WHERE (SELECT COUNT(*) FROM oauth_states)<2000",
     )
-      .bind(await sha(state), await sha(browser), verifier, nonce, now + 600000)
+      .bind(await sha(state), await sha(browser), microsoft ? "microsoft:" + verifier : verifier, nonce, now + 600000)
       .run();
     if (!inserted.meta.changes)
       throw new PanelError(
@@ -197,17 +209,17 @@ export async function authRoute(
         "Sign-in is busy. Please try again later.",
         429,
       );
-    const auth = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+    const auth = new URL(microsoft ? "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize" : "https://accounts.google.com/o/oauth2/v2/auth");
     const challenge = b64(
       new Uint8Array(
         await crypto.subtle.digest("SHA-256", encoder.encode(verifier)),
       ),
     );
     auth.search = new URLSearchParams({
-      client_id: env.GOOGLE_CLIENT_ID,
-      redirect_uri: env.APP_ORIGIN + "/auth/callback",
+      client_id: clientId,
+      redirect_uri: callback,
       response_type: "code",
-      scope: "openid email",
+      scope: microsoft ? "openid email profile" : "openid email",
       state,
       nonce,
       code_challenge: challenge,
@@ -219,7 +231,7 @@ export async function authRoute(
       setCookie("__Host-shamrock-v2", "", 0),
     ]);
   }
-  if (url.pathname === "/auth/callback" && request.method === "GET") {
+  if (["/auth/callback", "/auth/microsoft/callback"].includes(url.pathname) && request.method === "GET") {
     const state = url.searchParams.get("state"),
       browser = cookie(request, "__Host-shamrock-auth-v2");
     if (
@@ -236,7 +248,7 @@ export async function authRoute(
     )
       .bind(await sha(state), await sha(browser), now)
       .first();
-    if (!saved)
+    if (!saved || saved.verifier.startsWith("microsoft:") !== microsoft)
       throw new PanelError(
         "SIGN_IN_EXPIRED",
         "Please start sign-in again.",
@@ -254,45 +266,46 @@ export async function authRoute(
         "Sign-in was not completed.",
         401,
       );
-    const response = await fetcher("https://oauth2.googleapis.com/token", {
+    const response = await fetcher(microsoft ? "https://login.microsoftonline.com/organizations/oauth2/v2.0/token" : "https://oauth2.googleapis.com/token", {
       method: "POST",
       redirect: "manual",
       signal: AbortSignal.timeout(15000),
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         code,
-        client_id: env.GOOGLE_CLIENT_ID,
-        client_secret: env.GOOGLE_CLIENT_SECRET,
-        redirect_uri: env.APP_ORIGIN + "/auth/callback",
+        client_id: clientId,
+        client_secret: microsoft ? env.MICROSOFT_CLIENT_SECRET : env.GOOGLE_CLIENT_SECRET,
+        redirect_uri: callback,
         grant_type: "authorization_code",
-        code_verifier: saved.verifier,
+        code_verifier: microsoft ? saved.verifier.slice("microsoft:".length) : saved.verifier,
       }),
     });
     if (!response.ok)
       throw new PanelError(
         "SIGN_IN_FAILED",
-        "Google sign-in did not complete. Please try again.",
+        `${providerLabel} sign-in did not complete. Please try again.`,
         401,
       );
     const tokens = await boundedJson(response, 32768);
     let identity;
     try {
-      identity = await verify(
+      identity = await (microsoft ? verifyMicrosoft : verify)(
         tokens.id_token,
-        env.GOOGLE_CLIENT_ID,
+        clientId,
         saved.nonce,
       );
+      if (microsoft) identity.emailHash = await sha(identity.schoolEmail);
     } catch {
       throw new PanelError(
         "INVALID_IDENTITY",
-        "Google sign-in could not be verified.",
+        `${providerLabel} sign-in could not be verified.`,
         401,
       );
     }
     let binding = await resolveLoginBinding(env, identity, Date.now());
     // A custodian can bind an independently confirmed Google subject for a partner school.
     // Only that existing principal may open the matching Directory record.
-    if (!identity.schoolEmail && identity.claimedSchoolEmail && binding && !binding.principal_id.startsWith("school.")) {
+    if (!microsoft && !identity.schoolEmail && identity.claimedSchoolEmail && binding && !binding.principal_id.startsWith("school.")) {
       const reviewed = await env.PANEL_DB.prepare("SELECT principal_id FROM identity_bindings WHERE google_sub=? AND active=1 AND NOT EXISTS(SELECT 1 FROM login_invitations WHERE consumed_subject=?)")
         .bind(identity.subject, identity.subject).first();
       if (reviewed?.principal_id === binding.principal_id) identity.schoolEmail = identity.claimedSchoolEmail;
@@ -314,7 +327,7 @@ export async function authRoute(
     if (!binding || (binding.principal_id.startsWith("school.") && (!identity.schoolEmail || binding.principal_id !== "school."+identity.emailHash)))
       throw new PanelError(
         "ACCESS_NOT_GRANTED",
-        identity.claimedSchoolEmail && !identity.schoolEmail ? "Ask your SHAMROCK administrator to confirm this Google account for your school address." : "This Google account does not have SHAMROCK access. Contact your administrator.",
+        identity.claimedSchoolEmail && !identity.schoolEmail ? "Ask your SHAMROCK administrator to confirm this Google account for your school address." : `This ${providerLabel} account does not have SHAMROCK access. Contact your administrator.`,
         403,
       );
     const token = random(),

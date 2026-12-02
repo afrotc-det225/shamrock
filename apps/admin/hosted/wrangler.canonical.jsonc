@@ -28,7 +28,7 @@
     "REHEARSAL_GENERATION":"1",
     "REHEARSAL_MAIL_ENABLED":"0"
   },
-  // Preserve private Google, assistant, bridge and owner-mail bindings during deployment.
+  // Preserve private Google, Microsoft (when configured), assistant, bridge and owner-mail bindings during deployment.
   "observability":{"enabled":false},
   "triggers":{"crons":["17 * * * *"]}
 }
