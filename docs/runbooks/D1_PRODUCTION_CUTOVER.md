@@ -105,3 +105,11 @@ splits photo writes at Google's ten-Drive-chip limit. Each batch records its
 checkpoint atomically in spreadsheet developer metadata. A retry resumes at the
 first missing batch. Verify all five table body hashes and the four chart specs,
 positions, source data and links through Google readback before reopening edits.
+
+If records changed after the initial production baseline, prepare a bounded
+catch-up with `createProductionIncrementalImportPlan` from the final Google
+capture under the writer fence. Record `review.googleWritersFenced` only after
+checking that fence. Bind the plan with `assertProductionIncrementalImportTarget`
+using the independent account, database ID, generation, schema and zero mail
+budget. Compare expected prior rows, run the existing evidence readback, commit
+the final batch, and verify the exact affected rows before enabling commands.

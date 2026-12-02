@@ -45,3 +45,35 @@ test('inserted or sorted source contact rows preserve existing person/manual con
 test('a changed migration ledger blocks loading and finalization',t=>{const f=fixture(t);f.db.exec("UPDATE shamrock_migrations SET sha256='unexpected' WHERE version=16");assert.throws(()=>f.batch(f.plan.initialize));assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM legacy_import_runs WHERE import_run_id='new'").get().n,0);});
 
 test('a changed role policy blocks finalization until a fresh backup is reviewed',t=>{const f=fixture(t);f.batch(f.plan.initialize);for(const s of f.plan.steps)f.batch(s.batch);f.db.exec('UPDATE permission_policy_control SET version=version+1');assert.throws(()=>f.batch(f.plan.finish));assert.equal(f.db.prepare('SELECT code FROM legacy_attendance_baselines').get().code,'A');});
+
+test('production catch-up requires a closed Google boundary and rejects a staging or open target', async t => {
+ const {productionBootstrap}=await import('../../scripts/lib/production-schema.mjs');
+ const {createProductionIncrementalImportPlan,assertProductionIncrementalImportTarget}=await import('../../scripts/lib/import-refresh.mjs');
+ const {input,old,oldSource}=fixture(t);
+ const db=new DatabaseSync(':memory:');t.after(()=>db.close());
+ const schema=await productionBootstrap(2,'b'.repeat(40));db.exec(schema.sql);
+ input.context={...input.context,environment:'production',generation:2,schemaVersion:19};
+ input.before.shamrock_migrations=db.prepare('SELECT * FROM shamrock_migrations').all();
+ assert.throws(()=>createProductionIncrementalImportPlan(input),/PRODUCTION_BOUNDARY/);
+ input.review.googleWritersFenced=true;
+ const plan=createProductionIncrementalImportPlan(input);
+ const target={name:'shamrock',environment:'production',accountId:'account',databaseId:'original'};
+ const observed={...target,generation:2,schemaVersion:19,acceptingCommands:false,notificationMode:'suppressed',dailyRecipientBudget:0};
+ assertProductionIncrementalImportTarget(plan,target,observed,plan.executionSha256);
+ assert.throws(()=>assertIncrementalImportTarget(plan,target,observed,plan.executionSha256));
+ assert.throws(()=>assertProductionIncrementalImportTarget(plan,target,{...observed,databaseId:'other'},plan.executionSha256));
+ assert.throws(()=>assertProductionIncrementalImportTarget(plan,target,{...observed,acceptingCommands:true},plan.executionSha256));
+ const f=fixture(t);
+ for(const table of ['people','events','principals','legacy_import_runs','legacy_source_occurrences','legacy_attendance_baselines']){
+   for(const original of f.db.prepare('SELECT * FROM '+table).all()){
+     const row={...original};if(row.environment){row.environment='production';row.generation=2;}
+     db.prepare('INSERT INTO '+table+' VALUES('+Object.keys(row).map(()=>'?').join(',')+')').run(...Object.values(row));
+   }
+ }
+ const batch=s=>{db.exec('BEGIN');try{for(const q of s)db.prepare(q.sql).run(...q.params);db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}};
+ batch(plan.initialize);for(const step of plan.steps)batch(step.batch);batch(plan.finish);
+ const readBatch=async ss=>ss.map(q=>db.prepare(q.sql).all(...q.params));
+ assert.equal((await verifyIncrementalImport(plan,{readBatch})).verified,true);
+ assert.equal(db.prepare('SELECT code FROM legacy_attendance_baselines WHERE baseline_id=?').get(old.baseline_id).code,'P');
+ assert.deepEqual({...db.prepare('SELECT * FROM legacy_source_occurrences WHERE import_run_id=?').get('old')},oldSource);
+});
