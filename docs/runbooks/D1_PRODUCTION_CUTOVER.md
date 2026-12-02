@@ -95,3 +95,13 @@ custodian. It checks the complete ordered item IDs and every roster-to-next-brea
 pair against the live closed Form, sets the native exits, and rereads them before
 writing its receipt. This includes the last crosstown roster before the LLAB
 branch. Independently check routing choices in the respondent view.
+
+For Main and Management, use `publishWorkbookSteps` from
+`scripts/lib/native-workbook-publisher.mjs` with the independently pinned
+spreadsheet ID, the reviewed packet digest and a live check of the editor and
+legacy-writer fence. Supply the Main identity, Main table and Dashboard requests
+in that order. Management uses the two queues' table requests. The publisher
+splits photo writes at Google's ten-Drive-chip limit. Each batch records its
+checkpoint atomically in spreadsheet developer metadata. A retry resumes at the
+first missing batch. Verify all five table body hashes and the four chart specs,
+positions, source data and links through Google readback before reopening edits.
