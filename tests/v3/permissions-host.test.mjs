@@ -76,3 +76,23 @@ test('native-only host preserves reviewed native permission setup and rejects ov
  assert.equal(f.control('setup').status,'setup-paused');assert.equal(f.control('resume').status,'ready');
  f.config.stateFileId='main';assert.throws(()=>f.control('setup'));
 });
+
+test('production binds an owner-private permission state to the exact original project',()=>{
+ const f=fixture();
+ const pin={project:'original-project',owner,keyId:'production.fixture',generation:2,permissionConfigId:'permission-config',
+  backendId:'backend',configFileId:'frontend-config',inputConfigId:'input-config',confirmationId:'confirm',
+  main:{id:'main'},excusals:{id:'excusals'}};
+ f.services.ScriptApp.getScriptId=()=>pin.project;
+ Object.assign(f.config,{environment:'production',generation:2,principalId:'service:permission-publisher',
+  resourceReview:'ORIGINAL_WORKBOOK_PERMISSIONS_REVIEWED',webOnlyEditors:['web@example.invalid']});
+ const load=()=>createPermissionContext(f.services,pin).load();
+ assert.throws(load,/custodian production project/);
+ delete f.props[HOST_PROPERTIES.config];
+ assert.throws(load,/staging permission bindings/);
+ delete f.props[PERMISSION_PROPERTIES.config];
+ Object.assign(f.state,{environment:'production',generation:2});
+ assert.equal(load().state.load().generation,2);
+ assert.throws(()=>parseNativePermissionConfig({...f.config,mainReaders:['other@example.invalid']},2,'production'),/sharing/);
+ f.config.stateFileId=pin.inputConfigId;
+ assert.throws(load,/state separate/);
+});

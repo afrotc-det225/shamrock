@@ -1,5 +1,6 @@
 export {productionFormsIntake} from '../src/forms-native.js';
 
+import {createNativePermissionRuntime} from '../src/permissions-host.js';
 import {createNativeFrontendRuntime} from '../src/frontend-runtime.js';
 import {createNativeFrontendInput, type NativeInputServices, type OriginalInputPin} from '../src/frontend-input-native.js';
 
@@ -7,7 +8,8 @@ import {createNativeFrontendInput, type NativeInputServices, type OriginalInputP
 export function productionWorkbookAdapter(services:NativeInputServices, pin:OriginalInputPin) {
   const frontend=createNativeFrontendRuntime(services, undefined, pin);
   const inputs=createNativeFrontendInput(services, frontend, pin);
-  return {publish:frontend.refresh, edit:inputs.onEdit, confirm:inputs.confirm, setup:inputs.setup.bind(inputs),
+  const permissions=createNativePermissionRuntime(services,frontend,pin);
+  return {refreshPermissions:permissions.refresh, permissionControl:permissions.applyControl, publish:frontend.refresh, edit:inputs.onEdit, confirm:inputs.confirm, setup:inputs.setup.bind(inputs),
     resume:inputs.resume.bind(inputs), flush:inputs.flush.bind(inputs)};
 }
 

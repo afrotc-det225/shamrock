@@ -66,6 +66,7 @@ export function createNativePermissionProvider(config: {
     books: PermissionBook[];
     forbiddenSpreadsheetIds: string[];
     maxMembershipMutations?: number;
+    originalSharing?: {verify():void; webOnlyEditors:readonly string[]};
 }, api: PermissionGoogleApi) {
     if (config.books.length !== 2 || new Set(config.books.map(b => b.spreadsheetId)).size !== 2 || new Set(config.books.map(b => b.kind)).size !== 2 || config.books.some(b => config.forbiddenSpreadsheetIds.includes(b.spreadsheetId)))
         fail('Permission publication requires two distinct isolated frontend books.');
@@ -98,11 +99,11 @@ export function createNativePermissionProvider(config: {
         }
     }
     function protection(book: PermissionBook, policy?: RolePermissionPolicy) {
-        const input = api.readProtectionInput(book.spreadsheetId), access = policy ? permissionPolicyAccess(book.fixedAccess, { version: 1, policyHash: '', policy }) : closed(book.fixedAccess);
+        const input = api.readProtectionInput(book.spreadsheetId), access = policy ? permissionPolicyAccess(book.fixedAccess, { version: 1, policyHash: '', policy }, config.originalSharing?.webOnlyEditors) : closed(book.fixedAccess);
         return { ...input, access };
     }
     return {
-        assertIsolation() { for (const book of config.books)
+        assertIsolation() { if (config.originalSharing) return config.originalSharing.verify(); for (const book of config.books)
             read(book); },
         fenceProvider() { for (const book of config.books) {
             const input = protection(book), plan = planFrontendProtections(input);
@@ -113,6 +114,7 @@ export function createNativePermissionProvider(config: {
             if (!verifyFrontendProtections(protection(book)).ready)
                 fail('Native protection fencing was not verified.'); },
         revokeMemberships(policy: RolePermissionPolicy): boolean {
+            if (config.originalSharing) { config.originalSharing.verify(); return true; }
             let remaining = limit;
             for (const book of config.books)
                 for (const permission of revokeList(book, policy)) {
@@ -124,8 +126,9 @@ export function createNativePermissionProvider(config: {
                 }
             return config.books.every(book => !revokeList(book, policy).length);
         },
-        assertRevocations(policy: RolePermissionPolicy) { verify(policy, false); },
+        assertRevocations(policy: RolePermissionPolicy) { if (config.originalSharing) return config.originalSharing.verify(); verify(policy, false); },
         addMemberships(policy: RolePermissionPolicy): boolean {
+            if (config.originalSharing) { config.originalSharing.verify(); return true; }
             verify(policy, false);
             let remaining = limit;
             for (const book of config.books) {
@@ -140,7 +143,7 @@ export function createNativePermissionProvider(config: {
             verify(policy, true);
             return true;
         },
-        assertMemberships(policy: RolePermissionPolicy) { verify(policy, true); },
+        assertMemberships(policy: RolePermissionPolicy) { if (config.originalSharing) return config.originalSharing.verify(); verify(policy, true); },
         applyProtections(policy: RolePermissionPolicy) { for (const book of config.books) {
             const plan = planFrontendProtections(protection(book, policy));
             if (plan.requests.length)
@@ -211,7 +214,7 @@ export function createNativePermissionApi(services: NativePermissionHttpServices
                 if (seen.has(token) || seen.size >= 10)
                     fail('Google permission pagination did not complete within its bound.');
                 seen.add(token);
-                const page = request(`${drive(id)}/permissions?pageSize=100&fields=nextPageToken,permissions(id,type,role,emailAddress,deleted,permissionDetails(inherited))${token ? `&pageToken=${encodeURIComponent(token)}` : ''}`);
+                const page = request(`${drive(id)}/permissions?supportsAllDrives=true&pageSize=100&fields=nextPageToken,permissions(id,type,role,emailAddress,deleted,permissionDetails(inherited))${token ? `&pageToken=${encodeURIComponent(token)}` : ''}`);
                 if (!Array.isArray(page.permissions) || page.permissions.length > 100 || page.nextPageToken !== undefined && typeof page.nextPageToken !== 'string')
                     fail('Google permission page was incomplete.');
                 result.push(...page.permissions);

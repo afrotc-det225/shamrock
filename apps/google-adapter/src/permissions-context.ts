@@ -4,14 +4,15 @@ import { HOST_PROPERTIES, parseStagingHostConfig } from './staging-host.js';
 import { CONFIG_FILE_ID_PROPERTY } from './staging-config.js';
 import { createPrivateCheckpoint } from './private-checkpoint.js';
 import { assertPermissionFenceClear, type PermissionRefreshState } from './permissions-refresh.js';
-import type { NativeFrontendServices } from './frontend-runtime.js';
+import type { NativeFrontendServices, OriginalFrontendPin } from './frontend-runtime.js';
 export const PERMISSION_PROPERTIES = { config: 'SHAMROCK_V3_PERMISSION_CONFIG', pause: 'SHAMROCK_V3_PERMISSION_PAUSED', claim: 'SHAMROCK_V3_PERMISSION_CLAIM', control: 'SHAMROCK_V3_PERMISSION_CONTROL_RECEIPT', setup: 'SHAMROCK_V3_PERMISSION_SETUP' } as const;
 export interface NativePermissionConfig {
     version: 1;
-    environment: 'staging';
+    environment: 'staging' | 'production';
+    webOnlyEditors?: string[];
     generation: number;
     enabled: boolean;
-    resourceReview: 'NATIVE_PERMISSION_POLICY_REVIEWED_FOR_STAGING';
+    resourceReview: 'NATIVE_PERMISSION_POLICY_REVIEWED_FOR_STAGING' | 'ORIGINAL_WORKBOOK_PERMISSIONS_REVIEWED';
     workerId: string;
     principalId: string;
     stateFileId: string;
@@ -33,11 +34,14 @@ export const permissionCanonical = (v: unknown): string => JSON.stringify(v, (_k
 const fail = (message: string): never => { throw new AdapterError('permission_configuration', message); };
 const id = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(v);
 const fileId = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9_-]{1,512}$/.test(v);
-export function parseNativePermissionConfig(value: unknown, generation: number): NativePermissionConfig {
+export function parseNativePermissionConfig(value: unknown, generation: number, environment: 'staging' | 'production' = 'staging'): NativePermissionConfig {
     const c = value as NativePermissionConfig;
-    if (!c || Object.keys(c).some(k => !['version', 'environment', 'generation', 'enabled', 'resourceReview', 'workerId', 'principalId', 'stateFileId', 'mainReaders', 'excusalReaders', 'forbiddenSpreadsheetIds', 'controlRequest'].includes(k)) || c.version !== 1 || c.environment !== 'staging' || c.generation !== generation || typeof c.enabled !== 'boolean' || c.resourceReview !== 'NATIVE_PERMISSION_POLICY_REVIEWED_FOR_STAGING' || !id(c.workerId) || !id(c.principalId) || !fileId(c.stateFileId))
+    if (!c || Object.keys(c).some(k => !['version', 'environment', 'generation', 'enabled', 'resourceReview', 'workerId', 'principalId', 'stateFileId', 'mainReaders', 'excusalReaders', 'forbiddenSpreadsheetIds', 'controlRequest', ...(environment === 'production' ? ['webOnlyEditors'] : [])].includes(k)) || c.version !== 1 || c.environment !== environment || c.generation !== generation || typeof c.enabled !== 'boolean' || c.resourceReview !== (environment === 'production' ? 'ORIGINAL_WORKBOOK_PERMISSIONS_REVIEWED' : 'NATIVE_PERMISSION_POLICY_REVIEWED_FOR_STAGING') || !id(c.workerId) || !id(c.principalId) || !fileId(c.stateFileId))
         fail('Use a reviewed isolated permission configuration.');
-    for (const entries of [c.mainReaders, c.excusalReaders])
+    if (environment === 'production' && (c.principalId !== 'service:permission-publisher' ||
+        c.mainReaders?.length || c.excusalReaders?.length || !Array.isArray(c.webOnlyEditors)))
+        fail('Original workbook sharing must be preserved.');
+    for (const entries of [c.mainReaders, c.excusalReaders, c.webOnlyEditors ?? []])
         if (!Array.isArray(entries) || entries.length > 500 || new Set(entries).size !== entries.length || entries.some(e => typeof e !== 'string' || e !== e.trim().toLowerCase() || !/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(e)))
             fail('Use bounded, explicit named viewer lists.');
     if (!Array.isArray(c.forbiddenSpreadsheetIds) || c.forbiddenSpreadsheetIds.length > 50 || c.forbiddenSpreadsheetIds.some(v => !fileId(v)))
@@ -51,7 +55,7 @@ export function parseNativePermissionConfig(value: unknown, generation: number):
     }
     return c;
 }
-export function createPermissionContext(services: NativeFrontendServices) {
+export function createPermissionContext(services: NativeFrontendServices, original?: OriginalFrontendPin) {
     const props = services.PropertiesService.getScriptProperties();
     function api(url: string, body?: unknown): any {
         const response = services.UrlFetchApp.fetch(url, { method: body === undefined ? 'get' : 'patch', headers: { Authorization: `Bearer ${services.ScriptApp.getOAuthToken()}` }, ...(body === undefined ? {} : { contentType: 'application/json', payload: permissionCanonical(body) }), muteHttpExceptions: true, followRedirects: false, validateHttpsCertificates: true });
@@ -80,13 +84,18 @@ export function createPermissionContext(services: NativeFrontendServices) {
     let cached: ReturnType<typeof load> | undefined;
     function load() {
         const raw = props.getProperty(HOST_PROPERTIES.config);
-        if (!raw)
-            return undefined;
-        const host = parseStagingHostConfig(JSON.parse(raw)), owner = services.Session.getEffectiveUser().getEmail().trim().toLowerCase();
+        if (original && (!original.project || services.ScriptApp.getScriptId?.() !== original.project || raw))
+            fail('Use the custodian production project for original workbook permissions.');
+        if (original ? !original.permissionConfigId : !raw) return undefined;
+        const host = original ? {environment:'production' as const, generation:original.generation,
+            keyId:original.keyId, workerOrigin:'https://shamrock.det225.workers.dev', expectedAutomationEmail:original.owner}
+            : parseStagingHostConfig(JSON.parse(raw!)), owner = services.Session.getEffectiveUser().getEmail().trim().toLowerCase();
         if (owner !== host.expectedAutomationEmail)
             fail('Use the configured automation identity.');
-        let binding: any = props.getProperty(PERMISSION_PROPERTIES.config);
+        let binding: any = original ? {version:1,configFileId:original.permissionConfigId} : props.getProperty(PERMISSION_PROPERTIES.config);
         const rootId = props.getProperty(CONFIG_FILE_ID_PROPERTY);
+        if (original && (rootId || props.getProperty(PERMISSION_PROPERTIES.config)))
+            fail('Keep staging permission bindings out of the production project.');
         if (!binding && rootId)
             binding = readPrivate(rootId, owner).value[PERMISSION_PROPERTIES.config];
         if (!binding)
@@ -95,7 +104,8 @@ export function createPermissionContext(services: NativeFrontendServices) {
             binding = JSON.parse(binding);
         if (binding.version !== 1 || !fileId(binding.configFileId) || binding.configFileId === rootId)
             fail('Bind a separate owner-private permission configuration file.');
-        const config = parseNativePermissionConfig(readPrivate(binding.configFileId, owner).value, host.generation);
+        const config = parseNativePermissionConfig(readPrivate(binding.configFileId, owner).value, host.generation, host.environment);
+        if (original && [original.backendId,original.configFileId,original.main.id,original.excusals.id,original.inputConfigId,original.confirmationId].some(id => id === binding.configFileId || id === config.stateFileId)) fail('Keep production permission state separate.');
         if ([rootId, binding.configFileId].includes(config.stateFileId))
             fail('Permission state must be a separate private file.');
         const state = createPrivateCheckpoint<PermissionRefreshState>({
@@ -105,7 +115,7 @@ export function createPermissionContext(services: NativeFrontendServices) {
             validate(value) { const v = value as PermissionRefreshState & {
                 environment: string;
                 generation: number;
-            }; if (v.version !== 1 || v.environment !== 'staging' || v.generation !== config.generation)
+            }; if (v.version !== 1 || v.environment !== host.environment || v.generation !== config.generation)
                 fail('The permission checkpoint belongs to another generation.'); return v; }, digest: permissionCanonical
         });
         return { config, host, owner, state, readPrivate: (id: string) => readPrivate(id, owner).value };

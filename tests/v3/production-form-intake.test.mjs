@@ -55,3 +55,30 @@ test('a checkbox roster submits at the following break, including before an unre
   const exits = Array.from(ctx.productionRosterExits_(items), e => [e.section,e.boundary.getId()]);
   assert.deepEqual(exits, [[2,4]]);
 });
+
+test('binding disabled original workbook controls is repeatable and never installs a second writer',()=>{
+  const f=fixture();
+  const owner='custodian@example.invalid', bridge={project:'project',generation:2,keyId:'production.fixture'};
+  const pin={...bridge,owner,backendId:'back',main:{id:'main'},excusals:{id:'manage'},configFileId:'front',
+    inputConfigId:'input',permissionConfigId:'access',confirmationId:'confirm'};
+  const docs={control:pin,front:{main:{spreadsheetId:'main'},supplemental:{excusals:{spreadsheetId:'manage'}},stateFileId:'state'},
+    input:{confirmation:{formId:'confirm'},journalFileId:'journal'},access:{resourceReview:'ORIGINAL_WORKBOOK_PERMISSIONS_REVIEWED',stateFileId:'policy'}};
+  const user={getEmail:()=>owner};
+  const file=id=>({getId:()=>id,isTrashed:()=>false,getMimeType:()=>'application/json',getSize:()=>1024,
+    getOwner:()=>user,getSharingAccess:()=>'private',getViewers:()=>[],getEditors:()=>[],
+    getBlob:()=>({getDataAsString:()=>JSON.stringify(id==='control'?pin:{environment:'production',generation:2,enabled:false,...docs[id]})})});
+  const lookup=f.ctx.DriveApp.getFilesByName;
+  f.ctx.DriveApp.getFilesByName=name=>{
+    if(!name.includes('workbook controls'))return lookup(name);
+    let available=true;return {hasNext:()=>available,next:()=>{available=false;return file('control');}};
+  };
+  f.ctx.DriveApp.getFileById=file;
+  f.properties.set('production.bridgeReceipt',JSON.stringify(bridge));
+  f.ctx.prepareProductionWorkbookControls();f.ctx.prepareProductionWorkbookControls();
+  assert.deepEqual(JSON.parse(f.properties.get('production.workbooks')),pin);
+  assert.equal(f.triggers.length,0);
+  assert.equal(f.properties.size,2);
+  docs.front.enabled=true;assert.throws(()=>f.ctx.prepareProductionWorkbookControls(),/disabled/);
+  delete docs.front.enabled;docs.access.stateFileId='journal';
+  assert.throws(()=>f.ctx.prepareProductionWorkbookControls(),/independent journals/);
+});

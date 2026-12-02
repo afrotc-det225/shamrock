@@ -183,3 +183,20 @@ the transfer. Verify the receipt and permanently remove the transferred file.
 When adopting ordinary Form refreshes, enable publication only on the verified
 production dispatch binding. The refresh records each original's prior intake
 state before it closes the Forms and updates their choices.
+
+Preserve the reviewed Drive sharing on both originals, including direct Flight
+reader grants on Excusals Management and inherited Main grants. A workbook reader
+can view both Squadron tabs. The signed web view limits a Flight officer to
+their Flight. Native field protection and D1 command authority control decisions.
+
+Bind a separate owner-private production permission configuration and checkpoint
+through `production.workbooks.permissionConfigId`. Set its resource review to
+`ORIGINAL_WORKBOOK_PERMISSIONS_REVIEWED` and leave both file reader lists empty.
+List school addresses that use web-only editing in `webOnlyEditors`.
+Run `applyProductionPermissionControl` for the reviewed setup, resume and
+policy command. Schedule `refreshProductionPermissions` in the dedicated
+project. The production publisher verifies the complete approved Drive sharing
+on each book and updates field protections. If sharing has changed, reconcile
+the pinned inventory before resuming.
+
+Use the custodian-only JSON file named `SHAMROCK production workbook controls <script ID>` for the original workbook binding. Include the separate permission configuration ID with the publisher and input configuration IDs. Run `prepareProductionWorkbookControls` while all three configurations are disabled. It verifies the installed bridge receipt, original resource IDs, independent journals and custodian ownership before saving the binding. After the protected ranges and native triggers pass verification, `resumeProductionSheetInput` resumes the previously installed input setup.

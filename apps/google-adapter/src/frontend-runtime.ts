@@ -630,10 +630,13 @@ export interface NativeFrontendInputSession {
   fence(): void; restore(): void;
   /** Verified field mapping reused under the held native lock for permission fencing. */
   protectionInput?(spreadsheetId:string):FrontendProtectionInput;
+  verifyOriginalSharing?(): void;
 }
 export interface OriginalFrontendPin {
   project: string; owner: string; generation: number; keyId: string; configFileId: string; backendId: string;
   main: OriginalWorkbookPin; excusals: OriginalWorkbookPin;
+  permissionConfigId?: string;
+  inputConfigId?: string; confirmationId?: string;
 }
 
 export interface NativeFrontendServices {
@@ -778,7 +781,7 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
     assertClosedPublicationBook({ spreadsheetId: book.spreadsheetId, expectedTitle: book.expectedTitle, access: book.access, owner, read: api });
   }
   function refresh(inputOperation?: (session: NativeFrontendInputSession) => unknown, allowPausedInput = false, permissionRepair = false, window?: ClosedPublicationWindow) {
-    if (original && (permissionRepair || window)) fail('frontend_configuration','The original workbooks use their reviewed access policy.');
+    if (original && (window || permissionRepair && !original.permissionConfigId)) fail('frontend_configuration','The original workbooks use their reviewed access policy.');
     const loaded = configuration();
     if (!inputOperation && properties.getProperty(INPUT_REORDER_PROPERTY) !== null) return { status: 'maintenance-paused' as const };
     // Only explicit input setup/control may inspect a disabled publisher. Ordinary
@@ -802,10 +805,10 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
       if (!available.acceptingCommands) return {status:'disabled' as const};
       if (!services.scheduled.reconcile && !properties.getProperty(FRONTEND_PROPERTIES.claim) && !available.frontendPending && !available.frontendLeased) return {status:'idle' as const};
     }
-    const permissionContext=createPermissionContext(services), permissionConfiguration=permissionContext.load();
+    const permissionContext=createPermissionContext(services,original), permissionConfiguration=permissionContext.load();
     if(!permissionRepair && !window)assertPermissionFenceClear(properties);
     const appliedPermissions=permissionRepair || window?undefined:permissionContext.applied();
-    if(appliedPermissions){config.access=permissionPolicyAccess(config.access,appliedPermissions);if(supplemental)supplemental.excusals.access=permissionPolicyAccess(supplemental.excusals.access,appliedPermissions);}
+    if(appliedPermissions){config.access=permissionPolicyAccess(config.access,appliedPermissions,permissionConfiguration?.config.webOnlyEditors);if(supplemental)supplemental.excusals.access=permissionPolicyAccess(supplemental.excusals.access,appliedPermissions,permissionConfiguration?.config.webOnlyEditors);}
     const nativePermissionApi=createNativePermissionApi(services,()=>fail('frontend_permissions','A permission repair session is required.'));
     function inspectFrontendBook(bookId:string,editors:string[],kind:'main'|'excusals'){
       if (original) return inspectOriginalWorkbook(kind === 'main' ? original.main : original.excusals, api, signer.sha256);
@@ -1156,6 +1159,10 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
         if (runtime.claimStore.load() || state.pending) fail('frontend_input_fenced', 'Finish the retained publication before processing spreadsheet input.');
         runtime.refreshReads?.(); if(!permissionRepair)assertInputSessionPolicy(runtime,allowPausedInput);
         return inputOperation({config, automationEmail: host.expectedAutomationEmail, adapter: runtime.config, signer, transport: runtime.transport, nowSeconds: now, state,
+          ...(original ? {verifyOriginalSharing() {
+            inspectOriginalWorkbook(original.main, api, signer.sha256);
+            inspectOriginalWorkbook(original.excusals, api, signer.sha256);
+          }} : {}),
           ...{protectionInput:(bookId:string)=>{invalidateReads();if(bookId===config.main.spreadsheetId)return protectionInput(false);if(supplemental&&bookId===supplemental.excusals.spreadsheetId)return excusalProtectionInput(false);return fail('frontend_permissions','Unknown permission workbook.');}},
           read: (surface,fresh,includeNotes) => {
             if(fresh)invalidateReads();

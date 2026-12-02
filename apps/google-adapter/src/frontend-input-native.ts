@@ -75,7 +75,7 @@ export function createNativeFrontendInput(services:NativeInputServices,frontend=
     let raw:any=original?{configFileId:original.inputConfigId}:properties.getProperty(INPUT_PROPERTIES.config);if(!raw){const id=properties.getProperty(CONFIG_FILE_ID_PROPERTY);if(id)raw=privateRead(id,owner)[INPUT_PROPERTIES.config];}if(!raw)return undefined;
     const doc=typeof raw==='string'?JSON.parse(raw):raw,config=(doc.configFileId?privateRead(doc.configFileId,owner):doc) as NativeInputConfig;
     if(original&&(config.retention||config.controlRequest||!original.confirmationTitle||config.confirmation?.formId!==original.confirmationId
-      ||config.confirmation?.expectedTitle!==original.confirmationTitle||[original.configFileId,original.inputConfigId,original.backendId,original.main.id,original.excusals.id].includes(config.journalFileId)))
+      ||config.confirmation?.expectedTitle!==original.confirmationTitle||[original.configFileId,original.inputConfigId,original.backendId,original.main.id,original.excusals.id,original.permissionConfigId].includes(config.journalFileId)))
       fail('input_configuration','The original input configuration differs from the reviewed resources.');
     if(config.version!==1||config.environment!==host.environment||config.generation!==host.generation||config.resourceReview!==(original?'ORIGINAL_INPUT_SURFACES_REVIEWED_FOR_PRODUCTION':'EXISTING_INPUT_SURFACES_REVIEWED_FOR_STAGING')||typeof config.enabled!=='boolean'
       ||!Array.isArray(config.surfaces)||config.surfaces.length!==5||new Set(config.surfaces.map(s=>s.surface)).size!==5||config.surfaces.some(s=>!['directory','leadership','attendance','blue','gold'].includes(s.surface))
@@ -178,7 +178,7 @@ export function createNativeFrontendInput(services:NativeInputServices,frontend=
     }
     if(requests.length)api(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(binding.spreadsheetId)}:batchUpdate`,{requests});
   }
-  function trustedPrincipals(ctx:NonNullable<ReturnType<typeof context>>){const applied=createPermissionContext(services).applied();if(applied)ctx.config.principals=applied.policy.accounts.filter(a=>a.active).map(a=>({email:a.email,principalId:a.principalId,...(a.personId?{personId:a.personId}:{})}));}
+  function trustedPrincipals(ctx:NonNullable<ReturnType<typeof context>>){const applied=createPermissionContext(services,original).applied();if(applied)ctx.config.principals=applied.policy.accounts.filter(a=>a.active).map(a=>({email:a.email,principalId:a.principalId,...(a.personId?{personId:a.personId}:{})}));}
   function checkSession(ctx:NonNullable<ReturnType<typeof context>>,session:NativeFrontendInputSession){
     trustedPrincipals(ctx);
     if(session.config.environment!==ctx.config.environment||session.config.generation!==ctx.config.generation||session.automationEmail!==ctx.owner)fail('input_configuration','Input and frontend generations must agree.');
@@ -190,7 +190,7 @@ export function createNativeFrontendInput(services:NativeInputServices,frontend=
   const idleMarker=(ctx:NonNullable<ReturnType<typeof context>>)=>'idle:'+ctx.signer.sha256(inputCanonical([ctx.config.generation,ctx.config.journalFileId]));
   function finish(ctx:NonNullable<ReturnType<typeof context>>,io:InputJournalPorts){if(ctx.retention)compactInputJournal(io,ctx.retention);work(Object.values(io.journal.entries).some(e=>!e.superseded&&e.commands.some(c=>c.status==='queued'||c.status==='committed'&&!c.applied)||e.superseded&&!e.supersededApplied)?'pending':idleMarker(ctx));}
   function ports(ctx:NonNullable<ReturnType<typeof context>>,session:NativeFrontendInputSession):InputJournalPorts{
-    const store=ctx.journal(),journal=store.load();return{journal,state:session.state,saveJournal:value=>{work();store.save(value);},saveState:value=>session.save(value),sha256:text=>ctx.signer.sha256(text),...(ctx.retention?{archivedReceiptHash:(id:string)=>archivedInputReceipt(ctx.retention!,id)}:{}),send:(path,command)=>{const response=ctx.request(path,command);return !original&&response.status===409&&response.body?.error?.code==='PERMISSION_FENCE_REQUIRED'?createNativePermissionRuntime(services,frontend).submit(command,session) as ReturnType<typeof ctx.request>:response;},stillVisible(edit,drafts){
+    const store=ctx.journal(),journal=store.load();return{journal,state:session.state,saveJournal:value=>{work();store.save(value);},saveState:value=>session.save(value),sha256:text=>ctx.signer.sha256(text),...(ctx.retention?{archivedReceiptHash:(id:string)=>archivedInputReceipt(ctx.retention!,id)}:{}),send:(path,command)=>{const response=ctx.request(path,command);return (!original||original.permissionConfigId)&&response.status===409&&response.body?.error?.code==='PERMISSION_FENCE_REQUIRED'?createNativePermissionRuntime(services,frontend,original).submit(command,session) as ReturnType<typeof ctx.request>:response;},stillVisible(edit,drafts){
       const read=session.read(edit.surface,true),table=inputSurfaceState(session.state,edit.surface);assertImmutableInputSlots(table.baseline,read,edit.surface);return drafts.every(d=>{const row=table.baseline.slots?.keys.indexOf(d.key),column=read.headers.indexOf(d.header);return row!==undefined&&row>=0&&column>=0&&inputCanonical(nativeInputValue(read.rows[row]?.[column]))===inputCanonical(d.value);});
     }};
   }

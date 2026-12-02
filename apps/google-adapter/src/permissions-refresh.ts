@@ -186,10 +186,13 @@ export function runPermissionRefresh(p: PermissionRefreshPorts): 'paused' | 'bus
     }
 }
 /** Static explicit support grants stay explicit; derived Leadership and commander grants are replaced. */
-export function permissionPolicyAccess(fixed: FrontendProtectionAccess, applied: AppliedPermissionPolicy): FrontendProtectionAccess {
+export function permissionPolicyAccess(fixed: FrontendProtectionAccess, applied: AppliedPermissionPolicy, webOnlyEditors: readonly string[] = []): FrontendProtectionAccess {
     if (applied.policy.policyVersion !== 'det225-leadership-permissions-v1')
         fail('Unsupported trusted access policy.');
-    return { ...fixed, permissionManagers: [...applied.policy.google.permissionManagers], leadershipEditors: [...applied.policy.google.leadershipEditors], attendanceEditors: [...applied.policy.google.attendanceEditors], squadronCommanders: copy(applied.policy.google.squadronCommanders) };
+    const permitted = (address: string) => !webOnlyEditors.includes(address.toLowerCase());
+    return { ...fixed, supportEditors:fixed.supportEditors.filter(permitted), directoryEditors:fixed.directoryEditors.filter(permitted),
+        permissionManagers: applied.policy.google.permissionManagers.filter(permitted), leadershipEditors: applied.policy.google.leadershipEditors.filter(permitted),
+        attendanceEditors: applied.policy.google.attendanceEditors.filter(permitted), squadronCommanders: copy(applied.policy.google.squadronCommanders.filter(c=>permitted(c.email))) };
 }
 /** Used by BOTH native inputs and the frontend publisher, including setup-only mode. */
 export function assertPermissionFenceClear(properties: {

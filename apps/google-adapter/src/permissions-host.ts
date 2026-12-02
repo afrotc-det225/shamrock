@@ -5,7 +5,7 @@ import { AdapterError } from './index.js';
 import { createGoogleSigner } from './apps-script.js';
 import { parseAdminCommand } from '../../../packages/domain/src/admin.js';
 import { HOST_PROPERTIES } from './staging-host.js';
-import { createNativeFrontendRuntime, type NativeFrontendServices, type NativeFrontendInputSession } from './frontend-runtime.js';
+import { createNativeFrontendRuntime, type NativeFrontendServices, type NativeFrontendInputSession, type OriginalFrontendPin } from './frontend-runtime.js';
 import { createPermissionContext, PERMISSION_PROPERTIES, permissionCanonical } from './permissions-context.js';
 import { createNativePermissionApi, createNativePermissionProvider, type PermissionBook } from './permissions-native.js';
 import { PERMISSION_FENCE_PROPERTY, runPermissionRefresh, type PermissionClaim, type PermissionRefreshState } from './permissions-refresh.js';
@@ -22,8 +22,8 @@ type Change = {
 type State = PermissionRefreshState & {
     pendingChange?: Change;
 };
-export function createNativePermissionRuntime(services: NativeFrontendServices, frontend = createNativeFrontendRuntime(services)) {
-    const props = services.PropertiesService.getScriptProperties(), context = createPermissionContext(services), now = services.nowSeconds ?? (() => Math.floor(Date.now() / 1000));
+export function createNativePermissionRuntime(services: NativeFrontendServices, frontend = createNativeFrontendRuntime(services), original?: OriginalFrontendPin) {
+    const props = services.PropertiesService.getScriptProperties(), context = createPermissionContext(services,original), now = services.nowSeconds ?? (() => Math.floor(Date.now() / 1000));
     function pause() { props.setProperty(PERMISSION_PROPERTIES.pause, 'true'); if (props.getProperty(PERMISSION_PROPERTIES.pause) !== 'true')
         fail('Permission processing could not be paused.'); return { status: 'paused' }; }
     function load() {
@@ -48,7 +48,7 @@ export function createNativePermissionRuntime(services: NativeFrontendServices, 
             }
             return { status: response.getResponseCode(), body: result };
         }
-        const base = { environment: 'staging', generation: c.config.generation, principalId: c.config.principalId };
+        const base = { environment: c.config.environment, generation: c.config.generation, principalId: c.config.principalId };
         function rpc(action: string, extra: Record<string, unknown> = {}) { const result = request(`/v1/admin/permissions/${action}`, { ...base, ...extra }); if (result.status !== 200)
             fail(`Permission operation failed (${result.body?.error?.code ?? result.status}); retain the access fence for review.`); return result.body; }
         return { ...c, signer, request, rpc };
@@ -63,11 +63,16 @@ export function createNativePermissionRuntime(services: NativeFrontendServices, 
         if (!session.protectionInput || !session.config.supplemental?.enabled || session.config.generation !== c.config.generation || session.automationEmail !== c.owner)
             fail('A complete isolated permission repair session is required.');
         const books: PermissionBook[] = [{ spreadsheetId: session.config.main.spreadsheetId, kind: 'main', fixedReaders: c.config.mainReaders, fixedAccess: session.config.access }, { spreadsheetId: session.config.supplemental.excusals.spreadsheetId, kind: 'excusals', fixedReaders: c.config.excusalReaders, fixedAccess: session.config.supplemental.excusals.access }];
-        if (books.some(b => [c.config.stateFileId, session.config.stateFileId, ...stagingTransportSpreadsheetIds(c.host)].includes(b.spreadsheetId)))
+        if (c.config.stateFileId === session.config.stateFileId)
+            fail('Keep permission state separate from the frontend checkpoint.');
+        if (books.some(b => [c.config.stateFileId, session.config.stateFileId, ...(c.host.environment==='staging'?stagingTransportSpreadsheetIds(c.host):[original!.backendId])].includes(b.spreadsheetId)))
             fail('Permission books overlap private state or transport storage.');
         const api = createNativePermissionApi(services, id => { const input = session.protectionInput!(id); if (!input.metadata.sheets)
             fail('Complete native protection metadata is required.'); return { metadata: { sheets: input.metadata.sheets }, surfaces: [...input.surfaces] }; });
-        return { api, books, native: createNativePermissionProvider({ books, forbiddenSpreadsheetIds: c.config.forbiddenSpreadsheetIds }, api) };
+        if (original && (!session.verifyOriginalSharing || session.config.main.spreadsheetId!==original.main.id || session.config.supplemental.excusals.spreadsheetId!==original.excusals.id))
+            fail('Verify the original workbook bindings before applying field access.');
+        const originalSharing = original ? {verify:session.verifyOriginalSharing!,webOnlyEditors:c.config.webOnlyEditors!} : undefined;
+        return { api, books, native: createNativePermissionProvider({ books, forbiddenSpreadsheetIds: c.config.forbiddenSpreadsheetIds, originalSharing }, api) };
     }
     function setupFingerprint(c: NonNullable<ReturnType<typeof load>>, books: PermissionBook[]) { const { enabled, controlRequest, ...binding } = c.config; return c.signer.sha256(permissionCanonical({ binding, books })); }
     function submitInSession(command: unknown, session: NativeFrontendInputSession, controlHash?: string) {
@@ -75,7 +80,7 @@ export function createNativePermissionRuntime(services: NativeFrontendServices, 
         if (!c?.config.enabled)
             fail('Enable only a reviewed native permission configuration.');
         const raw = command as any;
-        if (!raw || raw.environment !== 'staging' || raw.generation !== c.config.generation)
+        if (!raw || raw.environment !== c.config.environment || raw.generation !== c.config.generation)
             fail('The reviewed command belongs to another environment.');
         const path = typeof raw.operation === 'string' ? (raw.operation.startsWith('transition.') ? '/v1/admin/transitions/commands' : '/v1/admin/commands') : '/v1/admin/permissions/commands';
         // A known receipt is read/re-authorized before repeating any provider preparation.

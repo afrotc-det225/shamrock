@@ -4,7 +4,7 @@ import {createNativePermissionProvider,resolveAppliedPermissionIdentity} from '.
 import {runPermissionRefresh,assertPermissionFenceClear} from '../../.build/v3/apps/google-adapter/src/permissions-refresh.js';
 const policy=()=>({policyVersion:'det225-leadership-permissions-v1',members:[],accounts:[{principalId:'cadet',personId:'person',email:'cadet@example.invalid',active:true}],accessGrants:[],adminGrants:[],google:{permissionManagers:['manager@example.invalid'],leadershipEditors:['leader@example.invalid'],attendanceEditors:['leader@example.invalid'],squadronCommanders:[{squadronId:'blue',email:'blue@example.invalid'}],excusalViewers:['leader@example.invalid']},diagnostics:[]});
 const access={ownerEmail:'owner@example.invalid',automationEmail:'owner@example.invalid',supportEditors:[],directoryEditors:[],leadershipEditors:[],attendanceEditors:[],squadronCommanders:[]};
-function providerFixture(limit=25){
+function providerFixture(limit=25,originalSharing){
  let seq=1;const calls=[],books=['main','excusals'].map(kind=>({spreadsheetId:kind,kind,fixedReaders:[],fixedAccess:access}));
  const permissions=Object.fromEntries(books.map(b=>[b.kind,[{id:'owner',role:'owner',type:'user',emailAddress:access.ownerEmail},{id:'old',role:'writer',type:'user',emailAddress:'old@example.invalid'}]]));
  const sheets=Object.fromEntries(books.map(b=>[b.kind,[{properties:{sheetId:1,gridProperties:{rowCount:20,columnCount:5}},protectedRanges:[]}]]));
@@ -12,7 +12,7 @@ function providerFixture(limit=25){
  batchUpdate(id,requests){calls.push(['protect',id]);for(const r of requests){if(r.addProtectedRange)sheets[id][0].protectedRanges.push({...structuredClone(r.addProtectedRange.protectedRange),protectedRangeId:seq++});else if(r.updateProtectedRange){const p=r.updateProtectedRange.protectedRange;Object.assign(sheets[id][0].protectedRanges.find(x=>x.protectedRangeId===p.protectedRangeId),structuredClone(p));}else if(r.deleteProtectedRange)sheets[id][0].protectedRanges=sheets[id][0].protectedRanges.filter(x=>x.protectedRangeId!==r.deleteProtectedRange.protectedRangeId);else assert.fail('Unexpected native request');}},
  deletePermission(id,pid){calls.push(['delete',id,pid]);permissions[id]=permissions[id].filter(p=>p.id!==pid);},
  createPermission(id,value,notify){assert.equal(notify,false);calls.push(['add',id,value.emailAddress]);permissions[id].push({id:`added-${seq++}`,...value});}};
- return {provider:createNativePermissionProvider({books,forbiddenSpreadsheetIds:['production'],maxMembershipMutations:limit},api),api,permissions,calls,books};
+ return {provider:createNativePermissionProvider({books,forbiddenSpreadsheetIds:['production'],originalSharing,maxMembershipMutations:limit},api),api,permissions,calls,books,sheets};
 }
 test('native provider revokes obsolete named/broad membership before additions and verifies exact field protections',()=>{
  const f=providerFixture();f.permissions.main.push({id:'public',role:'reader',type:'anyone'});f.provider.assertIsolation();f.provider.fenceProvider();f.provider.assertProviderFenced();
@@ -58,4 +58,25 @@ test('public API adapter collects every permission page and disables invitations
  const api=createNativePermissionApi(services,()=>{throw new Error('not called');});assert.deepEqual(api.readPermissions('fictional-book').map(p=>p.id),['first','second']);assert.equal(calls.length,2);assert.ok(calls[1].url.includes('pageToken=second'));
  api.createPermission('fictional-book',{type:'user',role:'reader',emailAddress:'viewer@example.invalid'},false);assert.ok(calls.at(-1).url.includes('sendNotificationEmail=false'));
  assert.throws(()=>api.createPermission('fictional-book',{type:'user',role:'reader',emailAddress:'viewer@example.invalid'},true),/disabled/);
+});
+
+test('original workbook permissions preserve direct and inherited readers while applying only eligible field editors',()=>{
+ const verified=[];
+ let drift=false;
+ const fixture=providerFixture(25,{verify(){assert(!drift,'sharing changed');verified.push(true);},webOnlyEditors:['leader@example.invalid']});
+ fixture.permissions.excusals.push({id:'flight-reader',type:'user',role:'reader',emailAddress:'leader@example.invalid'});
+ fixture.permissions.main.push({id:'shared',type:'user',role:'fileOrganizer',permissionDetails:[{inherited:true}]});
+ const before=structuredClone(fixture.permissions);
+ const p=fixture.provider;
+ p.assertIsolation();p.fenceProvider();p.assertProviderFenced();
+ assert.equal(p.revokeMemberships(policy()),true);p.assertRevocations(policy());
+ assert.equal(p.addMemberships(policy()),true);p.assertMemberships(policy());
+ p.applyProtections(policy());p.assertProtections(policy());
+ assert.deepEqual(fixture.permissions,before);
+ assert(fixture.calls.every(c=>c[0]==='protect'));
+ assert(!JSON.stringify(fixture.sheets.main[0].protectedRanges).includes('leader@example.invalid'));
+ assert(JSON.stringify(fixture.sheets.excusals[0].protectedRanges).includes('blue@example.invalid'));
+ assert(verified.length>=5);
+ drift=true;
+ assert.throws(()=>p.assertMemberships(policy()),/sharing changed/);
 });

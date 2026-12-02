@@ -217,6 +217,53 @@ function retryProductionIntake() {
   if(errors) throw Error('Production intake retained responses for another attempt.');
 }
 
+// Install only the disabled workbook configuration. The original writer is
+// still authoritative until the separate production handoff.
+function prepareProductionWorkbookControls() {
+  const {project, account, config} = productionOwner_();
+  const properties = PropertiesService.getScriptProperties();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const files = DriveApp.getFilesByName('SHAMROCK production workbook controls ' + project);
+    if (!files.hasNext()) throw Error('The reviewed workbook configuration is missing.');
+    const bound = files.next();
+    if (files.hasNext()) throw Error('The reviewed workbook configuration is ambiguous.');
+    function readPrivate(file) {
+      if (file.isTrashed() || file.getMimeType() !== 'application/json' || file.getSize() > 65536 ||
+          file.getOwner()?.getEmail() !== account || file.getSharingAccess() !== DriveApp.Access.PRIVATE ||
+          file.getViewers().length || file.getEditors().some(user => user.getEmail() !== account))
+        throw Error('Use only the custodian-private workbook configuration.');
+      return JSON.parse(file.getBlob().getDataAsString());
+    }
+    const pin = readPrivate(bound);
+    const bridge = JSON.parse(properties.getProperty('production.bridgeReceipt') || 'null');
+    if (!bridge || pin.project !== project || pin.owner !== account || bridge.project !== project ||
+        pin.generation !== bridge.generation || pin.keyId !== bridge.keyId || pin.backendId !== config.backendId ||
+        pin.main?.id !== config.mainId || pin.excusals?.id !== config.managementId)
+      throw Error('The workbook configuration differs from the original resource bindings.');
+    const ids = [bound.getId(),pin.configFileId,pin.inputConfigId,pin.permissionConfigId,pin.confirmationId,
+      config.mainId,config.managementId,config.backendId,...Object.values(config.forms)];
+    if (ids.some(id => typeof id !== 'string' || !/^[\w-]+$/.test(id)) || new Set(ids).size !== ids.length)
+      throw Error('Each original resource and private control needs its own binding.');
+    const configs = [pin.configFileId,pin.inputConfigId,pin.permissionConfigId].map(id => readPrivate(DriveApp.getFileById(id)));
+    if (configs.some(c => c.enabled !== false || c.environment !== 'production' || c.generation !== pin.generation))
+      throw Error('Only disabled production controls may be installed here.');
+    const [front,input,permissions] = configs;
+    const storage = [...ids,front.stateFileId,input.journalFileId,permissions.stateFileId];
+    if (storage.some(id => typeof id !== 'string' || !/^[\w-]+$/.test(id)) || new Set(storage).size !== storage.length ||
+        front.main.spreadsheetId !== config.mainId || front.supplemental?.excusals?.spreadsheetId !== config.managementId ||
+        input.confirmation?.formId !== pin.confirmationId || permissions.resourceReview !== 'ORIGINAL_WORKBOOK_PERMISSIONS_REVIEWED')
+      throw Error('Verify the independent journals, confirmation Form and workbook targets.');
+    const value = JSON.stringify(pin);
+    const prior = properties.getProperty('production.workbooks');
+    if (prior && prior !== value) throw Error('The installed workbook bindings differ. Review the change.');
+    if (!prior) properties.setProperty('production.workbooks',value);
+    if (properties.getProperty('production.workbooks') !== value) throw Error('Workbook binding readback failed.');
+    console.log('Disabled workbook controls verified.');
+  } finally { lock.releaseLock(); }
+}
+
 // Installed only on the two original workbooks and the verified editor confirmation Form.
 function productionWorkbooks_() {
   const props = PropertiesService.getScriptProperties();
@@ -245,6 +292,22 @@ function publishProductionWorkbooks() {
 
 function retryProductionSheetEdits() {
   return productionWorkbooks_()?.flush();
+}
+
+function refreshProductionPermissions() {
+  return productionWorkbooks_()?.refreshPermissions();
+}
+
+function applyProductionPermissionControl() {
+  productionOwner_();
+  return productionWorkbooks_()?.permissionControl();
+}
+
+function resumeProductionSheetInput() {
+  productionOwner_();
+  const runtime = productionWorkbooks_();
+  if (!runtime) throw Error('Bind the original workbooks before resuming input.');
+  return runtime.resume();
 }
 
 function installProductionSheetInput() {
