@@ -1891,3 +1891,28 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 @media(max-width:640px) {
   .profile-form .cadet-fields {grid-template-columns:minmax(0,1fr)}
 }
+
+/* Email/password sign-in and verified account settings. */
+.password-login {display:grid;gap:14px;margin-top:18px;}
+.password-login label {display:grid;gap:7px;font-weight:600;}
+.password-login input {width:100%;min-width:0;padding:12px;border:1px solid var(--border);border-radius:4px;background:#fff;color:#172333;}
+.password-login button {width:100%;}
+.login-divider {text-align:center;color:var(--muted);margin:20px 0 0;}
+.login-account-links {display:flex;justify-content:space-between;gap:12px;margin:12px 0;}
+.login-account-links button,.account-text-button,.existing-profile button {border:0;background:none;padding:4px 0;color:var(--navy);text-decoration:underline;font-size:13px;}
+.email-code-link {display:block;text-align:center;margin:20px 0;color:var(--navy);font-size:13px;}
+.login-form .account-instruction {line-height:1.5;margin:20px 0;}
+.account-text-button {display:block;margin:16px auto;}
+.account-dialog {width:min(500px,calc(100vw - 28px));max-height:calc(100dvh - 40px);border:1px solid var(--border);border-radius:8px;padding:25px;color:#172333;}
+.account-dialog::backdrop {background:#0c234099;}
+.account-dialog-header {display:flex;align-items:center;justify-content:space-between;gap:15px;}
+.account-dialog-header h2 {margin:0;}
+.account-dialog-header button {font-size:22px;line-height:1;padding:4px 8px;}
+.account-dialog section {margin-top:24px;border-top:1px solid var(--border);padding-top:12px;}
+.account-dialog li {overflow-wrap:anywhere;margin-bottom:8px;}
+.account-dialog small {color:var(--muted);font-weight:400;}
+.account-verify-link {display:inline-block;font-size:13px;margin-top:16px;}
+.account-settings-button {background:none;border:0;padding:6px 0;color:inherit;justify-content:flex-start;font-size:13px;}
+.existing-profile {margin-top:0;color:var(--muted);font-size:13px;}
+
+.account-dialog h3 {overflow-wrap:anywhere;}

@@ -104,7 +104,7 @@ test('Microsoft callback preserves browser, provider, replay and binding boundar
       },verifyMicrosoft:(token,client,nonce)=>verifyMicrosoftIdentity(token,client,nonce,jwks),
     });
   };
-  assert.deepEqual(await (await authRoute(new Request(origin+'/auth/providers'),env)).json(),{google:true,microsoft:true,email:false});
+  assert.deepEqual(await (await authRoute(new Request(origin+'/auth/providers'),env)).json(),{google:true,microsoft:true,email:false,password:false});
   const absent={...env,MICROSOFT_CLIENT_SECRET:''};
   assert.equal((await (await authRoute(new Request(origin+'/auth/providers'),absent)).json()).microsoft,false);
   await assert.rejects(()=>authRoute(new Request(origin+'/auth/microsoft/login'),absent),{code:'MICROSOFT_NOT_CONFIGURED'});
@@ -118,7 +118,7 @@ test('Microsoft callback preserves browser, provider, replay and binding boundar
   assert.equal(current.schoolEmail,email);assert.equal(current.principal_id,'school.'+await sha(email));
   await assert.rejects(()=>complete(wrongBrowser),{code:'SIGN_IN_EXPIRED'});
   const changed=await start();await assert.rejects(()=>complete(changed,{addr:'different@my.trine.edu'}),{code:'ACCESS_NOT_GRANTED'});
-  const collision=await start();await assert.rejects(()=>complete(collision,{objectId:'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee'}),{code:'ACCESS_NOT_GRANTED'});
+  const collision=await start();assert.equal((await complete(collision,{objectId:'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee'})).status,303);
   await f.run('UPDATE identity_bindings SET active=0 WHERE google_sub=?',subject);
   await assert.rejects(()=>session(new Request(origin+'/api/cadet',{headers:{cookie:cookies}}),env));
   const revoked=await start();await assert.rejects(()=>complete(revoked),{code:'ACCESS_NOT_GRANTED'});
@@ -156,5 +156,5 @@ test('Microsoft invitations never replace a bound principal; Google callback rem
   const google=await login('google',{subject:'google-subject',schoolEmail:googleEmail,emailHash:googleHash});
   assert.equal(google.status,303);
   assert.equal((await f.run('SELECT principal_id FROM identity_bindings WHERE google_sub=?','google-subject')).results[0].principal_id,'school.'+googleHash);
-  await assert.rejects(()=>login('microsoft',{subject:'microsoft.other-identity',schoolEmail:googleEmail}),{code:'ACCESS_NOT_GRANTED'});
+  assert.equal((await login('microsoft',{subject:'microsoft.other-identity',schoolEmail:googleEmail})).status,303);
 });

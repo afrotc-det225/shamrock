@@ -32,6 +32,11 @@ export function panelControlStore(env) {
     first: async () => (await call("execute", [{sql, values}]))[0].results[0] ?? null,
   });
   return {
+    account: async input => {
+      const result=await call("account",input);
+      if(!result.ok)throw new PanelError(result.code,result.message,result.status);
+      return result.value;
+    },
     prepare: sql => statement(sql),
     batch: statements => call("execute", statements.map(({sql, values}) => ({sql, values}))),
     repositoryJob: input => call("repositoryJob",input),

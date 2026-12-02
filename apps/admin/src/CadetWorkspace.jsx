@@ -143,9 +143,7 @@ function Profile({ state, save, disabled }) {
               original={state.profile?.[key]} required={required.has(key) && (register || !!state.profile?.[key])}
               value={form[key] || ""} onChange={value=>pick(key,value)}/>}
             {key === "role" && <small>Command assignments are managed by the Directory manager.</small>}
-            {key === "contactEmail" && <small>{state.profile?.email && !schoolForEmail(state.profile.email)
-              ? (schoolForEmail(state.profile.contactEmail || "") ? "Your school email is on file. Ask a Directory administrator to update your sign-in email." : "Have your school email? Enter it here and save. Continue signing in with your current address until a Directory administrator updates your sign-in email.")
-              : "Shown in the cadet Directory. Leave blank to use your school email."}</small>}
+            {key === "contactEmail" && <small>Shown in the cadet Directory. Manage sign-in emails in Account settings.</small>}
             {key === "cipCode" && <a className="field-resource" href="https://nces.ed.gov/ipeds/cipcode/" target="_blank" rel="noreferrer">Find your major’s CIP code <ExternalLink size={14}/></a>}
             {key === "afsc" && <a className="field-resource" href="https://tmd.texas.gov/Data/Sites/1/media/tmd-jobs/ang-dsg-vacancy/fy26/quarter-3/air-force-officer-classification-directory-afocd-30-april-2025.pdf" target="_blank" rel="noreferrer">Officer classification directory (DAFOCD) <ExternalLink size={14}/></a>}
           </div>)}
@@ -578,6 +576,7 @@ export default function CadetWorkspace({ session }) {
       </p>
     </>}>
 
+      {state?.registration && !preview && <p className="existing-profile">Already have a SHAMROCK profile? Verify your original school email. <button type="button" onClick={()=>window.dispatchEvent(new Event("shamrock-find-account"))}>Use my existing profile</button></p>}
       {page !== "Excusals" && page !== "Overview" && page !== "Cadets" && <Heading title={state?.registration ? "Create profile" : page || "My workspace"} />}
       {error && <p className="error" role="alert">{error}</p>}
       {readError && (
@@ -589,14 +588,6 @@ export default function CadetWorkspace({ session }) {
       )}
       {notice && <div className="success" role="status">{notice}</div>}
       {!state && !error && !readError && <p role="status">Loading your workspace…</p>}
-      {state?.profile && !state.linked && !preview && (
-        <button
-          disabled={busy || !state.writable}
-          onClick={() => save("link", {})}
-        >
-          Connect my Directory record
-        </button>
-      )}
       {page === "Excusals" && (
         <Excusals
           list={list}

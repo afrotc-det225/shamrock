@@ -17,6 +17,8 @@ import "@fontsource/libre-franklin/latin-600.css";
 import "@fontsource/libre-franklin/latin-700.css";
 import "@fontsource/barlow-condensed/latin-600.css";
 import Brand from "./Brand";
+import LoginScreen from "./LoginScreen";
+import AccountSettings from "./AccountSettings";
 import {workspaceFromUrl, pageFromUrl, writePageUrl, rememberSignInPage, restoreSignInPage} from "./page-url";
 import WorkspaceShell, {PageLink} from "./WorkspaceShell";
 import { ViewAsSelector, ViewAsAccount, viewAsStatus } from "./ViewAs";
@@ -39,7 +41,6 @@ function App() {
     [sessionInfo, setSessionInfo] = useState(null),
     [readOutage, setReadOutage] = useState(null),
     [sync, setSync] = useState("");
-  const [emailSignIn, setEmailSignIn] = useState(null);
   const [routeFamily, setRouteFamily] = useState(workspaceFromUrl);
   const [destination, setDestination] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -341,18 +342,16 @@ function App() {
   useEffect(() => {
     if (!signIn) return;
     document.title = "Sign in · SHAMROCK";
-    let active = true;
-    fetch("/auth/providers", {cache:"no-store"}).then(response => {
-      if (!response.ok) throw new Error("Provider discovery failed");
-      return response.json();
-    }).then(providers => { if (active) setEmailSignIn(providers.email === true); })
-      .catch(() => { if (active) setEmailSignIn(false); });
-    return () => { active = false; };
+
   }, [signIn]);
   if (signIn) {
     const code = new URLSearchParams(location.search).get("signin");
     const message =
-      code === "EMAIL_NOT_CONFIGURED"
+      code === "SCHOOL_EMAIL_REQUIRED"
+        ? "Use your school email to sign in or create an account."
+        : code === "EMAIL_VERIFICATION_REQUIRED"
+        ? "Use an email code to verify your school address."
+        : code === "EMAIL_NOT_CONFIGURED"
         ? "School email sign-in is temporarily unavailable. Please contact your SHAMROCK administrator."
         : code === "MICROSOFT_NOT_CONFIGURED"
         ? "Microsoft sign-in is not configured yet. Please contact your SHAMROCK administrator."
@@ -367,28 +366,7 @@ function App() {
           : code
             ? "Sign-in did not complete. Please try again."
             : "";
-    return (
-      <div className="login">
-        <section className="login-brand">
-          <Brand />
-        </section>
-        <main className="login-form">
-          <h1>Sign in</h1>
-          {message && (
-            <div className="error" role="alert">
-              {message}
-            </div>
-          )}
-          <a className="google-sign-in" onClick={rememberSignInPage} href="/auth/login">
-            Sign in with Google
-          </a>
-          {emailSignIn === true && <a className="google-sign-in email-sign-in" onClick={rememberSignInPage} href="/auth/email/login">
-            Email me a sign-in code
-          </a>}
-          <small>Sign in with the school email listed in SHAMROCK.</small>
-        </main>
-      </div>
-    );
+    return <LoginScreen message={message}/>;
   }
 
   let outageScreen = null;
@@ -621,4 +599,4 @@ function displayValue(value, s, key) {
   return String(value);
 }
 restoreSignInPage();
-createRoot(document.getElementById("root")).render(<App />);
+createRoot(document.getElementById("root")).render(<><App /><AccountSettings /></>);

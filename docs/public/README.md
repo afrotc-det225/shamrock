@@ -10,17 +10,21 @@ Internal architecture rules live in `docs/system/SYSTEM_SPEC.md`. Deployment and
 
 ## Web Sign-in
 
-Use the school email listed in SHAMROCK. Notre Dame, Saint Mary’s and Valparaiso
-can use **Sign in with Google**. Trine, Holy Cross and anyone blocked by Microsoft
-app approval can choose **Email me a sign-in code** and enter the code sent to their
-school inbox. Codes expire after ten minutes; check junk mail if one does not arrive.
-The login screen offers Google and email codes; Microsoft SSO is not shown.
+Sign in with your school email using Google or email/password. The same verified
+address opens the same SHAMROCK account with either method; there is no separate
+Directory-link button. Email codes remain available for verification and recovery.
 
-School sign-in identifies the cadet; existing Directory and staff permission checks
-still apply. It does not change Google Sheets or Forms access. After deployment,
-validate code delivery, the matching cadet profile, sign-out and a rejected expired
-code. Administrators can disable the email option without changing existing Google
-access. See [email-code setup, limits and recovery](../../apps/admin/hosted/README.md#school-email-codes).
+New cadets can open `https://shamrock.det225.workers.dev/?join=1`, create an account
+and complete their Directory profile. Email/password users verify their inbox once
+at setup, then use their password on later visits. Existing cadets using a new
+school email can choose **Use my existing profile** and verify their original
+school inbox. **Account settings** lets cadets add verified school emails and
+set/change a password. An unrelated person's profile is never attached by name.
+
+Existing Directory, Flight and staff permission checks still apply. These login
+methods do not change Google Sheets or Forms access. Validate an existing account,
+a new profile, alternate-email recovery, reset and revoked access after release.
+See [account setup and recovery](../../apps/admin/hosted/README.md#password-accounts-alternate-emails-and-onboarding).
 
 ## Feature Index
 

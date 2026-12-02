@@ -28,7 +28,7 @@
     "REHEARSAL_GENERATION":"1",
     "REHEARSAL_MAIL_ENABLED":"0"
   },
-  // Preserve private EMAIL_ACCESS_ISSUER/AUD, Google, Microsoft (when configured), assistant, bridge and owner-mail bindings during deployment.
+  // Preserve private PASSWORD_PEPPER, EMAIL_ACCESS_ISSUER/AUD, Google, Microsoft (when configured), assistant, bridge and owner-mail bindings during deployment.
   "observability":{"enabled":false},
   "triggers":{"crons":["17 * * * *"]}
 }

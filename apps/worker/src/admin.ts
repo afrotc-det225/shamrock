@@ -125,6 +125,7 @@ export async function acceptAdminCommand(env: AdminEnv, input: unknown, director
   let capability: string;
   let condition: string;
   let conditionValues: Value[];
+  let enrollmentDuplicate: {sql:string;values:Value[]}|null=null;
   if (c.operation === 'directory.enroll') {
     const p = c.payload, emailHash = await digest(p.verifiedEmail);
     if (c.actor.principalId !== `google.${emailHash}`) throw new HttpError(400, 'INVALID_IDENTITY', 'Enrollment must bind the attested verified account.');
@@ -147,6 +148,11 @@ export async function acceptAdminCommand(env: AdminEnv, input: unknown, director
       AND (SELECT COUNT(*) FROM principals WHERE principal_id=?)=?`;
     conditionValues = [targetId, existing?.version ?? 0, p.verifiedEmail, matches.length, scopes[0], c.actor.principalId, principal ? 1 : 0];
     if (!existing) {
+      enrollmentDuplicate={sql:`SELECT person_id FROM directory_profiles
+        WHERE lower(trim(first_name))=lower(trim(?)) AND lower(trim(last_name))=lower(trim(?))
+        AND date_of_birth=? AND lower(email)<>? LIMIT 1`,values:[p.profile.firstName,p.profile.lastName,p.profile.dateOfBirth,p.verifiedEmail]};
+      condition+=` AND NOT EXISTS(${enrollmentDuplicate.sql})`;
+      conditionValues.push(...enrollmentDuplicate.values);
       validateWebFields(p.profile);
       rosterFlights=[p.flightId];
       identityWrites.push(stmt(env.DB, 'INSERT INTO people(person_id,display_name) VALUES(?,?) ON CONFLICT(person_id) DO UPDATE SET display_name=excluded.display_name', targetId, `${p.profile.lastName}, ${p.profile.firstName}`));
@@ -291,6 +297,8 @@ export async function acceptAdminCommand(env: AdminEnv, input: unknown, director
   }>();
   if (allowed?.allowed !== 1)
     throw new HttpError(403, 'NOT_AUTHORIZED', 'The actor, source or operation is not currently authorized.');
+  if(enrollmentDuplicate && await stmt(env.DB,enrollmentDuplicate.sql,...enrollmentDuplicate.values).first())
+    throw new HttpError(409,'EXISTING_PROFILE','You may already have a SHAMROCK profile. Choose “Use my existing profile” and verify the email you used before.');
   const receipt: Receipt = { commandId: c.commandId, status: 'committed', operation: c.operation, result: { targetId, version: resultVersion }, pendingEffects: true };
   const effects = (c.operation === 'leadership.upsert' ? ['frontend.refresh'] : ['frontend.refresh', 'forms.refresh']).map(kind => ({ effectId: crypto.randomUUID(), kind }));
   try {

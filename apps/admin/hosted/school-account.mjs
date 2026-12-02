@@ -7,15 +7,15 @@ const key = (env) =>
     .update(env.GOOGLE_CLIENT_SECRET)
     .digest();
 
-export function sealSchoolEmail(email, env, tokenHash) {
-  return new EncryptJWT({ email })
+export function sealSchoolEmail(email, env, tokenHash, identity = {}) {
+  return new EncryptJWT({ email, signInEmail:identity.signInEmail||email, method:identity.authMethod||null, verifiedAt:identity.verifiedAt||null, passwordVersion:identity.passwordVersion||null })
     .setProtectedHeader({ alg: "dir", enc: "A256GCM" })
     .setAudience(env.APP_ORIGIN)
     .setSubject(tokenHash)
     .setExpirationTime("8h")
     .encrypt(key(env));
 }
-export async function readSchoolEmail(value, env, tokenHash) {
+export async function readSchoolIdentity(value, env, tokenHash) {
   if (!value || value.length > 1600) return null;
   try {
     const { payload } = await jwtDecrypt(value, key(env), {
@@ -24,8 +24,12 @@ export async function readSchoolEmail(value, env, tokenHash) {
       keyManagementAlgorithms: ["dir"],
       contentEncryptionAlgorithms: ["A256GCM"],
     });
-    return typeof payload.email === "string" ? payload.email : null;
+    return typeof payload.email === "string" ? payload : null;
   } catch {
     return null;
   }
+}
+
+export async function readSchoolEmail(value,env,tokenHash) {
+  return (await readSchoolIdentity(value,env,tokenHash))?.email || null;
 }

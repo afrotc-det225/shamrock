@@ -13,7 +13,8 @@ The instructions below record the earlier separate-Worker installation for maint
 Google remains at `/auth/login` and `/auth/callback`. Microsoft work/school
 accounts use `/auth/microsoft/login` and `/auth/microsoft/callback`.
 `GET /auth/providers` reports availability without returning client IDs or secrets.
-The login page offers Google and email codes with one school-email instruction.
+The login page offers Google and email/password, with email codes as a fallback
+and one school-email instruction.
 Microsoft SSO endpoints remain configured for direct use, but are not shown on the
 login screen because university consent can block them. Use email codes instead.
 
@@ -64,13 +65,12 @@ subject is `microsoft.<tenant-id>.<object-id>` in the existing `google_sub` colu
 that legacy column is an opaque identity key. Provider-tagged state retains the
 existing browser binding, single-use callback, PKCE, limits and session protections.
 
-First login creates the same `school.<email-hash>` principal as a verified Google
-school account. It does not grant staff access, replace/reactivate a binding or
-silently link two SSO subjects to a principal. The email-code flow below can
-resume an existing school binding after independent mailbox verification. If a cadet already has a different
-subject bound to that address, a custodian must review the identity transition
-and invalidate old sessions explicitly. Privately reviewed invitations can be
-consumed by either provider only after the provider’s identity checks pass.
+The verified school email resolves to the same active account for Google,
+Microsoft, email codes and passwords. Existing school and legacy Google bindings
+are reused; changing sign-in method does not create another cadet or require a
+“connect account” step. Independently attested legacy staff mappings may also be
+resumed by their exact verified email. Revoked bindings are never reactivated;
+ambiguous or conflicting records fail closed. No new staff grant is created.
 
 ## School email codes
 
@@ -113,19 +113,79 @@ The Worker verifies the Access assertion's RS256 signature, fixed issuer and app
 AUD, token type, subject, age/expiry and exact school domain. A separate ten-minute,
 provider-tagged state binds completion to the browser and is consumed atomically.
 The existing auth limits, eight-hour sessions and sealed email cookie apply.
-First login creates a `school.<email-hash>` principal with an `email.<email-hash>`
-identity. Email login can resume an existing single active school binding while
-retaining its subject, so revocation still closes all sessions. It never claims
-an arbitrary staff invitation, revives a revoked binding or resolves an ambiguous
-identity. Legacy `google.<hash>` and other reviewed staff bindings need explicit
-custodian review. An account first opened by email can also resume that same
-mailbox binding through verified school SSO. No additional staff grants are made.
+First login uses the existing active school/Google binding or creates one
+`school.<email-hash>` principal. Email/password sessions retain the same stored
+identity as the existing account, including its role and revocation checks.
+Ordinary cadets never see a “connect my Directory record” action: their first
+workspace read completes that existing audited enrollment automatically when
+submissions are open. Existing profile fields, Flight assignments and staff grants
+are preserved. Paused submissions stay paused; no enrollment bypass is added.
 
 To disable email codes, remove `EMAIL_ACCESS_AUD` from the Worker and redeploy;
 provider discovery hides the button and email routes fail closed. Keep Google and
 Microsoft credentials and the control store. Do not delete the Access app while
 its AUD remains configured. See Cloudflare's [OTP setup](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/)
 and [JWT validation](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/).
+
+### Password accounts, alternate emails and onboarding
+
+Share `https://shamrock.det225.workers.dev/?join=1` with new cadets. They can use
+Google immediately, or choose email/password: verify their school inbox once,
+choose a password, and complete the existing two-step Directory profile questions.
+Returning password users do not need an email code on each sign-in. The normal
+site link also supports first-time registration automatically.
+
+| Situation | Result |
+| --- | --- |
+| Existing profile, same verified school email | Open that profile and its existing permissions automatically. |
+| Existing profile, already verified alternate email | Resume the same account using either email. |
+| Existing profile, unfamiliar school email | Choose **Use my existing profile**, verify the original school inbox, and return to that profile; the new address becomes a verified alternate. |
+| New cadet, accepted school email | Verify the email once, optionally set a password, then complete Directory onboarding. |
+| Wrong password, unsupported email, duplicate/revoked identity or another person's profile | Deny access with a relevant sign-in/recovery action; never match by name alone or silently merge records. |
+
+**Account settings** manages passwords and up to five verified school sign-in
+emails. Adding an address proves both the signed-in account and the new mailbox;
+existing unrelated Directory profiles cannot be attached. Contact email in the
+Directory remains a presentation field and is never evidence of login ownership.
+A new-email registration matching an existing first name, last name and birth date
+asks the cadet to recover their existing profile instead of creating a duplicate.
+That check does not reveal the old email or establish identity.
+
+Before enabling password sign-in, create one independent random `PASSWORD_PEPPER`
+Worker secret with at least 32 random bytes. Preserve it on releases and in the
+project's secret recovery process; do not derive it from, or rotate it with, Google
+OAuth credentials. The provider endpoint reports `password: true` only when the
+secret and private account-store interface are available. Password hashes and
+verified email aliases live in the existing SQLite Durable Object's private KV
+storage; the pinned SQL schema and its inventory are unchanged. No new database,
+namespace, paid provider, subscription or Apps Script deployment is required.
+
+Passwords use a random per-password salt and native scrypt (`N=32768`, `r=8`,
+`p=3`, 64-byte output), with an HMAC pre-hash using the independent pepper.
+Passwords accept 15–128 characters without mandatory character-class rules.
+Hashing is serialized in the Durable Object with a bounded queue. Limits are 10
+attempts per email, 20 per IP, and 500 globally per ten minutes; setup/reset is
+limited to five per account per hour. Unknown accounts run the same derivation
+and return the same invalid-credential message. Never log passwords, hashes,
+pepper, cookies or verification tokens.
+
+Creation/recovery requires a recent verified Google/Microsoft/email proof or the
+current password. Recovery uses the school inbox and then replaces the password;
+old passwords and account sessions stop working. Every password session also
+checks the stored credential version. Browser state and proof consumption are
+single-use, account changes use origin and CSRF checks, and account settings are
+unavailable in View as. Alternate-email/recovery flows clear both Cloudflare
+Access cookies through its documented logout redirects so the intended mailbox
+can be chosen without an extra logout screen.
+
+Validate same-email Google/code/password login, automatic Directory enrollment,
+new-cadet onboarding, different-email recovery, unrelated-profile refusal,
+password reset, wrong passwords, CSRF/origin denial, revocation, and cold restart
+with password/alias persistence. Verify old authentication and SQL fingerprints
+remain intact. To disable passwords, remove `PASSWORD_PEPPER` from the Worker;
+Google/email recovery and stored aliases remain. Restoring the same pepper
+restores password verification. Losing/changing it requires password recovery;
+never restore disabled accounts or alter staff grants to recover a password.
 
 ### Email login branding
 

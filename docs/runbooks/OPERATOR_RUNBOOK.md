@@ -303,18 +303,25 @@ For any operational change:
 
 ## Hosted School Login
 
-For Trine, Holy Cross or a Microsoft consent block, use
-[school email codes](../../apps/admin/hosted/README.md#school-email-codes).
-Configure the OTP-only Access app on the email callback path and preserve its
-issuer/AUD bindings. Verify real code delivery, Directory matching, logout,
-expired-code denial, revoked access and unchanged Google login. Monitor the free
-Access plan's 50-user allowance; no paid upgrade is automatic. Removing the AUD
-binding disables this option without changing other providers.
+Share `https://shamrock.det225.workers.dev/?join=1` for new-cadet onboarding.
+Google and email/password share the same verified-email account. Existing profiles
+connect automatically through audited self-enrollment; cadets do not click a
+Directory-link action. Email codes verify initial setup, alternate addresses and
+recovery. Follow the [account setup and acceptance checks](../../apps/admin/hosted/README.md#password-accounts-alternate-emails-and-onboarding).
 
-Optional [Microsoft SSO setup](../../apps/admin/hosted/README.md#school-sign-in-google-and-microsoft)
-still requires both Microsoft credentials and the verified-email token claims.
-A school's OAuth consent refusal requires its IT administrator; email codes verify
-mailbox access independently. Preserve the control store and existing Google secret.
-No Apps Script push or control-store schema migration is needed. Never rebind a
-staff identity from an email supplied in chat. These web login methods do not
-provide Google Sheets or Forms access.
+Preserve the private `PASSWORD_PEPPER`, Google cookie-sealing secret, authentication
+namespace, Access issuer/AUD and OTP-only policy. Passwords and aliases use the
+existing control object's KV storage; there is no SQL schema migration or Apps
+Script push. Removing the pepper disables passwords without deleting accounts;
+restoring the same pepper restores them. A lost pepper requires inbox recovery.
+
+Verify existing Google/code/password access and roles, automatic enrollment,
+new-cadet profile questions, different-email recovery, duplicate prevention,
+password reset, logout and revocation. Never merge profiles from a claimed name
+or email. Monitor Access's free 50-user allowance for code verification; password
+logins do not require a new code. No paid upgrade is automatic.
+
+Optional Microsoft SSO endpoints remain configured but are not shown on the login
+screen. A school's OAuth consent refusal still requires its IT administrator;
+mailbox verification and password login do not require that application approval.
+These web login methods do not provide Google Sheets or Forms access.

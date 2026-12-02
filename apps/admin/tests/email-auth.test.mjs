@@ -29,7 +29,8 @@ const cookies = response => response.headers.getSetCookie().map(c=>c.split(";")[
 let ip = 0;
 async function start(env,path="/auth/email/login") {
   const response=await authRoute(new Request(origin+path,{headers:{"cf-connecting-ip":"192.0.2."+(++ip)}}),env);
-  return {response,url:new URL(response.headers.get("location")),cookie:response.headers.getSetCookie()[0].split(";")[0]};
+  let url=new URL(response.headers.get("location"));while(url.pathname.endsWith("/logout"))url=new URL(url.searchParams.get("returnTo"));
+  return {response,url,cookie:response.headers.getSetCookie()[0].split(";")[0]};
 }
 async function complete(env,flow,{email="fictional-cadet@my.trine.edu",cookie=flow.cookie,path=flow.url.pathname,query="",verifyEmail}={}) {
   return authRoute(new Request(origin+path+"?state="+flow.url.searchParams.get("state")+query,
@@ -59,7 +60,7 @@ test("Email identity requires the configured signed application and a school mai
 
 test("Email callback enforces browser, expiry, provider and single-use state",async t=>{
   const {env,run}=await fixture(t);
-  assert.deepEqual(await(await authRoute(new Request(origin+"/auth/providers"),env)).json(),{google:true,microsoft:false,email:true});
+  assert.deepEqual(await(await authRoute(new Request(origin+"/auth/providers"),env)).json(),{google:true,microsoft:false,email:true,password:false});
   await assert.rejects(()=>start({...env,EMAIL_ACCESS_AUD:""}),{code:"EMAIL_NOT_CONFIGURED"});
   const flow=await start(env);
   assert.equal(flow.url.origin,origin);assert.equal(flow.url.pathname,"/auth/email/callback");

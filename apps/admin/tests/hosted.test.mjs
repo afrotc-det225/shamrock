@@ -17,6 +17,7 @@ import { AdminService as CoreService } from "../service-core.mjs";
 import { ProposalStore } from "../hosted/store.mjs";
 import { createLocalBackend } from "../backend.mjs";
 import { installPanelSchema, digest } from "../hosted/setup.mjs";
+import {sealSchoolEmail} from "../hosted/school-account.mjs";
 import { splitMigrationSql } from "../../../scripts/lib/v3-migrations.mjs";
 const root = resolve(import.meta.dirname, "../../..");
 await build({
@@ -956,7 +957,7 @@ test('a Google-linked Wing administrator keeps the entry actor on delegated cade
 test('campus sign-in binds a verified school subject once, outside operational D1',async t=>{
   const f=await fixture(t),login=await invitationLogin(f);
   const addr='fictional-cadet@nd.edu',sub='fictional-managed-subject';
-  await assert.rejects(login(sub,addr),e=>e.code==='ACCESS_NOT_GRANTED');
+  await assert.rejects(login(sub,addr),e=>e.code==='EMAIL_VERIFICATION_REQUIRED');
   const reviewedAddress='reviewed-fictional@valpo.edu', reviewedSubject='custodian-confirmed-subject';
   await f.run('INSERT INTO identity_bindings VALUES(?,?,1)',reviewedSubject,'reviewed-test-principal');
   const reviewedLogin=await login(reviewedSubject,reviewedAddress);
@@ -968,9 +969,22 @@ test('campus sign-in binds a verified school subject once, outside operational D
   const env={PANEL_DB:f.db,APP_ORIGIN:origin,GOOGLE_CLIENT_SECRET:'test-secret'};
   const user=await session(new Request(origin+'/api/cadet',{headers:{cookie:cookies}}),env);
   assert.equal(user.schoolEmail,addr);assert.equal(user.principal_id,'school.'+await sha(addr));
-  await assert.rejects(login('fictional-second-subject',addr,{hd:'nd.edu'}),e=>e.code==='ACCESS_NOT_GRANTED');
+  assert.equal((await login('fictional-second-subject',addr,{hd:'nd.edu'})).status,303);
   await assert.rejects(login(sub,'different@nd.edu',{hd:'nd.edu'}),e=>e.code==='ACCESS_NOT_GRANTED');
   await assert.rejects(session(new Request(origin+'/api/cadet',{headers:{cookie:cookies.replace(/__Host-shamrock-school=[^;]*/,'__Host-shamrock-school=invalid')}}),env));
   await f.run('UPDATE identity_bindings SET active=0 WHERE google_sub=?',sub);
   await assert.rejects(session(new Request(origin+'/api/cadet',{headers:{cookie:cookies}}),env));
+});
+
+
+test('matching cadet profiles connect through audited enrollment without a browser link action',async t=>{
+ const script=`let linked=false,enrollments=0;export default {async fetch(request){const b=await request.json();if(b.action){if(b.action.kind!=="link"||Object.keys(b.action.fields).length)throw Error("Unexpected enrollment");linked=true;enrollments++;return Response.json({status:"committed"});}return Response.json({registration:false,profile:{personId:"fictional-person",firstName:"Cadet",lastName:"Example",photoLink:""},linked,writable:true,enrollments});}}`;
+ const f=await fixture(t,script),email='fictional-cadet@my.trine.edu',suffix=await sha(email),token=random(),tokenHash=await sha(token);
+ await f.run('INSERT INTO identity_bindings VALUES(?,?,1)','existing-subject','school.'+suffix);
+ await f.run('INSERT INTO sessions VALUES(?,?,?,?)',tokenHash,'existing-subject',random(),Date.now()+60000);
+ const sealed=await sealSchoolEmail(email,{APP_ORIGIN:origin,GOOGLE_CLIENT_SECRET:'test-secret'},tokenHash);
+ const headers={cookie:'__Host-shamrock-v2='+token+'; __Host-shamrock-school='+sealed};
+ const first=await f.mf.dispatchFetch(origin+'/api/cadet?section=profile',{headers});assert.equal(first.status,200);
+ const state=await first.json();assert.equal(state.linked,true);assert.equal(state.enrollments,1);
+ const again=await(await f.mf.dispatchFetch(origin+'/api/cadet?section=profile',{headers})).json();assert.equal(again.enrollments,1);
 });

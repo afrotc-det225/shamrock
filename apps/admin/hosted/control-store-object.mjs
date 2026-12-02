@@ -1,3 +1,4 @@
+import {SchoolAccounts} from "./accounts.mjs";
 import {storeEnvironment} from "./site.mjs";
 import {repositoryJob} from "./repository-jobs.mjs";
 import { reserve } from "./openai-assistant.mjs";
@@ -82,6 +83,7 @@ function validateCall(statements) {
 export class StagingPanelStore extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
+    this.accountEnv=env;
     env = storeEnvironment(env);
     ctx.blockConcurrencyWhile(async () => {
       try {
@@ -118,6 +120,11 @@ export class StagingPanelStore extends DurableObject {
         this.ready = {ready:true,version:1,schemaSha256,bootstrapSha256:meta.bootstrap_sha256};
       } catch { fail(); }
     });
+  }
+
+  account(input) {
+    this.schoolAccounts ??= new SchoolAccounts(this.ctx.storage,this.accountEnv.PASSWORD_PEPPER);
+    return this.schoolAccounts.run(input);
   }
 
   repositoryJob(input) { return repositoryJob(this.ctx.storage,input,Date.now()); }

@@ -19,16 +19,21 @@ SHAMROCK is an Apps Script system (TypeScript, V8 runtime) that provisions and o
   - End users do not edit tables directly; edits flow through forms and scripted operations.
   - Admins operate the system via custom menus and controlled backend edits.
 
-The separate hosted web application accepts verified Google school identities and
-configured Microsoft organizational identities, plus independently verified school
-mailboxes through an OTP-only Cloudflare Access application on the email callback. Microsoft requires a signed,
-tenant-scoped immutable identity and a domain-owner-verified email in the existing
-school allowlist. Login does not create operational staff grants, reactivate
-revoked identities or merge SSO subjects. Mailbox proof may resume only a single
-active matching school binding; arbitrary staff invitations, revoked and ambiguous
-bindings fail closed. Existing sessions remain bound
-to their stored identity and verified school email. See the
-[hosted authentication contract](../../apps/admin/hosted/README.md#school-email-codes).
+The hosted web application resolves a verified school email to one existing
+account across Google, Microsoft, email codes and passwords. Microsoft still
+requires its signed tenant identity and domain-owner-verified email. Password
+setup/recovery requires mailbox ownership or the current password; salted,
+peppered scrypt credentials and verified alternate addresses stay in the private
+SQLite authentication Durable Object's KV storage without changing its pinned SQL
+schema. Session credential versions preserve password-reset revocation. Existing
+school/Google sessions do not depend on operational D1 for identity lookup.
+
+First access to an existing Directory profile completes the existing audited
+self-enrollment behind the scenes when writes are enabled. It preserves the
+profile and cannot grant staff authority. Different addresses require proof of
+both mailboxes; contact email and name/birth-date matches are never authentication
+evidence. Duplicate, revoked and unrelated identities fail closed, and View as
+cannot change account credentials. See the [hosted account contract](../../apps/admin/hosted/README.md#password-accounts-alternate-emails-and-onboarding).
 
 ## 2. Supported Baseline
 The checked-in source and this documentation describe the supported SHAMROCK v2 baseline.

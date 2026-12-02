@@ -119,7 +119,18 @@ export default {
         if (!user.schoolEmail) throw new PanelError("FORBIDDEN","Sign in with your school account.",403);
         const input={...backend.identity(),principalId:user.principal_id.startsWith("school.") ? "google."+await sha(user.schoolEmail) : user.principal_id,email:user.schoolEmail};
         if (request.method==="POST" && (!body || !body.kind)) throw new PanelError("INVALID_REQUEST","Choose a workspace action.");
-        return backend.post("/v1/cadet/workspace",{...input,...(section?{section}:{}),...(request.method==="POST"?{action:body}:{})});
+        const load=()=>backend.post("/v1/cadet/workspace",{...input,...(section?{section}:{}),...(request.method==="POST"?{action:body}:{})});
+        let state=await load();
+        if(request.method==="GET" && state.profile && !state.linked && state.writable && input.principalId==="google."+await sha(user.schoolEmail)) {
+          try {
+            await backend.post("/v1/cadet/workspace",{...input,action:{kind:"link",id:crypto.randomUUID(),fields:{}}});
+          } catch(error) {
+            // Another tab may finish the same audited first-login enrollment.
+            state=await load();if(!state.linked)throw error;
+          }
+          state=await load();
+        }
+        return state;
       };
       if (url.pathname === "/api/navigation" && request.method === "GET") {
         const include = url.searchParams.get("include");
@@ -388,7 +399,7 @@ export default {
               location:
                 "/?signin=" +
                 encodeURIComponent(
-                  ["EMAIL_NOT_CONFIGURED", "MICROSOFT_NOT_CONFIGURED", "ACCESS_NOT_GRANTED", "SIGN_IN_LIMIT", "AUTH_STORE_UNAVAILABLE"].includes(code)
+                  ["SCHOOL_EMAIL_REQUIRED", "EMAIL_VERIFICATION_REQUIRED", "EMAIL_NOT_CONFIGURED", "MICROSOFT_NOT_CONFIGURED", "ACCESS_NOT_GRANTED", "SIGN_IN_LIMIT", "AUTH_STORE_UNAVAILABLE"].includes(code)
                     ? code
                     : "SIGN_IN_FAILED",
                 ),
@@ -410,6 +421,7 @@ export default {
   },
   async scheduled(_event, env, controlStoreFactory) {
     if (controlStoreFactory) env = { ...env, PANEL_DB: controlStoreFactory(env) };
+    if(env.PASSWORD_PEPPER && env.PANEL_DB.account)await env.PANEL_DB.account({op:"cleanup"});
     // Bounded cleanup only for expired authentication material; operation receipts remain intact.
     for (const [table, key] of [
       ["oauth_states", "state_hash"],

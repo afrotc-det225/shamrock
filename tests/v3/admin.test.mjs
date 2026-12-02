@@ -1038,3 +1038,14 @@ test('current baseline continuations preserve attendance order and bound late-pa
     assert.equal((await f.send({...secondRequest,...overrides},path)).status,status);
   }
 });
+
+
+test('new-email onboarding refuses to duplicate an existing name and birth date',async t=>{
+ const f=await fixture(t);await f.db.prepare("INSERT INTO adapter_sources VALUES('form','directory-form',1)").run();
+ assert.equal((await f.send(command())).status,200);
+ const before=await f.count('directory_profiles');
+ const attempt=await f.send(enrollment('different-school@example.invalid'));
+ assert.equal(attempt.status,409);assert.equal(attempt.body.error.code,'EXISTING_PROFILE');
+ assert.equal(await f.count('directory_profiles'),before);
+ assert.ok(!JSON.stringify(attempt.body).includes('cadet@example.invalid'));
+});

@@ -1,10 +1,11 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { verifyMicrosoftIdentity } from "./microsoft-identity.mjs";
+import {resolveSchoolBinding,assertEmailAliasAvailable} from "./account-identity.mjs";
 import { emailAccessReady, verifyEmailIdentity } from "./email-identity.mjs";
 import {schoolWingAccess} from "./wing-access.mjs";
 import {isUnifiedSite} from "./site.mjs";
 import { HostedBackend } from "./backend.mjs";
-import { schoolForEmail, sealSchoolEmail, readSchoolEmail } from "./school-account.mjs";
+import { schoolForEmail, sealSchoolEmail, readSchoolIdentity } from "./school-account.mjs";
 import { PanelError } from "../errors.mjs";
 import { boundedJson, originCheck, json } from "./http.mjs";
 import { previewFromSession, previewResponse } from "./view-as.mjs";
@@ -102,7 +103,7 @@ async function resolveLoginBinding(env, identity, now) {
   ]);
   return results[2].results[0] || null;
 }
-async function issueSession(env, identity, now) {
+async function issueSession(env, identity, now, destination="/") {
   const token = random(),
     csrf = random(),
     subject = identity.subject;
@@ -117,9 +118,9 @@ async function issueSession(env, identity, now) {
       "Too many sessions are open. Sign out on another device or try again later.",
       429,
     );
-  return redirect("/", [
+  return redirect(destination, [
     setCookie("__Host-shamrock-v2", token, 8 * 3600),
-    setCookie("__Host-shamrock-school", identity.schoolEmail ? await sealSchoolEmail(identity.schoolEmail,env,await sha(token)) : "", identity.schoolEmail ? 8*3600 : 0),
+    setCookie("__Host-shamrock-school", identity.schoolEmail ? await sealSchoolEmail(identity.schoolEmail,env,await sha(token),identity) : "", identity.schoolEmail ? 8*3600 : 0),
     setCookie("__Host-shamrock-auth-v2", "", 0),
   ]);
 }
@@ -139,7 +140,14 @@ export async function session(request, env) {
       "Your session ended. Sign in again.",
       401,
     );
-  row.schoolEmail = await readSchoolEmail(cookie(request,"__Host-shamrock-school"),env,row.token_hash);
+  row.bindingPrincipal=row.principal_id;
+  row.schoolIdentity = await readSchoolIdentity(cookie(request,"__Host-shamrock-school"),env,row.token_hash);
+  row.schoolEmail = row.schoolIdentity?.email || null;
+  if(row.schoolIdentity?.method === "password") {
+    const version=env.PANEL_DB.account ? await env.PANEL_DB.account({op:"version",email:row.schoolEmail}) : null;
+    if(!version || version.version!==row.schoolIdentity.passwordVersion)
+      throw new PanelError("SIGN_IN_REQUIRED","Your session ended. Sign in again.",401);
+  }
   if (row.principal_id.startsWith("school.") && (!row.schoolEmail || row.principal_id !== "school." + await sha(row.schoolEmail)))
     throw new PanelError("SIGN_IN_REQUIRED","Sign in again with your school account.",401);
   if(row.schoolEmail && isUnifiedSite(env) && /^(school|google)\./.test(row.principal_id)){
@@ -174,6 +182,106 @@ export async function csrfCheck(request, env, bodySession) {
       403,
     );
 }
+function emailLoginDestination(env,callback) {
+  // Clear both Access cookies so recovery and alternate-email verification
+  // always let the cadet choose the intended mailbox, without a logout screen.
+  const team=env.EMAIL_ACCESS_ISSUER+"/cdn-cgi/access/logout?returnTo="+encodeURIComponent(callback);
+  return env.APP_ORIGIN+"/cdn-cgi/access/logout?returnTo="+encodeURIComponent(team);
+}
+function signInIntent(value) {
+  try {const parsed=JSON.parse(value);return parsed && ["create","reset","settings","add-email","find-account"].includes(parsed.purpose) ? parsed : null;}
+  catch{return null;}
+}
+const recentMailbox = current => current.schoolIdentity?.method && current.schoolIdentity.method!=="password" &&
+  Number.isSafeInteger(current.schoolIdentity.verifiedAt) && Date.now()-current.schoolIdentity.verifiedAt>=0 && Date.now()-current.schoolIdentity.verifiedAt<600000;
+function sessionJson(response,body={ready:true}) {
+  const result=json(body);
+  for(const c of response.headers.getSetCookie())result.headers.append("Set-Cookie",c);
+  return result;
+}
+async function finishSchoolSignIn(request,env,identity,method,now,nonce=null) {
+  const intent=signInIntent(nonce);
+  identity.signInEmail ||= identity.schoolEmail;
+  if(intent && ["add-email","find-account"].includes(intent.purpose)) {
+    if(!env.PANEL_DB.account || !intent.sourceEmail || !/^[a-f0-9]{64}$/.test(intent.sessionHash||"") || now-intent.verifiedAt>=600000)
+      throw new PanelError("SIGN_IN_EXPIRED","Start email verification again.",401);
+    const source=await env.PANEL_DB.prepare(`SELECT b.principal_id FROM sessions s JOIN identity_bindings b USING(google_sub)
+      WHERE s.token_hash=? AND s.expires>? AND b.active=1`).bind(intent.sessionHash,now).first();
+    if(!source || source.principal_id!==intent.principal)throw new PanelError("SIGN_IN_EXPIRED","Start email verification again.",401);
+    const target=intent.purpose==="add-email" ? intent.sourceEmail : identity.schoolEmail;
+    const alias=intent.purpose==="add-email" ? identity.schoolEmail : intent.sourceEmail;
+    const canonical=await assertEmailAliasAvailable(env,alias,target,sha);
+    await env.PANEL_DB.account({op:"alias",email:canonical,alias,mergeVerified:true});
+    identity.schoolEmail=canonical;
+  }
+  await resolveSchoolBinding(env,identity,method,{sha,resolveLoginBinding});
+  identity.authMethod=method;identity.verifiedAt=now;
+  return issueSession(env,identity,now,intent && ["create","reset"].includes(intent.purpose) ? "/?password=setup" : intent?.purpose==="settings" ? "/?account=1" : "/");
+}
+async function accountRoutes(request,env,now) {
+  const url=new URL(request.url),path=url.pathname;
+  if(!["/api/account","/api/account/login","/api/account/password","/api/account/email"].includes(path))return null;
+  if(!env.PANEL_DB.account || !env.PASSWORD_PEPPER)
+    throw new PanelError("PASSWORD_NOT_CONFIGURED","Account settings are temporarily unavailable.",503);
+  if(path==="/api/account/login" && request.method==="POST") {
+    originCheck(request,env.APP_ORIGIN);
+    if(!request.headers.get("content-type")?.startsWith("application/json"))throw new PanelError("INVALID_REQUEST","Use the sign-in form.");
+    const body=await boundedJson(request,2048);
+    const email=typeof body.email==="string" ? body.email.trim().toLowerCase() : "";
+    if(!schoolForEmail(email))throw new PanelError("INVALID_CREDENTIALS","Email or password is incorrect.",401);
+    const verified=await env.PANEL_DB.account({op:"passwordLogin",email,password:body.password,ip:await sha(request.headers.get("cf-connecting-ip")||"unknown")});
+    const identity={schoolEmail:verified.canonicalEmail,signInEmail:email,passwordVersion:verified.version};
+    const response=await finishSchoolSignIn(request,env,identity,"password",now);
+    return sessionJson(response);
+  }
+  const current=await session(request,env);
+  if(current.preview_person_id || !current.schoolEmail || !schoolForEmail(current.schoolEmail))
+    throw new PanelError("FORBIDDEN","Use your own school account for account settings.",403);
+  if(path==="/api/account" && request.method==="GET") {
+    const state=await env.PANEL_DB.account({op:"status",email:current.schoolEmail});
+    return json({...state,email:current.schoolEmail,signInEmail:current.schoolIdentity?.signInEmail||current.schoolEmail,
+      canSetPassword:recentMailbox(current),csrf:current.csrf});
+  }
+  if(request.method!=="POST")throw new PanelError("INVALID_REQUEST","Unknown account action.");
+  await csrfCheck(request,env,current);
+  if(!request.headers.get("content-type")?.startsWith("application/json"))throw new PanelError("INVALID_REQUEST","Use account settings.");
+  const body=await boundedJson(request,4096);
+  if(path==="/api/account/password") {
+    if(!recentMailbox(current)) {
+      if(typeof body.currentPassword!=="string")throw new PanelError("REVERIFY_EMAIL","Verify your email or enter your current password first.",403);
+      await env.PANEL_DB.account({op:"passwordLogin",email:current.schoolEmail,password:body.currentPassword,ip:await sha(request.headers.get("cf-connecting-ip")||"unknown")});
+    }
+    const saved=await env.PANEL_DB.account({op:"passwordSet",email:current.schoolEmail,password:body.password,proofId:current.token_hash});
+    // Resetting a password closes every session sharing this account identity.
+    const suffix=await sha(current.schoolEmail);
+    await env.PANEL_DB.prepare("DELETE FROM sessions WHERE google_sub IN (SELECT google_sub FROM identity_bindings WHERE principal_id IN (?,?,?))")
+      .bind("google."+suffix,"school."+suffix,current.bindingPrincipal||current.principal_id).run();
+    const response=await issueSession(env,{subject:current.google_sub,schoolEmail:current.schoolEmail,
+      signInEmail:current.schoolIdentity?.signInEmail||current.schoolEmail,authMethod:"password",verifiedAt:now,passwordVersion:saved.version},now);
+    return sessionJson(response);
+  }
+  if(path==="/api/account/email") {
+    const purpose=body.kind==="find-account" ? "find-account" : body.kind==="add-email" ? "add-email" : null;
+    if(!purpose)throw new PanelError("INVALID_REQUEST","Choose an email action.");
+    const fresh=current.schoolIdentity?.verifiedAt;
+    if(!Number.isSafeInteger(fresh) || now-fresh<0 || now-fresh>=600000)
+      throw new PanelError("REVERIFY_EMAIL","Sign in again before adding a school email.",403);
+    if(purpose==="find-account" && env.DB) {
+      const existing=await env.DB.prepare("SELECT 1 FROM directory_profiles WHERE lower(email)=?").bind(current.schoolEmail).first();
+      if(existing)throw new PanelError("PROFILE_EXISTS","You already have a profile. Use account settings to add another email.",409);
+    }
+    const state=random(),browser=random();
+    const inserted=await env.PANEL_DB.prepare("INSERT INTO oauth_states SELECT ?,?,?,?,? WHERE (SELECT COUNT(*) FROM oauth_states)<2000")
+      .bind(await sha(state),await sha(browser),"email:"+random(),JSON.stringify({purpose,sourceEmail:current.schoolEmail,
+        principal:current.bindingPrincipal||current.principal_id,sessionHash:current.token_hash,verifiedAt:fresh}),Math.min(now+600000,fresh+600000)).run();
+    if(!inserted.meta.changes)throw new PanelError("SIGN_IN_LIMIT","Sign-in is busy. Try again shortly.",429);
+    const response=json({url:emailLoginDestination(env,env.APP_ORIGIN+"/auth/email/callback?state="+state)});
+    response.headers.append("Set-Cookie",setCookie("__Host-shamrock-auth-v2",browser,600));
+    return response;
+  }
+  throw new PanelError("INVALID_REQUEST","Unknown account action.");
+}
+
 export async function authRoute(
   request,
   env,
@@ -186,7 +294,7 @@ export async function authRoute(
   const microsoft = url.pathname.startsWith("/auth/microsoft/");
   const microsoftReady = !!(env.MICROSOFT_CLIENT_ID && env.MICROSOFT_CLIENT_SECRET);
   if (url.pathname === "/auth/providers" && request.method === "GET")
-    return json({google:true, microsoft:microsoftReady, email:emailReady});
+    return json({google:true, microsoft:microsoftReady, email:emailReady, password:!!(env.PASSWORD_PEPPER && env.PANEL_DB.account)});
   if (email && !emailReady)
     throw new PanelError("EMAIL_NOT_CONFIGURED", "School email sign-in is unavailable. Contact your administrator.", 503);
   if (microsoft && !microsoftReady)
@@ -199,7 +307,7 @@ export async function authRoute(
     if (/^[A-Za-z0-9_-]{43}$/.test(previous)) {
       try {
         await session(request, env);
-        return redirect(env.APP_ORIGIN + "/");
+        if(!url.searchParams.has("intent") && url.searchParams.get("reauth")!=="1") return redirect(env.APP_ORIGIN + "/");
       } catch (error) {
         if (error.code !== "SIGN_IN_REQUIRED") throw error;
       }
@@ -224,7 +332,8 @@ export async function authRoute(
     const state = random(),
       browser = random(),
       verifier = random(),
-      nonce = random();
+      nonce = ["create","reset","settings"].includes(url.searchParams.get("intent"))
+        ? JSON.stringify({purpose:url.searchParams.get("intent")}) : random();
     const inserted = await env.PANEL_DB.prepare(
       "INSERT INTO oauth_states SELECT ?,?,?,?,? WHERE (SELECT COUNT(*) FROM oauth_states)<2000",
     )
@@ -236,7 +345,7 @@ export async function authRoute(
         "Sign-in is busy. Please try again later.",
         429,
       );
-    if (email) return redirect(env.APP_ORIGIN + "/auth/email/callback?state=" + state, [
+    if (email) return redirect(emailLoginDestination(env,env.APP_ORIGIN + "/auth/email/callback?state=" + state), [
       setCookie("__Host-shamrock-auth-v2", browser, 600),
       setCookie("__Host-shamrock-v2", "", 0),
     ]);
@@ -294,29 +403,9 @@ export async function authRoute(
       } catch {
         throw new PanelError("INVALID_IDENTITY", "Your school email could not be verified. Start sign-in again.", 401);
       }
-      // Mailbox proof may resume an existing school account, never an arbitrary
-      // staff invitation or a revoked/ambiguous binding. Reuse its subject so
-      // revocation still invalidates sessions from every sign-in method.
-      const schoolId = "school." + identity.emailHash;
-      const subject = "email." + identity.emailHash;
-      const bindings = await env.PANEL_DB.prepare(`SELECT google_sub,principal_id,active FROM identity_bindings
-        WHERE principal_id IN (?,?) OR google_sub=?`).bind(schoolId,"google."+identity.emailHash,subject).run();
-      if (bindings.results.length) {
-        const existing = bindings.results[0];
-        if (bindings.results.length !== 1 || existing.active !== 1 || existing.principal_id !== schoolId)
-          throw new PanelError("ACCESS_NOT_GRANTED", "Contact your administrator to review this school account.", 403);
-        identity.subject = existing.google_sub;
-      } else {
-        identity.subject = subject;
-        const inserted = await env.PANEL_DB.prepare(`INSERT INTO identity_bindings(google_sub,principal_id,active)
-          SELECT ?,?,1 WHERE NOT EXISTS(SELECT 1 FROM identity_bindings WHERE google_sub=? OR principal_id IN (?,?))
-          AND NOT EXISTS(SELECT 1 FROM login_invitations WHERE email_sha256=?)
-          AND (SELECT COUNT(*) FROM identity_bindings)<2000 ON CONFLICT DO NOTHING RETURNING principal_id`)
-          .bind(subject,schoolId,subject,schoolId,"google."+identity.emailHash,identity.emailHash).first();
-        if (!inserted) throw new PanelError("ACCESS_NOT_GRANTED", "Contact your administrator to review this school account.", 403);
-      }
-      return issueSession(env, identity, now);
+      return finishSchoolSignIn(request,env,identity,"email",now,saved.nonce);
     }
+
     const code = url.searchParams.get("code");
     if (
       !code ||
@@ -365,6 +454,8 @@ export async function authRoute(
         401,
       );
     }
+    if(identity.schoolEmail && schoolForEmail(identity.schoolEmail))
+      return finishSchoolSignIn(request,env,identity,microsoft?"microsoft":"google",now,saved.nonce);
     let binding = await resolveLoginBinding(env, identity, Date.now());
     // A custodian can bind an independently confirmed Google subject for a partner school.
     // Only that existing principal may open the matching Directory record.
@@ -397,6 +488,10 @@ export async function authRoute(
         AND (SELECT COUNT(*) FROM identity_bindings)<2000 ON CONFLICT DO NOTHING RETURNING principal_id`)
         .bind(identity.subject,schoolId,identity.subject,schoolId,"google."+identity.emailHash,identity.emailHash).first();
     }
+    if(!binding && identity.ownedEmail && !identity.schoolEmail)
+      throw new PanelError("SCHOOL_EMAIL_REQUIRED","Use your school email to sign in or create an account.",403);
+    if(!binding && identity.claimedSchoolEmail && !identity.schoolEmail)
+      throw new PanelError("EMAIL_VERIFICATION_REQUIRED","Use an email code to verify your school address.",403);
     if (!binding || (binding.principal_id.startsWith("school.") && (!identity.schoolEmail || binding.principal_id !== "school."+identity.emailHash)))
       throw new PanelError(
         "ACCESS_NOT_GRANTED",
@@ -405,6 +500,8 @@ export async function authRoute(
       );
     return issueSession(env, identity, now);
   }
+  const account=await accountRoutes(request,env,now);
+  if(account)return account;
   if (url.pathname === "/api/session" && request.method === "POST") {
     originCheck(request, env.APP_ORIGIN);
     const current = await session(request, env);

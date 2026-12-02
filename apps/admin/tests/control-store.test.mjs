@@ -286,3 +286,23 @@ test("sessions share the daily allowance and allow immediate follow-ups", async 
   assert.equal(await (await f.request({reserve:true})).json(),"daily");
   assert.equal((await (await f.request({status:true})).json()).ready,true);
 });
+
+
+test("Passwords and verified email aliases persist in private DO storage without changing its SQL schema",async t=>{
+  const persist=await mkdtemp(join(tmpdir(),"shamrock-password-test-"));t.after(()=>rm(persist,{recursive:true,force:true}));
+  const bindings={PASSWORD_PEPPER:"fictional-independent-password-pepper-for-local-tests"};
+  const bootstrap=seed();
+  const f=await fixture(t,{persist,bindings,bootstrap});
+  const account=async(input,store=f)=>{const response=await store.request({account:input});const body=await response.json();assert.equal(response.ok,true,JSON.stringify(body));return body;};
+  const email="fictional-password@my.trine.edu",password="Fictional cadets use a long unique passphrase";
+  const before=await(await f.request({status:true})).json();
+  const saved=await account({op:"passwordSet",email,password,proofId:"a".repeat(64)});assert.equal(saved.version,1);
+  assert.equal((await account({op:"passwordLogin",email,password,ip:"fixture"})).version,1);
+  await account({op:"alias",email,alias:"fictional-password@hcc-nd.edu"});
+  assert.deepEqual(await(await f.request({status:true})).json(),before);
+  await f.dispose();
+  const cold=await fixture(t,{persist,bindings,bootstrap});
+  const resumed=await account({op:"passwordLogin",email:"fictional-password@hcc-nd.edu",password,ip:"fixture"},cold);
+  assert.equal(resumed.canonicalEmail,email);assert.equal(resumed.version,1);
+  assert.deepEqual(await(await cold.request({status:true})).json(),before);
+});
