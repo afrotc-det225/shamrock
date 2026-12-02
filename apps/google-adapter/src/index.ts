@@ -8,7 +8,7 @@ export type Decision = 'Approved' | 'Denied' | 'Withdrawn' | 'Superseded';
 export interface AdapterConfig {
   baseUrl: string;
   keyId: string;
-  environment: 'local' | 'staging';
+  environment: 'local' | 'staging' | 'production';
   generation: number;
 }
 
@@ -49,7 +49,10 @@ function digest(value: string): string {
 }
 
 function validateConfig(config: AdapterConfig): void {
-  if (config.environment !== 'local' && config.environment !== 'staging') {
+  if (config.environment === 'production') {
+    if (config.baseUrl !== 'https://shamrock.det225.workers.dev' || !config.keyId.startsWith('production.') || config.generation < 2)
+      fail('invalid_endpoint', 'The production adapter requires its canonical origin, production credential and adopted generation.');
+  } else if (config.environment !== 'local' && config.environment !== 'staging') {
     fail('invalid_environment', 'Only isolated local or staging environments are supported.');
   }
   const https = /^https:\/\/[A-Za-z0-9.-]+(?::\d+)?$/.test(config.baseUrl);

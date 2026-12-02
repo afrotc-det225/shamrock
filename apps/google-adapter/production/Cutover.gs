@@ -114,6 +114,7 @@ function receiveProductionForm(event) {
   const key = 'production.response.' + Utilities.base64EncodeWebSafe(bytes);
   // Duplicate deliveries write exactly the same value. Google's original Forms retain all answers.
   props.setProperty(key,reference);
+  if (props.getProperty('production.dispatch')) productionForwardReference_(key, JSON.parse(reference), pin, props);
 }
 
 // Each managed attendance section consists of the roster checkboxes for one report.
@@ -175,4 +176,43 @@ function finishProductionAttendanceNavigation() {
     DriveApp.createFile('SHAMROCK production Attendance navigation receipt ' + project,
       JSON.stringify({scriptId:project,formId:form.getId(),itemIds:ids,rosterExits:pairs,generatedAt:new Date().toISOString()}), MimeType.PLAIN_TEXT);
   } finally { lock.releaseLock(); }
+}
+
+// The owner arms dispatch only at the fenced boundary. Historical captures belong to the baseline.
+function productionForwardReference_(key, ref, intake, props) {
+  const settings = JSON.parse(props.getProperty('production.dispatch') || 'null');
+  if (!settings) return;
+  const binding = intake.bindings[ref.role];
+  if (!binding || binding.formId !== ref.formId || intake.project !== ScriptApp.getScriptId() ||
+      intake.owner !== Session.getEffectiveUser().getEmail() || settings.project !== intake.project ||
+      settings.owner !== intake.owner || !Number.isSafeInteger(settings.verifiedFrom) || !Number.isFinite(Date.parse(ref.time)))
+    throw Error('The production response boundary changed.');
+  if (Date.parse(ref.time) < settings.verifiedFrom) return;
+  const roles = Object.entries(intake.bindings);
+  const pin = {...settings,forms:Object.fromEntries(roles.map(([role,b])=>[role,b.formId])),
+    triggers:Object.fromEntries(roles.map(([role,b])=>[role,b.triggerUid]))};
+  const runtime = SHAMROCKProduction.productionFormsIntake({PropertiesService,Utilities,ScriptApp,Session,UrlFetchApp,FormApp,LockService},pin);
+  const result = runtime.submit(ref.role,{source:{getId:()=>ref.formId},response:{getId:()=>ref.responseId},triggerUid:binding.triggerUid});
+  // The private Drive journal retains the source, exact command and receipt or review disposition.
+  if (['committed','conflict','rejected','pending-review'].includes(result.status) && result.intakeId)
+    props.deleteProperty(key);
+  return result.status;
+}
+
+function retryProductionIntake() {
+  const props = PropertiesService.getScriptProperties(), raw=props.getProperty('production.dispatch');
+  if (!raw) return;
+  const settings=JSON.parse(raw), intake=JSON.parse(props.getProperty('production.formIntake'));
+  const entries=Object.entries(props.getProperties()).filter(([key])=>key.startsWith('production.response.'))
+    .map(([key,value])=>({key,ref:JSON.parse(value)})).filter(e=>Date.parse(e.ref.time)>=settings.verifiedFrom)
+    .sort((a,b)=>a.ref.time.localeCompare(b.ref.time) || a.key.localeCompare(b.key));
+  const cursor=props.getProperty('production.retryCursor');
+  const start=(entries.findIndex(e=>e.key===cursor)+1)%Math.max(1,entries.length);
+  let errors=0;
+  for(let n=0;n<Math.min(entries.length,3);n++){
+    const e=entries[(start+n)%entries.length];
+    try{productionForwardReference_(e.key,e.ref,intake,props);}catch{errors++;}
+    props.setProperty('production.retryCursor',e.key);
+  }
+  if(errors) throw Error('Production intake retained responses for another attempt.');
 }

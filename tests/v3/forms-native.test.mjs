@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,createHmac} from 'node:crypto';
-import {createNativeFormsRuntime,FORMS_PROPERTIES} from '../../.build/v3/apps/google-adapter/src/forms-native.js';
+import {createNativeFormsRuntime,productionFormsIntake,FORMS_PROPERTIES} from '../../.build/v3/apps/google-adapter/src/forms-native.js';
 import {HOST_PROPERTIES} from '../../.build/v3/apps/google-adapter/src/staging-host.js';
 import {FRONTEND_SECTIONS,FRONTEND_PAGE_VERSION} from '../../.build/v3/packages/domain/src/frontend-transport.js';
 const clone=x=>structuredClone(x),hash=x=>createHash('sha256').update(x).digest('hex'),owner='automation@example.invalid',secret='fictional-bridge-key-with-at-least-32-characters';
@@ -238,4 +238,51 @@ test('closed publication retains a verified completed checkpoint when acknowledg
 test('closed maintenance does not attach an orphaned private checkpoint to a newly claimed effect',()=>{
  const f=closedFixture();f.fx.files['state-file'].value.pending={plans:[],previouslyAccepting:{}};
  assert.throws(f.run,{code:'forms_state'});assert.equal(f.claimRequests.length,0);assert.equal(f.fx.log.filter(x=>x.url.endsWith(':batchUpdate')).length,0);assert.equal(f.counters().settingWrites,0);
+});
+
+test('original link Form dispatch uses verified, post-cutover responses and preserves sharing',()=>{
+ const f=pendingFixture(), source=f.fx.responses[f.binding.formId];
+ const verifiedFrom=Date.parse('2026-11-06T11:59:00Z');
+ const pin={project:'production-project',owner,backendId:'original-backend',generation:2,keyId:'production.fixture',verifiedFrom,
+  configFileId:'config-file',forms:{},triggers:{}};
+ f.services.ScriptApp.getScriptId=()=>pin.project;
+ Object.assign(f.config,{environment:'production',generation:2,enabled:false,resourceReview:'ORIGINAL_PRODUCTION_FORMS_REVIEWED'});
+ const state=f.fx.files['state-file'].value;
+ Object.assign(state,{environment:'production',generation:2});
+ const journal=f.fx.files['intake-file'].value;
+ Object.assign(journal,{environment:'production',generation:2,entries:{}});
+ const originalFetch=f.services.UrlFetchApp.fetch;
+ f.services.UrlFetchApp.fetch=(url,options)=>originalFetch(url.replace('https://shamrock.det225.workers.dev','https://worker.example.invalid'),options);
+ f.fx.publishedPermissions={};
+ for(const b of f.config.forms){
+  pin.forms[b.key]=b.formId;pin.triggers[b.key]='production-'+b.key;
+  const form=f.fx.forms[b.formId],edition=state.editions[state.current[b.key]];
+  b.expectedTitle=b.key;b.linkedSheetId=pin.backendId;
+  form.info.title=b.key;form.linkedSheetId=pin.backendId;f.fx.files[b.formId].name=b.key;
+  edition.generation=2;
+  for(const [token,ref] of Object.entries(edition.references))ref.label=ref.label||'Visible '+token;
+  (state.choiceWindows??={})[b.key]=[{from:verifiedFrom,editionId:edition.editionId}];
+  f.fx.publishedPermissions[b.key]=[{id:'owner',type:'user',role:'owner',emailAddress:owner},
+   {id:'link',type:'anyone',role:'reader',view:'published'}];
+ }
+ const eventRef=Object.values(state.editions[state.current.excusals].references).find(r=>r.kind==='event');
+ source.answers['q-0'].textAnswers.answers=[{value:eventRef.label}];
+ const event={source:{getId:()=>pin.forms.excusals},response:{getId:()=>source.responseId},triggerUid:pin.triggers.excusals};
+ const runtime=productionFormsIntake(f.services,pin);
+ source.createTime='2026-11-06T11:55:00Z';
+ assert.throws(()=>runtime.submit('excusals',event),/predates/);
+ source.createTime=source.lastSubmittedTime;
+ assert.throws(()=>runtime.submit('excusals',{...event,triggerUid:'unrelated'}),/setup/);
+ const form=f.fx.forms[f.binding.formId];
+ form.settings.emailCollectionType='RESPONDER_INPUT';
+ assert.throws(()=>runtime.submit('excusals',event),/verified Google/);
+ form.settings.emailCollectionType='VERIFIED';
+ f.fx.publishedPermissions.excusals[1].role='writer';
+ assert.throws(()=>runtime.submit('excusals',event),/sharing/);
+ assert.equal(f.fx.open[f.binding.formId],true);
+ f.fx.publishedPermissions.excusals[1].role='reader';
+ assert.equal(runtime.submit('excusals',event).status,'committed');
+ assert.equal(runtime.submit('excusals',event).status,'committed');
+ assert.equal(f.fx.commands.length,1);
+ assert.equal(f.fx.commands[0].environment,'production');
 });

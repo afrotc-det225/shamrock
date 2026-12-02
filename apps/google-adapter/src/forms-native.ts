@@ -1,3 +1,4 @@
+import { assertProductionFormAudience } from './production-form-audience.js';
 import { assertPublishedResponderAccess, assertNamedResponder, type NativeResponderAccess } from './form-responder-access.js';
 import type {ScheduledHints} from './scheduled-runtime.js';
 import {createNativeRetention,type NativeRetentionConfig} from './private-retention-native.js';
@@ -22,8 +23,8 @@ import type { NativeInputConfig } from './frontend-input-native.js';
 export const FORMS_PROPERTIES = { config: 'SHAMROCK_V3_FORMS_CONFIG', pause: 'SHAMROCK_V3_FORMS_PAUSED', intakePause: 'SHAMROCK_V3_FORM_INTAKE_PAUSED', setup: 'SHAMROCK_V3_FORMS_SETUP', controlReceipt: 'SHAMROCK_V3_FORMS_CONTROL_RECEIPT', intakeWork:'SHAMROCK_V3_FORM_INTAKE_WORK', publicationWork:'SHAMROCK_V3_FORMS_WORK' } as const;
 export const MANAGED_FORM_HANDLERS = { attendance: 'shamrockV3ManagedAttendanceSubmit', excusals: 'shamrockV3ManagedExcusalSubmit', directory: 'shamrockV3ManagedDirectorySubmit' } as const;
 export interface NativeFormsConfig {
-  version: 1; environment: 'staging'; generation: number; enabled: boolean; intakeEnabled: boolean;
-  resourceReview: 'EXISTING_FORMS_REVIEWED_FOR_STAGING'; principalId: string; workerId: string;
+  version: 1; environment: 'staging' | 'production'; generation: number; enabled: boolean; intakeEnabled: boolean;
+  resourceReview: 'EXISTING_FORMS_REVIEWED_FOR_STAGING' | 'ORIGINAL_PRODUCTION_FORMS_REVIEWED'; principalId: string; workerId: string;
   stateFileId: string; intakeFileId: string; reviewResourceKey: string; principals: FormPrincipal[];
   retention?:NativeRetentionConfig;
   /** Required for enabled publication/intake; separate from trigger bindings and editor sharing. */
@@ -40,7 +41,7 @@ interface IntakeEntry {
   status: 'captured' | 'queued' | 'pending-review' | 'committed' | 'conflict' | 'rejected';
   commands: CommandEntry[]; directory?: DirectorySubmissionDraft; issue?: string; reviews?: FormReplayReceipt[];
 }
-interface IntakeState { version: 1; environment: 'staging'; generation: number; entries: Record<string, IntakeEntry>; enrollments?: Record<string, {principalId: string; personId: string}> }
+interface IntakeState { version: 1; environment: 'staging' | 'production'; generation: number; entries: Record<string, IntakeEntry>; enrollments?: Record<string, {principalId: string; personId: string}> }
 export interface NativeFormsServices {
   scheduled?: ScheduledHints;
   PropertiesService: { getScriptProperties(): { getProperty(k: string): string | null; setProperty(k: string, v: string): unknown } };
@@ -54,7 +55,25 @@ export interface NativeFormsServices {
 function fail(code: string, message: string): never { throw new AdapterError(code, message); }
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 const bytes = (s: string) => encodeURIComponent(s).replace(/%[A-F0-9]{2}/g, 'x').length;
-export function createNativeFormsRuntime(services: NativeFormsServices) {
+export interface OriginalFormsPin {
+  project: string; owner: string; backendId: string; generation: number; keyId: string;
+  forms: Record<ManagedFormBinding['key'],string>;
+  triggers: Record<ManagedFormBinding['key'],string>;
+  verifiedFrom: number; configFileId: string;
+}
+/** Only the separately bound production script constructs this pin. */
+export function productionFormsIntake(services: NativeFormsServices, pin: OriginalFormsPin) {
+  if (!pin || pin.project !== services.ScriptApp.getScriptId() || !pin.owner || !pin.backendId ||
+      !Number.isSafeInteger(pin.generation) || pin.generation < 2 || !/^production\.[A-Za-z0-9_.:-]{1,115}$/.test(pin.keyId) ||
+      !Number.isSafeInteger(pin.verifiedFrom) || pin.verifiedFrom <= 0 || !pin.configFileId ||
+      [pin.forms,pin.triggers].some(map => !map || Object.keys(map).sort().join(',') !== 'attendance,directory,excusals' ||
+        Object.values(map).some(id => !id) || new Set(Object.values(map)).size !== 3))
+    fail('forms_configuration', 'Invalid original Form intake binding.');
+  const runtime = formsRuntime(services,pin);
+  return {submit:runtime.submit,flush:runtime.flush,status:runtime.status};
+}
+export function createNativeFormsRuntime(services: NativeFormsServices) { return formsRuntime(services); }
+function formsRuntime(services: NativeFormsServices, production?: OriginalFormsPin) {
   const props = services.PropertiesService.getScriptProperties(), now = services.now ?? Date.now;
   const api = (url: string, body?: unknown, method = 'post', additionalHeaders: Record<string, string> = {}) => {
     const response = services.UrlFetchApp.fetch(url, { method: body === undefined ? 'get' : method, headers: { Authorization: `Bearer ${services.ScriptApp.getOAuthToken()}`, ...additionalHeaders },
@@ -77,22 +96,26 @@ export function createNativeFormsRuntime(services: NativeFormsServices) {
     return { metadata, value: api(`${drive(id)}?alt=media`) };
   }
   function context() {
-    const rawHost = props.getProperty(HOST_PROPERTIES.config); if (!rawHost) return undefined;
-    const host = parseStagingHostConfig(JSON.parse(rawHost)), owner = services.Session.getEffectiveUser().getEmail().trim().toLowerCase();
+    const rawHost = props.getProperty(HOST_PROPERTIES.config); if (!production && !rawHost) return undefined;
+    const host = production ? {mode:'native-only' as const, expectedAutomationEmail:production.owner,
+      generation:production.generation, keyId:production.keyId, workerOrigin:'https://shamrock.det225.workers.dev'} : parseStagingHostConfig(JSON.parse(rawHost!)), owner = services.Session.getEffectiveUser().getEmail().trim().toLowerCase();
     if (owner !== host.expectedAutomationEmail) fail('forms_identity', 'Use the configured SHAMROCK automation account.');
-    let raw = props.getProperty(FORMS_PROPERTIES.config), configurationFileId: string | undefined;
+    let raw = production ? JSON.stringify({configFileId:production.configFileId}) : props.getProperty(FORMS_PROPERTIES.config), configurationFileId: string | undefined;
     if (!raw) { const id = props.getProperty(CONFIG_FILE_ID_PROPERTY); if (id) { raw = privateJson(id, owner).value[FORMS_PROPERTIES.config]; configurationFileId = id; } }
     if (!raw) return undefined;
     const document = typeof raw === 'string' ? JSON.parse(raw) : raw;
     if (document?.configFileId) configurationFileId = document.configFileId;
     const config = (document?.configFileId ? privateJson(document.configFileId, owner).value : document) as NativeFormsConfig;
-    if (config.version !== 1 || config.environment !== 'staging' || config.generation !== host.generation || config.resourceReview !== 'EXISTING_FORMS_REVIEWED_FOR_STAGING'
+    if (production && (configurationFileId !== production.configFileId || config.retention || config.enabled ||
+        config.forms?.some(b=>b.formId!==production.forms[b.key] || b.linkedSheetId!==production.backendId) ||
+        new Set(config.forms?.map(b=>b.key)).size!==3)) fail('forms_configuration','Original Form bindings differ from the reviewed intake.');
+    if (config.version !== 1 || config.environment !== (production ? 'production' : 'staging') || config.generation !== host.generation || config.resourceReview !== (production ? 'ORIGINAL_PRODUCTION_FORMS_REVIEWED' : 'EXISTING_FORMS_REVIEWED_FOR_STAGING')
       || typeof config.enabled !== 'boolean' || typeof config.intakeEnabled !== 'boolean' || !Array.isArray(config.forms) || config.forms.length !== 3
       || !Array.isArray(config.principals) || config.principals.length > 1000 || new Set(config.principals.map(p => p.email.toLowerCase())).size !== config.principals.length
       || new Set([config.stateFileId, config.intakeFileId, ...config.forms.map(f => f.formId)]).size !== 5) fail('forms_configuration', 'Reviewed isolated Form configuration is required.');
-    for (const b of config.forms) if (!b.expectedTitle.includes('Staging') || b.intake.formId !== b.formId || b.intake.resourceKey !== b.resourceKey || b.intake.kind !== b.key) fail('forms_configuration', 'Native intake and publication must bind the same Forms.');
+    for (const b of config.forms) if ((!production && !b.expectedTitle.includes('Staging')) || b.intake.formId !== b.formId || b.intake.resourceKey !== b.resourceKey || b.intake.kind !== b.key) fail('forms_configuration', 'Native intake and publication must bind the same Forms.');
     const signer = createGoogleSigner(services.Utilities, props.getProperty(HOST_PROPERTIES.secret) ?? '');
-    const adapter: AdapterConfig = { environment: 'staging', generation: config.generation, baseUrl: host.workerOrigin, keyId: host.keyId };
+    const adapter: AdapterConfig = { environment: config.environment, generation: config.generation, baseUrl: host.workerOrigin, keyId: host.keyId };
     if(config.retention&&[config.retention.indexFileId,config.retention.archiveFolderId].some(id=>[config.stateFileId,config.intakeFileId,...config.forms.map(f=>f.formId)].includes(id)))fail('forms_configuration','Retention storage must be separate from live resources.');
     const retention=config.retention?createNativeRetention(services,config.retention,owner,config.generation,signer):undefined;
     const catalogArchive=retention?createFormCatalogArchive(retention,signer):undefined;
@@ -110,7 +133,7 @@ export function createNativeFormsRuntime(services: NativeFormsServices) {
       return { status: response.status, body: responseBody };
     }
     function effect(action: string, claim?: FormsClaim, window?: ClosedPublicationWindow) {
-      const result = request(`/v1/admin/effects/${action}`, { environment: 'staging', generation: config.generation, principalId: config.principalId, workerId: config.workerId,
+      const result = request(`/v1/admin/effects/${action}`, { environment: config.environment, generation: config.generation, principalId: config.principalId, workerId: config.workerId,
         ...(action === 'claim' ? { kind: 'forms.refresh', ...(window ? {expectedEffectId: window.formsEffectId, expectedRevision: window.revision} : {}) } : { effectId: claim!.effectId, claimToken: claim!.claimToken }) });
       if (result.status !== 200) fail('forms_effect', `D1 Form publication failed (HTTP ${result.status}).`); return result.body;
     }
@@ -170,7 +193,9 @@ export function createNativeFormsRuntime(services: NativeFormsServices) {
     }
     function isolation(requireResponders = false) {
       for (const b of config.forms) { const info = file(b.formId, owner, b.allowedEditors); if (info.name !== b.expectedTitle || info.mimeType !== 'application/vnd.google-apps.form') fail('forms_isolation', 'The bound Form changed.'); }
-      if (requireResponders || enabled() || intakeEnabled()) {
+      if (production) {
+        for (const b of config.forms) assertProductionFormAudience(b.formId, owner, b.allowedEditors, url=>api(url));
+      } else if (requireResponders || enabled() || intakeEnabled()) {
         try {
           if (!config.responderAccess || Object.keys(config.responderAccess).sort().join(',') !== 'attendance,directory,excusals') fail('form_responder_access', 'Review all three named Form responder lists before resuming.');
           for (const b of config.forms) assertPublishedResponderAccess({formId:b.formId,ownerEmail:owner,policy:config.responderAccess[b.key],read:url=>api(url)});
@@ -192,7 +217,7 @@ export function createNativeFormsRuntime(services: NativeFormsServices) {
     const email = services.Session.getActiveUser().getEmail().trim().toLowerCase();
     const actor = ctx.config.principals.find(p => p.email.toLowerCase() === email);
     if (!email || !actor) fail('confirmation_required', 'An authenticated Directory manager must perform this review.');
-    const result = ctx.request('/v1/admin/directory/review-authorize', { environment: 'staging', generation: ctx.config.generation, principalId: actor.principalId });
+    const result = ctx.request('/v1/admin/directory/review-authorize', { environment: ctx.config.environment, generation: ctx.config.generation, principalId: actor.principalId });
     if (result.status !== 200 || result.body.authorized !== true) fail('confirmation_required', 'Current Wing Directory authority is required.');
     return actor;
   }
@@ -206,6 +231,9 @@ export function createNativeFormsRuntime(services: NativeFormsServices) {
     const metadata = ctx.read(binding);
     if (metadata.settings.emailCollectionType !== 'VERIFIED') fail('forms_identity', 'The Form no longer collects verified Google identity.');
     const native = api(`${forms(binding.formId)}/responses/${encodeURIComponent(responseId)}`);
+    if (production && (!(Date.parse(native.createTime) >= production.verifiedFrom) ||
+        !(Date.parse(native.lastSubmittedTime) >= Date.parse(native.createTime)) || metadata.linkedSheetId !== production.backendId))
+      fail('forms_boundary','Response predates verified production intake or has a different destination.');
     if (native.responseId !== responseId) fail('forms_identity', 'Native response identity changed.');
     const answers: Record<string, string | string[]> = {};
     for (const [id, answer] of Object.entries(native.answers ?? {}) as [string, any][]) {
@@ -223,8 +251,12 @@ export function createNativeFormsRuntime(services: NativeFormsServices) {
       ...Object.entries(journal.enrollments ?? {}).filter(([email]) => !ctx.config.principals.some(p => p.personId && p.email.toLowerCase() === email)).map(([email,p]) => ({email,...p}))];
   }
   function interpretation(ctx: FormsContext, journal: IntakeState, binding: NativeFormsConfig['forms'][number], source: VerifiedFormSubmission) {
+    // Published link access and eligibility to issue a command are checked separately.
     assertNamedResponder(ctx.config.responderAccess?.[binding.key],ctx.owner,source.respondentEmail);
     const catalog = ctx.storage<FormsState>(ctx.config.stateFileId).load();
+    if (production && (catalog.environment !== 'production' || catalog.generation !== ctx.config.generation ||
+        !catalog.choiceWindows?.[binding.key]?.some(w=>w.from>=production.verifiedFrom && w.from<=Date.parse(source.lastSubmittedTime))))
+      fail('forms_binding','A production choice edition for this response time is required.');
     const submission = resolvePublishedAnswers(source, catalog.choiceWindows?.[binding.key],
       id => catalog.editions[id] ?? ctx.catalogArchive?.load(id));
     return { submission, binding:binding.intake, editions:ctx.catalogArchive ? ctx.catalogArchive.forSubmission(catalog,submission,binding.intake) : catalog.editions,
@@ -245,7 +277,7 @@ export function createNativeFormsRuntime(services: NativeFormsServices) {
     validateReview(input);
     return lock(() => {
       ctx.isolation(); const store = ctx.storage<IntakeState>(ctx.config.intakeFileId), journal = store.load();
-      if (journal.version !== 1 || journal.environment !== 'staging' || journal.generation !== ctx.config.generation) fail('forms_state', 'The intake journal belongs to another generation.');
+      if (journal.version !== 1 || journal.environment !== ctx.config.environment || journal.generation !== ctx.config.generation) fail('forms_state', 'The intake journal belongs to another generation.');
       const entry = journal.entries[input.intakeId] ?? ctx.retention?.get(`form-intake.${input.intakeId}`) as IntakeEntry | undefined;
       const requestHash = ctx.signer.sha256(formsCanonical(input));
       if (!entry) fail('forms_review', 'The retained response is unavailable.');
@@ -281,7 +313,7 @@ export function createNativeFormsRuntime(services: NativeFormsServices) {
   function markWork(key:string,value='pending'){props.setProperty(key,value);if(props.getProperty(key)!==value)fail('forms_state','The private work marker did not persist.');}
   function flushIntakes(ctx: NonNullable<ReturnType<typeof context>>) {
     const store = ctx.storage<IntakeState>(ctx.config.intakeFileId), state = store.load();
-    if (state.version !== 1 || state.environment !== 'staging' || state.generation !== ctx.config.generation) fail('forms_state', 'The intake journal has another generation.');
+    if (state.version !== 1 || state.environment !== ctx.config.environment || state.generation !== ctx.config.generation) fail('forms_state', 'The intake journal has another generation.');
     let sent = 0;
     for (const entry of Object.values(state.entries)) for (const c of entry.commands) {
       if (c.status !== 'queued' || sent >= 10) continue;
@@ -452,15 +484,21 @@ export function createNativeFormsRuntime(services: NativeFormsServices) {
       return lock(() => {
         ctx.isolation(); const binding = ctx.config.forms.find(b => b.key === key); if (!binding || event.source.getId() !== binding.formId) fail('forms_identity', 'Unexpected native Form source.');
         const setup = JSON.parse(props.getProperty(FORMS_PROPERTIES.setup) ?? 'null');
-        if (!setup || setup.bindings !== ctx.signer.sha256(formsCanonical(ctx.config.forms)) || setup.ids[key] !== event.triggerUid) fail('forms_setup', 'Managed Form trigger setup must be verified.');
+        if (production ? production.triggers[key] !== String(event.triggerUid) : (!setup || setup.bindings !== ctx.signer.sha256(formsCanonical(ctx.config.forms)) || setup.ids[key] !== event.triggerUid)) fail('forms_setup', 'Managed Form trigger setup must be verified.');
         const source = readNativeSubmission(ctx, binding, event.response.getId());
         const id = ctx.signer.sha256(formsCanonical([binding.formId, source.responseId, source.lastSubmittedTime]));
         const store = ctx.storage<IntakeState>(ctx.config.intakeFileId), journal = store.load();
-        if (journal.version !== 1 || journal.environment !== 'staging' || journal.generation !== ctx.config.generation) fail('forms_state', 'The intake journal belongs to another generation.');
+        if (journal.version !== 1 || journal.environment !== ctx.config.environment || journal.generation !== ctx.config.generation) fail('forms_state', 'The intake journal belongs to another generation.');
         const previous=journal.entries[id]??ctx.retention?.get(`form-intake.${id}`) as IntakeEntry|undefined;
         if (previous) {
           if (previous.sourceHash !== ctx.signer.sha256(formsCanonical(source))) fail('forms_revision', 'A native response changed without a new revision.');
-          if (previous.status !== 'captured') return { status: previous.status, intakeId: id };
+          if (previous.status !== 'captured') {
+            if (production && previous.status === 'queued') {
+              flushIntakes(ctx);
+              return {status:store.load().entries[id].status,intakeId:id};
+            }
+            return { status:previous.status,intakeId:id };
+          }
         }
         const entry: IntakeEntry = journal.entries[id] ?? { id, source, formKey: key, sourceHash: ctx.signer.sha256(formsCanonical(source)), status: 'captured', commands: [] };
         markWork(FORMS_PROPERTIES.intakeWork);journal.entries[id] = entry; store.save(journal); // Preserve even invalid or unenrolled submissions before interpretation.

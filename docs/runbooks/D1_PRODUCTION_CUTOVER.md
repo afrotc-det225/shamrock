@@ -113,3 +113,17 @@ checking that fence. Bind the plan with `assertProductionIncrementalImportTarget
 using the independent account, database ID, generation, schema and zero mail
 budget. Compare expected prior rows, run the existing evidence readback, commit
 the final batch, and verify the exact affected rows before enabling commands.
+
+The production Forms bridge uses the existing private intake journal, frozen
+choice editions and signed D1 commands. Build the dedicated
+`ProductionForms.js` bundle with `npm run build:v3`. Install it alongside
+`Cutover.gs` in the custodian's production project. With no
+`production.dispatch` property the three original triggers remain capture-only.
+For cutover, bind the reviewed owner, project, original destination, private Forms
+configuration ID, generation, key ID and `verifiedFrom` boundary in that
+property. The bridge reads the original Form and response directly from Google.
+It requires verified collection, checks the original published link-reader and
+editor grants, and checks each responder against the separate eligible account
+list. Pre-boundary responses belong to the import. Run `retryProductionIntake`
+on the custodian's recurring trigger to retry retained post-boundary deliveries.
+Inspect conflicts and held submissions in the private intake journal.

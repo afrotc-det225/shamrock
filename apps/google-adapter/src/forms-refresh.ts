@@ -7,7 +7,7 @@ import { formReadFingerprint, formsCanonical, planNativeFormPublication, retainF
 
 export interface FormsClaim { effectId: string; claimToken: string; kind: 'forms.refresh'; leaseExpiresAt: string }
 export interface FormsState {
-  version: 1; environment: 'local' | 'staging'; generation: number;
+  version: 1; environment: AdapterConfig['environment']; generation: number;
   editions: Record<string, FormEdition>; current: Record<string, string>;
   /** Closed-window activation times; delayed triggers resolve the edition visible at submission. */
   choiceWindows?: Record<string, { from: number; editionId: string; initialLabels?: Record<string, string> }[]>;

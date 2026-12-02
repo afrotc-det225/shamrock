@@ -31,6 +31,13 @@ await build({
   sourcemap: false, legalComments: 'none',
   footer: { js: await readFile(new URL('../apps/google-adapter/staging-globals.js', import.meta.url), 'utf8') },
 });
+await build({
+  absWorkingDir: root,
+  entryPoints: ['apps/google-adapter/production/forms-entry.ts'],
+  outfile: fileURLToPath(new URL('ProductionForms.js', artifacts)),
+  bundle: true, format: 'iife', globalName: 'SHAMROCKProduction', platform: 'browser', target: 'es2019',
+  sourcemap: false, legalComments: 'none',
+});
 await writeFile(new URL('appsscript.json', artifacts), await readFile(new URL('../apps/google-adapter/appsscript.staging.json', import.meta.url)));
 
 const files = {};
