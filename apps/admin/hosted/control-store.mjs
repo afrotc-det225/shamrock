@@ -1,4 +1,4 @@
-import {storeEnvironment} from "./site.mjs";
+import {storeEnvironment, validControlStoreBinding} from "./site.mjs";
 import { PanelError } from "../errors.mjs";
 
 export const controlStoreName = (origin, generation) =>
@@ -8,13 +8,8 @@ export const controlStoreName = (origin, generation) =>
 // SQL, the object name, its environment, or its bootstrap payload.
 export function panelControlStore(env) {
   env = storeEnvironment(env);
-  let origin;
-  try { origin = new URL(env.APP_ORIGIN); } catch {}
   const generation = Number(env.GENERATION);
-  if (env.AUTH_STORE_VERSION !== "1" || env.ENVIRONMENT !== "staging" ||
-      !origin || origin.protocol !== "https:" || origin.origin !== env.APP_ORIGIN ||
-      !origin.hostname.includes("staging") || !Number.isSafeInteger(generation) || generation < 1 ||
-      !env.AUTH_STORE?.getByName)
+  if (!validControlStoreBinding(env) || !env.AUTH_STORE?.getByName)
     throw new PanelError("AUTH_STORE_UNAVAILABLE", "Sign-in is temporarily unavailable. Please try again later.", 503);
   const stub = env.AUTH_STORE.getByName(controlStoreName(env.APP_ORIGIN, generation));
   const call = async (method, value) => {

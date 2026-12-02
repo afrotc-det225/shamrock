@@ -1,6 +1,6 @@
 import { directoryPortrait,profileWithPortrait } from "./directory-photo.mjs";
 import {isWorkspacePath} from "../src/page-url.js";
-import {isUnifiedSite} from "./site.mjs";
+import {isUnifiedSite, isProductionSite} from "./site.mjs";
 import {runnerOperation,wakeRunner} from "./repository-jobs.mjs";
 import { checkChatId, readChats, saveTurn } from "./chat-history.mjs";
 import { available, answer, model } from "./openai-assistant.mjs";
@@ -35,7 +35,7 @@ export default {
       env.BACKEND_ORIGIN === "https://shamrock-real-parity.det225.workers.dev";
     try {
       if (
-        env.ENVIRONMENT !== "staging" ||
+        (env.ENVIRONMENT !== "staging" && !isProductionSite(env)) ||
         (!canonical && url.origin !== env.APP_ORIGIN) ||
         url.protocol !== "https:" ||
         (!isUnifiedSite(env) && !env.APP_ORIGIN.includes("staging"))
@@ -246,7 +246,7 @@ export default {
             reportingTime: Date.now(),
             receiptsDeferred: !preview && manifest.access.capabilities.fullSnapshot,
             meta: {
-              environment: "staging",
+              environment: env.ENVIRONMENT,
               fictional: backend.dataset === "fictional",
               hosted: true,
               delegatedEdits: !!backend.delegating,

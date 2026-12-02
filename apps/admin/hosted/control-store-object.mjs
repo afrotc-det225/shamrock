@@ -1,5 +1,5 @@
 import {SchoolAccounts} from "./accounts.mjs";
-import {storeEnvironment} from "./site.mjs";
+import {storeEnvironment, validControlStoreBinding} from "./site.mjs";
 import {repositoryJob} from "./repository-jobs.mjs";
 import { reserve } from "./openai-assistant.mjs";
 import { DurableObject } from "cloudflare:workers";
@@ -24,14 +24,16 @@ const tableColumns = {
   login_invitations: ["email_sha256", "principal_id", "created", "expires", "consumed_subject", "consumed_at"],
   proposals: ["id", "binding", "principal", "command", "summary", "created", "state", "result", "lease_token", "lease_until"],
 };
-const metaSchema = `CREATE TABLE auth_store_meta (
+const metaSchema = environment => `CREATE TABLE auth_store_meta (
   singleton INTEGER PRIMARY KEY CHECK(singleton=1), version INTEGER NOT NULL CHECK(version=1),
-  environment TEXT NOT NULL CHECK(environment='staging'), origin TEXT NOT NULL, generation INTEGER NOT NULL,
+  environment TEXT NOT NULL CHECK(environment='${environment}'), origin TEXT NOT NULL, generation INTEGER NOT NULL,
   schema_sha256 TEXT NOT NULL, inventory_sha256 TEXT NOT NULL, bootstrap_sha256 TEXT NOT NULL,
   source_commit TEXT NOT NULL, captured_at TEXT NOT NULL
 );`;
-const schema = [baseSchema, previewSchema, intentSchema, invitationSchema, metaSchema].join("\n");
-const schemaSha256 = digest(schema);
+const schemas = Object.fromEntries(["staging", "production"].map(environment => {
+  const schema = [baseSchema, previewSchema, intentSchema, invitationSchema, metaSchema(environment)].join("\n");
+  return [environment, {schema, schemaSha256:digest(schema)}];
+}));
 const inventorySql = "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' AND name NOT IN ('__cf_kv','_cf_KV','_cf_METADATA') ORDER BY name";
 
 function bootstrap(env, now, fresh) {
@@ -43,11 +45,13 @@ function bootstrap(env, now, fresh) {
       value.sha256 !== digest(JSON.stringify(value.payload))) fail();
   const p = value.payload;
   if (!exact(p, ["contractVersion", "environment", "origin", "generation", "sourceCommit", "capturedAt", "tables"]) ||
-      p.contractVersion !== 1 || p.environment !== "staging" || p.origin !== env.APP_ORIGIN ||
+      p.contractVersion !== 1 || p.environment !== env.ENVIRONMENT || p.origin !== env.APP_ORIGIN ||
       p.generation !== Number(env.GENERATION) || !/^[a-f0-9]{40}$/.test(p.sourceCommit) ||
       typeof p.capturedAt !== "string" || !Number.isFinite(Date.parse(p.capturedAt)) ||
       fresh && (Date.parse(p.capturedAt) > now + 30000 || now - Date.parse(p.capturedAt) > 1800000) ||
       !exact(p.tables, Object.keys(tableColumns))) fail();
+  if (env.ENVIRONMENT === "production" &&
+      (p.tables.proposals?.length !== 0 || p.tables.login_invitations?.length !== 0)) fail();
   for (const [table, columns] of Object.entries(tableColumns)) {
     const rows = p.tables[table];
     if (!Array.isArray(rows) || rows.length > 2000) fail();
@@ -87,10 +91,8 @@ export class StagingPanelStore extends DurableObject {
     env = storeEnvironment(env);
     ctx.blockConcurrencyWhile(async () => {
       try {
-        const origin = new URL(env.APP_ORIGIN);
-        if (env.AUTH_STORE_VERSION !== "1" || env.ENVIRONMENT !== "staging" ||
-            origin.protocol !== "https:" || origin.origin !== env.APP_ORIGIN || !origin.hostname.includes("staging") ||
-            !Number.isSafeInteger(Number(env.GENERATION)) || Number(env.GENERATION) < 1) fail();
+        if (!validControlStoreBinding(env)) fail();
+        const {schema, schemaSha256} = schemas[env.ENVIRONMENT];
         const inventory = ctx.storage.sql.exec(inventorySql).toArray();
         if (!inventory.length) {
           const seed = bootstrap(env, Date.now(), true);
@@ -107,13 +109,13 @@ export class StagingPanelStore extends DurableObject {
               if (JSON.stringify(actual) !== JSON.stringify(expected)) fail();
             }
             const inventoryHash = digest(JSON.stringify(ctx.storage.sql.exec(inventorySql).toArray()));
-            ctx.storage.sql.exec("INSERT INTO auth_store_meta VALUES(1,1,'staging',?,?,?,?,?,?,?)",
-              env.APP_ORIGIN, Number(env.GENERATION), schemaSha256, inventoryHash, seed.sha256,
+            ctx.storage.sql.exec("INSERT INTO auth_store_meta VALUES(1,1,?,?,?,?,?,?,?,?)",
+              env.ENVIRONMENT, env.APP_ORIGIN, Number(env.GENERATION), schemaSha256, inventoryHash, seed.sha256,
               seed.payload.sourceCommit, seed.payload.capturedAt);
           });
         }
         const meta = ctx.storage.sql.exec("SELECT * FROM auth_store_meta WHERE singleton=1").toArray()[0];
-        if (!meta || meta.version !== 1 || meta.environment !== "staging" || meta.origin !== env.APP_ORIGIN ||
+        if (!meta || meta.version !== 1 || meta.environment !== env.ENVIRONMENT || meta.origin !== env.APP_ORIGIN ||
             meta.generation !== Number(env.GENERATION) || meta.schema_sha256 !== schemaSha256 ||
             meta.inventory_sha256 !== digest(JSON.stringify(ctx.storage.sql.exec(inventorySql).toArray()))) fail();
         if (env.AUTH_STORE_BOOTSTRAP && bootstrap(env, Date.now(), false).sha256 !== meta.bootstrap_sha256) fail();

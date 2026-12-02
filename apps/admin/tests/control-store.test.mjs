@@ -306,3 +306,24 @@ test("Passwords and verified email aliases persist in private DO storage without
   assert.equal(resumed.canonicalEmail,email);assert.equal(resumed.version,1);
   assert.deepEqual(await(await cold.request({status:true})).json(),before);
 });
+
+test("canonical production sign-in uses a new store and rejects staging seeds and bindings", async t => {
+  const site = "https://shamrock.det225.workers.dev";
+  const bindings = {ENVIRONMENT:"production",GENERATION:"2",APP_ORIGIN:site,BACKEND_ORIGIN:site,BACKEND_SERVICE_NAME:"shamrock"};
+  const bootstrap = seed(p => Object.assign(p,{environment:"production",origin:site,generation:2}));
+  const f = await fixture(t,{bindings,bootstrap});
+  const response = await f.mf.dispatchFetch(site+"/health");
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).controlStore.ready,true);
+  const login = await f.mf.dispatchFetch(site+"/auth/login",{redirect:"manual"});
+  assert.equal(login.status,303);
+  assert.equal(new URL(login.headers.get("location")).hostname,"accounts.google.com");
+  for (const invalid of [
+    {bindings,bootstrap:seed()},
+    {bindings:{...bindings,AUTH_STORE_ORIGIN:origin},bootstrap},
+    {bindings:{...bindings,REHEARSAL_KEY_ID:"fictional-key"},bootstrap},
+  ]) {
+    const other = await fixture(t,invalid);
+    assert.ok((await other.mf.dispatchFetch(site+"/health")).status >= 400);
+  }
+});
