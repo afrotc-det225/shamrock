@@ -131,3 +131,5 @@ Inspect conflicts and held submissions in the private intake journal.
 The legacy **Save structure snapshot to Drive** action records each installed
 trigger's unique ID alongside its handler and source. Run it as the account that
 installed the triggers, then compare the IDs at the handoff.
+
+Native edit capture requires the canonical production origin, production snapshot and matching generation of the published row baseline. A captured edit must use journals from that same environment and generation. The custodian editing under the automation identity still requires verified human confirmation.

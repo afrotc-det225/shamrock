@@ -72,7 +72,7 @@ const MAX_BATCH_REQUESTS = 1000;
 const LEASE_RESERVE_SECONDS = 45;
 export interface FrontendRefreshClaim { effectId: string; kind: 'frontend.refresh'; claimToken: string; leaseExpiresAt: string }
 export interface FrontendPublicationState {
-  version: 1; environment: 'staging'; generation: number;
+  version: 1; environment: 'staging' | 'production'; generation: number;
   baselines: Record<Kind, FrontendPublicationBaseline>;
   drafts: Record<Kind, FrontendDraft[]>;
   supplemental?: FrontendSupplementalState;

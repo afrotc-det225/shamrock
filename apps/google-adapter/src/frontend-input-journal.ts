@@ -5,7 +5,7 @@ import type {FrontendPublicationState} from './frontend-runtime.js';
 import {assertImmutableInputSlots,inputCanonical,nativeInputBounds,nativeInputValue,reconcileInputReceipt,type CapturedFrontendEdit,type InputCommand,type InputSurface,type NativeEditEvidence} from './frontend-input.js';
 export interface InputDelivery {command:InputCommand;templateIndex:number;status:'queued'|'committed'|'conflict'|'rejected';attempted:boolean;receipt?:unknown;applied?:boolean}
 export interface InputJournalEntry {edit:CapturedFrontendEdit;commands:InputDelivery[];confirmation?:{responseId:string;submittedAt:string;email:string};issue?:string;superseded?:boolean;supersededApplied?:boolean;noteStatus?:string}
-export interface FrontendInputJournal {version:1;environment:'staging';generation:number;entries:Record<string,InputJournalEntry>;held?:Record<string,{event:unknown;issue:string}>;supersededCounts?:Partial<Record<InputSurface,number>>}
+export interface FrontendInputJournal {version:1;environment:'staging'|'production';generation:number;entries:Record<string,InputJournalEntry>;held?:Record<string,{event:unknown;issue:string}>;supersededCounts?:Partial<Record<InputSurface,number>>}
 export interface InputJournalPorts {
   journal:FrontendInputJournal;state:FrontendPublicationState;
   saveJournal(journal:FrontendInputJournal):void;saveState(state:FrontendPublicationState):void;
@@ -26,7 +26,7 @@ export function inputSurfaceState(state:FrontendPublicationState,surface:InputSu
 }
 /** Journal first, then publisher holds. No signed delivery occurs in this function. */
 export function retainCapturedInput(io:InputJournalPorts,edit:CapturedFrontendEdit,commands:InputCommand[],replacements:InputJournalEntry[]=[]):InputJournalEntry{
-  if(io.journal.version!==1||io.journal.environment!=='staging'||io.journal.generation!==edit.generation||io.state.generation!==edit.generation)fail('The private journals have different generations.');
+  if(io.journal.version!==1||io.journal.environment!==edit.environment||io.state.environment!==edit.environment||io.journal.generation!==edit.generation||io.state.generation!==edit.generation)fail('The private journals have different generations.');
   const prior=io.journal.entries[edit.editId];
   if(prior){if(inputCanonical(prior.edit)!==inputCanonical(edit))fail('A frozen input identity cannot change.');return prior;}
   const entry:InputJournalEntry={edit:copy(edit),commands:commands.map((command,templateIndex)=>({command:copy(command),templateIndex,status:'queued',attempted:false}))};

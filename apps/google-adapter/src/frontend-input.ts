@@ -18,7 +18,7 @@ export type FrontendInputContext=Pick<FrontendSnapshot,'environment'|'generation
 export type InputCommand = AdminCommand|AttendanceCorrectionCommand|ExcusalDecideCommand;
 export interface FrozenInputTemplate {operation:InputCommand['operation'];payload:InputCommand['payload'];path:'/v1/admin/commands'|'/v1/commands';drafts:FrontendDraft[]}
 export interface CapturedFrontendEdit {
-  editId:string;surface:InputSurface;resourceKey:string;generation:number;environment:'staging';
+  editId:string;surface:InputSurface;resourceKey:string;generation:number;environment:'staging'|'production';
   evidence:NativeEditEvidence;drafts:FrontendDraft[];templates:FrozenInputTemplate[];
   summary:string;summaryHash:string;status:'ready'|'confirmation-required'|'noop';principalId?:string;
 }
@@ -133,7 +133,10 @@ export function attendanceReadEvidence(event:NativeEditEvidence,current:Frontend
 export function captureFrontendEdit(input:{event:NativeEditEvidence;binding:InputSurfaceBinding;baseline:FrontendPublicationBaseline;drafts:FrontendDraft[];
   current:FrontendTableRead;snapshot:FrontendInputContext;principals:InputPrincipal[];config:AdapterConfig;signer:Signer;providerCoordinatesVerified:boolean;automationEmail:string;captureSequence?:number}):CapturedFrontendEdit{
   const {event:e,binding:b,baseline,current,signer}=input;
-  if(input.config.environment!=='staging'||baseline.generation!==input.config.generation||input.snapshot.generation!==baseline.generation||input.snapshot.environment!=='staging'
+  const {environment,generation,baseUrl} = input.config;
+  const production = environment==='production' && Number.isSafeInteger(generation) && generation>=2
+    && baseUrl==='https://shamrock.det225.workers.dev';
+  if((environment!=='staging'&&!production)||baseline.generation!==generation||input.snapshot.generation!==baseline.generation||input.snapshot.environment!==environment
     ||e.spreadsheetId!==b.spreadsheetId||e.sheetId!==b.sheetId||current.sheetId!==b.sheetId||current.tableId!==b.tableId)fail('input_binding','A bounded, exact edit binding is required.');
   assertImmutableInputSlots(baseline,current,b.surface);
   if(!natural(input.captureSequence??0))fail('input_identity','Invalid capture sequence.');
@@ -191,7 +194,7 @@ export function captureFrontendEdit(input:{event:NativeEditEvidence;binding:Inpu
   const directlyObserved=e.rows===1&&e.columns===1&&only&&row&&equal(e.value,eventScalar(only.value))&&equal(e.oldValue,eventScalar(row.values[only.header]??null));
   const direct=Boolean(directlyObserved&&input.providerCoordinatesVerified&&actor.length===1&&e.actorEmail?.trim().toLowerCase()!==input.automationEmail.trim().toLowerCase());
   const editId=hash(signer,{generation:input.config.generation,binding:b,drafts,captureSequence:input.captureSequence??0,evidence:{...e,triggerUid:undefined}});
-  const captured:CapturedFrontendEdit={editId,surface:b.surface,resourceKey:b.resourceKey,generation:input.config.generation,environment:'staging',evidence:clone(e),drafts,templates:frozen,summary,summaryHash:hash(signer,summary),status:!drafts.length?'noop':direct?'ready':'confirmation-required',...(direct?{principalId:actor[0].principalId}:{})};
+  const captured:CapturedFrontendEdit={editId,surface:b.surface,resourceKey:b.resourceKey,generation,environment:environment as CapturedFrontendEdit['environment'],evidence:clone(e),drafts,templates:frozen,summary,summaryHash:hash(signer,summary),status:!drafts.length?'noop':direct?'ready':'confirmation-required',...(direct?{principalId:actor[0].principalId}:{})};
   frozen.forEach((t,i)=>parsed(t,{principalId:captured.principalId??'validation-only',evidence:'google-edit'},captured,i));
   return captured;
 }

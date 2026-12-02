@@ -99,3 +99,22 @@ test('mixed attendance rectangles clip an intact hidden retired event, reject ch
  f.current.rows[0][1]={};assert.throws(()=>capture(f),{code:'input_readonly'});
  f.current.rows[0][1]=scalar('E');f.current.hiddenColumns=[3];assert.throws(()=>capture(f));
 });
+
+test('production edits bind to the canonical origin, production snapshot and matching generation', () => {
+  const f=fixture();
+  Object.assign(f.config,{environment:'production',generation:2,baseUrl:'https://shamrock.det225.workers.dev'});
+  Object.assign(f.snapshot,{environment:'production',generation:2});
+  f.baseline.generation=2;
+  const command=commands(capture(f))[0];
+  assert.equal(command.environment,'production');
+  assert.equal(command.generation,2);
+  assert.equal(command.payload.personId,'person-one');
+  for (const change of [
+    x=>x.config.baseUrl='https://fixture.invalid', x=>x.snapshot.environment='staging',
+    x=>x.baseline.generation=1, x=>{x.config.generation=x.snapshot.generation=x.baseline.generation=1;}
+  ]) {
+    const other={...f,config:{...f.config},snapshot:{...f.snapshot},baseline:{...f.baseline}};
+    change(other);
+    assert.throws(()=>capture(other), {code:'input_binding'});
+  }
+});
