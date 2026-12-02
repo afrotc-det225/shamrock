@@ -8,8 +8,10 @@ import {Miniflare,Log,LogLevel} from 'miniflare';
 import {importDigest} from '../../scripts/lib/import-capture.mjs';
 import {IMPORT_SCHEMAS,buildImportPlan} from '../../scripts/lib/import-parity.mjs';
 import {reconcileImportEvidence} from '../../scripts/lib/import-reconciliation.mjs';
-import {buildStagingImportModel,createStagingImportPlan,packStagingImportBatches} from '../../scripts/lib/import-staging.mjs';
-import {reconcileOperationalAdoption,buildOperationalAdoptionModel,createOperationalAdoptionPlan,verifyOperationalAdoption,assertOperationalAdoptionTarget,inspectOperationalAdoptionResume} from '../../scripts/lib/import-operational.mjs';
+import {buildStagingImportModel,createStagingImportPlan,createProductionImportPlan,inspectStagingImportResume,verifyStagingImportReadback,packStagingImportBatches} from '../../scripts/lib/import-staging.mjs';
+import {reconcileOperationalAdoption,buildOperationalAdoptionModel,createOperationalAdoptionPlan,createProductionOperationalAdoptionPlan,verifyOperationalAdoption,assertOperationalAdoptionTarget,inspectOperationalAdoptionResume} from '../../scripts/lib/import-operational.mjs';
+import {productionBootstrap} from '../../scripts/lib/production-schema.mjs';
+import {assertProductionImportTarget} from '../../scripts/lib/production-import.mjs';
 import {initializeLocalDatabase} from '../../scripts/lib/v3-local-database.mjs';
 import {frontendSnapshot} from '../../.build/v3/apps/worker/src/admin.js';
 import {listLegacyRequestHistory} from '../../.build/v3/apps/worker/src/legacy-history.js';
@@ -33,7 +35,7 @@ function prepared({firstRequestSquadron='Blue'}={}){
  const current=buildStagingImportModel(snapshot,initial,reconciliation,{formatVersion:1,snapshotSha256:snapshot.snapshotSha256,planSha256:initial.planSha256,reconciliationSha256:reconciliation.reconciliationSha256,reviewReference:'fictional-current-review',adoptCurrentProfiles:true,adoptCurrentEvents:true,adoptCurrentEffectiveCells:true,freezeCurrentRoster:true,preserveHistoricalQuarantine:true});
  const base=createStagingImportPlan(snapshot,current,{generation:1,sourceCommit:'f'.repeat(40),importedAt:at});
  const evidence=reconcileOperationalAdoption(snapshot,initial,current.plan,reconciliation),review={formatVersion:1,evidenceSha256:evidence.evidenceSha256,snapshotSha256:evidence.snapshotSha256,reviewReference:'fictional-explicit-subject-review',adoptLinkedLeadership:true,adoptManualLeadership:true,adoptExactEmailSubjects:true,adoptCanonicalSubjectTuples:true,preserveUnresolved:true,retiredEvents:[{label:'Retired fixture event',reason:'Explicitly retired in this fixture',sourceReference:'fictional reviewed policy'}]};
- const model=buildOperationalAdoptionModel(evidence,review),plan=createOperationalAdoptionPlan(model,{generation:1,sourceCommit:'f'.repeat(40),importedAt:at,importRunId:base.importRunId,baseExecutionSha256:base.executionSha256});return {base,evidence,review,model,plan};
+ const model=buildOperationalAdoptionModel(evidence,review),plan=createOperationalAdoptionPlan(model,{generation:1,sourceCommit:'f'.repeat(40),importedAt:at,importRunId:base.importRunId,baseExecutionSha256:base.executionSha256});return {snapshot,current,base,evidence,review,model,plan};
 }
 const apply=(db,batch)=>db.batch(batch.map(s=>db.prepare(s.sql).bind(...s.params)));
 async function database(t,options){const f=prepared(options),mf=new Miniflare({modules:true,scriptPath:resolve('.build/v3-artifacts/worker.mjs'),compatibilityDate:'2026-07-01',d1Databases:{DB:'operational-import-fixture'},bindings:{ENVIRONMENT:'staging',GENERATION:'1',BRIDGE_KEY_ID:key,BRIDGE_SECRET:secret},log:new Log(LogLevel.NONE)});t.after(()=>mf.dispose());const db=await mf.getD1Database('DB');await initializeLocalDatabase(db);await db.prepare("INSERT INTO system_control VALUES(1,'staging',1,0)").run();await apply(db,f.base.init);for(const batch of packStagingImportBatches(f.base))await apply(db,batch.batch);await apply(db,f.base.finish);await db.batch([db.prepare("INSERT INTO principals VALUES('reader',NULL,1),('approver',NULL,1)"),db.prepare("INSERT INTO admin_grants VALUES('reader','frontend.read','wing','*')")]);
@@ -139,4 +141,49 @@ test('large adoption resumes at the first missing committed batch and stays fenc
   assert.equal((await verifyOperationalAdoption(plan, readback)).verified, true);
   await apply(fixture.db, plan.finish);
   assert.deepEqual(await inspectOperationalAdoptionResume(plan, readback), {phase:'complete'});
+});
+
+
+test('production imports bind the reviewed generation, preserve exact values and refuse staging plans', async t => {
+  const {snapshot,current,model,base:staging} = prepared();
+  const options = {generation:2, sourceCommit:'f'.repeat(40), importedAt:at};
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  db.exec((await productionBootstrap(options.generation, options.sourceCommit)).sql);
+  const run = batch => {
+    db.exec('BEGIN');
+    try {
+      for (const s of batch) db.prepare(s.sql).run(...s.params);
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  };
+  const io = {readBatch: async queries => queries.map(q => db.prepare(q.sql).all(...q.params))};
+  const base = createProductionImportPlan(snapshot, current, options);
+  const op = createProductionOperationalAdoptionPlan(model, {...options, importRunId:base.importRunId, baseExecutionSha256:base.executionSha256});
+  const target = {name:'shamrock', environment:'production', generation:2, accountId:'fictional-account', databaseId:'fictional-database'};
+  const observed = {...target, schemaVersion:19, notificationMode:'suppressed', dailyRecipientBudget:0, acceptingCommands:false};
+  for (const plan of [base, op]) {
+    assertProductionImportTarget(plan, target, observed, plan.executionSha256);
+    for (const mismatch of [{environment:'staging'}, {generation:1}, {accountId:'other'}, {databaseId:'other'}, {acceptingCommands:true}, {dailyRecipientBudget:1}]) {
+      assert.throws(() => assertProductionImportTarget(plan, target, {...observed,...mismatch}, plan.executionSha256));
+    }
+    assert.throws(() => assertProductionImportTarget(plan, target, observed, staging.executionSha256));
+  }
+  assert.throws(() => assertProductionImportTarget(staging, target, observed, staging.executionSha256));
+  assert.throws(() => run(staging.init));
+  run(base.init);
+  for (const group of packStagingImportBatches(base)) run(group.batch);
+  assert.equal((await verifyStagingImportReadback(base, io)).verified,true);
+  run(base.finish);
+  assert.equal((await inspectStagingImportResume(base, io)).phase,'complete');
+  run(op.load);
+  assert.equal((await verifyOperationalAdoption(op, io)).verified,true);
+  run(op.finish);
+  assert.equal((await inspectOperationalAdoptionResume(op, io)).phase,'complete');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM admin_audit_events WHERE actor_evidence LIKE '%staging%'").get().n, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM outbox_jobs').get().n, 0);
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
 });

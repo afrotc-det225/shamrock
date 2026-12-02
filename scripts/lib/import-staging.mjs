@@ -56,11 +56,22 @@ function insert(table,columns,rows,runId,index){
     WHERE NOT EXISTS(SELECT 1 FROM legacy_import_batches WHERE import_run_id=? AND batch_index=?)`,JSON.stringify(rows),runId,index);
 }
 function splitRows(rows,maxBytes=240000){const groups=[];let group=[];for(const row of rows){check(Buffer.byteLength(JSON.stringify(row),'utf8')<=1_000_000,'IMPORT_ROW_TOO_LARGE');if(group.length&&(group.length>=100||Buffer.byteLength(JSON.stringify([...group,row]),'utf8')>maxBytes)){groups.push(group);group=[];}group.push(row);}if(group.length)groups.push(group);return groups;}
-const pausedGuard=`EXISTS(SELECT 1 FROM system_control WHERE singleton=1 AND environment='staging' AND generation=? AND accepting_commands=0)
+function initialFence(environment) {
+  check(['staging', 'production'].includes(environment), 'IMPORT_ENVIRONMENT');
+  return `EXISTS(SELECT 1 FROM system_control WHERE singleton=1 AND environment='${environment}' AND generation=? AND accepting_commands=0)
  AND EXISTS(SELECT 1 FROM notification_delivery_control WHERE singleton=1 AND mode='suppressed' AND daily_recipient_budget=0)
  AND NOT EXISTS(SELECT 1 FROM operation_commands) AND NOT EXISTS(SELECT 1 FROM outbox_jobs) AND NOT EXISTS(SELECT 1 FROM notification_intents) AND NOT EXISTS(SELECT 1 FROM admin_effects)`;
+}
 /** Each step is one atomic D1 batch. The caller must verify the explicit target binding and reviewed digest. */
-export function createStagingImportPlan(snapshot,model,{generation,importedAt,sourceCommit=null}={}){
+export function createStagingImportPlan(snapshot, model, options) {
+  return initialImportPlan('staging', snapshot, model, options);
+}
+export function createProductionImportPlan(snapshot, model, options) {
+  check(/^[a-f0-9]{40}$/.test(options?.sourceCommit), 'IMPORT_SOURCE_COMMIT');
+  return initialImportPlan('production', snapshot, model, options);
+}
+function initialImportPlan(environment,snapshot,model,{generation,importedAt,sourceCommit=null}={}){
+  const pausedGuard = initialFence(environment);
   check(Number.isSafeInteger(generation)&&generation>0&&typeof importedAt==='string'&&new Date(importedAt).toISOString()===importedAt,'IMPORT_EXECUTION_CONTEXT');
   check(sourceCommit===null||/^[a-f0-9]{40,64}$/.test(sourceCommit),'IMPORT_SOURCE_COMMIT');
   const runId=stable('import',snapshot.snapshotSha256),actorId='service:legacy-import',raw=rawOccurrences(snapshot),records=new Map(model.plan.records.map(r=>[r.occurrenceId,r]));
@@ -80,7 +91,7 @@ export function createStagingImportPlan(snapshot,model,{generation,importedAt,so
   const eventCommand=e=>stable('import-event',[runId,e.eventId]);
   add('events','command_registry',['command_id','ledger'],model.events.map(e=>[eventCommand(e),'admin']));
   add('events','admin_commands',['command_id','payload_hash','actor_id','operation','target_id','capability','scopes_json','source_kind','source_resource','source_submission','source_revision','accepted_at','receipt_json'],model.events.map(e=>[eventCommand(e),importDigest(e),actorId,'legacy.event-import',e.eventId,'events.manage','[]','legacy-snapshot',runId,e.occurrenceId,1,importedAt,JSON.stringify({commandId:eventCommand(e),status:'committed',operation:'legacy.event-import',result:{eventId:e.eventId,version:1,importRunId:runId},pendingEffects:false})]));
-  add('events','admin_audit_events',['command_id','actor_id','actor_evidence','operation','target_id','accepted_at','before_json','after_json'],model.events.map(e=>[eventCommand(e),actorId,'reviewed-initial-staging-import','legacy.event-import',e.eventId,importedAt,'{}',JSON.stringify({importRunId:runId,sourceOccurrenceId:e.occurrenceId,eligibilityEvidence:e.eligibilityEvidence})]));
+  add('events','admin_audit_events',['command_id','actor_id','actor_evidence','operation','target_id','accepted_at','before_json','after_json'],model.events.map(e=>[eventCommand(e),actorId,`reviewed-initial-${environment}-import`,'legacy.event-import',e.eventId,importedAt,'{}',JSON.stringify({importRunId:runId,sourceOccurrenceId:e.occurrenceId,eligibilityEvidence:e.eligibilityEvidence})]));
   add('events','event_details',['event_id','version','term_id','event_type','training_week','display_order','column_label','expected_group','status','start_at','end_at','location','notes','created_at','created_by','updated_at'],model.events.map(e=>[e.eventId,1,e.termId,e.event_type.toLowerCase(),e.trainingWeek,e.displayOrder,e.attendance_column_label,e.expected_group,e.status.toLowerCase(),e.startAt,e.endAt,e.location,e.notes,importedAt,actorId,importedAt]));
   add('events','event_units',['event_id','unit_id'],model.events.flatMap(e=>model.flights.map(f=>[e.eventId,f.flightId])));
   add('events','event_roster_versions',['event_id','version','command_id','accepted_at'],model.events.map(e=>[e.eventId,1,eventCommand(e),importedAt]));
@@ -105,7 +116,7 @@ export function createStagingImportPlan(snapshot,model,{generation,importedAt,so
     AND NOT EXISTS(SELECT 1 FROM people) AND NOT EXISTS(SELECT 1 FROM events) AND NOT EXISTS(SELECT 1 FROM principals)
     AND NOT EXISTS(SELECT 1 FROM organizational_units) AND NOT EXISTS(SELECT 1 FROM terms)
     AND NOT EXISTS(SELECT 1 FROM admin_commands) AND NOT EXISTS(SELECT 1 FROM legacy_import_runs) THEN 1 ELSE 0 END)`,`${runId}:initialize`,generation),
-    sql('INSERT INTO legacy_import_runs VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',runId,snapshot.snapshotSha256,model.plan.planSha256,model.reconciliationSha256,model.reviewReference,'staging',generation,'loading',model.summary.occurrences,model.summary.profiles,model.summary.events,model.summary.baselines,steps.length,JSON.stringify(manifest),importedAt,null),
+    sql('INSERT INTO legacy_import_runs VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',runId,snapshot.snapshotSha256,model.plan.planSha256,model.reconciliationSha256,model.reviewReference,environment,generation,'loading',model.summary.occurrences,model.summary.profiles,model.summary.events,model.summary.baselines,steps.length,JSON.stringify(manifest),importedAt,null),
     sql('INSERT INTO principals VALUES(?,NULL,0)',actorId)];
   // Counts plus complete batch hashes are checked before the baseline becomes visible to the Worker.
   const finishGuard=`${pausedGuard} AND EXISTS(SELECT 1 FROM legacy_import_runs r WHERE r.import_run_id=? AND r.state='loading'
@@ -116,8 +127,8 @@ export function createStagingImportPlan(snapshot,model,{generation,importedAt,so
     AND r.expected_batches=(SELECT COUNT(*) FROM legacy_import_batches WHERE import_run_id=r.import_run_id)
     AND NOT EXISTS(SELECT 1 FROM json_each(r.manifest_json,'$.batches') e WHERE NOT EXISTS(SELECT 1 FROM legacy_import_batches b WHERE b.import_run_id=r.import_run_id AND b.batch_index=json_extract(e.value,'$.index') AND b.payload_sha256=json_extract(e.value,'$.payloadSha256'))))`;
   const finish=[sql(`INSERT INTO legacy_import_assertions VALUES(?,CASE WHEN ${finishGuard} THEN 1 ELSE 0 END)`,`${runId}:complete`,generation,runId),sql("UPDATE legacy_import_runs SET state='complete',completed_at=? WHERE import_run_id=? AND state='loading'",importedAt,runId)];
-  const result={formatVersion:1,environment:'staging',generation,requiredSchemaVersion:8,sourceCommit,rehearsalOnly:sourceCommit===null,importRunId:runId,snapshotSha256:snapshot.snapshotSha256,reviewReference:model.reviewReference,summary:model.summary,init,steps,finish,
-    requirements:{newEmptyDatabase:true,acceptingCommands:false,notificationMode:'suppressed',atomicBatchRequired:true,providerTargetBindingRequired:true,readbackBeforeFinish:true,productionAllowed:false}};
+  const result={formatVersion:1,environment,generation,requiredSchemaVersion:environment==='production'?19:8,sourceCommit,rehearsalOnly:sourceCommit===null,importRunId:runId,snapshotSha256:snapshot.snapshotSha256,reviewReference:model.reviewReference,summary:model.summary,init,steps,finish,
+    requirements:{newEmptyDatabase:true,acceptingCommands:false,notificationMode:'suppressed',atomicBatchRequired:true,providerTargetBindingRequired:true,readbackBeforeFinish:true,productionAllowed:environment==='production'}};
   for(const step of [...[init],...steps.map(s=>s.batch),finish]){check(Buffer.byteLength(JSON.stringify(step),'utf8')<=1_800_000,'IMPORT_BATCH_BYTES');for(const statement of step){check(statement.params.length<=100&&Buffer.byteLength(statement.sql,'utf8')<=100000,'IMPORT_SQL_BOUND');}}
   result.executionSha256=importDigest(result);return result;
 }
@@ -132,7 +143,7 @@ export function packStagingImportBatches(plan){
 export function assertStagingImportTarget(plan,target,observed,approvedHash){
   const {executionSha256,...body}=plan;check(executionSha256===importDigest(body)&&approvedHash===executionSha256,'IMPORT_EXECUTION_HASH');
   check(plan.rehearsalOnly===false&&/^[a-f0-9]{40,64}$/.test(plan.sourceCommit),'IMPORT_SOURCE_COMMIT');
-  check(target?.environment==='staging'&&['databaseId','accountId','name'].every(k=>typeof target[k]==='string'&&target[k].length>0&&target[k]===observed?.[k])&&target.generation===plan.generation&&observed.environment==='staging'&&observed.generation===plan.generation&&observed.acceptingCommands===false&&observed.notificationMode==='suppressed'&&observed.schemaVersion===8,'IMPORT_TARGET_BINDING');
+  check(plan.environment==='staging'&&target?.environment==='staging'&&['databaseId','accountId','name'].every(k=>typeof target[k]==='string'&&target[k].length>0&&target[k]===observed?.[k])&&target.generation===plan.generation&&observed.environment==='staging'&&observed.generation===plan.generation&&observed.acceptingCommands===false&&observed.notificationMode==='suppressed'&&observed.schemaVersion===8,'IMPORT_TARGET_BINDING');
   return true;
 }
 const PRIMARY_KEYS={legacy_source_occurrences:['import_run_id','occurrence_id'],squadrons:['squadron_id'],organizational_units:['unit_id'],flight_hierarchy:['unit_id'],terms:['term_id'],people:['person_id'],directory_profiles:['person_id'],memberships:['person_id','unit_id'],legacy_profile_sources:['person_id'],events:['event_id'],command_registry:['command_id'],admin_commands:['command_id'],admin_audit_events:['command_id'],event_details:['event_id'],event_units:['event_id','unit_id'],event_roster_versions:['event_id','version'],event_roster_members:['event_id','version','person_id'],legacy_event_sources:['event_id'],legacy_attendance_baselines:['baseline_id'],legacy_matrix_snapshots:['matrix_snapshot_id'],legacy_matrix_snapshot_rows:['matrix_snapshot_id','source_occurrence_id'],legacy_native_response_provenance:['import_run_id','source_occurrence_id']};
@@ -162,7 +173,7 @@ export async function verifyStagingImportReadback(plan,{readBatch,expectedRunSta
   }
   const counts=await readBatch([...tables].map(([table])=>sql(`SELECT COUNT(*) AS count FROM ${table}`)));
   check(counts.length===tables.size,'IMPORT_READBACK_RESPONSE');let index=0;for(const [table,expected]of tables){const values=counts[index++].results??counts[index-1];if(values[0]?.count!==expected)differences.push({code:'stored-table-count-mismatch',table});}
-  const control=await readBatch([sql(`SELECT (${pausedGuard}) AS paused`,plan.generation),sql('SELECT state,snapshot_sha256 AS snapshotSha256,expected_batches AS expectedBatches FROM legacy_import_runs WHERE import_run_id=?',plan.importRunId)]);
+  const control=await readBatch([sql(`SELECT (${initialFence(plan.environment)}) AS paused`,plan.generation),sql('SELECT state,snapshot_sha256 AS snapshotSha256,expected_batches AS expectedBatches FROM legacy_import_runs WHERE import_run_id=?',plan.importRunId)]);
   const rows=control.map(r=>r.results??r);if(rows[0][0]?.paused!==1||rows[1][0]?.state!==expectedRunState||rows[1][0]?.snapshotSha256!==plan.snapshotSha256||rows[1][0]?.expectedBatches!==plan.steps.length)differences.push({code:'import-fence-or-binding-mismatch'});
   return {verified:differences.length===0,executionSha256,checkedRows,checkedSteps,differences};
 }
@@ -192,7 +203,7 @@ export function assessStagingImportQuota({accountId,usage,now,estimatedWrites,lo
 /** Inspect the durable prefix after an ambiguous response or quota pause. Never initialize a resumed run again. */
 export async function inspectStagingImportResume(plan,{readBatch}){
   const {executionSha256,...body}=plan;check(executionSha256===importDigest(body),'IMPORT_EXECUTION_HASH');
-  const results=await readBatch([sql(`SELECT (${pausedGuard}) AS paused`,plan.generation),sql('SELECT * FROM legacy_import_runs WHERE import_run_id=?',plan.importRunId),sql('SELECT batch_index,payload_sha256 FROM legacy_import_batches WHERE import_run_id=? ORDER BY batch_index',plan.importRunId)]);
+  const results=await readBatch([sql(`SELECT (${initialFence(plan.environment)}) AS paused`,plan.generation),sql('SELECT * FROM legacy_import_runs WHERE import_run_id=?',plan.importRunId),sql('SELECT batch_index,payload_sha256 FROM legacy_import_batches WHERE import_run_id=? ORDER BY batch_index',plan.importRunId)]);
   check(Array.isArray(results)&&results.length===3,'IMPORT_RESUME_RESPONSE');const values=results.map(r=>r.results??r);check(values.every(Array.isArray),'IMPORT_RESUME_RESPONSE');
   check(values[0][0]?.paused===1,'IMPORT_RESUME_FENCE');
   const run=values[1][0],receipts=values[2];

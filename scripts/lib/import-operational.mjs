@@ -56,9 +56,12 @@ export function buildOperationalAdoptionModel(evidence,review){
     summary:{sourceRows:dispositions.length,sourceLeadership:dispositions.filter(r=>r.kind==='leadership').length,sourceRequests:dispositions.filter(r=>r.kind==='excusal').length,contacts:contacts.length,linkedContacts:contacts.filter(r=>r.personId).length,manualContacts:contacts.filter(r=>!r.personId).length,requests:requests.length,pendingRequests:requests.filter(r=>r.record.status==='Submitted').length,retiredRequests:dispositions.filter(r=>r.disposition==='retired').length,quarantinedRows:dispositions.filter(r=>r.disposition==='quarantined').length}};
   return {...result,modelSha256:importDigest(result)};
 }
-const paused=`EXISTS(SELECT 1 FROM system_control WHERE singleton=1 AND environment='staging' AND generation=? AND accepting_commands=0)
+function operationalFence(environment) {
+  check(['staging', 'production'].includes(environment), 'IMPORT_OPERATIONAL_ENVIRONMENT');
+  return `EXISTS(SELECT 1 FROM system_control WHERE singleton=1 AND environment='${environment}' AND generation=? AND accepting_commands=0)
  AND EXISTS(SELECT 1 FROM notification_delivery_control WHERE singleton=1 AND mode='suppressed' AND daily_recipient_budget=0)
  AND NOT EXISTS(SELECT 1 FROM operation_commands) AND NOT EXISTS(SELECT 1 FROM outbox_jobs) AND NOT EXISTS(SELECT 1 FROM notification_intents) AND NOT EXISTS(SELECT 1 FROM admin_effects) AND NOT EXISTS(SELECT 1 FROM excusal_notification_tasks)`;
+}
 function insertRows(table,columns,rows){const chunks=[];let group=[];for(const row of rows){if(group.length&&(group.length>=100||Buffer.byteLength(JSON.stringify([...group,row]))>240000)){chunks.push(group);group=[];}group.push(row);}if(group.length)chunks.push(group);return chunks.map(rows=>({table,columns,rows,batch:sql(`INSERT INTO ${table}(${columns.join(',')}) SELECT ${columns.map((_,i)=>`json_extract(value,'$[${i}]')`).join(',')} FROM json_each(?)`,JSON.stringify(rows))}));}
 // Match migration 15's provenance rule even when adoption happens after that migration.
 // The original retained labels stay in the source ledger; no historical actor is inferred.
@@ -78,7 +81,7 @@ const fitsTransport = statements => statements.length <= 48 && Buffer.byteLength
 
 // Keep small imports atomic. For larger ones, each receipt commits with its chunk.
 // An existing caller that only understands a single load must refuse a larger plan.
-function splitOperationalLoad(statements, adoptionId, modelHash, generation) {
+function splitOperationalLoad(statements, adoptionId, modelHash, generation, paused) {
   const batches = [];
   const marker = index => adoptionId + ':chunk:' + index;
   const receipt = index => sql('INSERT INTO legacy_import_assertions VALUES(?,1)', marker(index));
@@ -103,7 +106,15 @@ function splitOperationalLoad(statements, adoptionId, modelHash, generation) {
 }
 
 /** Load with atomic receipts, verify every field, then separately audit/complete. */
-export function createOperationalAdoptionPlan(model,{generation,importRunId,sourceCommit,importedAt,baseExecutionSha256,allowChunkedLoad=false}){
+export function createOperationalAdoptionPlan(model, options){
+  return operationalAdoptionPlan('staging', model, options);
+}
+export function createProductionOperationalAdoptionPlan(model, options){
+  check(/^[a-f0-9]{40}$/.test(options?.sourceCommit), 'IMPORT_SOURCE_COMMIT');
+  return operationalAdoptionPlan('production', model, options);
+}
+function operationalAdoptionPlan(environment,model,{generation,importRunId,sourceCommit,importedAt,baseExecutionSha256,allowChunkedLoad=false}){
+  const paused = operationalFence(environment);
   const {modelSha256,...body}=model;check(importDigest(body)===modelSha256,'IMPORT_OPERATIONAL_MODEL');check(Number.isSafeInteger(generation)&&generation>0&&id(importRunId)&&/^[a-f0-9]{40,64}$/.test(sourceCommit)&&/^[a-f0-9]{64}$/.test(baseExecutionSha256)&&new Date(importedAt).toISOString()===importedAt,'IMPORT_OPERATIONAL_CONTEXT');
   const adoptionId=stable('adoption',[importRunId,model.evidenceSha256]),commandId=stable('adoption-audit',adoptionId),groups=[];
   groups.push(...insertRows('legacy_operational_adoption_rows',['adoption_id','import_run_id','source_occurrence_id','kind','disposition','target_id','evidence_json'],model.dispositions.map(r=>[adoptionId,importRunId,r.occurrenceId,r.kind,r.disposition,r.disposition==='adopted'?(r.kind==='leadership'?r.contactId:r.requestId):null,JSON.stringify(r)])));
@@ -115,10 +126,10 @@ export function createOperationalAdoptionPlan(model,{generation,importRunId,sour
     THEN 1 ELSE 0 END)`,`${adoptionId}:load`,generation,importRunId,model.snapshotSha256,JSON.stringify(model.dispositions.map(r=>({occurrenceId:r.occurrenceId}))),importRunId);
   const run=sql('INSERT INTO legacy_operational_adoptions VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',adoptionId,importRunId,model.evidenceSha256,modelSha256,model.reviewReference,sourceCommit,'loading',model.summary.sourceRows,model.summary.contacts,model.summary.requests,importedAt,null);
   const receipt={commandId,status:'committed',operation:'legacy.operational-adopt',result:{adoptionId,...model.summary},pendingEffects:false};
-  const finish=[sql(`INSERT INTO legacy_import_assertions VALUES(?,CASE WHEN ${paused} AND EXISTS(SELECT 1 FROM legacy_operational_adoptions WHERE adoption_id=? AND plan_sha256=? AND state='loading' AND expected_rows=(SELECT COUNT(*) FROM legacy_operational_adoption_rows WHERE adoption_id=?) AND expected_contacts=(SELECT COUNT(*) FROM leadership_contacts) AND expected_requests=(SELECT COUNT(*) FROM excusal_records) AND expected_requests=(SELECT COUNT(*) FROM excusal_request_scopes)) THEN 1 ELSE 0 END)`,`${adoptionId}:complete`,generation,adoptionId,modelSha256,adoptionId),sql("INSERT INTO command_registry VALUES(?,'admin')",commandId),sql('INSERT INTO admin_commands VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',commandId,modelSha256,'service:legacy-import','legacy.operational-adopt',adoptionId,'frontend.read','[]','legacy-snapshot',importRunId,adoptionId,1,importedAt,JSON.stringify(receipt)),sql('INSERT INTO admin_audit_events(command_id,actor_id,actor_evidence,operation,target_id,accepted_at,before_json,after_json) VALUES(?,?,?,?,?,?,?,?)',commandId,'service:legacy-import','reviewed-staging-adoption','legacy.operational-adopt',adoptionId,importedAt,'{}',JSON.stringify({modelSha256,...model.summary,historicalActorsVerified:false})),sql("UPDATE legacy_operational_adoptions SET state='complete',completed_at=? WHERE adoption_id=? AND state='loading'",importedAt,adoptionId)];
-  const result={formatVersion:1,environment:'staging',generation,requiredSchemaVersion:15,sourceCommit,adoptionId,importRunId,snapshotSha256:model.snapshotSha256,baseExecutionSha256,modelSha256,summary:model.summary,load:[guard,run,...groups.map(g=>g.batch),scopes],groups,scopeReadback:{columns:scopeColumns,expected:sql(adoptionScopes,importedAt,adoptionId),actual:sql(`SELECT ${scopeColumns.map(c=>`s.${c}`).join(',')} FROM excusal_request_scopes s JOIN excusal_records r ON r.request_id=s.request_id WHERE r.legacy_adoption_id=?`,adoptionId)},finish,writeEstimate:{load:2+3+model.summary.sourceRows*3+model.summary.contacts*3+model.summary.requests*7,finish:2+2+3+2+3},requirements:{paused:true,notificationMode:'suppressed',baseReadbackRequired:true,exactReadbackBeforeFinish:true,productionAllowed:false}};
+  const finish=[sql(`INSERT INTO legacy_import_assertions VALUES(?,CASE WHEN ${paused} AND EXISTS(SELECT 1 FROM legacy_operational_adoptions WHERE adoption_id=? AND plan_sha256=? AND state='loading' AND expected_rows=(SELECT COUNT(*) FROM legacy_operational_adoption_rows WHERE adoption_id=?) AND expected_contacts=(SELECT COUNT(*) FROM leadership_contacts) AND expected_requests=(SELECT COUNT(*) FROM excusal_records) AND expected_requests=(SELECT COUNT(*) FROM excusal_request_scopes)) THEN 1 ELSE 0 END)`,`${adoptionId}:complete`,generation,adoptionId,modelSha256,adoptionId),sql("INSERT INTO command_registry VALUES(?,'admin')",commandId),sql('INSERT INTO admin_commands VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',commandId,modelSha256,'service:legacy-import','legacy.operational-adopt',adoptionId,'frontend.read','[]','legacy-snapshot',importRunId,adoptionId,1,importedAt,JSON.stringify(receipt)),sql('INSERT INTO admin_audit_events(command_id,actor_id,actor_evidence,operation,target_id,accepted_at,before_json,after_json) VALUES(?,?,?,?,?,?,?,?)',commandId,'service:legacy-import',`reviewed-${environment}-adoption`,'legacy.operational-adopt',adoptionId,importedAt,'{}',JSON.stringify({modelSha256,...model.summary,historicalActorsVerified:false})),sql("UPDATE legacy_operational_adoptions SET state='complete',completed_at=? WHERE adoption_id=? AND state='loading'",importedAt,adoptionId)];
+  const result={formatVersion:1,environment,generation,requiredSchemaVersion:environment==='production'?19:15,sourceCommit,adoptionId,importRunId,snapshotSha256:model.snapshotSha256,baseExecutionSha256,modelSha256,summary:model.summary,load:[guard,run,...groups.map(g=>g.batch),scopes],groups,scopeReadback:{columns:scopeColumns,expected:sql(adoptionScopes,importedAt,adoptionId),actual:sql(`SELECT ${scopeColumns.map(c=>`s.${c}`).join(',')} FROM excusal_request_scopes s JOIN excusal_records r ON r.request_id=s.request_id WHERE r.legacy_adoption_id=?`,adoptionId)},finish,writeEstimate:{load:2+3+model.summary.sourceRows*3+model.summary.contacts*3+model.summary.requests*7,finish:2+2+3+2+3},requirements:{paused:true,notificationMode:'suppressed',baseReadbackRequired:true,exactReadbackBeforeFinish:true,productionAllowed:environment==='production'}};
   if (!fitsTransport(result.load) && allowChunkedLoad) {
-    result.loadBatches = splitOperationalLoad(result.load, adoptionId, modelSha256, generation);
+    result.loadBatches = splitOperationalLoad(result.load, adoptionId, modelSha256, generation, paused);
     result.writeEstimate.load += (2 * result.loadBatches.length - 1) * 2;
     result.formatVersion = 2;
     delete result.load;
@@ -126,7 +137,7 @@ export function createOperationalAdoptionPlan(model,{generation,importRunId,sour
   for(const batch of [...(result.loadBatches ?? [result.load]),result.finish]){check(fitsTransport(batch),'IMPORT_OPERATIONAL_BATCH_BOUND');for(const s of batch)check(s.params.length<=100&&Buffer.byteLength(s.sql)<=100000&&s.params.every(p=>typeof p!=='string'||Buffer.byteLength(p)<=1000000),'IMPORT_OPERATIONAL_SQL_BOUND');}
   result.executionSha256=importDigest(result);return result;
 }
-export function assertOperationalAdoptionTarget(plan,target,observed,approvedHash){const {executionSha256,...body}=plan;check(executionSha256===importDigest(body)&&approvedHash===executionSha256,'IMPORT_OPERATIONAL_EXECUTION');check(target?.environment==='staging'&&['databaseId','accountId','name'].every(k=>typeof target[k]==='string'&&target[k]&&target[k]===observed?.[k])&&target.generation===plan.generation&&observed.generation===plan.generation&&observed.environment==='staging'&&observed.schemaVersion===plan.requiredSchemaVersion&&plan.requiredSchemaVersion===15&&observed.acceptingCommands===false&&observed.notificationMode==='suppressed','IMPORT_OPERATIONAL_TARGET');return true;}
+export function assertOperationalAdoptionTarget(plan,target,observed,approvedHash){const {executionSha256,...body}=plan;check(executionSha256===importDigest(body)&&approvedHash===executionSha256,'IMPORT_OPERATIONAL_EXECUTION');check(plan.environment==='staging'&&target?.environment==='staging'&&['databaseId','accountId','name'].every(k=>typeof target[k]==='string'&&target[k]&&target[k]===observed?.[k])&&target.generation===plan.generation&&observed.generation===plan.generation&&observed.environment==='staging'&&observed.schemaVersion===plan.requiredSchemaVersion&&plan.requiredSchemaVersion===15&&observed.acceptingCommands===false&&observed.notificationMode==='suppressed','IMPORT_OPERATIONAL_TARGET');return true;}
 export async function verifyOperationalAdoption(plan,{readBatch}){
   const {executionSha256,...body}=plan;check(executionSha256===importDigest(body),'IMPORT_OPERATIONAL_EXECUTION');
   const keyFor=table=>({legacy_operational_adoption_rows:'source_occurrence_id',leadership_contacts:'contact_id',excusal_records:'request_id'})[table];
@@ -135,7 +146,7 @@ export async function verifyOperationalAdoption(plan,{readBatch}){
   const scopeResults=await readBatch([plan.scopeReadback.expected,plan.scopeReadback.actual]);check(scopeResults.length===2,'IMPORT_OPERATIONAL_READBACK');
   const scopeRows=scopeResults.map(r=>r.results??r),scopeHashes=scopeRows.map(rows=>rows.map(r=>importDigest(plan.scopeReadback.columns.map(c=>r[c]))).sort());checkedRows+=scopeRows[1].length;
   if(scopeRows[0].length!==plan.summary.requests||scopeRows[1].length!==plan.summary.requests||JSON.stringify(scopeHashes[0])!==JSON.stringify(scopeHashes[1]))differences.push({table:'excusal_request_scopes',code:'stored-value-mismatch'});
-  const r=await readBatch([sql(`SELECT (${paused}) AS paused`,plan.generation),sql('SELECT * FROM legacy_operational_adoptions WHERE adoption_id=?',plan.adoptionId),sql('SELECT (SELECT COUNT(*) FROM legacy_operational_adoption_rows WHERE adoption_id=?) AS sourceRows,(SELECT COUNT(*) FROM leadership_contacts) AS contacts,(SELECT COUNT(*) FROM excusal_records) AS requests',plan.adoptionId)]);const values=r.map(x=>x.results??x),run=values[1][0];if(values[0][0]?.paused!==1||!run||run.plan_sha256!==plan.modelSha256||run.import_run_id!==plan.importRunId||run.source_commit!==plan.sourceCommit||run.state!=='loading')differences.push({code:'adoption-fence-or-binding-mismatch'});
+  const r=await readBatch([sql(`SELECT (${operationalFence(plan.environment)}) AS paused`,plan.generation),sql('SELECT * FROM legacy_operational_adoptions WHERE adoption_id=?',plan.adoptionId),sql('SELECT (SELECT COUNT(*) FROM legacy_operational_adoption_rows WHERE adoption_id=?) AS sourceRows,(SELECT COUNT(*) FROM leadership_contacts) AS contacts,(SELECT COUNT(*) FROM excusal_records) AS requests',plan.adoptionId)]);const values=r.map(x=>x.results??x),run=values[1][0];if(values[0][0]?.paused!==1||!run||run.plan_sha256!==plan.modelSha256||run.import_run_id!==plan.importRunId||run.source_commit!==plan.sourceCommit||run.state!=='loading')differences.push({code:'adoption-fence-or-binding-mismatch'});
   if(['sourceRows','contacts','requests'].some(k=>values[2][0]?.[k]!==plan.summary[k]))differences.push({code:'adoption-row-coverage-mismatch'});
   return {verified:!differences.length,executionSha256,checkedRows,differences};
 }
@@ -143,7 +154,7 @@ export async function verifyOperationalAdoption(plan,{readBatch}){
 /** Load is one transaction. After an ambiguous response, inspect it rather than replaying initialization. */
 export async function inspectOperationalAdoptionResume(plan,{readBatch}){
   const {executionSha256,...body}=plan;check(importDigest(body)===executionSha256,'IMPORT_OPERATIONAL_EXECUTION');
-  const result=await readBatch([sql(`SELECT (${paused}) AS paused`,plan.generation),sql('SELECT * FROM legacy_operational_adoptions WHERE adoption_id=?',plan.adoptionId)]),values=result.map(r=>r.results??r);
+  const result=await readBatch([sql(`SELECT (${operationalFence(plan.environment)}) AS paused`,plan.generation),sql('SELECT * FROM legacy_operational_adoptions WHERE adoption_id=?',plan.adoptionId)]),values=result.map(r=>r.results??r);
   check(values[0][0]?.paused===1,'IMPORT_OPERATIONAL_RESUME_FENCE');const run=values[1][0];if(!run)return {phase:'load'};
   const fields=['adoption_id','import_run_id','evidence_sha256','plan_sha256','review_reference','source_commit','state','expected_rows','expected_contacts','expected_requests','started_at','completed_at'];
   const expected=Object.fromEntries(fields.map((key,index)=>[key,(plan.load ?? plan.loadBatches[0])[1].params[index]]));
