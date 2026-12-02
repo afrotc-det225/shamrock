@@ -44,3 +44,14 @@ test('owner installs three capture-only triggers, resumes partial installation, 
   f.triggers.pop();
   assert.throws(()=>f.ctx.installProductionFormIntake(),/retained/);assert.equal(f.triggers.length,2);
 });
+
+test('a checkbox roster submits at the following break, including before an unrelated branch', () => {
+  const {ctx} = fixture();
+  const types = {PAGE_BREAK:'page', CHECKBOX:'checkbox', MULTIPLE_CHOICE:'radio'};
+  ctx.FormApp.ItemType = types;
+  const item = (id, type) => ({getId:()=>id, getType:()=>type, asPageBreakItem(){return this;}});
+  const items = [item(1,'radio'),item(2,'page'),item(3,'checkbox'),item(4,'page'),item(5,'radio'),
+    item(6,'page'),item(7,'checkbox')];
+  const exits = Array.from(ctx.productionRosterExits_(items), e => [e.section,e.boundary.getId()]);
+  assert.deepEqual(exits, [[2,4]]);
+});

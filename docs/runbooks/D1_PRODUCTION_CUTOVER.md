@@ -56,7 +56,7 @@ If reverting, restore the old runtime and original content **into the same files
 
 ## Release boundary
 
-The planner and rehearsal have no Google write transport. The existing isolated Google host enforces staging resource names and ownership, while the original Main and Archive are in a Shared Drive. An explicitly bound production host, its Shared Drive permission checks, fresh private state, a production D1 generation and single-writer trigger handoff are required to execute this procedure. A staging deploy or rerun of fictional Table initialization is unsuitable for a populated original. See [native bootstrap](D1_NATIVE_BOOTSTRAP.md), [protection model](D1_PROTECTION_MODEL.md) and [operator deployment gates](../plans/D1_REDESIGN_AND_MIGRATION.md).
+The planner and rehearsal are read-only. A separate Form publisher applies revision-bound updates to closed Forms. The original workbook publisher and the ongoing production adapter must also be ready before fencing intake. The existing isolated Google host enforces staging resource names and ownership, while the original Main and Archive are in a Shared Drive. An explicitly bound production host, its Shared Drive permission checks, fresh private state, a production D1 generation and single-writer trigger handoff are required to execute this procedure. A staging deploy or rerun of fictional Table initialization is unsuitable for a populated original. See [native bootstrap](D1_NATIVE_BOOTSTRAP.md), [protection model](D1_PROTECTION_MODEL.md) and [operator deployment gates](../plans/D1_REDESIGN_AND_MIGRATION.md).
 
 ### Production adapter owner preflight
 
@@ -71,3 +71,27 @@ The production sign-in store uses the canonical site origin and production gener
 For production web writes, apply `productionSourceRegistryUpgrade(generation)` in one atomic batch to the empty, paused production source registry. Compare the complete resulting schema against the same upgrade applied to the verified local bootstrap. Register the web panel as kind `web`, resource `shamrock-web`, and the original Forms and Sheets under their respective source kinds. Use a separate production signing key and empty production KV namespaces. The isolated signer, test source registrations, saved invitations and staging proposals belong to their original environment. Verify a signed production read, a wrong-key denial, a wrong-generation denial, and a scoped denial before opening commands.
 
 Before fencing Google, run `installProductionFormIntake` as the custodian in the dedicated production Apps Script project. It verifies the three original Form IDs and response destination, installs one submit trigger per Form, and saves their IDs in a private owner receipt. In capture-only mode a delivery stores the original response ID and timestamp in that script's private properties. The original Google handlers continue processing normally. Capture-only triggers neither submit D1 commands nor send mail. Include the retained references in the final comparison with Google's native response IDs and last-submitted timestamps across the boundary.
+
+
+### Apply a closed Form batch
+
+Generate the packet from the fenced capture. During the authorized window, run
+`node scripts/publish-cutover-form.mjs "$packet" "$manifest" "$approved_packet_sha256" "$role" "$receipt" < "$private_token_stream"`
+once per original Form, using the canonical JSON SHA-256 of the reviewed packet
+and the same custodian identity used to prepare it. Roles are `attendance`,
+`excusals` and `directory`. The publisher checks the pinned responder link,
+response destination and closed publication state, sends a single revision-bound
+batch and reads back the questions, options and settings. On interruption, rerun
+with the same reviewed packet. An already applied batch is recognized from the
+Google readback. Independently check native section navigation before opening
+intake. In FormApp, a page break controls what happens **after the preceding
+section**. The final section ends the form naturally.
+
+For Attendance, supply the dedicated production script ID as the last CLI
+argument. Review the receipt’s `navigation` object and save that object in a
+custodian-private Drive file named `SHAMROCK production Attendance navigation
+<script ID>` (one line). Run `finishProductionAttendanceNavigation` as that
+custodian. It checks the complete ordered item IDs and every roster-to-next-break
+pair against the live closed Form, sets the native exits, and rereads them before
+writing its receipt. This includes the last crosstown roster before the LLAB
+branch. Independently check routing choices in the respondent view.

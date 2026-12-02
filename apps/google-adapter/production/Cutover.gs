@@ -115,3 +115,64 @@ function receiveProductionForm(event) {
   // Duplicate deliveries write exactly the same value. Google's original Forms retain all answers.
   props.setProperty(key,reference);
 }
+
+// Each managed attendance section consists of the roster checkboxes for one report.
+// Google stores its exit on the *following* break. The last page submits naturally.
+function productionRosterExits_(items) {
+  const exits = [];
+  let section = null;
+  let questions = [];
+  for (const item of items) {
+    const type = item.getType();
+    if (type !== FormApp.ItemType.PAGE_BREAK) {
+      questions.push(type);
+      continue;
+    }
+    if (section && questions.length && questions.every(t => t === FormApp.ItemType.CHECKBOX)) {
+      exits.push({section:section.getId(), boundary:item.asPageBreakItem()});
+    }
+    section = item;
+    questions = [];
+  }
+  return exits;
+}
+
+function finishProductionAttendanceNavigation() {
+  const {config, project} = productionOwner_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const form = FormApp.openById(config.forms.attendance);
+    if (form.getId() !== config.forms.attendance || form.getDestinationId() !== config.backendId || form.isAcceptingResponses())
+      throw Error('Expected the closed original Attendance Form.');
+    const name = 'SHAMROCK production Attendance navigation ' + project;
+    const files = DriveApp.getFilesByName(name);
+    if (!files.hasNext()) throw Error('Reviewed Attendance navigation is missing.');
+    const file = files.next();
+    if (files.hasNext() || file.getOwner()?.getEmail() !== config.owner || file.getSharingAccess() !== DriveApp.Access.PRIVATE ||
+        file.getEditors().some(u => u.getEmail() !== config.owner) || file.getViewers().length || file.getSize() > 65536)
+      throw Error('Navigation plan must be unique and custodian-private.');
+    const plan = JSON.parse(file.getBlob().getDataAsString());
+    const items = form.getItems();
+    const ids = items.map(i => i.getId() >>> 0);
+    const exits = productionRosterExits_(items);
+    const pairs = exits.map(e => [e.section >>> 0, e.boundary.getId() >>> 0]);
+    if (plan.scriptId !== project || plan.formId !== form.getId() ||
+        JSON.stringify(plan.itemIds) !== JSON.stringify(ids) || JSON.stringify(plan.rosterExits) !== JSON.stringify(pairs))
+      throw Error('Original questions or reviewed roster navigation changed.');
+    const allowed = [FormApp.PageNavigationType.CONTINUE, FormApp.PageNavigationType.SUBMIT];
+    if (exits.some(e => !allowed.includes(e.boundary.getPageNavigationType()) && e.boundary.getPageNavigationType() != null))
+      throw Error('A roster exit has an unexpected directed navigation.');
+    for (const exit of exits) {
+      if (exit.boundary.getPageNavigationType() !== FormApp.PageNavigationType.SUBMIT)
+        exit.boundary.setGoToPage(FormApp.PageNavigationType.SUBMIT);
+    }
+    const actual = productionRosterExits_(form.getItems());
+    if (form.isAcceptingResponses() || actual.length !== exits.length ||
+        actual.some((e,i) => e.section !== exits[i].section || e.boundary.getId() !== exits[i].boundary.getId() ||
+            e.boundary.getPageNavigationType() !== FormApp.PageNavigationType.SUBMIT))
+      throw Error('Native roster exit readback failed.');
+    DriveApp.createFile('SHAMROCK production Attendance navigation receipt ' + project,
+      JSON.stringify({scriptId:project,formId:form.getId(),itemIds:ids,rosterExits:pairs,generatedAt:new Date().toISOString()}), MimeType.PLAIN_TEXT);
+  } finally { lock.releaseLock(); }
+}

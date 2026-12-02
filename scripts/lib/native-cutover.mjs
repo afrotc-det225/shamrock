@@ -122,7 +122,7 @@ function planWorkbook(role, original, reference) {
 
 // Only additive optional checkbox/section creation and narrowly masked option updates.
 // Never recreate an existing question. Separate creation from changes to branching.
-function planForm(original, reference, role) {
+export function planForm(original, reference, role) {
   const target = formIdentity(original);
   formIdentity(reference);
   const old = byId(original.items, (i) => i.itemId);
@@ -173,6 +173,7 @@ function planForm(original, reference, role) {
     target,
     expectedTitle: original.info.title,
     originalMetadataHash: importDigest(original),
+    publishSettingsHash: importDigest(original.publishSettings ?? null),
     batch: { writeControl: { requiredRevisionId: original.revisionId }, requests: [...creates, ...updates, ...settings] },
     verifyNewSubmitContinuations: addedSections,
     expectedItemsHash: importDigest(reference.items),

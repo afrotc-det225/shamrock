@@ -284,3 +284,34 @@ test('only the reviewed literal in the unassigned Attendance column can make roo
   f.ignoredAttendanceCell.expected = 'P';
   assert.throws(() => prepare(f), /cell has changed/);
 });
+
+test('closed Forms publish once, recover a lost acknowledgment, and reject drift before applying', async () => {
+  const { publishClosedForm } = await import('../../scripts/lib/native-form-publisher.mjs');
+  const { planForm } = await import('../../scripts/lib/native-cutover.mjs');
+  const before = {
+    formId: 'original', responderUri: 'example', revisionId: 'before', linkedSheetId: 'responses',
+    info: {title: 'Attendance'}, settings: { emailCollectionType: 'RESPONDER_INPUT' }, items: [item('first')],
+    publishSettings: {publishState: {isPublished: true, isAcceptingResponses: false}}
+  };
+  const after = structuredClone(before);
+  after.settings.emailCollectionType = 'VERIFIED';
+  after.revisionId = 'after';
+  const plan = planForm(before, after, 'attendance');
+  let live = before, writes = 0;
+  const options = {plan, formId: before.formId, planSha256: importDigest(plan),
+    read: async () => structuredClone(live), apply: async (id, batch) => {
+      assert.equal(id, before.formId);
+      assert.deepEqual(batch, plan.batch);
+      writes++;
+      live = after;
+      throw new Error('Lost acknowledgment');
+    }};
+  assert.equal((await publishClosedForm(options)).revisionId, 'after');
+  assert.equal((await publishClosedForm(options)).revisionId, 'after');
+  for (const changed of [{revisionId:'changed'}, {linkedSheetId:'other'},
+    {publishSettings:{publishState:{isPublished:true,isAcceptingResponses:true}}}]) {
+    live = {...before, ...changed};
+    await assert.rejects(publishClosedForm(options));
+  }
+  assert.equal(writes, 1);
+});
