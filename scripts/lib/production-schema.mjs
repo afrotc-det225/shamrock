@@ -1,7 +1,7 @@
 // Fresh production authority only. The legacy migration files are immutable.
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { readMigrationSources, schemaObjects } from './v3-migrations.mjs';
+import { readMigrationSources, schemaObjects, splitMigrationSql } from './v3-migrations.mjs';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 const environmentConstraints = new Map([
@@ -32,7 +32,7 @@ export async function productionBootstrap(generation, commit) {
       if (sql.split(constraint).length !== 2) throw Error('Unexpected environment constraint in ' + source.name);
       sql = sql.replace(constraint, "CHECK(environment='production')");
     }
-    statements.push(sql, `INSERT INTO shamrock_migrations VALUES(${version},'${source.name}','${digest(sql)}','${commit}','production',strftime('%Y-%m-%dT%H:%M:%fZ','now'))`);
+    statements.push(...splitMigrationSql(sql), `INSERT INTO shamrock_migrations VALUES(${version},'${source.name}','${digest(sql)}','${commit}','production',strftime('%Y-%m-%dT%H:%M:%fZ','now'))`);
   }
   statements.push(`INSERT INTO system_control VALUES(1,'production',${generation},0)`, 'DROP TABLE shamrock_bootstrap_guard');
   const sql = statements.join(';\n') + ';\n';
