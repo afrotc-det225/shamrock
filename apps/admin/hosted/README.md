@@ -127,6 +127,24 @@ Microsoft credentials and the control store. Do not delete the Access app while
 its AUD remains configured. See Cloudflare's [OTP setup](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/)
 and [JWT validation](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/).
 
+### Email login branding
+
+The Cloudflare Access organization uses the free built-in login-page branding:
+SHAMROCK organization name, the public `/shamrock.png` logo on the canonical
+Worker, navy background `#0c2340`, white surrounding text `#ffffff`, header
+`Detachment 225`, and footer `Sign in with the school email listed in SHAMROCK.`
+Maintain these in **Zero Trust → Reusable components → Custom pages → Access
+login page**, or the organization's `login_design` API field. These settings
+apply to every Access application in that account and survive Worker deployments.
+Cloudflare's own logo and built-in controls remain; no paid HTML template is used.
+
+Keep the logo URL public and outside the protected callback path. After changing
+branding, open email sign-in in a signed-out browser and verify the logo loads,
+text contrast, school-email field and send-code button. Preserve the organization
+auth domain, application AUD, OTP-only policy and existing session settings.
+Rollback appearance by clearing `login_design`; do not recreate the organization
+or application to change its branding.
+
 ## Archived separate-Worker rehearsal setup
 
 Coordinate with the main migration release owner. Use the existing free Workers
