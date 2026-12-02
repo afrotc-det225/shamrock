@@ -14,7 +14,7 @@ Use the school email listed in SHAMROCK. Notre Dame, Saint Mary’s and Valparai
 can use **Sign in with Google**. Trine, Holy Cross and anyone blocked by Microsoft
 app approval can choose **Email me a sign-in code** and enter the code sent to their
 school inbox. Codes expire after ten minutes; check junk mail if one does not arrive.
-Configured Microsoft SSO remains available.
+The login screen offers Google and email codes; Microsoft SSO is not shown.
 
 School sign-in identifies the cadet; existing Directory and staff permission checks
 still apply. It does not change Google Sheets or Forms access. After deployment,

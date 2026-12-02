@@ -13,8 +13,9 @@ The instructions below record the earlier separate-Worker installation for maint
 Google remains at `/auth/login` and `/auth/callback`. Microsoft work/school
 accounts use `/auth/microsoft/login` and `/auth/microsoft/callback`.
 `GET /auth/providers` reports availability without returning client IDs or secrets.
-The login page shows Microsoft when both Microsoft credentials are configured.
-If a school requires administrator consent, use the school email-code option below.
+The login page offers Google and email codes with one school-email instruction.
+Microsoft SSO endpoints remain configured for direct use, but are not shown on the
+login screen because university consent can block them. Use email codes instead.
 
 | School | Student email domain | Current provider |
 | --- | --- | --- |
