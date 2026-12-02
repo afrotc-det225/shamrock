@@ -51,7 +51,7 @@ function fixture(triggers = [], options = {}) {
 }
 
 function trigger(source, id, event = 'ON_FORM_SUBMIT', handler = 'testHandler') {
-  return { getTriggerSource: () => source, getTriggerSourceId: () => id, getEventType: () => event, getHandlerFunction: () => handler };
+  return { getUniqueId: () => 'uid-' + (id || handler), getTriggerSource: () => source, getTriggerSourceId: () => id, getEventType: () => event, getHandlerFunction: () => handler };
 }
 
 test('structure snapshots resolve spreadsheet and Form triggers with the matching service', () => {
@@ -64,6 +64,7 @@ test('structure snapshots resolve spreadsheet and Form triggers with the matchin
   assert.deepEqual(snapshot.triggers.map(t => [t.type, t.sourceName]), [
     ['ON_EDIT', 'Spreadsheet management-test'], ['ON_FORM_SUBMIT', 'Form extra-form-test'], ['CLOCK', null],
   ]);
+  assert.equal(snapshot.triggers[0].uid, 'uid-management-test');
   assert.equal(snapshot.frontend[0].sheet, 'Example');
   assert.equal(snapshot.backend[0].headers_row1[0], 'id');
   assert.equal(snapshot.forms.length, 3);

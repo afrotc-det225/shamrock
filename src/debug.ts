@@ -16,6 +16,7 @@ namespace Debug {
   }
 
   interface TriggerSummary {
+    uid: string;
     handler: string;
     type: string;
     sourceId: string | null;
@@ -116,6 +117,7 @@ namespace Debug {
         ? sourceId === frontendId ? 'FRONTEND (by id match)' : sourceId === backendId ? 'BACKEND (by id match)' : null
         : null);
       return {
+        uid: t.getUniqueId(),
         handler: t.getHandlerFunction(),
         type,
         sourceId: sourceId || null,

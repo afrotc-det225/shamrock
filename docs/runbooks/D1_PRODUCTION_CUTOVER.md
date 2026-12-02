@@ -127,3 +127,7 @@ editor grants, and checks each responder against the separate eligible account
 list. Pre-boundary responses belong to the import. Run `retryProductionIntake`
 on the custodian's recurring trigger to retry retained post-boundary deliveries.
 Inspect conflicts and held submissions in the private intake journal.
+
+The legacy **Save structure snapshot to Drive** action records each installed
+trigger's unique ID alongside its handler and source. Run it as the account that
+installed the triggers, then compare the IDs at the handoff.
