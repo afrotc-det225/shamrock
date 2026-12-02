@@ -74,8 +74,36 @@ const adoptionScopes=`SELECT r.request_id,r.unit_id AS flight_id,COALESCE(legacy
  LEFT JOIN squadrons legacy ON lower(trim(legacy.label))=lower(trim(json_extract(a.evidence_json,'$.record.squadron')))
  AND (SELECT COUNT(*) FROM squadrons match WHERE lower(trim(match.label))=lower(trim(json_extract(a.evidence_json,'$.record.squadron'))))=1
  WHERE r.legacy_adoption_id=?`;
-/** Load in one atomic bounded batch, exact readback, then separately audit/complete. No mail or refresh effects. */
-export function createOperationalAdoptionPlan(model,{generation,importRunId,sourceCommit,importedAt,baseExecutionSha256}){
+const fitsTransport = statements => statements.length <= 48 && Buffer.byteLength(JSON.stringify(statements)) <= 1800000;
+
+// Keep small imports atomic. For larger ones, each receipt commits with its chunk.
+// An existing caller that only understands a single load must refuse a larger plan.
+function splitOperationalLoad(statements, adoptionId, modelHash, generation) {
+  const batches = [];
+  const marker = index => adoptionId + ':chunk:' + index;
+  const receipt = index => sql('INSERT INTO legacy_import_assertions VALUES(?,1)', marker(index));
+  function continuation(index) {
+    return sql(`INSERT INTO legacy_import_assertions VALUES(?, CASE WHEN ${paused}
+      AND EXISTS(SELECT 1 FROM legacy_operational_adoptions WHERE adoption_id=? AND plan_sha256=? AND state='loading')
+      AND EXISTS(SELECT 1 FROM legacy_import_assertions WHERE assertion_id=? AND ok=1) THEN 1 ELSE 0 END)`,
+      marker(index) + ':start', generation, adoptionId, modelHash, marker(index-1));
+  }
+  let pending = [];
+  for (const statement of statements) {
+    if (!fitsTransport([...pending, statement, receipt(batches.length)])) {
+      check(pending.length > 1, 'IMPORT_OPERATIONAL_BATCH_BOUND');
+      batches.push([...pending, receipt(batches.length)]);
+      pending = [continuation(batches.length)];
+    }
+    pending.push(statement);
+    check(fitsTransport([...pending, receipt(batches.length)]), 'IMPORT_OPERATIONAL_BATCH_BOUND');
+  }
+  batches.push([...pending, receipt(batches.length)]);
+  return batches;
+}
+
+/** Load with atomic receipts, verify every field, then separately audit/complete. */
+export function createOperationalAdoptionPlan(model,{generation,importRunId,sourceCommit,importedAt,baseExecutionSha256,allowChunkedLoad=false}){
   const {modelSha256,...body}=model;check(importDigest(body)===modelSha256,'IMPORT_OPERATIONAL_MODEL');check(Number.isSafeInteger(generation)&&generation>0&&id(importRunId)&&/^[a-f0-9]{40,64}$/.test(sourceCommit)&&/^[a-f0-9]{64}$/.test(baseExecutionSha256)&&new Date(importedAt).toISOString()===importedAt,'IMPORT_OPERATIONAL_CONTEXT');
   const adoptionId=stable('adoption',[importRunId,model.evidenceSha256]),commandId=stable('adoption-audit',adoptionId),groups=[];
   groups.push(...insertRows('legacy_operational_adoption_rows',['adoption_id','import_run_id','source_occurrence_id','kind','disposition','target_id','evidence_json'],model.dispositions.map(r=>[adoptionId,importRunId,r.occurrenceId,r.kind,r.disposition,r.disposition==='adopted'?(r.kind==='leadership'?r.contactId:r.requestId):null,JSON.stringify(r)])));
@@ -89,7 +117,13 @@ export function createOperationalAdoptionPlan(model,{generation,importRunId,sour
   const receipt={commandId,status:'committed',operation:'legacy.operational-adopt',result:{adoptionId,...model.summary},pendingEffects:false};
   const finish=[sql(`INSERT INTO legacy_import_assertions VALUES(?,CASE WHEN ${paused} AND EXISTS(SELECT 1 FROM legacy_operational_adoptions WHERE adoption_id=? AND plan_sha256=? AND state='loading' AND expected_rows=(SELECT COUNT(*) FROM legacy_operational_adoption_rows WHERE adoption_id=?) AND expected_contacts=(SELECT COUNT(*) FROM leadership_contacts) AND expected_requests=(SELECT COUNT(*) FROM excusal_records) AND expected_requests=(SELECT COUNT(*) FROM excusal_request_scopes)) THEN 1 ELSE 0 END)`,`${adoptionId}:complete`,generation,adoptionId,modelSha256,adoptionId),sql("INSERT INTO command_registry VALUES(?,'admin')",commandId),sql('INSERT INTO admin_commands VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',commandId,modelSha256,'service:legacy-import','legacy.operational-adopt',adoptionId,'frontend.read','[]','legacy-snapshot',importRunId,adoptionId,1,importedAt,JSON.stringify(receipt)),sql('INSERT INTO admin_audit_events(command_id,actor_id,actor_evidence,operation,target_id,accepted_at,before_json,after_json) VALUES(?,?,?,?,?,?,?,?)',commandId,'service:legacy-import','reviewed-staging-adoption','legacy.operational-adopt',adoptionId,importedAt,'{}',JSON.stringify({modelSha256,...model.summary,historicalActorsVerified:false})),sql("UPDATE legacy_operational_adoptions SET state='complete',completed_at=? WHERE adoption_id=? AND state='loading'",importedAt,adoptionId)];
   const result={formatVersion:1,environment:'staging',generation,requiredSchemaVersion:15,sourceCommit,adoptionId,importRunId,snapshotSha256:model.snapshotSha256,baseExecutionSha256,modelSha256,summary:model.summary,load:[guard,run,...groups.map(g=>g.batch),scopes],groups,scopeReadback:{columns:scopeColumns,expected:sql(adoptionScopes,importedAt,adoptionId),actual:sql(`SELECT ${scopeColumns.map(c=>`s.${c}`).join(',')} FROM excusal_request_scopes s JOIN excusal_records r ON r.request_id=s.request_id WHERE r.legacy_adoption_id=?`,adoptionId)},finish,writeEstimate:{load:2+3+model.summary.sourceRows*3+model.summary.contacts*3+model.summary.requests*7,finish:2+2+3+2+3},requirements:{paused:true,notificationMode:'suppressed',baseReadbackRequired:true,exactReadbackBeforeFinish:true,productionAllowed:false}};
-  for(const batch of [result.load,result.finish]){check(batch.length<=48&&Buffer.byteLength(JSON.stringify(batch))<=1800000,'IMPORT_OPERATIONAL_BATCH_BOUND');for(const s of batch)check(s.params.length<=100&&Buffer.byteLength(s.sql)<=100000&&s.params.every(p=>typeof p!=='string'||Buffer.byteLength(p)<=1000000),'IMPORT_OPERATIONAL_SQL_BOUND');}
+  if (!fitsTransport(result.load) && allowChunkedLoad) {
+    result.loadBatches = splitOperationalLoad(result.load, adoptionId, modelSha256, generation);
+    result.writeEstimate.load += (2 * result.loadBatches.length - 1) * 2;
+    result.formatVersion = 2;
+    delete result.load;
+  }
+  for(const batch of [...(result.loadBatches ?? [result.load]),result.finish]){check(fitsTransport(batch),'IMPORT_OPERATIONAL_BATCH_BOUND');for(const s of batch)check(s.params.length<=100&&Buffer.byteLength(s.sql)<=100000&&s.params.every(p=>typeof p!=='string'||Buffer.byteLength(p)<=1000000),'IMPORT_OPERATIONAL_SQL_BOUND');}
   result.executionSha256=importDigest(result);return result;
 }
 export function assertOperationalAdoptionTarget(plan,target,observed,approvedHash){const {executionSha256,...body}=plan;check(executionSha256===importDigest(body)&&approvedHash===executionSha256,'IMPORT_OPERATIONAL_EXECUTION');check(target?.environment==='staging'&&['databaseId','accountId','name'].every(k=>typeof target[k]==='string'&&target[k]&&target[k]===observed?.[k])&&target.generation===plan.generation&&observed.generation===plan.generation&&observed.environment==='staging'&&observed.schemaVersion===plan.requiredSchemaVersion&&plan.requiredSchemaVersion===15&&observed.acceptingCommands===false&&observed.notificationMode==='suppressed','IMPORT_OPERATIONAL_TARGET');return true;}
@@ -112,8 +146,15 @@ export async function inspectOperationalAdoptionResume(plan,{readBatch}){
   const result=await readBatch([sql(`SELECT (${paused}) AS paused`,plan.generation),sql('SELECT * FROM legacy_operational_adoptions WHERE adoption_id=?',plan.adoptionId)]),values=result.map(r=>r.results??r);
   check(values[0][0]?.paused===1,'IMPORT_OPERATIONAL_RESUME_FENCE');const run=values[1][0];if(!run)return {phase:'load'};
   const fields=['adoption_id','import_run_id','evidence_sha256','plan_sha256','review_reference','source_commit','state','expected_rows','expected_contacts','expected_requests','started_at','completed_at'];
-  const expected=Object.fromEntries(fields.map((key,index)=>[key,plan.load[1].params[index]]));
+  const expected=Object.fromEntries(fields.map((key,index)=>[key,(plan.load ?? plan.loadBatches[0])[1].params[index]]));
   check(['loading','complete'].includes(run.state)&&fields.filter(k=>!['state','completed_at'].includes(k)).every(k=>run[k]===expected[k]),'IMPORT_OPERATIONAL_RESUME_BINDING');
   if(run.state==='complete'){check(run.completed_at===plan.finish.at(-1).params[0],'IMPORT_OPERATIONAL_RESUME_BINDING');return {phase:'complete'};}
+  if (plan.loadBatches) {
+    const markers = plan.loadBatches.map(batch => batch.at(-1).params[0]);
+    const [rows] = await readBatch([sql('SELECT assertion_id FROM legacy_import_assertions WHERE assertion_id IN (SELECT value FROM json_each(?))', JSON.stringify(markers))]);
+    const seen = new Set((rows.results ?? rows).map(row => row.assertion_id));
+    check(seen.size > 0 && markers.slice(0, seen.size).every(id => seen.has(id)), 'IMPORT_OPERATIONAL_RESUME_BINDING');
+    if (seen.size < markers.length) return {phase:'continue-load', nextBatch:seen.size};
+  }
   return {phase:'verify-before-finish'};
 }

@@ -115,3 +115,28 @@ test('request history presents the latest adopted source while preserving previo
  for(const row of rows){const evidence=JSON.parse(row.evidence_json);evidence.record.reason='Newer retained source reason';const next={...row,adoption_id:later.adoption_id,evidence_json:JSON.stringify(evidence)},keys=Object.keys(next);await f.db.prepare(`INSERT INTO legacy_operational_adoption_rows(${keys.join(',')}) VALUES(${keys.map(()=>'?').join(',')})`).bind(...keys.map(k=>next[k])).run();}
  const result=await listLegacyRequestHistory(f.env,{environment:'staging',generation:1,principalId:'reader'});assert.equal(result.rows.length,rows.length);assert.ok(result.rows.every(r=>r.reason==='Newer retained source reason'));assert.equal((await f.db.prepare("SELECT COUNT(*) AS n FROM legacy_operational_adoption_rows WHERE kind='excusal'").first()).n,rows.length*2);
 });
+
+test('large adoption resumes at the first missing committed batch and stays fenced', async t => {
+  const fixture = await database(t);
+  const {modelSha256: originalHash, ...body} = structuredClone(fixture.model);
+  for (const row of body.dispositions) row.evidence.fixtureText = 'a'.repeat(340000);
+  const model = {...body, modelSha256: importDigest(body)};
+  const context = {generation:1, importRunId:fixture.base.importRunId, sourceCommit:'f'.repeat(40),
+    importedAt:at, baseExecutionSha256:fixture.base.executionSha256};
+  assert.throws(() => createOperationalAdoptionPlan(model, context), /IMPORT_OPERATIONAL_BATCH_BOUND/);
+  const plan = createOperationalAdoptionPlan(model, {...context, allowChunkedLoad:true});
+  assert.equal(plan.formatVersion, 2);
+  const readback = {readBatch: batch => apply(fixture.db, batch)};
+  assert.deepEqual(await inspectOperationalAdoptionResume(plan, readback), {phase:'load'});
+  await assert.rejects(apply(fixture.db, plan.loadBatches[1]));
+  for (const [i, batch] of plan.loadBatches.entries()) {
+    if (i) assert.deepEqual(await inspectOperationalAdoptionResume(plan, readback), {phase:'continue-load', nextBatch:i});
+    await apply(fixture.db, batch);
+    await assert.rejects(apply(fixture.db, batch));
+    assert.equal((await fixture.snapshot()).requests.length, 0);
+  }
+  assert.deepEqual(await inspectOperationalAdoptionResume(plan, readback), {phase:'verify-before-finish'});
+  assert.equal((await verifyOperationalAdoption(plan, readback)).verified, true);
+  await apply(fixture.db, plan.finish);
+  assert.deepEqual(await inspectOperationalAdoptionResume(plan, readback), {phase:'complete'});
+});
