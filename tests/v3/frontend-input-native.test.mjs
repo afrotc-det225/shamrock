@@ -70,7 +70,7 @@ function fixture(){
    if(u.searchParams.get('alt')==='media')return response(copy(fx.journal));
    return response({id,name:id==='confirmation'?config.confirmation.expectedTitle:id,mimeType:id==='confirmation'?'application/vnd.google-apps.form':'application/json',size:JSON.stringify(fx.journal).length,version:'1',owners:[{emailAddress:owner}],permissions:[{type:'user',role:'owner',emailAddress:owner}]});
  }}};
- fx.frontendConfig={generation:1,principalId:'publisher',enabled:true,stateFileId:'frontend-state',main,supplemental:{enabled:true,excusals}};
+ fx.frontendConfig={environment:'staging',generation:1,principalId:'publisher',enabled:true,stateFileId:'frontend-state',main,supplemental:{enabled:true,excusals}};
  const frontend={pause:()=>{fx.frontendPaused=true;},inputSession(operation,options={}){if(fx.frontendPaused&&!options.allowPaused)return{status:'disabled'};const session={config:fx.frontendConfig,automationEmail:owner,adapter:{environment:'staging',generation:1,baseUrl:host.workerOrigin,keyId:'fixture'},state:copy(fx.state),read:surface=>copy(fx.tables[surface]),save:value=>{fx.state=copy(value);},fence:()=>{fx.fences++;},restore:()=>{fx.restores++;}};return operation(session);}};
  const runtime=createNativeFrontendInput(services,frontend);
  const edit=(who=email)=>({source:{getId:()=> 'main'},range:{getSheet:()=>({getSheetId:()=>3}),getRow:()=>3,getColumn:()=>2,getNumRows:()=>1,getNumColumns:()=>1},value:'P',...(who?{user:{getEmail:()=>who}}:{}),triggerUid:fx.triggers.find(t=>t.getTriggerSourceId()==='main')?.getUniqueId()});

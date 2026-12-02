@@ -11,10 +11,10 @@ const copy = value => structuredClone(value);
 const signer = { sha256: value => createHash('sha256').update(value).digest('hex'), hmacSha256: value => createHmac('sha256', 'fictional-signing-material').update(value).digest('hex') };
 const config = { baseUrl: 'https://staging.example.test', environment: 'staging', generation: 3, keyId: 'key-1' };
 const kinds = ['directory', 'leadership', 'attendance'];
-function fixture() {
+function fixture(adapter = config) {
   const revision = { operations: 2, administration: 2 }, baseRevision = { operations: 1, administration: 1 };
   const model = { generation: 3, revision, tables: [] };
-  const state = { version: 1, environment: 'staging', generation: 3, baselines: {}, drafts: {} }, current = {};
+  const state = { version: 1, environment: adapter.environment, generation: 3, baselines: {}, drafts: {} }, current = {};
   kinds.forEach((kind, index) => {
     const keyHeader = kind === 'leadership' ? 'contact_id' : 'person_id', field = ['phone', 'role', 'event:event-1'][index];
     const columns = [{ header: keyHeader, label: 'ID', editable: false }, { header: field, label: 'Input', editable: true }];
@@ -28,7 +28,7 @@ function fixture() {
   const claim = { effectId: 'effect-1', kind: 'frontend.refresh', claimToken: 'lease-1', leaseExpiresAt: new Date(2000 * 1000).toISOString() };
   const fx = { enabled: true, now: 1000, fenced: false, claim: undefined, state, current, model, calls: [], writes: 0, paused: 0, restores: 0, released: 0, ack: 0, mode: 'normal' };
   const runtime = {
-    config, workerId: 'frontend-1', principalId: 'principal-1', signer, nowSeconds: () => fx.now,
+    config:adapter, workerId: 'frontend-1', principalId: 'principal-1', signer, nowSeconds: () => fx.now,
     enabled: () => fx.enabled, lock: { tryLock: () => true, releaseLock: () => { fx.released++; } },
     assertIsolation: () => { fx.calls.push('isolation'); },
     claimStore: { load: () => copy(fx.claim), save: value => { fx.claim = copy(value); }, clear: value => { assert.deepEqual(value, fx.claim); fx.claim = undefined; } },
@@ -37,7 +37,7 @@ function fixture() {
       const action = request.url.split('/').at(-1), input = JSON.parse(request.body); fx.calls.push(action);
       assert.equal(request.headers['x-shamrock-signature'], signer.hmacSha256(`POST\n/v1/admin/effects/${action}\n1000\n${signer.sha256(request.body)}`));
       if (action === 'claim') { assert.equal(input.kind, 'frontend.refresh'); return { status: 200, body: JSON.stringify({ effect: claim }) }; }
-      if (action === 'project') return { status: 200, body: JSON.stringify({ effect: { effectId: claim.effectId, kind: claim.kind }, snapshot: { contractVersion: 1, environment: 'staging', generation: 3, revision } }) };
+      if (action === 'project') return { status: 200, body: JSON.stringify({ effect: { effectId: claim.effectId, kind: claim.kind }, snapshot: { contractVersion: 1, environment: adapter.environment, generation: 3, revision } }) };
       assert.equal(action, 'ack'); fx.ack++;
       assert.equal(fx.fenced, false); assert.ok(fx.state.completedClaim); assert.equal(fx.state.pending, undefined);
       if (fx.mode === 'ack-lost') throw Error('ambiguous network response');
@@ -627,4 +627,27 @@ test('successive closed scheduler ticks publish Sheets then Forms through the sa
   assert.deepEqual(calls,['claim']); const writes=fx.writes+fx.excusalWrites;
   assert.equal(runClosedPublicationTick(window,frontend,forms).forms.status,'published');
   assert.deepEqual(calls,['claim','claim','forms']);assert.equal(fx.writes+fx.excusalWrites,writes);
+});
+
+test('the original workbook publisher requires matching production snapshots and checkpoints', () => {
+  const adapter = { ...config, baseUrl:'https://shamrock.det225.workers.dev', environment:'production', keyId:'production.native' };
+  const {fx,runtime} = fixture(adapter);
+  const send = runtime.transport.send;
+  runtime.transport.send = request => { assert.equal(JSON.parse(request.body).environment,'production'); return send(request); };
+  assert.equal(consumeFrontendRefresh(runtime).status,'published');
+  assert.equal(fx.writes,1);
+  const mismatched = fixture(adapter);
+  mismatched.fx.state.environment='staging';
+  assert.throws(()=>consumeFrontendRefresh(mismatched.runtime),e=>e.code==='frontend_state');
+  assert.equal(mismatched.fx.writes,0);
+  const mixed = fixture(adapter);
+  const read = mixed.runtime.transport.send;
+  mixed.runtime.transport.send = request => {
+    const response=read(request);
+    if (!request.url.endsWith('/project')) return response;
+    const body=JSON.parse(response.body); body.snapshot.environment='staging';
+    return {...response,body:JSON.stringify(body)};
+  };
+  assert.throws(()=>consumeFrontendRefresh(mixed.runtime),e=>e.code==='frontend_contract');
+  assert.equal(mixed.fx.writes,0);
 });

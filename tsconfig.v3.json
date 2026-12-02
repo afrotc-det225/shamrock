@@ -12,5 +12,5 @@
     "forceConsistentCasingInFileNames": true,
     "noEmitOnError": true
   },
-  "include": ["packages/domain/src/**/*.ts", "apps/worker/src/**/*.ts", "apps/google-adapter/src/**/*.ts"]
+  "include": ["packages/domain/src/**/*.ts", "apps/worker/src/**/*.ts", "apps/google-adapter/src/**/*.ts", "apps/google-adapter/production/**/*.ts"]
 }

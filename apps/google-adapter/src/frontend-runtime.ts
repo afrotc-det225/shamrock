@@ -5,7 +5,8 @@ import { assertPermissionFenceClear, permissionPolicyAccess, PERMISSION_FENCE_PR
 import { createNativePermissionApi, desiredPermissionMemberships } from './permissions-native.js';
 import type {ScheduledHints} from './scheduled-runtime.js';
 /** Optional staging-only frontend consumer. All IO is explicit; loading performs no work. */
-import { AdapterError, type AdapterConfig, type SignedRequest, type Signer, type Transport } from './index.js';
+import {inspectOriginalWorkbook, type OriginalWorkbookPin} from './original-workbook.js';
+import { AdapterError, validateAdapterConfig, type AdapterConfig, type SignedRequest, type Signer, type Transport } from './index.js';
 import { createGoogleSigner, createGoogleTransport, type ScriptLockPort, type UtilitiesPort } from './apps-script.js';
 import {createPagedFrontendTransport} from './frontend-page-client.js';
 import { parseReviewedRetainedHistory, type ReviewedRetainedHistory } from '../../../packages/domain/src/retained-history-summary.js';
@@ -137,8 +138,8 @@ function parseClaim(value: unknown): FrontendRefreshClaim {
     || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(c.leaseExpiresAt) || !Number.isFinite(Date.parse(c.leaseExpiresAt))) fail('frontend_claim', 'The frontend lease is invalid.');
   return clone(c) as FrontendRefreshClaim;
 }
-function validState(value: FrontendPublicationState, generation: number): FrontendPublicationState {
-  if (!value || value.version !== 1 || value.environment !== 'staging' || value.generation !== generation
+function validState(value: FrontendPublicationState, generation: number, environment: AdapterConfig['environment']): FrontendPublicationState {
+  if (!value || value.version !== 1 || value.environment !== environment || value.generation !== generation
     || !value.baselines || !value.drafts || Object.keys(value.baselines).sort().join(',') !== KINDS.slice().sort().join(',')
     || Object.keys(value.drafts).sort().join(',') !== KINDS.slice().sort().join(',')) fail('frontend_state', 'Initialize the private frontend baseline before refreshing.');
   for (const kind of KINDS) if (value.baselines[kind].generation !== generation || !Array.isArray(value.baselines[kind].rows)
@@ -158,12 +159,13 @@ function validState(value: FrontendPublicationState, generation: number): Fronte
 export function buildSignedFrontendRequest(action: 'claim' | 'project' | 'ack', input: {
   principalId: string; workerId: string; claim?: FrontendRefreshClaim; closedWindow?: ClosedPublicationWindow;
 }, config: AdapterConfig, signer: Signer, nowSeconds: number): SignedRequest {
-  if (!['claim', 'project', 'ack'].includes(action) || config.environment !== 'staging' || !natural(config.generation) || config.generation < 1
+  validateAdapterConfig(config);
+  if (!['claim', 'project', 'ack'].includes(action) || config.environment === 'local' || !natural(config.generation) || config.generation < 1
     || !/^https:\/\/[A-Za-z0-9.-]+$/.test(config.baseUrl) || !id(config.keyId) || !id(input.principalId) || !id(input.workerId)
     || !natural(nowSeconds) || nowSeconds < 1) fail('frontend_configuration', 'An isolated signed frontend request is required.');
   const claim = action === 'claim' ? undefined : parseClaim(input.claim);
   const path = `/v1/admin/effects/${action}`;
-  const body = JSON.stringify({ environment: 'staging', generation: config.generation, principalId: input.principalId, workerId: input.workerId,
+  const body = JSON.stringify({ environment: config.environment, generation: config.generation, principalId: input.principalId, workerId: input.workerId,
     ...(claim ? { effectId: claim.effectId, claimToken: claim.claimToken } : { kind: 'frontend.refresh',
       ...(input.closedWindow ? { expectedEffectId: input.closedWindow.frontendEffectId, expectedRevision: input.closedWindow.revision } : {}) }) });
   const hash = signer.sha256(body), timestamp = String(nowSeconds);
@@ -362,7 +364,7 @@ export function consumeFrontendRefresh(runtime: FrontendRefreshPorts): { status:
   try {
     if (!runtime.enabled()) return { status: 'disabled' };
     runtime.assertIsolation();
-    let state = validState(runtime.state.load(), runtime.config.generation);
+    let state = validState(runtime.state.load(), runtime.config.generation, runtime.config.environment);
     const window = runtime.closedWindow;
     const fencePublication = () => { if (!window) runtime.fenceEdits(); runtime.assertFenced(); };
     const finishPolicy = () => {
@@ -468,7 +470,7 @@ export function consumeFrontendRefresh(runtime: FrontendRefreshPorts): { status:
     const projected = send('project', claim);
     if (window && !equal(projected.snapshot?.revision, window.revision)) fail('frontend_contract', 'The projection revision differs from the reviewed maintenance snapshot.');
     if (!projected.effect || projected.effect.effectId !== claim.effectId || projected.effect.kind !== 'frontend.refresh'
-      || projected.snapshot?.contractVersion !== 1 || projected.snapshot.environment !== 'staging'
+      || projected.snapshot?.contractVersion !== 1 || projected.snapshot.environment !== runtime.config.environment
       || projected.snapshot.generation !== runtime.config.generation) fail('frontend_contract', 'The snapshot does not match the leased effect.');
     if (state.completedClaim?.effectId === claim.effectId && state.completedClaim.claimToken === claim.claimToken) {
       // A prior run completed publication and restored the field policy. New human
@@ -507,7 +509,7 @@ export function consumeFrontendRefresh(runtime: FrontendRefreshPorts): { status:
         boundedRequests([...(state.pending.catalog?.requests ?? []), ...KINDS.flatMap(kind => plans[kind].requests), ...(state.pending.supplemental?.dashboard.requests ?? [])]);
         if (state.pending.supplemental) boundedRequests(QUEUES.flatMap(queue => state.pending!.supplemental!.excusals[queue].requests));
         assertClosedPlans();
-        runtime.state.save(validState(state, runtime.config.generation));
+        runtime.state.save(validState(state, runtime.config.generation, runtime.config.environment));
         if (!equal(runtime.state.load(), state)) fail('frontend_state', 'The pending publication did not persist.');
       }
       const plans = state.pending!.plans;
@@ -573,10 +575,10 @@ export function consumeFrontendRefresh(runtime: FrontendRefreshPorts): { status:
       for (const kind of KINDS) { state.baselines[kind] = clone(plans[kind].nextBaseline); state.drafts[kind] = clone(plans[kind].retainedDrafts); }
       // Persist accepted baselines before reopening editable fields. Keep the pending
       // material until the complete edit policy has been verified as restored.
-      runtime.state.save(validState(state, runtime.config.generation));
+      runtime.state.save(validState(state, runtime.config.generation, runtime.config.environment));
       if (!equal(runtime.state.load(), state)) fail('frontend_state', 'The verified publication baseline did not persist.');
       state.completedClaim = { effectId: claim.effectId, claimToken: claim.claimToken }; delete state.pending;
-      runtime.state.save(validState(state, runtime.config.generation));
+      runtime.state.save(validState(state, runtime.config.generation, runtime.config.environment));
       if (!equal(runtime.state.load(), state)) fail('frontend_state', 'The completed frontend checkpoint did not persist.');
       finishPolicy(); fenced = false;
     }
@@ -597,8 +599,8 @@ export function consumeFrontendRefresh(runtime: FrontendRefreshPorts): { status:
 }
 
 export interface NativeFrontendConfig {
-  version: 1; environment: 'staging'; generation: number; enabled: boolean;
-  resourceReview: 'EXISTING_FICTIONAL_FRONTEND_REVIEWED_FOR_STAGING' | 'EXISTING_REAL_DATA_FRONTEND_REVIEWED_FOR_STAGING';
+  version: 1; environment: 'staging' | 'production'; generation: number; enabled: boolean;
+  resourceReview: 'EXISTING_FICTIONAL_FRONTEND_REVIEWED_FOR_STAGING' | 'EXISTING_REAL_DATA_FRONTEND_REVIEWED_FOR_STAGING' | 'ORIGINAL_FRONTEND_REVIEWED_FOR_PRODUCTION';
   workerId: string; principalId: string; stateFileId: string;
   resumeRequest?: { requestId: string; sequence: number; stateSha256: string };
   leaseRecovery?: { recoveryId: string; checkpointSha256: string; previousExpiry: string };
@@ -629,13 +631,18 @@ export interface NativeFrontendInputSession {
   /** Verified field mapping reused under the held native lock for permission fencing. */
   protectionInput?(spreadsheetId:string):FrontendProtectionInput;
 }
+export interface OriginalFrontendPin {
+  project: string; owner: string; generation: number; keyId: string; configFileId: string; backendId: string;
+  main: OriginalWorkbookPin; excusals: OriginalWorkbookPin;
+}
+
 export interface NativeFrontendServices {
   scheduled?: ScheduledHints;
   PropertiesService: { getScriptProperties(): { getProperty(key: string): string | null; setProperty(key: string, value: string): unknown; deleteProperty(key: string): unknown } };
   Utilities: UtilitiesPort & { formatDate?(date: Date, timeZone: string, format: string): string };
   UrlFetchApp: { fetch(url: string, options: { method: 'get' | 'post' | 'patch' | 'delete'; headers: Record<string, string>; payload?: string; contentType?: string;
     muteHttpExceptions: true; followRedirects: false; validateHttpsCertificates: true }): { getResponseCode(): number; getContentText(): string } };
-  ScriptApp: { getOAuthToken(): string };
+  ScriptApp: { getOAuthToken(): string; getScriptId?(): string };
   Session: { getEffectiveUser(): { getEmail(): string } };
   LockService: { getScriptLock(): ScriptLockPort };
   nowSeconds?: () => number;
@@ -646,7 +653,7 @@ export interface NativeFrontendServices {
  * The root host wires snapshotToFrontendReportingInput/buildFrontendReporting here.
  */
 export function createNativeFrontendRuntime(services: NativeFrontendServices,
-  modelBuilder?: (snapshot: FrontendSnapshot) => FrontendPublicationModel) {
+  modelBuilder?: (snapshot: FrontendSnapshot) => FrontendPublicationModel, original?: OriginalFrontendPin) {
   const properties = services.PropertiesService.getScriptProperties();
   const pauseFrontend = () => {
     properties.setProperty(FRONTEND_PROPERTIES.pause, 'true');
@@ -682,29 +689,36 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
         || p.role !== (email(p.emailAddress) === owner ? 'owner' : 'writer')))) fail('frontend_isolation', 'Frontend ownership and exact private sharing could not be verified.');
     return metadata;
   }
-  function configuration(): { frontend: NativeFrontendConfig; host: ReturnType<typeof parseStagingHostConfig> } | undefined {
+  function configuration() {
     const rawHost = properties.getProperty(HOST_PROPERTIES.config);
-    if (!rawHost) return undefined;
-    const host = parseStagingHostConfig(JSON.parse(rawHost));
+    if (original && (original.project !== services.ScriptApp.getScriptId?.() || !original.project || rawHost
+      || new Set([original.backendId,original.main.id,original.excusals.id,original.configFileId].map(fileId)).size !== 4))
+      fail('frontend_isolation','Use the dedicated original-file project and its distinct workbook bindings.');
+    if (!original && !rawHost) return undefined;
+    const host = original ? { environment:'production' as const, mode:'native-only' as const,
+      expectedAutomationEmail:email(original.owner), workerOrigin:'https://shamrock.det225.workers.dev',
+      generation:original.generation, keyId:original.keyId } : parseStagingHostConfig(JSON.parse(rawHost!));
     if (account() !== host.expectedAutomationEmail) fail('frontend_identity', 'Run frontend publication under the automation account.');
-    let raw = properties.getProperty(FRONTEND_PROPERTIES.config);
+    let raw = original ? null : properties.getProperty(FRONTEND_PROPERTIES.config);
     if (!raw) {
-      const configFile = properties.getProperty(CONFIG_FILE_ID_PROPERTY); if (!configFile) return undefined;
+      const configFile = original?.configFileId ?? properties.getProperty(CONFIG_FILE_ID_PROPERTY); if (!configFile) return undefined;
       const info = inspectFile(fileId(configFile), host.expectedAutomationEmail);
       if (info.mimeType !== 'application/json' || Number(info.size) > 65536) fail('frontend_configuration', 'Use the reviewed private configuration file.');
       const map = api(`${driveUrl(configFile)}?alt=media`, undefined, false, 65536);
-      raw = map[FRONTEND_PROPERTIES.config]; if (raw === undefined) return undefined;
+      raw = original ? JSON.stringify(map) : map[FRONTEND_PROPERTIES.config]; if (raw === undefined) return undefined;
     }
     if (typeof raw !== 'string' || bytes(raw) > 16000) fail('frontend_configuration', 'Frontend configuration is invalid or too large.');
     const f = record(JSON.parse(raw)) as NativeFrontendConfig;
-    if (f.version !== 1 || f.environment !== 'staging' || f.generation !== host.generation || typeof f.enabled !== 'boolean'
-      || !['EXISTING_FICTIONAL_FRONTEND_REVIEWED_FOR_STAGING', 'EXISTING_REAL_DATA_FRONTEND_REVIEWED_FOR_STAGING'].includes(f.resourceReview) || !id(f.workerId) || !id(f.principalId)
-      || !f.main || !f.main.sheets || typeof f.main.expectedTitle !== 'string' || f.main.expectedTitle.length > 200 || !/staging/i.test(f.main.expectedTitle)
+    if (f.version !== 1 || f.environment !== host.environment || f.generation !== host.generation || typeof f.enabled !== 'boolean'
+      || !(original ? f.resourceReview === 'ORIGINAL_FRONTEND_REVIEWED_FOR_PRODUCTION' : ['EXISTING_FICTIONAL_FRONTEND_REVIEWED_FOR_STAGING', 'EXISTING_REAL_DATA_FRONTEND_REVIEWED_FOR_STAGING'].includes(f.resourceReview)) || !id(f.workerId) || !id(f.principalId)
+      || !f.main || !f.main.sheets || typeof f.main.expectedTitle !== 'string' || f.main.expectedTitle.length > 200 || (original ? f.main.spreadsheetId !== original.main.id || f.main.expectedTitle !== original.main.title : !/staging/i.test(f.main.expectedTitle))
       || !f.access || email(f.access.ownerEmail) !== host.expectedAutomationEmail
       || email(f.access.automationEmail) !== host.expectedAutomationEmail || !Array.isArray(f.allowedFileEditors)
       || f.allowedFileEditors.length > 50 || !Array.isArray(f.seeds) || f.seeds.length > 30) fail('frontend_configuration', 'Frontend bindings must match the reviewed isolated host.');
     fileId(f.stateFileId); fileId(f.main.spreadsheetId);
-    const transportBooks = stagingTransportSpreadsheetIds(host);
+    if (original && (!f.supplemental?.enabled || f.closedPublication || f.stateFileId === original.configFileId))
+      fail('frontend_configuration','Bind the original dashboard and both squadron queues.');
+    const transportBooks = host.environment === 'production' ? [original!.backendId, original!.configFileId] : stagingTransportSpreadsheetIds(host);
     if (f.stateFileId === f.main.spreadsheetId || transportBooks.includes(f.main.spreadsheetId)
       || f.stateFileId === properties.getProperty(CONFIG_FILE_ID_PROPERTY)) fail('frontend_configuration', 'Frontend state, user sheets and existing transport resources must stay separate.');
     if (new Set(f.allowedFileEditors.map(email)).size !== f.allowedFileEditors.length || f.allowedFileEditors.includes(host.expectedAutomationEmail)) fail('frontend_configuration', 'Frontend sharing must list distinct non-owner editors.');
@@ -716,7 +730,7 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
       if (d?.reviewedRetainedHistory !== undefined) parseReviewedRetainedHistory(d.reviewedRetainedHistory);
       if (!d || !natural(d.sheetId) || !natural(d.dataSheetId) || new Set([d.sheetId, d.dataSheetId, ...KINDS.map(k => f.main.sheets[k].sheetId)]).size !== 5
         || !Array.isArray(d.chartIds) || d.chartIds.length !== 4 || new Set(d.chartIds).size !== 4 || d.chartIds.some(v => !natural(v))
-        || !Array.isArray(d.actions) || d.actions.length > 6 || !e || typeof e.expectedTitle !== 'string' || e.expectedTitle.length > 200 || !/staging/i.test(e.expectedTitle)
+        || !Array.isArray(d.actions) || d.actions.length > 6 || !e || typeof e.expectedTitle !== 'string' || e.expectedTitle.length > 200 || (original ? e.spreadsheetId !== original.excusals.id || e.expectedTitle !== original.excusals.title : !/staging/i.test(e.expectedTitle))
         || !e.access || email(e.access.ownerEmail) !== host.expectedAutomationEmail || email(e.access.automationEmail) !== host.expectedAutomationEmail
         || !Array.isArray(e.allowedFileEditors) || e.allowedFileEditors.length > 50 || new Set(e.allowedFileEditors.map(email)).size !== e.allowedFileEditors.length
         || e.allowedFileEditors.includes(host.expectedAutomationEmail) || !Array.isArray(e.seeds) || e.seeds.length > 30
@@ -764,6 +778,7 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
     assertClosedPublicationBook({ spreadsheetId: book.spreadsheetId, expectedTitle: book.expectedTitle, access: book.access, owner, read: api });
   }
   function refresh(inputOperation?: (session: NativeFrontendInputSession) => unknown, allowPausedInput = false, permissionRepair = false, window?: ClosedPublicationWindow) {
+    if (original && (permissionRepair || window)) fail('frontend_configuration','The original workbooks use their reviewed access policy.');
     const loaded = configuration();
     if (!inputOperation && properties.getProperty(INPUT_REORDER_PROPERTY) !== null) return { status: 'maintenance-paused' as const };
     // Only explicit input setup/control may inspect a disabled publisher. Ordinary
@@ -777,7 +792,7 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
         const info = inspectFile(config.stateFileId, host.expectedAutomationEmail);
         if (info.mimeType !== 'application/json' || Number(info.size) > MAX_STATE_BYTES) fail('frontend_state', 'A private bounded checkpoint is required for resume.');
         const state = api(`${driveUrl(config.stateFileId)}?alt=media`);
-        validState(state as FrontendPublicationState, config.generation);
+        validState(state as FrontendPublicationState, config.generation, config.environment);
         return signer.sha256(canonical(state));
       } });
     }
@@ -793,6 +808,7 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
     if(appliedPermissions){config.access=permissionPolicyAccess(config.access,appliedPermissions);if(supplemental)supplemental.excusals.access=permissionPolicyAccess(supplemental.excusals.access,appliedPermissions);}
     const nativePermissionApi=createNativePermissionApi(services,()=>fail('frontend_permissions','A permission repair session is required.'));
     function inspectFrontendBook(bookId:string,editors:string[],kind:'main'|'excusals'){
+      if (original) return inspectOriginalWorkbook(kind === 'main' ? original.main : original.excusals, api, signer.sha256);
       const managed=permissionRepair||!!appliedPermissions,metadata=inspectFile(bookId,host.expectedAutomationEmail,editors,managed);
       if(appliedPermissions&&permissionConfiguration){
         const book={spreadsheetId:bookId,kind,fixedReaders:kind==='main'?permissionConfiguration.config.mainReaders:permissionConfiguration.config.excusalReaders,fixedAccess:kind==='main'?config.access:supplemental!.excusals.access};
@@ -1057,12 +1073,12 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
       read: () => api(`${driveUrl(config.stateFileId)}?alt=media`),
       write(value) { const updated = api(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(config.stateFileId)}?uploadType=media&fields=id,version`, value, true);
         if (updated.id !== config.stateFileId || !updated.version) fail('frontend_state', 'Private state persistence was not acknowledged.'); },
-      validate: value => validState(value as FrontendPublicationState, host.generation), digest: value => signer.sha256(canonical(value)),
+      validate: value => validState(value as FrontendPublicationState, host.generation, host.environment), digest: value => signer.sha256(canonical(value)),
     });
     const runtime: FrontendRefreshPorts = {
-      config: { baseUrl: host.workerOrigin, keyId: host.keyId, environment: 'staging', generation: host.generation }, workerId: config.workerId, principalId: config.principalId,
+      config: { baseUrl: host.workerOrigin, keyId: host.keyId, environment: host.environment, generation: host.generation }, workerId: config.workerId, principalId: config.principalId,
       recovery: config.leaseRecovery,
-      signer, transport: createPagedFrontendTransport(createGoogleTransport(services.UrlFetchApp), {environment:'staging',generation:config.generation,baseUrl:host.workerOrigin,keyId:host.keyId},signer,now,supplemental?.dashboard.reviewedRetainedHistory), lock: services.LockService.getScriptLock(), nowSeconds: now,
+      signer, transport: createPagedFrontendTransport(createGoogleTransport(services.UrlFetchApp), {environment:host.environment,generation:config.generation,baseUrl:host.workerOrigin,keyId:host.keyId},signer,now,supplemental?.dashboard.reviewedRetainedHistory), lock: services.LockService.getScriptLock(), nowSeconds: now,
       ...(window ? {closedWindow:window} : {}),
       enabled: () => window ? !config.enabled && properties.getProperty(PERMISSION_FENCE_PROPERTY) === 'pending'
         : config.enabled && properties.getProperty(FRONTEND_PROPERTIES.pause) !== 'true',

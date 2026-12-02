@@ -133,3 +133,12 @@ trigger's unique ID alongside its handler and source. Run it as the account that
 installed the triggers, then compare the IDs at the handoff.
 
 Native edit capture requires the canonical production origin, production snapshot and matching generation of the published row baseline. A captured edit must use journals from that same environment and generation. The custodian editing under the automation identity still requires verified human confirmation.
+
+For original workbook publication, pin the Main and Excusals Management file
+IDs, titles, Drive or sole-owner identities, and hashes of the reviewed
+permission lists. Include inherited grants and read every permissions page.
+The production publisher checks these pins before accessing the native tables.
+File sharing does not grant a D1 role. Keep the private editor journal, publisher
+checkpoint and verified confirmation Form separate from both original workbooks.
+The production sheet callbacks stay idle until the custodian binds these
+resources through the dedicated project's `production.workbooks` property.

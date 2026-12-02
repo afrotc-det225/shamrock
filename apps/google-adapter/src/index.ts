@@ -48,7 +48,7 @@ function digest(value: string): string {
   return value;
 }
 
-function validateConfig(config: AdapterConfig): void {
+export function validateAdapterConfig(config: AdapterConfig): void {
   if (config.environment === 'production') {
     if (config.baseUrl !== 'https://shamrock.det225.workers.dev' || !config.keyId.startsWith('production.') || config.generation < 2)
       fail('invalid_endpoint', 'The production adapter requires its canonical origin, production credential and adopted generation.');
@@ -67,7 +67,7 @@ function validateConfig(config: AdapterConfig): void {
 }
 
 function signBody(body: string, config: AdapterConfig, signer: Signer, nowSeconds: number, path = '/v1/commands'): SignedRequest {
-  validateConfig(config);
+  validateAdapterConfig(config);
   if (!Number.isSafeInteger(nowSeconds) || nowSeconds < 1) fail('invalid_clock', 'A valid clock is required.');
   // encodeURIComponent works in Apps Script; TextEncoder is not assumed available.
   const bytes = encodeURIComponent(body).replace(/%[A-F0-9]{2}/g, 'x').length;

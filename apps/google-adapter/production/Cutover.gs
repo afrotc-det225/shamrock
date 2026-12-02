@@ -216,3 +216,40 @@ function retryProductionIntake() {
   }
   if(errors) throw Error('Production intake retained responses for another attempt.');
 }
+
+// Installed only on the two original workbooks and the verified editor confirmation Form.
+function productionWorkbooks_() {
+  const props = PropertiesService.getScriptProperties();
+  const raw = props.getProperty('production.workbooks');
+  if (!raw) return null;
+  const {config, project, account} = productionBindings_();
+  const pin = JSON.parse(raw);
+  if (pin.project !== project || pin.owner !== account || pin.backendId !== config.backendId ||
+      pin.main?.id !== config.mainId || pin.excusals?.id !== config.managementId ||
+      !Number.isSafeInteger(pin.generation) || pin.generation < 2 || !/^production\./.test(pin.keyId))
+    throw Error('The production workbook bindings changed.');
+  return SHAMROCKProduction.productionWorkbookAdapter({PropertiesService, Utilities, ScriptApp, Session, UrlFetchApp, FormApp, LockService}, pin);
+}
+
+function shamrockV3NativeFrontendEdit(event) {
+  return productionWorkbooks_()?.edit(event);
+}
+
+function shamrockV3NativeFrontendConfirm(event) {
+  return productionWorkbooks_()?.confirm(event);
+}
+
+function publishProductionWorkbooks() {
+  return productionWorkbooks_()?.publish();
+}
+
+function retryProductionSheetEdits() {
+  return productionWorkbooks_()?.flush();
+}
+
+function installProductionSheetInput() {
+  productionOwner_();
+  const runtime = productionWorkbooks_();
+  if (!runtime) throw Error('Bind the original workbooks and private checkpoint first.');
+  return runtime.setup();
+}
