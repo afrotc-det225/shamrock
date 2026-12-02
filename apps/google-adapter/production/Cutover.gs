@@ -265,3 +265,95 @@ function inspectProductionMailQuota() {
   console.log('Production mail quota verified. Remaining recipient allowance: ' + remainingRecipients);
   return remainingRecipients;
 }
+
+// The clock trigger is installed only after the legacy sender is retired.
+// A missing release property is a cheap no-op during rehearsal and rollback.
+function runProductionNotices() {
+  const props = PropertiesService.getScriptProperties();
+  const raw = props.getProperty('production.mail');
+  if (!raw) return {state:'paused'};
+  const pin = JSON.parse(raw);
+  const {account,project,config} = productionBindings_();
+  if (pin.project !== project || pin.owner !== account || pin.backendId !== config.backendId ||
+      pin.principalId !== 'service:production-notices' || !Number.isSafeInteger(pin.generation) || pin.generation < 2 ||
+      !/^production\.[\w.-]+$/.test(pin.keyId) || !/^[\w-]+$/.test(pin.stateFileId)) throw Error('Invalid production mail binding.');
+  const api = {
+    config:{environment:'production',generation:pin.generation,baseUrl:'https://shamrock.det225.workers.dev',keyId:pin.keyId},
+    principalId:pin.principalId,workerId:'original-google-mail',
+    signer:SHAMROCKProduction.createGoogleSigner(Utilities,props.getProperty('SHAMROCK_V3_BRIDGE_SECRET')),
+    transport:SHAMROCKProduction.createGoogleTransport(UrlFetchApp),nowSeconds:()=>Math.floor(Date.now()/1000)
+  };
+  function file() {
+    const f=DriveApp.getFileById(pin.stateFileId);
+    if(f.isTrashed() || f.getOwner()?.getEmail()!==account || f.getSharingAccess()!==DriveApp.Access.PRIVATE ||
+       f.getViewers().length || f.getEditors().some(u=>u.getEmail()!==account) || f.getSize()>1048576)
+      throw Error('The production mail checkpoint must be custodian-private.');
+    return f;
+  }
+  function validate(value) {
+    if (value?.environment!=='production' || value.generation!==pin.generation || value.project!==project ||
+        !value.delivery || typeof value.delivery!=='object' || Array.isArray(value.delivery))
+      throw Error('The mail checkpoint belongs to a different release.');
+    return value;
+  }
+  const store=SHAMROCKProduction.createPrivateCheckpoint({
+    version:()=>String(file().getLastUpdated().getTime()),read:()=>JSON.parse(file().getBlob().getDataAsString()),
+    write:value=>file().setContent(JSON.stringify(value)),validate,digest:value=>api.signer.sha256(JSON.stringify(value))
+  });
+  const enabled=()=>props.getProperty('production.mail')===raw;
+  // Sunday closeout owns that week's reminder and final attendance decisions.
+  const source={kind:'sheet',resourceKey:'sheet-main'};
+  if(enabled()) SHAMROCKProduction.advanceSundayCloseout(api,source);
+  SHAMROCKProduction.planNotificationWork(api,source,enabled(),true);
+  return SHAMROCKProduction.flushNotificationDelivery({
+    api,lock:LockService.getScriptLock(),enabled,assertPrivateState:file,
+    state:{load:()=>store.load().delivery,save:delivery=>store.save({environment:'production',generation:pin.generation,project,delivery})},
+    newClaimId:()=>Utilities.getUuid(),provider:SHAMROCKProduction.createMailAppProvider(MailApp)
+  });
+}
+
+function refreshProductionFormChoices() {
+  const props=PropertiesService.getScriptProperties();
+  const settings=JSON.parse(props.getProperty('production.dispatch')||'null');
+  if (!settings?.publicationEnabled) return {status:'disabled'};
+  const {project,account,config,roles}=productionBindings_();
+  const intake=JSON.parse(props.getProperty('production.formIntake')||'null');
+  if (project!==settings.project || account!==settings.owner || settings.backendId!==config.backendId ||
+      intake?.owner!==account || intake.project!==project ||
+      roles.some(role=>intake.bindings[role]?.formId!==config.forms[role])) throw Error('Production Form publication binding changed.');
+  const pin={...settings,forms:config.forms,triggers:Object.fromEntries(roles.map(role=>[role,intake.bindings[role].triggerUid]))};
+  return SHAMROCKProduction.productionFormsIntake({PropertiesService,Utilities,ScriptApp,Session,UrlFetchApp,FormApp,LockService},pin).refresh();
+}
+
+// One-use transfer to this project's Script Properties while original Google is
+// authoritative. No active publisher, intake, scheduler or mail flag is set.
+function prepareProductionBridge() {
+  const {project,account,config}=productionOwner_();
+  const props=PropertiesService.getScriptProperties(), lock=LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    if (['production.dispatch','production.workbooks','production.mail'].some(k=>props.getProperty(k)))
+      throw Error('Use the running production configuration for an active deployment.');
+    const files=DriveApp.getFilesByName('SHAMROCK private bridge transfer '+project);
+    if(!files.hasNext()) throw Error('The one-use credential transfer is missing.');
+    const file=files.next();
+    if(files.hasNext() || file.getOwner()?.getEmail()!==account || file.getSharingAccess()!==DriveApp.Access.PRIVATE ||
+       file.getViewers().length || file.getEditors().some(u=>u.getEmail()!==account) || file.getSize()>8192)
+      throw Error('The credential transfer must be unique and custodian-private.');
+    const value=JSON.parse(file.getBlob().getDataAsString()),now=Date.now();
+    if(value.project!==project || value.owner!==account || value.backendId!==config.backendId || value.environment!=='production' ||
+       !Number.isSafeInteger(value.generation) || value.generation<2 || value.keyId!=='production.google-web.g'+value.generation ||
+       value.origin!=='https://shamrock.det225.workers.dev' || !/^[A-Za-z0-9]{64}$/.test(value.secret) ||
+       !Number.isSafeInteger(value.expiresAt) || value.expiresAt<=now || value.expiresAt>now+1800000)
+      throw Error('The credential transfer is expired or belongs to another deployment.');
+    const key='SHAMROCK_V3_BRIDGE_SECRET',prior=props.getProperty(key);
+    if(prior && prior!==value.secret) throw Error('A different production key is already installed.');
+    props.setProperty(key,value.secret);
+    if(props.getProperty(key)!==value.secret) throw Error('Production credential readback failed.');
+    const digest=SHAMROCKProduction.createGoogleSigner(Utilities,value.secret).sha256(value.secret);
+    props.setProperty('production.bridgeReceipt',JSON.stringify({project,generation:value.generation,keyId:value.keyId,digest,at:new Date().toISOString()}));
+    file.setTrashed(true);
+    if(!file.isTrashed()) throw Error('Verify cleanup of the private credential transfer.');
+    console.log('Production bridge credential installed. Live inputs remain on their current writer.');
+  } finally {lock.releaseLock();}
+}

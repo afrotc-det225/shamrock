@@ -14,6 +14,7 @@ export interface FormsState {
   published?: Record<string, string>;
   canAccept?: Record<string, boolean>;
   claim?: FormsClaim;
+  originalAccepting?: Record<string, boolean>;
   pending?: { plans: NativeFormPlan[]; previouslyAccepting: Record<string, boolean> };
   completed?: { claim: FormsClaim; reopen: Record<string, boolean>; closedRevision?: SnapshotRevision };
 }
@@ -72,9 +73,9 @@ export function consumeFormsRefresh(io: FormsRefreshPorts): { status: 'disabled'
     if (bindings.length !== 3 || new Set(bindings.map(b => b.key)).size !== 3 || new Set(bindings.map(b => b.formId)).size !== 3) fail('forms_binding', 'Three distinct reviewed Forms are required.');
     let state = io.state.load();
     if (state.version !== 1 || state.environment !== io.config.environment || state.generation !== io.config.generation || !state.editions || !state.current) fail('forms_state', 'The private Form state belongs to another generation.');
-    touched = Boolean(state.pending || state.completed);
+    touched = Boolean(state.originalAccepting || state.pending || state.completed);
     const save = () => { if (formsCanonical(state).length > 5_000_000) fail('forms_capacity', 'Private Form history needs reviewed archival.'); io.state.save(copy(state)); };
-    if (!state.claim && (state.pending || state.completed)) fail('forms_state', 'A retained Form checkpoint is missing its original claim.');
+    if (!state.claim && (state.originalAccepting || state.pending || state.completed)) fail('forms_state', 'A retained Form checkpoint is missing its original claim.');
     const matchesWindow = (claim: FormsClaim) => {
       if (io.closedWindow && claim.effectId !== io.closedWindow.effectId) fail('forms_claim', 'The private window binds a different Form publication.');
     };
@@ -89,12 +90,22 @@ export function consumeFormsRefresh(io: FormsRefreshPorts): { status: 'disabled'
         const projected = io.effects.project(claim);
         if (projected.effect.effectId !== claim.effectId || projected.effect.kind !== 'forms.refresh' || projected.snapshot.environment !== io.config.environment || projected.snapshot.generation !== io.config.generation) fail('forms_snapshot', 'Form publication requires one coherent matching snapshot.');
         if (io.closedWindow && formsCanonical(projected.snapshot.revision) !== formsCanonical(io.closedWindow.revision)) fail('forms_snapshot', 'The reviewed Form revision has changed.');
+        if (io.config.environment === 'production') {
+          if (!state.originalAccepting) {
+            state.originalAccepting=Object.fromEntries(bindings.map(b=>[b.key,io.forms.read(b).acceptingResponses]));
+            save();
+          }
+          for (const b of bindings) {
+            touched=true;
+            io.forms.setAccepting(b,false);
+          }
+        }
         const reads = bindings.map(b => io.forms.read(b));
         const plans = bindings.map((binding, i) => planNativeFormPublication({ snapshot: projected.snapshot, binding, current: reads[i], signer: io.signer, plainLabels: !!state.choiceWindows?.[binding.key], previousEdition: state.editions[state.current[binding.key]] }));
         // Catalog history is frozen alongside the plans before a respondent can see a new token.
         if(io.retainCatalog)state.editions=io.retainCatalog(state,plans.map(p=>p.edition));
         else for (const plan of plans) state.editions = retainFormEdition(state.editions, plan.edition);
-        state.pending = { plans, previouslyAccepting: Object.fromEntries(bindings.map((b, i) => [b.key, reads[i].acceptingResponses])) }; save();
+        state.pending = { plans, previouslyAccepting: state.originalAccepting ?? Object.fromEntries(bindings.map((b, i) => [b.key, reads[i].acceptingResponses])) }; delete state.originalAccepting; save();
       }
       const pending = state.pending;
       if (pending.plans.length !== 3 || pending.plans.some(p => formsCanonical(p.binding) !== formsCanonical(bound(p.binding.key)))) fail('forms_state', 'Retained publication bindings changed.');

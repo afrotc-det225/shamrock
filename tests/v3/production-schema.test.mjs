@@ -38,3 +38,21 @@ test('production web registration preserves the paused authority and rejects tes
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM adapter_sources').get().n,1);
   } finally { db.close(); }
 });
+
+test('production mail adoption retains foreign keys, starts suppressed and refuses live writers',async()=>{
+  const {productionMailUpgrade}=await import('../../scripts/lib/production-schema.mjs');
+  const db=new DatabaseSync(':memory:');
+  try {
+    db.exec('PRAGMA foreign_keys=ON');
+    db.exec((await productionBootstrap(2,'a'.repeat(40))).sql);
+    const upgrade='BEGIN;'+(await productionMailUpgrade(2)).join(';')+';COMMIT;';
+    db.exec('UPDATE system_control SET accepting_commands=1');
+    assert.throws(()=>db.exec(upgrade),/CHECK constraint/);
+    db.exec('ROLLBACK; UPDATE system_control SET accepting_commands=0');
+    db.exec(upgrade);
+    assert.equal(db.prepare('SELECT mode FROM notification_delivery_control').get().mode,'suppressed');
+    assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
+    assert.ok(db.prepare('PRAGMA foreign_key_list(notification_attempts)').all().some(f=>f.table==='notification_intents'));
+    assert.throws(()=>db.exec("UPDATE notification_delivery_control SET mode='production',daily_recipient_budget=101"),/CHECK constraint/);
+  } finally {db.close();}
+});

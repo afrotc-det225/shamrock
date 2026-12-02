@@ -12,6 +12,23 @@ interface NotificationEnv {
   DB: D1Database;
   ENVIRONMENT: string;
   GENERATION: string;
+  PRODUCTION_MAIL_FROM?: string;
+}
+// A production release specifies its first eligible source instant. The database
+// has a separate pause switch and recipient budget. Suppressed history is final.
+function productionBoundary(env: NotificationEnv): string | null {
+  const from = env.PRODUCTION_MAIL_FROM;
+  if (env.ENVIRONMENT !== 'production' || !from || !Number.isFinite(Date.parse(from))) return null;
+  return new Date(from).toISOString() === from ? from : null;
+}
+export function releaseNewNotices(env: NotificationEnv, commandId: string, sourceAt: string, now: string): D1PreparedStatement[] {
+  const from = productionBoundary(env);
+  if (!from || sourceAt < from || sourceAt > now) return [];
+  return [statement(env.DB, `UPDATE notification_intents SET mode='production',
+    state=CASE WHEN recipient_count>0 AND blocked_reason IS NULL THEN 'queued' ELSE 'blocked' END
+    WHERE origin_command_id=? AND created_at=? AND environment='production' AND generation=? AND state='suppressed'
+    AND EXISTS(SELECT 1 FROM notification_delivery_control WHERE singleton=1 AND mode='production' AND daily_recipient_budget>0)`,
+    commandId,now,Number(env.GENERATION))];
 }
 interface PlanCommand {
   commandId: string;
@@ -225,10 +242,11 @@ export async function planNotifications(env: NotificationEnv, input: unknown, ta
      json_extract(value,'$.scopeId'),json_extract(value,'$.localDate'),?,?,'staging','suppressed',json_extract(value,'$.blockedReason'),
      json_extract(value,'$.to'),json_extract(value,'$.cc'),json_extract(value,'$.replyTo'),json_extract(value,'$.subject'),json_extract(value,'$.body'),
      json_extract(value,'$.payloadHash'),?,json_extract(value,'$.recipientCount'),?,?,? FROM json_each(?) WHERE true ON CONFLICT(notice_key) DO NOTHING`, env.ENVIRONMENT, Number(env.GENERATION), JSON.stringify(command.payload), command.commandId, now, now, serialized),
+      ...(task || command.payload.kind === 'scheduled' ? releaseNewNotices(env,command.commandId,command.payload.asOf,now) : []),
       statement(env.DB, `UPDATE admin_commands SET receipt_json=json_object('commandId',command_id,'status','committed','operation',operation,
     'result',json_object('planned',?,'created',(SELECT COUNT(*) FROM notification_intents WHERE origin_command_id=admin_commands.command_id),
-     'suppressed',?,'missingRouting',?),'pendingEffects',json('false')) WHERE command_id=?`, intents.length, intents.length, intents.filter(intent => intent.blockedReason).length, command.commandId),
-      statement(env.DB, `INSERT INTO admin_audit_events(command_id,actor_id,actor_evidence,operation,target_id,accepted_at,before_json,after_json) VALUES(?,?,?,?,?,?,'{}',?)`, command.commandId, command.actor.principalId, command.actor.evidence, command.operation, command.commandId, now, JSON.stringify({ recipe: command.payload, revision: snapshot.revision, planned: intents.length, mode: 'staging', delivery: 'suppressed' })),
+     'suppressed',(SELECT COUNT(*) FROM notification_intents WHERE origin_command_id=admin_commands.command_id AND state='suppressed'),'missingRouting',?),'pendingEffects',json('false')) WHERE command_id=?`, intents.length, intents.filter(intent => intent.blockedReason).length, command.commandId),
+      statement(env.DB, `INSERT INTO admin_audit_events(command_id,actor_id,actor_evidence,operation,target_id,accepted_at,before_json,after_json) VALUES(?,?,?,?,?,?,'{}',?)`, command.commandId, command.actor.principalId, command.actor.evidence, command.operation, command.commandId, now, JSON.stringify({ recipe: command.payload, revision: snapshot.revision, planned: intents.length, environment: env.ENVIRONMENT })),
       ...(task ? [statement(env.DB, "UPDATE excusal_notification_tasks SET state='done',completed_at=?,planning_command_id=? WHERE task_id=? AND state='pending'", now, command.commandId, task.task_id)] : []),
       statement(env.DB, 'DELETE FROM command_assertions WHERE command_id=?', command.commandId),
       statement(env.DB, 'SELECT receipt_json AS receipt FROM admin_commands WHERE command_id=?', command.commandId),
@@ -259,7 +277,8 @@ export async function notificationStatus(env: NotificationEnv, input: unknown): 
   ]);
   if (result[0].results[0]?.allowed !== 1)
     throw new HttpError(403, 'NOT_AUTHORIZED', 'Current notification authority is required.');
-  return { deliveryEnabled: false, states: result[1].results, attention: result[2].results.slice(0, 50), moreAttention: result[2].results.length > 50, attempts: result[3].results, pendingTasks: result[4].results.slice(0,50), moreTasks: result[4].results.length > 50 };
+  const enabled=!!productionBoundary(env) && !!await statement(env.DB,"SELECT 1 FROM notification_delivery_control WHERE singleton=1 AND mode='production' AND daily_recipient_budget>0").first();
+  return { deliveryEnabled: enabled, states: result[1].results, attention: result[2].results.slice(0, 50), moreAttention: result[2].results.length > 50, attempts: result[3].results, pendingTasks: result[4].results.slice(0,50), moreTasks: result[4].results.length > 50 };
 }
 /** Each committed excusal version is frozen at acceptance; later decisions cannot erase its notice. */
 export async function processNotificationTask(env: NotificationEnv, input: unknown): Promise<unknown> {
@@ -295,7 +314,7 @@ export interface LocalNotificationTransport {
 }
 export interface DeliveryMessage { to: string[]; cc: string[]; replyTo?: string; subject: string; body: string }
 export type DeliveryClaimResult = { attempted: false; reason?: string; state?: string } | {
-  attempted: true; noticeId: string; attemptId: string; claimToken: string; expiresAt: string; message: DeliveryMessage; mode: 'local-test';
+  attempted: true; noticeId: string; attemptId: string; claimToken: string; expiresAt: string; message: DeliveryMessage; mode: 'local-test' | 'production';
 };
 /** Persist the delivery attempt and immutable claim before exposing a message to a provider. */
 export async function claimLocalNotification(env: NotificationEnv, input: {
@@ -304,26 +323,35 @@ export async function claimLocalNotification(env: NotificationEnv, input: {
   asOf: string;
   claimId: string;
 }): Promise<DeliveryClaimResult> {
-  if (env.ENVIRONMENT !== 'local')
+  if (env.ENVIRONMENT !== 'local' && !productionBoundary(env))
     throw new HttpError(403, 'DELIVERY_SUPPRESSED', 'Delivery is disabled in this environment.');
   adminIdentifier(input.principalId);
   adminIdentifier(input.workerId);
   const now = instant(input.asOf);
   const clock = noticeLocalClock(now);
   const auth = authority(env, input.principalId);
+  const mode = env.ENVIRONMENT === 'production' ? 'production' : 'local-test';
+  if (mode === 'production') {
+    const enabled = await statement(env.DB,"SELECT 1 FROM notification_delivery_control WHERE singleton=1 AND mode='production' AND daily_recipient_budget>0").first();
+    if (!enabled) return { attempted: false, reason: 'delivery-paused' };
+  }
   adminIdentifier(input.claimId);
   const oldClaim = await statement(env.DB, `SELECT c.principal_id AS principalId,c.worker_id AS workerId,c.claim_token AS claimToken,c.attempt_id AS attemptId,
-    c.message_json AS message,a.notice_id AS noticeId,a.state,a.expires_at AS expiresAt FROM notification_delivery_claims c JOIN notification_attempts a USING(attempt_id)
+    c.message_json AS message,a.notice_id AS noticeId,a.state,a.expires_at AS expiresAt,n.notice_key AS noticeKey,n.recipe_json AS recipe,n.payload_hash AS payloadHash FROM notification_delivery_claims c JOIN notification_attempts a USING(attempt_id) JOIN notification_intents n USING(notice_id)
     WHERE c.claim_id=? AND (${auth.sql})`, input.claimId, ...auth.values).first<Record<string, unknown>>();
   if (oldClaim) {
     if (oldClaim.principalId !== input.principalId || oldClaim.workerId !== input.workerId) throw new HttpError(409, 'CLAIM_CONFLICT', 'This delivery claim belongs to another consumer.');
     if (oldClaim.state !== 'sending') return { attempted: false, state: String(oldClaim.state) };
     if (String(oldClaim.expiresAt) <= now) { await recoverLocalNotificationAttempts(env, now); return { attempted: false, state: 'uncertain' }; }
-    return { attempted: true, noticeId: String(oldClaim.noticeId), attemptId: String(oldClaim.attemptId), claimToken: String(oldClaim.claimToken), expiresAt: String(oldClaim.expiresAt), message: JSON.parse(String(oldClaim.message)), mode: 'local-test' };
+    if (mode === 'production') {
+      const {intent}=await revalidateNotificationIntent(env,input.principalId,JSON.parse(String(oldClaim.recipe)),String(oldClaim.noticeKey));
+      if (!intent || await messageHash(intent) !== oldClaim.payloadHash) return {attempted:false,reason:'routing-or-content-changed'};
+    }
+    return { attempted: true, noticeId: String(oldClaim.noticeId), attemptId: String(oldClaim.attemptId), claimToken: String(oldClaim.claimToken), expiresAt: String(oldClaim.expiresAt), message: JSON.parse(String(oldClaim.message)), mode };
   }
   const candidate = await statement(env.DB, `SELECT notice_id AS noticeId,notice_key AS noticeKey,recipe_json AS recipe,payload_hash AS payloadHash,recipient_count AS recipientCount
-  FROM notification_intents WHERE environment='local' AND generation=? AND mode='local-test' AND state='queued' AND (${auth.sql})
-  AND EXISTS(SELECT 1 FROM notification_delivery_control WHERE singleton=1 AND mode='local-test') ORDER BY created_at,notice_id LIMIT 1`, Number(env.GENERATION), ...auth.values).first<{
+  FROM notification_intents WHERE environment=? AND generation=? AND mode=? AND created_at>=? AND state='queued' AND (${auth.sql})
+  AND EXISTS(SELECT 1 FROM notification_delivery_control WHERE singleton=1 AND mode=?) ORDER BY created_at,notice_id LIMIT 1`, env.ENVIRONMENT,Number(env.GENERATION),mode,productionBoundary(env) ?? '',...auth.values,mode).first<{
     noticeId: string;
     noticeKey: string;
     recipe: string;
@@ -343,7 +371,7 @@ export async function claimLocalNotification(env: NotificationEnv, input: {
     ]);
     return { attempted: false, reason: 'routing-or-content-changed' };
   }
-  if ([...intent.to, ...intent.cc, ...(intent.replyTo ? [intent.replyTo] : [])].some(address => !address.endsWith('.invalid')))
+  if (mode === 'local-test' && [...intent.to, ...intent.cc, ...(intent.replyTo ? [intent.replyTo] : [])].some(address => !address.endsWith('.invalid')))
     throw new HttpError(409, 'LOCAL_TEST_RECIPIENT_REQUIRED', 'Local transport rehearsals require fictional recipients.');
   const attemptId = crypto.randomUUID(), claimToken = crypto.randomUUID();
   const message = { to: intent.to, cc: intent.cc, ...(intent.replyTo ? { replyTo: intent.replyTo } : {}), subject: intent.subject, body: intent.body };
@@ -351,11 +379,11 @@ export async function claimLocalNotification(env: NotificationEnv, input: {
   try {
     await env.DB.batch([
       statement(env.DB, `INSERT INTO command_assertions VALUES(?,(${auth.sql}) AND
-    EXISTS(SELECT 1 FROM notification_intents WHERE notice_id=? AND state='queued' AND mode='local-test') AND
+    EXISTS(SELECT 1 FROM notification_intents WHERE notice_id=? AND state='queued' AND mode=?) AND
     (SELECT COALESCE(SUM(recipient_count),0) FROM notification_attempts WHERE local_date=?)+?
-     <=COALESCE((SELECT daily_recipient_budget FROM notification_delivery_control WHERE singleton=1 AND mode='local-test'),0)
+     <=COALESCE((SELECT daily_recipient_budget FROM notification_delivery_control WHERE singleton=1 AND mode=?),0)
     AND (SELECT COALESCE(MAX(audit_id),0) FROM audit_events)=?
-    AND (SELECT COALESCE(MAX(audit_id),0) FROM admin_audit_events)=?)`, attemptId, ...auth.values, candidate.noticeId, clock.date, candidate.recipientCount, snapshot.revision.operations, snapshot.revision.administration),
+    AND (SELECT COALESCE(MAX(audit_id),0) FROM admin_audit_events)=?)`, attemptId, ...auth.values, candidate.noticeId, mode, clock.date, candidate.recipientCount, mode, snapshot.revision.operations, snapshot.revision.administration),
       statement(env.DB, `UPDATE notification_intents SET state='sending',updated_at=? WHERE notice_id=?`, now, candidate.noticeId),
       statement(env.DB, `INSERT INTO notification_attempts VALUES(?,?,?,?,?,?,'sending',?,?,NULL,NULL,NULL)`, attemptId, candidate.noticeId, input.principalId, input.workerId, clock.date, candidate.recipientCount, now, expiresAt),
       statement(env.DB, `INSERT INTO notification_delivery_events(notice_id,attempt_id,action,principal_id,accepted_at,previous_state,state) VALUES(?,?,'claim',?,?,'queued','sending')`, candidate.noticeId, attemptId, input.principalId, now),
@@ -366,8 +394,8 @@ export async function claimLocalNotification(env: NotificationEnv, input: {
   catch {
     const quotaGuard = `state='queued' AND notice_id=? AND (${auth.sql}) AND
    (SELECT COALESCE(SUM(recipient_count),0) FROM notification_attempts WHERE local_date=?)+recipient_count
-    >COALESCE((SELECT daily_recipient_budget FROM notification_delivery_control WHERE singleton=1 AND mode='local-test'),0)`;
-    const parameters = [candidate.noticeId, ...auth.values, clock.date];
+    >COALESCE((SELECT daily_recipient_budget FROM notification_delivery_control WHERE singleton=1 AND mode=?),0)`;
+    const parameters = [candidate.noticeId, ...auth.values, clock.date, mode];
     const blocked = await env.DB.batch<Record<string, unknown>>([
       statement(env.DB, `INSERT INTO notification_delivery_events(notice_id,action,principal_id,accepted_at,previous_state,state)
     SELECT notice_id,'quota-exhausted',?,?,'queued','blocked' FROM notification_intents WHERE ${quotaGuard}`, input.principalId, now, ...parameters),
@@ -375,14 +403,14 @@ export async function claimLocalNotification(env: NotificationEnv, input: {
     ]);
     return { attempted: false, reason: blocked[1].results.length ? 'quota-exhausted' : 'authority-version-or-budget-conflict' };
   }
-  return { attempted: true, noticeId: candidate.noticeId, attemptId, claimToken, expiresAt, message, mode: 'local-test' };
+  return { attempted: true, noticeId: candidate.noticeId, attemptId, claimToken, expiresAt, message, mode };
 }
 /** An acknowledgement never requeues an expired/uncertain attempt, including a late success. */
 export async function completeLocalNotification(env: NotificationEnv, input: {
   principalId: string; workerId: string; attemptId: string; claimToken: string; asOf: string;
   outcome: 'confirmed' | 'known-not-sent' | 'lost-result'; providerReference: string | null;
 }): Promise<unknown> {
-  if (env.ENVIRONMENT !== 'local') throw new HttpError(403, 'DELIVERY_SUPPRESSED', 'Delivery is disabled in this environment.');
+  if (env.ENVIRONMENT !== 'local' && !productionBoundary(env)) throw new HttpError(403, 'DELIVERY_SUPPRESSED', 'Delivery is disabled in this environment.');
   for (const value of [input.principalId, input.workerId, input.attemptId, input.claimToken]) adminIdentifier(value);
   if (!['confirmed', 'known-not-sent', 'lost-result'].includes(input.outcome)
     || input.providerReference !== null && !/^[A-Za-z0-9_.:-]{1,128}$/.test(input.providerReference)) return invalid();
@@ -422,6 +450,7 @@ export async function completeLocalNotification(env: NotificationEnv, input: {
 }
 /** A local-only composition retained for the in-process transport rehearsal. */
 export async function deliverLocalNotification(env: NotificationEnv, input: { principalId: string; workerId: string; asOf: string }, transport: LocalNotificationTransport): Promise<unknown> {
+  if (env.ENVIRONMENT !== 'local') throw new HttpError(403,'DELIVERY_SUPPRESSED','The local transport requires a local deployment.');
   const claim = await claimLocalNotification(env, { ...input, claimId: crypto.randomUUID() });
   if (!claim.attempted) return claim;
   let outcome: 'confirmed' | 'known-not-sent' | 'lost-result' = 'lost-result', providerReference: string | null = null;
@@ -441,14 +470,14 @@ export async function notificationDelivery(env: NotificationEnv, action: 'claim'
   const principalId = adminIdentifier(r.principalId), workerId = adminIdentifier(r.workerId), asOf = new Date().toISOString();
   const auth = authority(env, principalId, false);
   if ((await statement(env.DB, `SELECT (${auth.sql}) AS allowed`, ...auth.values).first<{allowed: number}>())?.allowed !== 1) throw new HttpError(403, 'NOT_AUTHORIZED', 'Current notification authority is required.');
-  if (env.ENVIRONMENT !== 'local') return { attempted: false, deliveryEnabled: false, reason: 'staging-suppressed' };
+  if (env.ENVIRONMENT !== 'local' && !productionBoundary(env)) return { attempted: false, deliveryEnabled: false, reason: 'staging-suppressed' };
   if (action === 'claim') return claimLocalNotification(env, { principalId, workerId, asOf, claimId: adminIdentifier(r.claimId) });
   if (action === 'complete') return completeLocalNotification(env, { principalId, workerId, asOf, attemptId: adminIdentifier(r.attemptId), claimToken: adminIdentifier(r.claimToken), outcome: r.outcome as 'confirmed' | 'known-not-sent' | 'lost-result', providerReference: r.providerReference as string | null });
   await recoverLocalNotificationAttempts(env, asOf); return { recovered: true };
 }
 /** A crashed local attempt is terminal uncertain. It is never reclaimed as queued. */
 export async function recoverLocalNotificationAttempts(env: NotificationEnv, asOf: string): Promise<void> {
-  if (env.ENVIRONMENT !== 'local')
+  if (env.ENVIRONMENT !== 'local' && !productionBoundary(env))
     throw new HttpError(403, 'DELIVERY_SUPPRESSED', 'Delivery is disabled in this environment.');
   const now = instant(asOf);
   await env.DB.batch([

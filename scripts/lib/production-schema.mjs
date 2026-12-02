@@ -41,7 +41,7 @@ export async function productionBootstrap(generation, commit) {
     rehearsal.exec(sql);
     const expectedSchema = schemaObjects(rehearsal.prepare(inventory).all());
     const ledgerQuery = 'SELECT version,name,sha256,source_commit,environment FROM shamrock_migrations ORDER BY version';
-    return {sql, generation, inventory, ledgerQuery, expectedSchema, expectedLedger:rehearsal.prepare(ledgerQuery).all()};
+    return {sql, statements, generation, inventory, ledgerQuery, expectedSchema, expectedLedger:rehearsal.prepare(ledgerQuery).all()};
   } finally { rehearsal.close(); }
 }
 
@@ -63,5 +63,32 @@ export function productionSourceRegistryUpgrade(generation) {
     'DROP TABLE adapter_sources',
     'ALTER TABLE production_adapter_sources RENAME TO adapter_sources',
     'DROP TABLE shamrock_registry_guard'
+  ];
+}
+
+// Install only on the original, empty notice ledger, before admitting live commands.
+// Reuse the immutable ledger definition so all foreign keys and indexes survive adoption.
+export async function productionMailUpgrade(generation) {
+  if (!Number.isSafeInteger(generation) || generation < 2) throw Error('Invalid mail generation.');
+  const sources = await readMigrationSources(new URL('../../database/migrations/', import.meta.url));
+  const schema = splitMigrationSql(sources.find(s=>s.name.startsWith('0005_')).sql);
+  const table = name => {
+    const sql = schema.find(s=>s.includes('CREATE TABLE '+name+' ('));
+    if (!sql) throw Error('Missing notice ledger definition.');
+    return sql.slice(sql.indexOf('CREATE TABLE'));
+  };
+  return [
+    'CREATE TABLE shamrock_mail_upgrade_guard(ok INTEGER NOT NULL CHECK(ok=1))',
+    `INSERT INTO shamrock_mail_upgrade_guard SELECT EXISTS(SELECT 1 FROM system_control WHERE environment='production' AND generation=${generation} AND accepting_commands=0)
+      AND EXISTS(SELECT 1 FROM notification_delivery_control WHERE mode='suppressed' AND daily_recipient_budget=0)
+      AND NOT EXISTS(SELECT 1 FROM notification_intents) AND NOT EXISTS(SELECT 1 FROM notification_attempts)`,
+    'DROP TABLE notification_intents',
+    table('notification_intents').replace("('local','staging')","('production')").replace("('staging','local-test')","('staging','production')"),
+    'CREATE INDEX notification_state_created ON notification_intents(state,created_at,notice_id)',
+    'ALTER TABLE notification_delivery_control RENAME TO previous_delivery_control',
+    table('notification_delivery_control').replace("('suppressed','local-test')","('suppressed','production')").replace('BETWEEN 0 AND 500','BETWEEN 0 AND 100'),
+    'INSERT INTO notification_delivery_control SELECT * FROM previous_delivery_control',
+    'DROP TABLE previous_delivery_control',
+    'DROP TABLE shamrock_mail_upgrade_guard',
   ];
 }

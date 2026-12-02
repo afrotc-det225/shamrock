@@ -59,7 +59,7 @@ export interface OriginalFormsPin {
   project: string; owner: string; backendId: string; generation: number; keyId: string;
   forms: Record<ManagedFormBinding['key'],string>;
   triggers: Record<ManagedFormBinding['key'],string>;
-  verifiedFrom: number; configFileId: string;
+  verifiedFrom: number; configFileId: string; publicationEnabled?: boolean;
 }
 /** Only the separately bound production script constructs this pin. */
 export function productionFormsIntake(services: NativeFormsServices, pin: OriginalFormsPin) {
@@ -70,7 +70,7 @@ export function productionFormsIntake(services: NativeFormsServices, pin: Origin
         Object.values(map).some(id => !id) || new Set(Object.values(map)).size !== 3))
     fail('forms_configuration', 'Invalid original Form intake binding.');
   const runtime = formsRuntime(services,pin);
-  return {submit:runtime.submit,flush:runtime.flush,status:runtime.status};
+  return {submit:runtime.submit,flush:runtime.flush,status:runtime.status,refresh:()=>runtime.refresh()};
 }
 export function createNativeFormsRuntime(services: NativeFormsServices) { return formsRuntime(services); }
 function formsRuntime(services: NativeFormsServices, production?: OriginalFormsPin) {
@@ -106,7 +106,7 @@ function formsRuntime(services: NativeFormsServices, production?: OriginalFormsP
     const document = typeof raw === 'string' ? JSON.parse(raw) : raw;
     if (document?.configFileId) configurationFileId = document.configFileId;
     const config = (document?.configFileId ? privateJson(document.configFileId, owner).value : document) as NativeFormsConfig;
-    if (production && (configurationFileId !== production.configFileId || config.retention || config.enabled ||
+    if (production && (configurationFileId !== production.configFileId || config.retention || config.controlRequest || (config.enabled && production.publicationEnabled !== true) ||
         config.forms?.some(b=>b.formId!==production.forms[b.key] || b.linkedSheetId!==production.backendId) ||
         new Set(config.forms?.map(b=>b.key)).size!==3)) fail('forms_configuration','Original Form bindings differ from the reviewed intake.');
     if (config.version !== 1 || config.environment !== (production ? 'production' : 'staging') || config.generation !== host.generation || config.resourceReview !== (production ? 'ORIGINAL_PRODUCTION_FORMS_REVIEWED' : 'EXISTING_FORMS_REVIEWED_FOR_STAGING')

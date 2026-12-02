@@ -6,7 +6,7 @@ import { buildFrontendReporting, REPORTING_POLICY_VERSION, type FrontendReportin
 import { CLOSEOUT_POLICY, closeoutWindow, closeoutCode, closeoutNotices } from '../../../packages/domain/src/closeout.js';
 import { noticeLocalClock } from '../../../packages/domain/src/notifications.js';
 import { readCloseoutPreparationContext,readCloseoutStepContext } from './reporting-context.js';
-import { flightNoticeContacts } from './notifications.js';
+import { flightNoticeContacts, releaseNewNotices } from './notifications.js';
 import { receiptBaselineRevisionSql } from './corrections.js';
 import { HttpError } from './http-error.js';
 interface Env {
@@ -216,6 +216,7 @@ export async function advanceCloseout(env: Env, input: unknown) {
         ...(changes.length ? [stmt(env.DB, "INSERT INTO admin_effects(effect_id,command_id,kind,state,created_at) VALUES(?,?,'frontend.refresh','pending',?)", commandId + '-refresh', commandId, now)] : []),
         stmt(env.DB, `INSERT INTO notification_intents(notice_id,notice_key,policy_version,kind,scope_id,local_date,environment,generation,mode,state,blocked_reason,to_json,cc_json,reply_to,subject,body,payload_hash,recipe_json,recipient_count,origin_command_id,created_at,updated_at)
  SELECT json_extract(value,'$.noticeId'),json_extract(value,'$.key'),json_extract(value,'$.policyVersion'),'weekly-review',json_extract(value,'$.scopeId'),json_extract(value,'$.localDate'),?,?,'staging','suppressed',json_extract(value,'$.blockedReason'),json_extract(value,'$.to'),json_extract(value,'$.cc'),NULL,json_extract(value,'$.subject'),json_extract(value,'$.body'),json_extract(value,'$.payloadHash'),?,json_extract(value,'$.recipientCount'),?,?,? FROM json_each(?) WHERE true ON CONFLICT(notice_key) DO NOTHING`, env.ENVIRONMENT, Number(env.GENERATION), JSON.stringify({ kind: 'closeout', closeoutId: id, policyVersion: CLOSEOUT_POLICY.version }), commandId, now, now, encodedNotices),
+        ...releaseNewNotices(env,commandId,run.as_of,now),
         audit(env, r, commandId, 'attendance.closeout.advance', id, now, { ...result, revision: snapshot.revision, notifications: notices.length }),
         stmt(env.DB, `UPDATE attendance_closeouts SET version=version+1,updated_at=?,state=CASE WHEN ?=1 THEN CASE WHEN EXISTS(SELECT 1 FROM closeout_items WHERE closeout_id=? AND state='needs-review') THEN 'needs-review' ELSE 'complete' END WHEN NOT EXISTS(SELECT 1 FROM closeout_items WHERE closeout_id=? AND state='pending') THEN 'notifying' ELSE 'processing' END WHERE closeout_id=?`, now, items.length ? 0 : 1, id, id, id),
         stmt(env.DB, `INSERT INTO closeout_steps SELECT ?,?,?,?,json_set(?,'$.state',(SELECT state FROM attendance_closeouts WHERE closeout_id=?))`, id, version, commandId, r.principalId, JSON.stringify(result), id),

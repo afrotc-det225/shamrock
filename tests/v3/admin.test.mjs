@@ -21,12 +21,18 @@ function nativeRequest(input,path='/v1/admin/commands',method='POST') {
   const signature=createHmac('sha256',secret).update(`${method}\n${path}\n${timestamp}\n${createHash('sha256').update(body).digest('hex')}`).digest('hex');
   return new Request(`https://fixture.invalid${path}`,{method,...(method==='GET'?{}:{body}),headers:{'content-type':'application/json','x-shamrock-key-id':keyId,'x-shamrock-timestamp':timestamp,'x-shamrock-signature':signature}});
 }
-async function fixture(t) {
-  const mf=new Miniflare({modules:true,scriptPath:resolve('.build/v3-artifacts/worker.mjs'),compatibilityDate:'2026-07-01',d1Databases:{DB:'admin-fixture-db'},bindings:{ENVIRONMENT:'local',GENERATION:'1',BRIDGE_KEY_ID:keyId,BRIDGE_SECRET:secret},log:new Log(LogLevel.NONE)});
+async function fixture(t,production=false) {
+  const environment=production?'production':'local',generation=production?2:1;
+  const binding={ENVIRONMENT:environment,GENERATION:String(generation),BRIDGE_KEY_ID:keyId,BRIDGE_SECRET:secret,...(production?{PRODUCTION_MAIL_FROM:'2026-01-01T00:00:00.000Z'}:{})};
+  const mf=new Miniflare({modules:true,scriptPath:resolve('.build/v3-artifacts/worker.mjs'),compatibilityDate:'2026-07-01',d1Databases:{DB:'admin-fixture-db'},bindings:binding,log:new Log(LogLevel.NONE)});
   t.after(()=>mf.dispose());const db=await mf.getD1Database('DB');
-  await db.batch(migration.map(sql=>db.prepare(sql)));
+  if(production) {
+    const {productionBootstrap,productionSourceRegistryUpgrade,productionMailUpgrade}=await import('../../scripts/lib/production-schema.mjs');
+    const base=await productionBootstrap(generation,'a'.repeat(40));
+    for(const sql of [...base.statements,...productionSourceRegistryUpgrade(generation),...await productionMailUpgrade(generation)]) await db.prepare(sql).run();
+  } else await db.batch(migration.map(sql=>db.prepare(sql)));
   await db.batch([
-    db.prepare("INSERT INTO system_control VALUES(1,'local',1,1)"),
+    production ? db.prepare('UPDATE system_control SET accepting_commands=1') : db.prepare("INSERT INTO system_control VALUES(1,'local',1,1)"),
     db.prepare("INSERT INTO principals VALUES('admin',NULL,1),('flight-admin',NULL,1),('outsider',NULL,1)"),
     db.prepare("INSERT INTO organizational_units VALUES('alpha','Alpha',1),('bravo','Bravo',1)"),
     db.prepare("INSERT INTO squadrons VALUES('blue','Blue'),('gold','Gold')"),
@@ -34,9 +40,9 @@ async function fixture(t) {
     db.prepare("INSERT INTO terms VALUES('term-current','Fictional Current',2,1),('term-prior','Fictional Prior',1,0)"),
     db.prepare("INSERT INTO admin_grants SELECT 'admin',value,'wing','*' FROM json_each('[\"directory.manage\",\"leadership.manage\",\"events.manage\",\"frontend.read\"]')"),
     db.prepare("INSERT INTO admin_grants VALUES('flight-admin','directory.manage','flight','alpha')"),
-    db.prepare("INSERT INTO adapter_sources VALUES('test','admin-console',1),('sheet','directory-sheet',1)"),
+    db.prepare("INSERT INTO adapter_sources VALUES(?,'admin-console',1),('sheet','directory-sheet',1)").bind(production?'sheet':'test'),
   ]);
-  const env={DB:db,ENVIRONMENT:'local',GENERATION:'1',BRIDGE_KEY_ID:keyId,BRIDGE_SECRET:secret};
+  const env={DB:db,...binding};
   const send=async(input,path='/v1/admin/commands',method='POST')=>{const request=nativeRequest(input,path,method);const res=await mf.dispatchFetch(request.url,{method,headers:Object.fromEntries(request.headers),...(method==='GET'?{}:{body:await request.text()})});return {status:res.status,body:await res.json()};};
   const count=async(table)=>(await db.prepare(`SELECT COUNT(*) AS count FROM ${table}`).first()).count;
   return {db,env,send,count};
@@ -1048,4 +1054,27 @@ test('new-email onboarding refuses to duplicate an existing name and birth date'
  assert.equal(attempt.status,409);assert.equal(attempt.body.error.code,'EXISTING_PROFILE');
  assert.equal(await f.count('directory_profiles'),before);
  assert.ok(!JSON.stringify(attempt.body).includes('cadet@example.invalid'));
+});
+
+test('production delivery releases only new eligible notices, respects pause and survives a repeated claim and acknowledgement',async t=>{
+  const f=await fixture(t,true);
+  const adapt=c=>({...c,environment:'production',generation:2,source:{...c.source,kind:'sheet'}});
+  for(const c of [command(),command('event.upsert')])assert.equal((await f.send(adapt(c))).status,200);
+  await f.db.prepare("INSERT INTO admin_grants VALUES('admin','notifications.manage','wing','*')").run();
+  const base={environment:'production',generation:2,principalId:'admin',workerId:'sender'};
+  const claim=()=>f.send({...base,claimId:'production-claim'},'/v1/admin/notifications/delivery/claim');
+  const plan=adapt({...command(),commandId:'plan',operation:'notifications.plan',payload:{kind:'scheduled',asOf:'2026-01-01T10:00:00.000Z',requestId:null}});
+  assert.equal((await claim()).body.attempted,false);
+  await f.db.prepare("UPDATE notification_delivery_control SET mode='production',daily_recipient_budget=100").run();
+  const before={...plan,commandId:'before',source:{...plan.source,submissionId:'before'},payload:{...plan.payload,asOf:'2025-12-31T10:00:00.000Z'}};
+  assert.equal((await f.send(before,noticePath)).status,200);
+  assert.equal((await claim()).body.attempted,false);
+  assert.equal((await f.send(plan,noticePath)).status,200);
+  const c=(await claim()).body;assert.equal(c.mode,'production');assert.equal(c.attempted,true);
+  assert.deepEqual((await claim()).body,c);
+  await f.db.prepare("UPDATE notification_delivery_control SET mode='suppressed',daily_recipient_budget=0").run();
+  assert.equal((await claim()).body.attempted,false);
+  const ack={...base,claimToken:c.claimToken,attemptId:c.attemptId,outcome:'confirmed',providerReference:null};
+  for(let i=0;i<2;i++)assert.equal((await f.send(ack,'/v1/admin/notifications/delivery/complete')).body.state,'sent');
+  assert.equal(await f.count('notification_attempts'),1);
 });

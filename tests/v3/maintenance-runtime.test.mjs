@@ -86,3 +86,19 @@ test('Sunday scheduler prepares one bounded step, resumes on Monday and excludes
  f.api.transport.send=req=>{const path=new URL(req.url).pathname;paths.push(path);return {status:200,body:JSON.stringify(path.endsWith('/status')?{runs:[{closeoutId:'closeout',version:2,state:'notifying'}]}:{state:'complete'})};};
  assert.deepEqual(advanceSundayCloseout(f.api,{kind:'sheet',resourceKey:'maintenance'}),{state:'complete'});assert.ok(!paths.some(p=>p.endsWith('/prepare')));
 });
+
+test('production provider checks the canonical binding and rechecks the exact signed claim before sending',()=>{
+ const f=notificationFixture(),config=f.ports.api.config;
+ Object.assign(config,{environment:'production',generation:2,keyId:'production.test',baseUrl:'https://fixture.invalid'});
+ assert.throws(()=>flushNotificationDelivery(f.ports),/canonical/);
+ config.baseUrl='https://shamrock.det225.workers.dev';
+ assert.throws(()=>flushNotificationDelivery(f.ports),/active environment/);
+ const claim={attempted:true,noticeId:'notice',attemptId:'attempt',claimToken:'token',expiresAt:new Date(1800000300*1000).toISOString(),mode:'production',
+   message:{to:['cadet@example.invalid'],cc:[],subject:'Fixture',body:'Fixture'}};
+ let paused=true;
+ f.ports.api.transport.send=r=>({status:200,body:JSON.stringify(r.url.endsWith('/complete')?{attemptId:'attempt',state:'sent'}:
+   paused&&f.state.phase==='claimed'?{attempted:false,reason:'delivery-paused'}:claim)});
+ assert.equal(flushNotificationDelivery(f.ports).state,'delivery-paused');assert.equal(f.calls,0);
+ paused=false;
+ assert.equal(flushNotificationDelivery(f.ports).state,'sent');assert.equal(f.calls,1);
+});

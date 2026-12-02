@@ -216,3 +216,17 @@ test('production catalogs bind plain choices on a closed verified original and r
     ]) assert.throws(()=>planNativeFormPublication({...input,...override}), {code:'forms_publication'});
   }
 });
+
+test('production refresh saves the prior acceptance before closing any original and restores each Form independently',()=>{
+ const {fx,io,books}=runtimeFixture();
+ io.config={...io.config,environment:'production',generation:2,keyId:'production.fixture',baseUrl:'https://shamrock.det225.workers.dev'};
+ Object.assign(fx.state,{environment:'production',generation:2,choiceWindows:{attendance:[],excusals:[],directory:[]}});
+ const project=io.effects.project;io.effects.project=c=>{const p=project(c);return {...p,snapshot:{...p.snapshot,environment:'production',generation:2}}};
+ books.directory.acceptingResponses=false;
+ const set=io.forms.setAccepting;let interrupt=true;
+ io.forms.setAccepting=(b,open)=>{set(b,open);if(interrupt && !open && b.key==='attendance'){interrupt=false;throw Error('interrupted');}};
+ assert.throws(()=>consumeFormsRefresh(io),/interrupted/);assert.equal(fx.ack,0);
+ assert.deepEqual(fx.state.originalAccepting,{attendance:true,excusals:true,directory:false});
+ assert.equal(consumeFormsRefresh(io).status,'published');
+ assert.deepEqual(Object.fromEntries(Object.entries(books).map(([key,book])=>[key,book.acceptingResponses])),{attendance:true,excusals:true,directory:false});
+});

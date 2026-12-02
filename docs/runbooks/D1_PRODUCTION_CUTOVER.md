@@ -148,3 +148,38 @@ as the custodian in the production script. It reads the current MailApp recipien
 allowance and saves the time and quota in Script Properties. Google may ask the
 custodian to authorize the existing adapter manifest's mail scope. This check
 does not send a message or enable notification delivery.
+
+Cadets edit their own profile through the verified Directory Form or the signed-in
+site. Grant roster-wide `directory.manage` only to the custodian and individually
+designated staff. Keep inherited Main workbook edit access out of the D1 grant
+list. Before opening input, exercise own contact edits, cross-person denial,
+self-promotion denial and an explicit staff edit against the adopted roster.
+
+Production mail starts suppressed. Apply `productionMailUpgrade(generation)` to
+the paused, empty notice ledger in one transaction. Leave the recipient budget
+at zero through the original-Form test. After the legacy sender has stopped and
+the test has been reconciled, set the Worker’s `PRODUCTION_MAIL_FROM` to the
+first eligible UTC instant (ISO timestamp with milliseconds), enable the
+production delivery control with a daily budget of at most 100 recipients, and
+bind `production.mail` in the custodian project. Use a dedicated notice principal,
+the reviewed sender and original Backend, and a custodian-private checkpoint.
+The checkpoint contains the project, environment, generation, and a `delivery`
+object initially empty. Schedule `runProductionNotices` only on that project.
+The boundary applies to the original action time. Imported history, actions
+during the quiet test, and already-suppressed notices cannot be bulk released.
+MailApp's current allowance also applies. An interrupted provider call with an
+unknown outcome needs receipt review before any human follow-up.
+
+A staff officer with a verified school mailbox and no Google account can use
+SHAMROCK's school-email sign-in for their existing Flight scope. Exclude that
+address from the native edit-confirmation responder list and the corresponding
+native edit ranges. Include the custodian explicitly in the named responder
+policy. Changing the Google input channel does not assign or revoke a web role.
+
+Run `prepareProductionBridge` as the custodian before opening input. Its
+short-lived, owner-private transfer binds the exact script, Backend, origin, key
+ID and generation. It reads back the credential in Script Properties and trashes
+the transfer. Verify the receipt and permanently remove the transferred file.
+When adopting ordinary Form refreshes, enable publication only on the verified
+production dispatch binding. The refresh records each original's prior intake
+state before it closes the Forms and updates their choices.

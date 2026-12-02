@@ -10,3 +10,7 @@ export function productionWorkbookAdapter(services:NativeInputServices, pin:Orig
   return {publish:frontend.refresh, edit:inputs.onEdit, confirm:inputs.confirm, setup:inputs.setup.bind(inputs),
     resume:inputs.resume.bind(inputs), flush:inputs.flush.bind(inputs)};
 }
+
+export {createGoogleSigner,createGoogleTransport} from '../src/apps-script.js';
+export {createMailAppProvider,flushNotificationDelivery,planNotificationWork,advanceSundayCloseout} from '../src/notification-runtime.js';
+export {createPrivateCheckpoint} from '../src/private-checkpoint.js';

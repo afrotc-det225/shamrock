@@ -1,6 +1,6 @@
 /** Explicit provider ports; no globals, installed triggers, credentials or mail calls on load. */
 import { CLOSEOUT_POLICY } from '../../../packages/domain/src/closeout.js';
-import { AdapterError, type AdapterConfig, type Signer, type Transport } from './index.js';
+import { AdapterError, validateAdapterConfig, type AdapterConfig, type Signer, type Transport } from './index.js';
 import type { ScriptLockPort } from './apps-script.js';
 import { NOTICE_POLICY, noticeLocalClock } from '../../../packages/domain/src/notifications.js';
 import type { DeliveryClaimResult, DeliveryMessage } from '../../worker/src/notifications.js';
@@ -77,7 +77,9 @@ export function flushNotificationDelivery(ports: NotificationPorts): {
 } {
     if (!ports.enabled())
         return { state: 'paused' };
-    if (ports.api.config.environment !== 'local')
+    const production = ports.api.config.environment === 'production';
+    if (production) validateAdapterConfig(ports.api.config);
+    if (!production && ports.api.config.environment !== 'local')
         return { state: 'suppressed' };
     if (!ports.lock.tryLock(1000))
         return { state: 'busy' };
@@ -95,8 +97,8 @@ export function flushNotificationDelivery(ports: NotificationPorts): {
                 ports.state.save({});
                 return { state: claim.state ?? claim.reason ?? 'idle' };
             }
-            if (claim.mode !== 'local-test' || !claim.message.to.length || [...claim.message.to, ...claim.message.cc, ...(claim.message.replyTo ? [claim.message.replyTo] : [])].some(address => !address.endsWith('.invalid')))
-                throw new AdapterError('notification_suppression', 'Only fictional local recipients can reach this delivery port.');
+            if (!claim.message.to.length || (production ? claim.mode !== 'production' : claim.mode !== 'local-test' || [...claim.message.to, ...claim.message.cc, ...(claim.message.replyTo ? [claim.message.replyTo] : [])].some(address => !address.endsWith('.invalid'))))
+                throw new AdapterError('notification_suppression', 'The delivery claim does not match the active environment.');
             state = { claimId: state.claimId, claim, phase: 'claimed' };
             ports.state.save(state);
         }
@@ -107,6 +109,16 @@ export function flushNotificationDelivery(ports: NotificationPorts): {
             ports.state.save(state);
         }
         if (state.phase === 'claimed') {
+            if (production) {
+                const current = callMaintenance(ports.api,'/v1/admin/notifications/delivery/claim',{...base,claimId:state.claimId});
+                if (!current.attempted) {
+                    if (['sent','uncertain','known-not-sent'].includes(String(current.state))) ports.state.save({});
+                    return {state:String(current.state ?? current.reason ?? 'paused')};
+                }
+                if (current.mode !== 'production' || current.claimToken !== claim.claimToken || current.attemptId !== claim.attemptId ||
+                    JSON.stringify(current.message) !== JSON.stringify(claim.message))
+                    throw new AdapterError('notification_state','The saved delivery differs from its signed claim.');
+            }
             const recipients = new Set([...claim.message.to, ...claim.message.cc]).size;
             if (Date.parse(claim.expiresAt) <= ports.api.nowSeconds() * 1000 + 30000) {
                 state.result = { outcome: 'lost-result', providerReference: null };
