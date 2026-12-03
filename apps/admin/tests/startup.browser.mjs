@@ -47,7 +47,7 @@ try {
   assert.equal(await desktop.locator(".startup-shell, .login, dialog[open]").count(), 0);
   session.resolve();
   await desktop.waitForFunction(() => document.title === "Overview · SHAMROCK");
-  await desktop.locator(".page-skeleton[data-layout=dashboard] .skeleton-panels").waitFor();
+  await desktop.locator(".page-skeleton[data-layout=dashboard] .skeleton-plot").first().waitFor();
   assert.equal(await desktop.locator(".overview-roster").count(), 0);
   overview.resolve();
   await desktop.locator(".overview-roster").waitFor();
