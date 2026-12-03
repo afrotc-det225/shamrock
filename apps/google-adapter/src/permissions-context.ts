@@ -1,3 +1,4 @@
+import { permissionCanonical } from '../../../packages/domain/src/permissions.js';
 /** Owner-private permission configuration and applied state. Shared by native input and publication. */
 import { AdapterError } from './index.js';
 import { HOST_PROPERTIES, parseStagingHostConfig } from './staging-host.js';
@@ -30,7 +31,7 @@ export interface NativePermissionConfig {
         previousExpiry?: string;
     };
 }
-export const permissionCanonical = (v: unknown): string => JSON.stringify(v, (_k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x);
+export { permissionCanonical };
 const fail = (message: string): never => { throw new AdapterError('permission_configuration', message); };
 const id = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(v);
 const fileId = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9_-]{1,512}$/.test(v);

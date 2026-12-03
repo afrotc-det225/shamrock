@@ -231,10 +231,12 @@ function App() {
       if (e.code === "SUPERSEDED") return;
       if (!e.recordReadFailure) pauseAtServiceLimit(e);
       if (e.code === "SIGN_IN_REQUIRED") requireSignIn();
-      if (e.code === "SIGN_IN_REQUIRED" || e.status === 403) {
+      const deniedEdit = e.code === "PERMISSION_MANAGER_REQUIRED" && !e.recordReadFailure;
+      if (e.code === "SIGN_IN_REQUIRED" || (e.status === 403 && !deniedEdit)) {
         setData(null);
         setProposal(null);
       }
+      if (deniedEdit || ["NATIVE_DROP_REVIEW_REQUIRED","PERMISSION_REFRESH_PENDING"].includes(e.code)) setProposal(null);
       setErrorSource(e.recordReadFailure ? "read" : "action");
       setError(e.message);
     } finally {

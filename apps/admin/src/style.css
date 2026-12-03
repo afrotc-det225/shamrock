@@ -1878,6 +1878,9 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .profile-form fieldset,.profile-form .field,.profile-form button {margin:0}
 .profile-header {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr));gap:1rem;align-items:center}
 .profile-header .profile-identity {margin:0;min-width:0}
+.profile-form .profile-account-settings {display:inline-flex;align-items:center;gap:.4rem;min-height:2rem;padding:.25rem 0;border:0;background:transparent;color:var(--navy);font-size:.875rem}
+.profile-account-settings:hover {text-decoration:underline}
+.registration-heading {display:flex;align-items:center;justify-content:space-between;gap:.5rem 1rem;flex-wrap:wrap}
 .profile-form .profile-section {padding:.85rem 0 0}
 .profile-form .cadet-fields {grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:.8rem 1rem}
 .profile-input {min-width:0}

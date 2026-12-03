@@ -29,7 +29,7 @@ existing Sheets permissions or authorize production cutover.
 
 ## Changes and revocation
 
-A trusted Directory Role, email, Flight/Squadron scope or Flight Path change, a Leadership role/email/person-link/activation change, or transition acceptance requires explicit permission-manager authority in addition to the existing command capability. Ordinary Leadership editors can change harmless contact fields, such as office location and phone. Linked profile fields still belong to Directory, not the contact record. Directory self-service Forms cannot set Role, operational status, scope or verified email; automatic enrollment uses the fixed initial cadet policy.
+Except for the Wing administrator Dropped workflow below, a trusted Directory Role, email, Flight/Squadron scope or Flight Path change, a Leadership role/email/person-link/activation change, or transition acceptance requires explicit permission-manager authority in addition to the existing command capability. Ordinary Leadership editors can change harmless contact fields, such as office location and phone. Linked profile fields still belong to Directory, not the contact record. Directory self-service Forms cannot set Role, operational status, scope or verified email; automatic enrollment uses the fixed initial cadet policy.
 
 Every accepted Directory/Leadership edit rebuilds derived authorization in its existing atomic D1 transaction. Thus a phone change does not leave version-bound permissions permanently revoked. Transition acceptance and reviewed Flight/Squadron catalog changes also update permissions atomically. Submitted Excusal ownership is captured separately: derived commander decisions use that retained Squadron even after a Flight reparent; see [D1_ORGANIZATIONAL_CATALOG.md](D1_ORGANIZATIONAL_CATALOG.md). Each revision includes a source/version guard, audit record and durable refresh job. Derived grants independently verify current profile/contact version, verified named account, active membership and linked contact version on every command. Unmanaged source drift therefore revokes D1 authority until explicitly reconciled.
 
@@ -115,3 +115,16 @@ Before a live gate, rehearse real named-account role removal, transfer, commande
 Google API references: [complete paginated permissions](https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/list), [permission creation and invitation control](https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/create), [permission removal](https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/delete).
 
 A permission manager can change only the flight path status of an unbound cadet in the web Directory. The transaction verifies the absence of a current account or retained policy binding and records the manager requirement on the receipt. Dropping an enrolled cadet also retires their derived web grants in the same transaction when the previous, saved, and proposed Google sharing policies match. If the status change alters Google access, apply it through the native Directory workflow so its publisher can verify sharing before the change commits.
+
+### Wing administrator drops
+
+In **Cadets**, change only **Flight Path** to **Dropped** and apply the reviewed change.
+A full Wing administrator can retire an unbound cadet or an enrolled cadet whose
+managed Google permissions stay the same. SHAMROCK checks current Wing authority
+again on commit and receipt replay, retires the active membership and derived cadet
+access, and retains historical attendance. A pending permission refresh may require
+a retry. When managed Google permissions change or the saved policy needs reconciliation,
+a permission manager uses the protected Directory sheet and its publisher verification.
+Reactivation, changes to identity or assignment, and permission management retain
+their existing authority requirements. Cadet Drive membership controls inherited
+visibility independently.

@@ -10,7 +10,7 @@ import WorkspaceShell from "./WorkspaceShell";
 import { ViewAsAccount } from "./ViewAs";
 import {schoolForEmail} from "../../../packages/domain/src/school-account";
 import {personalPages} from "./site-navigation";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, Settings } from "lucide-react";
 import { attendanceMeanings } from "./AttendanceMatrix";
 import {loadReportDraft, restoreSelections, rosterSignature} from "./report-draft";
 import {Overview} from "./Secondary";
@@ -45,17 +45,25 @@ const required = new Set([
   "homeTown",
   "homeState",
 ]);
-function ProfilePhoto({profile}) {
+function AccountSettingsButton() {
+  return <button type="button" className="profile-account-settings" aria-haspopup="dialog"
+    onClick={()=>window.dispatchEvent(new Event("shamrock-account"))}>
+    <Settings size={16} aria-hidden="true"/>Account settings
+  </button>;
+}
+
+function ProfilePhoto({profile, showAccountSettings}) {
   return <div className="profile-identity">
     <DirectoryPhoto value={profile.photoLink} person={profile} personId={null} portrait/>
     <div><h2>{[profile.firstName,profile.lastName].filter(Boolean).join(" ")}</h2>
       <p>{[profile.rank,profile.asYear,profile.university].filter(Boolean).join(" · ")}</p>
       {profile.email && <p>{profile.email}</p>}
+      {showAccountSettings && <AccountSettingsButton/>}
     </div>
   </div>;
 }
 
-function Profile({ state, save, disabled }) {
+function Profile({ state, save, disabled, showAccountSettings }) {
   const [form, set] = useState(() => ({
     ...state.profile,
     university: state.profile?.university || state.school || "",
@@ -102,11 +110,14 @@ function Profile({ state, save, disabled }) {
   return (
     <form onSubmit={submit} className="cadet-form profile-form">
       {!register && <div className="profile-header">
-        <ProfilePhoto profile={state.profile}/>
+        <ProfilePhoto profile={state.profile} showAccountSettings={showAccountSettings}/>
         <fieldset disabled={disabled}><ProfileField field="photoLink" label="Directory photo link"
           original={state.profile.photoLink} value={form.photoLink || ""} onChange={value=>pick("photoLink",value)}/></fieldset>
       </div>}
-      {register && <h2>{step === 0 ? "Directory information" : "Academic and career information"}</h2>}
+      {register && <div className="registration-heading">
+        <h2>{step === 0 ? "Directory information" : "Academic and career information"}</h2>
+        {showAccountSettings && <AccountSettingsButton/>}
+      </div>}
       <fieldset disabled={disabled && !register}>
         {register && step === 0 && (
           <div className="cadet-fields">
@@ -578,11 +589,6 @@ export default function CadetWorkspace({ session }) {
 
       {state?.registration && !preview && <p className="existing-profile">Already have a SHAMROCK profile? Verify your original school email. <button type="button" onClick={()=>window.dispatchEvent(new Event("shamrock-find-account"))}>Use my existing profile</button></p>}
       {page !== "Excusals" && page !== "Overview" && page !== "Cadets" && <Heading title={state?.registration ? "Create profile" : page || "My workspace"} />}
-      {session.hosted && !preview && (state?.registration || page === "My profile") && (
-        <button type="button" aria-haspopup="dialog" onClick={()=>window.dispatchEvent(new Event("shamrock-account"))}>
-          Account settings
-        </button>
-      )}
       {error && <p className="error" role="alert">{error}</p>}
       {readError && (
         <p className="error" role="alert">
@@ -625,6 +631,7 @@ export default function CadetWorkspace({ session }) {
       )}
       {(state?.registration || page === "My profile") && (
         <Profile
+          showAccountSettings={session.hosted && !preview}
           key={state.profile?.version || "new"}
           state={state}
           save={save}

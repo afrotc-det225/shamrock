@@ -18,7 +18,7 @@ New cadets can open `https://shamrock.det225.workers.dev/?join=1`, create an acc
 and complete their Directory profile. Email/password users verify their inbox once
 at setup, then use their password on later visits. Existing cadets using a new
 school email can choose **Use my existing profile** and verify their original
-school inbox. Open **My profile → Account settings** to add a verified school
+school inbox. In **My profile**, open **Account settings** beneath your sign-in email to add a verified school
 email or change your password. An unrelated person's profile is never attached by name.
 
 Existing Directory, Flight and staff permission checks still apply. These login
@@ -83,6 +83,8 @@ Directory is the authoritative roster source for cadets and drives attendance, l
 
 Cadet rank and cadet leadership role live on Directory. A Leadership refresh replaces every Directory-backed Leadership row, then republishes only active cadets with current command/advisor roles: wing commander, deputy wing commander, operations group commander/deputy, canonical operational squadron commanders, flight commanders, deputy flight commanders, and senior/deputy GMC advisor. Squadron commander routing is limited to Blue and Gold; Mission Support and Abroad are not squadron-command routing roles. This removes stale former leaders while preserving cadre/manual contacts that do not originate in Directory. Leadership sorts non-cadet ranks and honorifics above cadet ranks before applying command hierarchy and name tiebreakers. Leadership does not store separate flight/squadron columns; unit routing comes from role names such as `Alpha Flight Commander` or `Blue Squadron Commander`.
 The frontend and backend Directory v2 order starts with `Last Name`, `First Name`, `Year`, `Flight`, `Sqdn`, `Rank`, `Role`, then `University` and the remaining contact/academic fields. Rows use the canonical senior-to-junior display order, with AS500 below AS300 and above AS250 and AF Civ below AS100. AF Civ may be paired with any class year and does not receive a cadet rank. Legacy Directory `source` and freeform Directory `notes` columns are not part of the v2 baseline. Frontend `Year` and `Photo Link` columns are 100 px. `Photo Link` cells render authoritative Google Drive URLs/file IDs as file smart chips; formatting-only actions preserve existing chips without rewriting their visible filename labels.
+
+In the web admin view, open **Cadets**, edit the cadet, change only **Flight Path** to **Dropped**, then review and apply the change. The cadet leaves the active roster and their attendance history is retained. If a change affects managed Google permissions, SHAMROCK directs you to a permission manager. Membership in the Cadet Drive can still grant access to view the sheet.
 
 Rows marked `Inactive`, `Commissioned`, or `Dropped` in `Flight Path` stay in Directory Backend for recordkeeping but are excluded from frontend Directory, derived Leadership, Attendance, and form cadet choices.
 

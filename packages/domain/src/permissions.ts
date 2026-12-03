@@ -171,3 +171,5 @@ export function buildRolePermissionPolicy(input: {
         throw new Error('Permission policy exceeds its reviewed publication bound.');
     return result;
 }
+
+export const permissionCanonical = (v: unknown): string => JSON.stringify(v, (_k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x);

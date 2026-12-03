@@ -7,7 +7,7 @@ import test from 'node:test';
 import {Miniflare,Log,LogLevel} from 'miniflare';
 import {parseAdminCommand} from '../../.build/v3/packages/domain/src/admin.js';
 import {buildRolePermissionPolicy} from '../../.build/v3/packages/domain/src/permissions.js';
-import {acceptAdminCommand} from '../../.build/v3/apps/worker/src/admin.js';
+import {acceptAdminCommand,getAdminReceipt} from '../../.build/v3/apps/worker/src/admin.js';
 import {permissionCommand} from '../../.build/v3/apps/worker/src/permissions.js';
 import {effectiveAccessGrants,effectiveAdminGrants} from '../../.build/v3/apps/worker/src/permission-grants.js';
 const secret='fictional-permission-secret-never-for-deployment',keyId='fixture';
@@ -53,6 +53,13 @@ test('an enrolled shared mailbox can confirm identity without acquiring role or 
  assert.deepEqual(buildRolePermissionPolicy({...input,contacts:[{email:account.email,active:false,personId:null}]}),empty);
  assert.equal(buildRolePermissionPolicy({...input,accounts:[account,{...account,principalId:'duplicate'}]}).accounts.length,0);
 });
+async function wingAdministrator(f) {
+ const id='wing-admin';
+ await f.db.prepare("INSERT INTO principals VALUES(?,NULL,1)").bind(id).run();
+ await f.db.prepare("INSERT INTO admin_grants SELECT ?,value,'wing','*' FROM json_each(?)")
+  .bind(id,JSON.stringify(['frontend.read','directory.manage','leadership.manage','events.manage','attendance.correct'])).run();
+ return {principalId:id,evidence:'authenticated-confirmation'};
+}
 test('first enable requires publisher-attested exact native fence; a human manager cannot self-attest',async t=>{
  const f=await fixture(t);assert.equal((await f.send(admin())).status,200);const c=f.configure();
  assert.equal((await f.send(c,'/v1/admin/permissions/commands')).body.error.code,'PERMISSION_FENCE_REQUIRED');
@@ -75,14 +82,27 @@ test('dropping an unbound cadet updates roster and audit without a Google fence;
    payload:{...row.payload,expectedVersion:1,profile:{...row.payload.profile,flightPathStatus:'Dropped'}}};
  const unauthorized={...drop,actor:{...drop.actor,principalId:'cadet'}};
  assert.equal((await f.send(unauthorized)).status,403);
+ const actor=await wingAdministrator(f);drop.actor=actor;
+ const combined={...drop,payload:{...drop.payload,profile:{...drop.payload.profile,role:'Flight Commander'}}};
+ assert.equal((await f.send(combined)).status,403);
  const saved=await f.send(drop);
  assert.equal(saved.status,200);
  assert.deepEqual((await f.send(drop)).body,saved.body);
  assert.equal((await f.db.prepare("SELECT active FROM memberships WHERE person_id='unbound'").first()).active,0);
  assert.equal((await f.db.prepare("SELECT flight_path_status FROM term_roster_snapshots WHERE person_id='unbound'").first()).flight_path_status,'Dropped');
  assert.equal((await f.db.prepare("SELECT count(*) n FROM admin_audit_events WHERE command_id='drop-unbound'").first()).n,1);
+ const receiptUrl=new URL('https://fixture.invalid/v1/admin/commands/drop-unbound?principalId=wing-admin');
+ assert.deepEqual(await getAdminReceipt(f.env,receiptUrl),saved.body);
+ await f.db.prepare("DELETE FROM admin_grants WHERE principal_id=? AND capability='events.manage'").bind(actor.principalId).run();
+ assert.equal((await f.send(drop)).status,403);
+ await assert.rejects(getAdminReceipt(f.env,receiptUrl),{code:'NOT_FOUND'});
  const bound=admin('drop-linked',1,{...profile(),flightPathStatus:'Dropped'});
  assert.equal((await f.send(bound)).body.error.code,'PERMISSION_FENCE_REQUIRED');
+ await f.db.prepare("INSERT INTO admin_grants VALUES(?,'events.manage','wing','*')").bind(actor.principalId).run();
+ assert.equal((await f.send({...bound,actor})).body.error.code,'PERMISSION_REFRESH_PENDING');
+ const job=(await f.send({...envelope('publisher'),workerId:'worker'},'/v1/admin/permissions/claim')).body.job;
+ assert.equal((await f.send({...envelope('publisher'),workerId:'worker',jobId:job.jobId,claimToken:job.claimToken},'/v1/admin/permissions/ack')).status,200);
+ assert.equal((await f.send({...bound,actor})).body.error.code,'NATIVE_DROP_REVIEW_REQUIRED');
  await f.fence(bound,1);
  assert.equal((await f.send(bound)).status,200);
  assert.deepEqual(await f.grants(),[]);
@@ -97,7 +117,10 @@ test('a status-only drop retires an enrolled cadet’s self grant without reques
  assert.equal((await grants()).n,1);
  const claim=(await f.send({...envelope('publisher'),workerId:'worker'},'/v1/admin/permissions/claim')).body.job;
  assert.equal((await f.send({...envelope('publisher'),workerId:'worker',jobId:claim.jobId,claimToken:claim.claimToken},'/v1/admin/permissions/ack')).status,200);
- assert.equal((await f.send(admin('drop-enrolled',1,{...plain,flightPathStatus:'Dropped'}))).status,200);
+ const actor=await wingAdministrator(f);
+ const drop={...admin('drop-enrolled',1,{...plain,flightPathStatus:'Dropped'}),actor};
+ assert.equal((await f.send(drop)).status,200);
+ assert.equal((await f.send({...admin('reactivate',2,plain),actor})).status,403);
  assert.equal((await grants()).n,0);
 });
 test('ordinary Leadership cannot promote itself or another contact but may edit phone/office fields',async t=>{

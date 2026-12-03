@@ -1,10 +1,9 @@
-import {wingAdministratorGrants} from "../../../packages/domain/src/panel-read.js";
 import {flightSection} from "./cadet-workspace.js";
 import { canonicalPrincipal, cadetRoute, reportSection, eligibleSchoolSql, readCadetWorkspace } from "./cadet-workspace.js";
 import type {WingTableCache} from './panel-cache.js';
 import {browsePanel, profiles, type Profile} from "./panel-browse.js";
 import { PANEL_VIEW_AS_PAGE_MAX_BYTES, type PanelViewAsAuthorization, type PanelViewAsKind, type PanelViewAsPage, type PanelViewAsStatus } from '../../../packages/domain/src/panel-view-as.js';
-import { effectiveAdminGrants } from './permission-grants.js';
+import { effectiveAdminGrants, explicitWingAdministratorSql } from './permission-grants.js';
 import { panelReadAuthority, panelSnapshotPage } from './panel-read.js';
 import { frontendSnapshotPage } from './frontend-transport.js';
 import { legacyHistoryPage } from './legacy-history-transport.js';
@@ -42,8 +41,7 @@ const full = (principal: string) => `EXISTS(SELECT 1 FROM principals p WHERE p.p
     WHERE m.principal_id=p.principal_id AND m.active=1 AND g.capability='frontend.read' AND g.scope_kind='wing' AND g.scope_key='*')))`;
 const administrator = (principal: string) => `(${full(principal)} AND (
   EXISTS(SELECT 1 FROM permission_managers WHERE principal_id=${principal} AND active=1) OR
-  (SELECT COUNT(*) FROM admin_grants WHERE principal_id=${principal} AND scope_kind='wing' AND scope_key='*'
-    AND capability IN (${wingAdministratorGrants.map(value=>"'"+value+"'").join(",")}))=${wingAdministratorGrants.length}))`;
+  ${explicitWingAdministratorSql(principal)}))`;
 /** The picker needs only the delegation capability and the directory display fields. */
 export async function viewAsPeople(env: Env, input: unknown) {
   const req = identity(env, input);

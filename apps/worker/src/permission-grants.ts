@@ -1,3 +1,9 @@
+import {wingAdministratorGrants} from "../../../packages/domain/src/panel-read.js";
+
+export const explicitWingAdministratorSql = (principal: string) => `(SELECT COUNT(*) FROM admin_grants
+ WHERE principal_id=${principal} AND scope_kind='wing' AND scope_key='*'
+ AND capability IN (${wingAdministratorGrants.map(value=>"'"+value+"'").join(",")}))=${wingAdministratorGrants.length}`;
+
 /** Existing explicit grants remain independent. Derived grants fail closed if their source drifts. */
 const validMember = `EXISTS(SELECT 1 FROM permission_policy_control pc WHERE pc.singleton=1 AND pc.enabled=1)
  AND EXISTS(SELECT 1 FROM role_permission_members rm JOIN principal_accounts a ON a.principal_id=rm.principal_id

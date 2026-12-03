@@ -1,7 +1,8 @@
 import { renamedFlightRole, type CatalogCommand } from '../../../packages/domain/src/organizational-catalog.js';
 /** Trusted, revisioned access policy. Google publication is a separate durable, fail-closed operation. */
 import { adminIdentifier, DIRECTORY_FIELDS, operationallyActive, type AdminCommand, type DirectoryRecord } from '../../../packages/domain/src/admin.js';
-import { buildRolePermissionPolicy, type PermissionAccount, type PermissionContact, type PermissionFlight, type RolePermissionPolicy } from '../../../packages/domain/src/permissions.js';
+import { buildRolePermissionPolicy, permissionCanonical, type PermissionAccount, type PermissionContact, type PermissionFlight, type RolePermissionPolicy } from '../../../packages/domain/src/permissions.js';
+import { explicitWingAdministratorSql } from './permission-grants.js';
 import { HttpError } from './http-error.js';
 interface Env {
     DB: D1Database;
@@ -108,6 +109,7 @@ export async function flightRolePolicy(env:Env,personId:string,oldRole:string,ol
 }
 export interface PermissionMutation {
     managerRequired: boolean;
+    wingDrop?: boolean;
     assertion: {
         sql: string;
         values: Value[];
@@ -127,7 +129,7 @@ export async function preparePermissionMutation(env: Env, c: AdminCommand, now: 
     const f = await facts(env);
     let managerRequired = false;
     let statusOnly = false;
-    let priorGoogle: RolePermissionPolicy["google"] | undefined;
+    let priorPolicy: RolePermissionPolicy | undefined;
     const extra: D1PreparedStatement[] = [];
     if (c.operation === 'directory.upsert') {
         const p = c.payload, prior = f.people.find(x => x.personId === p.personId);
@@ -135,7 +137,7 @@ export async function preparePermissionMutation(env: Env, c: AdminCommand, now: 
         statusOnly = !!prior && prior.flightPathStatus !== p.profile.flightPathStatus && prior.flightId === p.flightId &&
             DIRECTORY_FIELDS.every(key => key === 'flightPathStatus' || prior[key] === p.profile[key]);
         if (statusOnly && !operationallyActive(p.profile) && f.accounts.some(a => a.personId === targetId))
-            priorGoogle = buildRolePermissionPolicy({ ...f, operationalSquadronIds: f.config.operationalSquadronIds }).google;
+            priorPolicy = buildRolePermissionPolicy({ ...f, operationalSquadronIds: f.config.operationalSquadronIds });
         f.people = f.people.filter(x => x.personId !== p.personId);
         f.people.push({ ...p.profile, personId: p.personId, flightId: p.flightId, version: p.expectedVersion + 1, active: operationallyActive(p.profile) });
     }
@@ -163,7 +165,18 @@ export async function preparePermissionMutation(env: Env, c: AdminCommand, now: 
     const assertion = sourceGuard(f);
     if (managerRequired) {
         const manager = await stmt(env.DB, `SELECT (${permissionManagerSql}) AS allowed`, c.actor.principalId).first<{allowed:number}>();
-        if (!manager?.allowed) throw new HttpError(403, 'NOT_AUTHORIZED', 'Current permission-manager authority is required.');
+        const wingDrop = !manager?.allowed && statusOnly && c.operation === 'directory.upsert'
+            && c.payload.profile.flightPathStatus === 'Dropped'
+            && !!(await stmt(env.DB, `SELECT (${explicitWingAdministratorSql('?')}) AS allowed`, c.actor.principalId).first<{allowed:number}>())?.allowed;
+        if (!manager?.allowed && !wingDrop) throw new HttpError(403, 'PERMISSION_MANAGER_REQUIRED', statusOnly
+            ? 'Ask a permission manager to review this Flight Path change. Wing administrators can also mark a cadet Dropped.'
+            : 'This change affects access. Ask a SHAMROCK permission manager to review it.');
+        // The directory.drop receipt rechecks the same explicit Wing grants on replay.
+        const requirements = wingDrop ? [] : [stmt(env.DB, 'INSERT INTO permission_command_requirements VALUES(?)', c.commandId)];
+        if (wingDrop) {
+            assertion.sql += ` AND (${explicitWingAdministratorSql('?')})`;
+            assertion.values.push(c.actor.principalId);
+        }
         // A roster-only status change for an unbound person cannot affect the
         // published policy. Check both current identities and retained policy
         // membership so a pending turnover cannot be mistaken for an unbound row.
@@ -175,26 +188,30 @@ export async function preparePermissionMutation(env: Env, c: AdminCommand, now: 
             if ((await stmt(env.DB, `SELECT (${unbound}) AS ok`, ...args).first<{ok:number}>())?.ok) {
                 assertion.sql += ` AND (${unbound})`;
                 assertion.values.push(...args);
-                return { managerRequired, assertion, writes: [stmt(env.DB, 'INSERT INTO permission_command_requirements VALUES(?)', c.commandId)] };
+                return { managerRequired: !wingDrop, wingDrop, assertion, writes: requirements };
             }
         }
-        if (priorGoogle) {
+        if (priorPolicy) {
             // Retire a linked cadet's web grants atomically when the native
             // publisher has no Drive membership or protected-cell change to make.
             const next = buildRolePermissionPolicy({ ...f, operationalSquadronIds: f.config.operationalSquadronIds });
             const applied = "NOT EXISTS(SELECT 1 FROM permission_refresh_jobs WHERE state<>'done')";
             const stored = await stmt(env.DB, `SELECT policy_json AS json FROM permission_policy_control WHERE singleton=1 AND version=? AND ${applied}`, f.version).first<{json:string}>();
+            if (!stored && wingDrop) throw new HttpError(409, 'PERMISSION_REFRESH_PENDING', 'A roster access update is in progress. Wait for it to finish, then review this change again.');
             if (stored && await sha(stored.json) === f.hash &&
-                JSON.stringify(next.google) === JSON.stringify(priorGoogle) &&
+                (!wingDrop || permissionCanonical(priorPolicy) === permissionCanonical(JSON.parse(stored.json))) &&
+                JSON.stringify(next.google) === JSON.stringify(priorPolicy.google) &&
                 JSON.stringify(next.google) === JSON.stringify(JSON.parse(stored.json).google)) {
                 assertion.sql += ` AND ${applied} AND EXISTS(SELECT 1 FROM permission_policy_control WHERE singleton=1 AND enabled=1 AND policy_hash=?)`;
                 assertion.values.push(f.hash);
-                return {managerRequired, assertion, writes:[
+                return {managerRequired: !wingDrop, wingDrop, assertion, writes:[
                     ...await policyWrites(env, f, c.commandId, c.actor.principalId, now),
-                    stmt(env.DB, 'INSERT INTO permission_command_requirements VALUES(?)', c.commandId),
+                    ...requirements,
                 ]};
             }
         }
+        if (wingDrop) throw new HttpError(409, 'NATIVE_DROP_REVIEW_REQUIRED',
+            'Ask a permission manager to mark this cadet Dropped in the protected Directory sheet so SHAMROCK can verify the associated access changes.');
         const fence = await stmt(env.DB, `SELECT (${fenceSql}) AS allowed`, c.commandId, payloadHash, f.version, now).first<{
             allowed: number;
         }>();
