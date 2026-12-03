@@ -38,3 +38,9 @@ test('concurrent recovery creates one receipt; a failed transactional proof leav
  await assert.rejects(recoverAdminEffect(g.env,g.request),e=>e.code==='RECOVERY_CONFLICT');
  assert.equal((await g.db.prepare('SELECT COUNT(*) AS n FROM admin_effect_recoveries').first()).n,0);assert.equal((await g.db.prepare('SELECT COUNT(*) AS n FROM command_assertions').first()).n,0);
 });
+
+test('a production recovery checks current database authority and rejects a mismatched generation',async t=>{
+ const f=await fixture(t),env={...f.env,ENVIRONMENT:'production'},r={...f.request,environment:'production'};
+ await assert.rejects(recoverAdminEffect(env,r),e=>e.code==='NOT_AUTHORIZED');
+ await assert.rejects(recoverAdminEffect(env,{...r,generation:2}),e=>e.code==='INVALID_RECOVERY');
+});

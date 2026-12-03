@@ -1,3 +1,4 @@
+import { isEnvironment, type Environment } from '../../../packages/domain/src/environment.js';
 import { retainedPublicationPin, reviewedPublicationGuard } from './reviewed-publication.js';
 import { effectiveAdminGrants } from './permission-grants.js';
 /** Deliberate recovery by the same adapter, after exclusive provider reconciliation.
@@ -5,7 +6,7 @@ import { effectiveAdminGrants } from './permission-grants.js';
 import { HttpError } from './http-error.js';
 interface Env { DB: D1Database; ENVIRONMENT: string; GENERATION: string }
 interface Recovery {
-  environment: 'local' | 'staging'; generation: number; principalId: string;
+  environment: Environment; generation: number; principalId: string;
   recoveryId: string; workerId: string; effectId: string; claimToken: string;
   previousExpiry: string; checkpointSha256: string;
   providerState: 'before' | 'after' | 'partial' | 'completed'; producerFenced: true; exclusiveWriter: true;
@@ -17,7 +18,7 @@ const id = (v: unknown) => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]
 function parse(input: unknown, env: Env): Recovery {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new HttpError(400,'INVALID_RECOVERY','Use a reviewed recovery request.');
   const r = input as Recovery;
-  if (Object.keys(r).sort().join(',') !== keys.slice().sort().join(',') || !['local','staging'].includes(r.environment)
+  if (Object.keys(r).sort().join(',') !== keys.slice().sort().join(',') || !isEnvironment(r.environment)
     || r.environment !== env.ENVIRONMENT || !Number.isSafeInteger(r.generation) || r.generation !== Number(env.GENERATION)
     || ![r.principalId,r.recoveryId,r.workerId,r.effectId,r.claimToken].every(id) || !/^[a-f0-9]{64}$/.test(r.checkpointSha256)
     || !['before','after','partial','completed'].includes(r.providerState) || r.producerFenced !== true || r.exclusiveWriter !== true

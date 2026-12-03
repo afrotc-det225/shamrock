@@ -266,3 +266,5 @@ separate production mail binding. Review Apps Script executions for the two
 handlers and verify their receipt effects after enabling writes.
 
 After the pilot receipts are verified and its temporary identity retired, record those receipts and the private mail checkpoint in the custodian binding under `operationalRelease`. Run `finishProductionPilot` to release normal Form submissions and bind mail. Enable the existing D1 delivery budget for new notices only. A retained Form error is reported after independent scheduled workbook publication has completed.
+
+For a timed-out normal publication lease, issue a recovery against the current private checkpoint and the original claim. The production Worker checks the generation, current publisher authority and retained claim before renewal.
