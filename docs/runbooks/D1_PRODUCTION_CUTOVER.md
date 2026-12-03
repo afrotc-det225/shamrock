@@ -235,7 +235,7 @@ binding stays in the queue. Historical responses already included in the
 import stay under their original identities.
 
 Run `adoptProductionFormIntake` in the dedicated project after publishing to the original Forms. At Form setup, keep the original Forms closed with verified email collection. The production runtime adopts the three previously captured submission triggers by handler, original Form and trigger ID. If Google shows a missing, duplicate or replaced trigger, reconcile its inventory before resuming submissions.
-Run `inspectProductionApiAccess` as the custodian before closing intake. If the default Apps Script Cloud project lacks a required API, the private production bindings can set `googleApiProject` to the detachment’s reviewed Google API quota project. The custodian needs permission to use that project’s enabled Forms and Sheets APIs. The header applies only to Google REST calls.
+Run `inspectProductionApiAccess` as the custodian before closing intake. If the default Apps Script Cloud project lacks a required API, the private production bindings can set `googleApiProject` to the detachment’s reviewed Google API quota project. The custodian needs permission to use that project’s enabled Forms and Sheets APIs. Publication, submit triggers and queued retries all read this setting from the same custodian binding. The header applies only to Google REST calls.
 
 If reverting a closed Attendance Form before adopting intake, run `restoreProductionAttendanceNavigation` before reversing the REST question changes. It verifies the exact item sequence and restores the section exits saved before the first navigation write, including after an interrupted run.
 

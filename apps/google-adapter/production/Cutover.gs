@@ -272,10 +272,7 @@ function productionForwardReference_(key, ref, intake, props) {
       settings.owner !== intake.owner || !Number.isSafeInteger(settings.verifiedFrom) || !Number.isFinite(Date.parse(ref.time)))
     throw Error('The production response boundary changed.');
   if (Date.parse(ref.time) < settings.verifiedFrom) return;
-  const roles = Object.entries(intake.bindings);
-  const pin = {...settings,forms:Object.fromEntries(roles.map(([role,b])=>[role,b.formId])),
-    triggers:Object.fromEntries(roles.map(([role,b])=>[role,b.triggerUid]))};
-  const runtime = SHAMROCKProduction.productionFormsIntake({PropertiesService,Utilities,ScriptApp,Session,UrlFetchApp:productionGoogleHttp_(settings.googleApiProject),FormApp,LockService},pin);
+  const runtime = productionFormsRuntime_(settings);
   const result = runtime.submit(ref.role,{source:{getId:()=>ref.formId},response:{getId:()=>ref.responseId},triggerUid:binding.triggerUid});
   // The private Drive journal retains the source, exact command and receipt or review disposition.
   if (['committed','conflict','rejected','pending-review'].includes(result.status) && result.intakeId)

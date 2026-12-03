@@ -45,6 +45,26 @@ test('owner installs three capture-only triggers, resumes partial installation, 
   assert.throws(()=>f.ctx.installProductionFormIntake(),/retained/);assert.equal(f.triggers.length,2);
 });
 
+test('original Form submissions use the same custodian-bound runtime as publication',()=>{
+  const f=fixture();
+  f.ctx.installProductionFormIntake();
+  const pin={project:'project',owner:'custodian@example.invalid',backendId:'back',verifiedFrom:0};
+  f.properties.set('production.dispatch',JSON.stringify(pin));
+  let calls=0;
+  f.ctx.productionFormsRuntime_=settings=>{
+    assert.deepEqual({...settings},pin);
+    return {submit:(role,event)=>{
+      assert.equal(role,'excusals');
+      assert.equal(event.source.getId(),f.forms.excusals);
+      calls++;
+      return {status:'awaiting-release'};
+    }};
+  };
+  f.ctx.receiveProductionForm({source:{getId:()=>f.forms.excusals},triggerUid:'uid-'+f.forms.excusals,
+    response:{getId:()=>'test-response',getTimestamp:()=>new Date('2026-01-02T03:04:05Z')}});
+  assert.equal(calls,1);
+});
+
 test('a checkbox roster submits at the following break, including before an unrelated branch', () => {
   const {ctx} = fixture();
   const types = {PAGE_BREAK:'page', CHECKBOX:'checkbox', MULTIPLE_CHOICE:'radio'};
