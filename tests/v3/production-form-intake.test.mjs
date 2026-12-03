@@ -191,3 +191,12 @@ test('closed original Attendance navigation rolls back an interrupted write and 
   assert.equal(modes.get(4),'SUBMIT');
   f.properties.set('production.dispatch','active');assert.throws(()=>f.ctx.restoreProductionAttendanceNavigation(),/Disarm/);
 });
+
+test('Google API project attribution is restricted to exact Google REST origins',()=>{
+  const {ctx}=fixture(),sent=[];ctx.UrlFetchApp={fetch:(url,opts)=>sent.push([url,opts])};
+  const api=ctx.productionGoogleHttp_('detachment-apis');
+  for (const url of ['https://forms.googleapis.com/v1/forms/test','https://sheets.googleapis.com/v4/test','https://www.googleapis.com/drive/v3/test',
+      'https://example.invalid/v1/commands','https://forms.googleapis.com.example.invalid/v1/test'])api.fetch(url,{headers:{Authorization:'fixture'}});
+  assert.deepEqual(sent.map(([,opts])=>opts.headers['X-Goog-User-Project']),['detachment-apis','detachment-apis','detachment-apis',undefined,undefined]);
+  assert(sent.every(([,opts])=>opts.headers.Authorization==='fixture'));
+});

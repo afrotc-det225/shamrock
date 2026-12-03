@@ -17,6 +17,37 @@ function productionBindings_() {
   return {config, account, project, roles, ids};
 }
 
+// Use the custodian's reviewed API project for Google REST requests. Never
+// forward its quota attribution to the SHAMROCK Worker or other providers.
+function productionGoogleHttp_(project) {
+  if (project !== undefined && !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project))
+    throw Error('Invalid Google API project binding.');
+  return {fetch(url, options) {
+    if (!project || !/^https:\/\/(?:forms|sheets|www)\.googleapis\.com\//.test(url))
+      return UrlFetchApp.fetch(url, options);
+    return UrlFetchApp.fetch(url, {...options, headers:{...options.headers, 'X-Goog-User-Project':project}});
+  }};
+}
+
+function inspectProductionApiAccess() {
+  const {config} = productionOwner_();
+  const api = productionGoogleHttp_(config.googleApiProject);
+  const endpoints = [
+    ['Forms', 'https://forms.googleapis.com/v1/forms/' + config.forms.attendance + '?fields=formId'],
+    ['Sheets', 'https://sheets.googleapis.com/v4/spreadsheets/' + config.mainId + '?fields=spreadsheetId']
+  ];
+  for (const [name, url] of endpoints) {
+    const result = api.fetch(url, {headers:{Authorization:'Bearer ' + ScriptApp.getOAuthToken()},
+      muteHttpExceptions:true,followRedirects:false});
+    if (result.getResponseCode() !== 200) {
+      const error = JSON.parse(result.getContentText()).error;
+      const reason = error?.details?.find(d=>typeof d.reason==='string')?.reason || error?.errors?.[0]?.reason;
+      throw Error(name + ' HTTP ' + result.getResponseCode() + ' (' + (/^[a-zA-Z_]{1,80}$/.test(reason || '') ? reason : 'unspecified') + ').');
+    }
+  }
+  console.log('Original Forms and Sheets API access verified.');
+}
+
 function productionOwner_() {
   const bound = productionBindings_();
   if (Session.getActiveUser().getEmail() !== bound.account) throw Error('Use the custodian account in the script editor.');
@@ -244,7 +275,7 @@ function productionForwardReference_(key, ref, intake, props) {
   const roles = Object.entries(intake.bindings);
   const pin = {...settings,forms:Object.fromEntries(roles.map(([role,b])=>[role,b.formId])),
     triggers:Object.fromEntries(roles.map(([role,b])=>[role,b.triggerUid]))};
-  const runtime = SHAMROCKProduction.productionFormsIntake({PropertiesService,Utilities,ScriptApp,Session,UrlFetchApp,FormApp,LockService},pin);
+  const runtime = SHAMROCKProduction.productionFormsIntake({PropertiesService,Utilities,ScriptApp,Session,UrlFetchApp:productionGoogleHttp_(settings.googleApiProject),FormApp,LockService},pin);
   const result = runtime.submit(ref.role,{source:{getId:()=>ref.formId},response:{getId:()=>ref.responseId},triggerUid:binding.triggerUid});
   // The private Drive journal retains the source, exact command and receipt or review disposition.
   if (['committed','conflict','rejected','pending-review'].includes(result.status) && result.intakeId)
@@ -328,7 +359,7 @@ function productionWorkbooks_(scheduled) {
       pin.main?.id !== config.mainId || pin.excusals?.id !== config.managementId ||
       !Number.isSafeInteger(pin.generation) || pin.generation < 2 || !/^production\./.test(pin.keyId))
     throw Error('The production workbook bindings changed.');
-  return SHAMROCKProduction.productionWorkbookAdapter({PropertiesService, Utilities, ScriptApp, Session, UrlFetchApp, FormApp, LockService, scheduled}, pin);
+  return SHAMROCKProduction.productionWorkbookAdapter({PropertiesService, Utilities, ScriptApp, Session, UrlFetchApp:productionGoogleHttp_(config.googleApiProject), FormApp, LockService, scheduled}, pin);
 }
 
 function shamrockV3NativeFrontendEdit(event) {
@@ -436,7 +467,7 @@ function productionFormsRuntime_(settings, scheduled) {
       intake?.owner!==account || intake.project!==project ||
       roles.some(role=>intake.bindings[role]?.formId!==config.forms[role])) throw Error('Production Form publication binding changed.');
   const pin={...settings,forms:config.forms,triggers:Object.fromEntries(roles.map(role=>[role,intake.bindings[role].triggerUid]))};
-  return SHAMROCKProduction.productionFormsIntake({PropertiesService,Utilities,ScriptApp,Session,UrlFetchApp,FormApp,LockService,scheduled},pin);
+  return SHAMROCKProduction.productionFormsIntake({PropertiesService,Utilities,ScriptApp,Session,UrlFetchApp:productionGoogleHttp_(config.googleApiProject),FormApp,LockService,scheduled},pin);
 }
 
 // Run after publishing and checking all original Forms, while they are closed.
@@ -461,7 +492,8 @@ function adoptProductionFormIntake() {
         throw Error('Close the three original Forms at their existing response destination before adoption.');
     }
     const stable={project,owner:account,backendId:config.backendId,generation:bridge.generation,
-      keyId:bridge.keyId,configFileId:file.getId(),publicationEnabled:true};
+      keyId:bridge.keyId,configFileId:file.getId(),publicationEnabled:true,
+      ...(config.googleApiProject ? {googleApiProject:config.googleApiProject} : {})};
     const previous=props.getProperty('production.dispatch');
     settings=previous ? JSON.parse(previous) : {...stable,verifiedFrom:Date.now()};
     if (Object.entries(stable).some(([k,v])=>settings[k]!==v) || !Number.isSafeInteger(settings.verifiedFrom) || settings.verifiedFrom<=0)
