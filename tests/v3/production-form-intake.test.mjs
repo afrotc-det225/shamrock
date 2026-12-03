@@ -50,11 +50,15 @@ test('original Form submissions use the same custodian-bound runtime as publicat
   f.ctx.installProductionFormIntake();
   const pin={project:'project',owner:'custodian@example.invalid',backendId:'back',verifiedFrom:0};
   f.properties.set('production.dispatch',JSON.stringify(pin));
+  const original={getId:()=>'test-response',getTimestamp:()=>new Date('2026-01-02T03:04:05Z')};
+  f.ctx.FormApp.openById=()=>({getResponse:()=>original});
+  f.ctx.productionRestResponseId_=()=>'rest-response';
   let calls=0;
   f.ctx.productionFormsRuntime_=settings=>{
     assert.deepEqual({...settings},pin);
     return {submit:(role,event)=>{
       assert.equal(role,'excusals');
+      assert.equal(event.response.getId(),'rest-response');
       assert.equal(event.source.getId(),f.forms.excusals);
       calls++;
       return {status:'awaiting-release'};
@@ -63,6 +67,19 @@ test('original Form submissions use the same custodian-bound runtime as publicat
   f.ctx.receiveProductionForm({source:{getId:()=>f.forms.excusals},triggerUid:'uid-'+f.forms.excusals,
     response:{getId:()=>'test-response',getTimestamp:()=>new Date('2026-01-02T03:04:05Z')}});
   assert.equal(calls,1);
+});
+
+test('REST response resolution verifies exact time and mailbox, including all pages and ambiguity',()=>{
+  const {ctx}=fixture(),time='2026-12-02T00:00:00.123Z',submitted={getTimestamp:()=>new Date(time),getRespondentEmail:()=>'Cadet@example.invalid'};
+  const record={responseId:'rest-id',lastSubmittedTime:'2026-12-02T00:00:00.123550Z',respondentEmail:'cadet@example.invalid'};
+  ctx.ScriptApp.getOAuthToken=()=>'fixture';
+  let other={...record,respondentEmail:'different@example.invalid',responseId:'other'};
+  ctx.productionGoogleHttp_=()=>({fetch:url=>({getResponseCode:()=>200,getContentText:()=>JSON.stringify(
+    url.includes('pageToken=next')?{responses:[record]}:{responses:[other],nextPageToken:'next'})})});
+  assert.equal(ctx.productionRestResponseId_('form-e',submitted,'project'),'rest-id');
+  other={...record,responseId:'distinct'};
+  assert.throws(()=>ctx.productionRestResponseId_('form-e',submitted,'project'),/unique/);
+  assert.throws(()=>ctx.productionRestResponseId_('form-e',{...submitted,getTimestamp:()=>new Date(0)},'project'),/unique/);
 });
 
 test('a checkbox roster submits at the following break, including before an unrelated branch', () => {

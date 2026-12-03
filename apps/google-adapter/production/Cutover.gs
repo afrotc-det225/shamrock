@@ -262,6 +262,35 @@ function restoreProductionAttendanceNavigation() {
   } finally { lock.releaseLock(); }
 }
 
+// Apps Script and the Forms REST API can issue different IDs for the same response.
+function productionRestResponseId_(formId, response, project) {
+  const time = response.getTimestamp().getTime();
+  const email = String(response.getRespondentEmail() || '').trim().toLowerCase();
+  if (!email || !Number.isFinite(time)) throw Error('A timestamp and verified respondent are required.');
+  const api = productionGoogleHttp_(project), matches = new Set();
+  const base = 'https://forms.googleapis.com/v1/forms/' + encodeURIComponent(formId) +
+    '/responses?pageSize=500&fields=nextPageToken,responses(responseId,lastSubmittedTime,respondentEmail)&filter=' +
+    encodeURIComponent('timestamp >= ' + new Date(time).toISOString());
+  let token = '';
+  for (let page=0; page<10; page++) {
+    const result = api.fetch(base + (token ? '&pageToken=' + encodeURIComponent(token) : ''), {
+      headers:{Authorization:'Bearer ' + ScriptApp.getOAuthToken()}, muteHttpExceptions:true, followRedirects:false
+    });
+    if (result.getResponseCode() !== 200) throw Error('Cannot verify original Form response metadata.');
+    const data = JSON.parse(result.getContentText());
+    for (const row of data.responses || []) {
+      if (row.responseId && Date.parse(row.lastSubmittedTime) === time &&
+          String(row.respondentEmail || '').trim().toLowerCase() === email) matches.add(row.responseId);
+    }
+    token = data.nextPageToken;
+    if (!token) {
+      if (matches.size !== 1) throw Error('A unique original Form response could not be verified.');
+      return [...matches][0];
+    }
+  }
+  throw Error('Original Form response verification exceeded its page budget.');
+}
+
 // The owner arms dispatch only at the fenced boundary. Historical captures belong to the baseline.
 function productionForwardReference_(key, ref, intake, props) {
   const settings = JSON.parse(props.getProperty('production.dispatch') || 'null');
@@ -273,7 +302,12 @@ function productionForwardReference_(key, ref, intake, props) {
     throw Error('The production response boundary changed.');
   if (Date.parse(ref.time) < settings.verifiedFrom) return;
   const runtime = productionFormsRuntime_(settings);
-  const result = runtime.submit(ref.role,{source:{getId:()=>ref.formId},response:{getId:()=>ref.responseId},triggerUid:binding.triggerUid});
+  const delivered = FormApp.openById(ref.formId).getResponse(ref.responseId);
+  if (delivered.getId() !== ref.responseId || delivered.getTimestamp().toISOString() !== ref.time)
+    throw Error('The retained original Form response changed.');
+  const {config} = productionBindings_();
+  const restId = productionRestResponseId_(ref.formId, delivered, config.googleApiProject);
+  const result = runtime.submit(ref.role,{source:{getId:()=>ref.formId},response:{getId:()=>restId},triggerUid:binding.triggerUid});
   // The private Drive journal retains the source, exact command and receipt or review disposition.
   if (['committed','conflict','rejected','pending-review'].includes(result.status) && result.intakeId)
     props.deleteProperty(key);
@@ -364,7 +398,13 @@ function shamrockV3NativeFrontendEdit(event) {
 }
 
 function shamrockV3NativeFrontendConfirm(event) {
-  return productionWorkbooks_()?.confirm(event);
+  const runtime = productionWorkbooks_();
+  if (!runtime) return;
+  const pin = JSON.parse(PropertiesService.getScriptProperties().getProperty('production.workbooks'));
+  if (event.source.getId() !== pin.confirmationId) throw Error('Unexpected confirmation Form.');
+  const {config} = productionBindings_();
+  const id = productionRestResponseId_(pin.confirmationId, event.response, config.googleApiProject);
+  return runtime.confirm({source:event.source,triggerUid:event.triggerUid,response:{getId:()=>id}});
 }
 
 function publishProductionWorkbooks() {
