@@ -1,3 +1,4 @@
+import {formReadFingerprint} from '../../.build/v3/apps/google-adapter/src/forms-publication.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,createHmac} from 'node:crypto';
@@ -240,7 +241,7 @@ test('closed maintenance does not attach an orphaned private checkpoint to a new
  assert.throws(f.run,{code:'forms_state'});assert.equal(f.claimRequests.length,0);assert.equal(f.fx.log.filter(x=>x.url.endsWith(':batchUpdate')).length,0);assert.equal(f.counters().settingWrites,0);
 });
 
-test('original link Form dispatch uses verified, post-cutover responses and preserves sharing',()=>{
+function originalFixture(){
  const f=pendingFixture(), source=f.fx.responses[f.binding.formId];
  const verifiedFrom=Date.parse('2026-11-06T11:59:00Z');
  const pin={project:'production-project',owner,backendId:'original-backend',generation:2,keyId:'production.fixture',verifiedFrom,
@@ -269,6 +270,36 @@ test('original link Form dispatch uses verified, post-cutover responses and pres
  source.answers['q-0'].textAnswers.answers=[{value:eventRef.label}];
  const event={source:{getId:()=>pin.forms.excusals},response:{getId:()=>source.responseId},triggerUid:pin.triggers.excusals};
  const runtime=productionFormsIntake(f.services,pin);
+ return {f,source,pin,runtime,event};
+}
+test('original Form setup reuses the captured trigger IDs and refuses open Forms or extra handlers',()=>{
+ const {f,pin,runtime}=originalFixture();
+ f.config.intakeEnabled=false;
+ const state=f.fx.files['state-file'].value;
+ for(const form of f.config.forms){
+   const actual=f.fx.forms[form.formId];
+   state.published[form.key]=formReadFingerprint({...actual,acceptingResponses:false});
+   state.choiceWindows[form.key]=[];
+ }
+ const script=f.services.ScriptApp;
+ const triggers=Object.entries(pin.forms).map(([role,id])=>({
+   getUniqueId:()=>pin.triggers[role], getTriggerSource:()=>script.TriggerSource.FORMS,
+   getEventType:()=>script.EventType.ON_FORM_SUBMIT, getHandlerFunction:()=>'receiveProductionForm', getTriggerSourceId:()=>id
+ }));
+ script.getProjectTriggers=()=>triggers;
+ script.deleteTrigger=script.newTrigger=()=>assert.fail('Changed installed trigger');
+ assert.throws(()=>runtime.adoptClosedOriginals(),/Close the original Forms/);
+ for(const id of Object.values(pin.forms))f.fx.open[id]=false;
+ assert.equal(runtime.adoptClosedOriginals().status,'ready-paused');
+ assert.equal(runtime.adoptClosedOriginals().status,'ready-paused');
+ assert.equal(f.fx.files['state-file'].value.choiceWindows.excusals.length,1);
+ triggers.push(triggers[0]);
+ assert.throws(()=>runtime.adoptClosedOriginals(),/three original Form triggers/);
+ triggers.pop();triggers[0]={...triggers[0],getUniqueId:()=>'replaced'};
+ assert.throws(()=>runtime.adoptClosedOriginals(),/recorded binding/);
+});
+test('original link Form dispatch uses verified, post-cutover responses and preserves sharing',()=>{
+ const {f,source,runtime,event}=originalFixture();
  source.createTime='2026-11-06T11:55:00Z';
  assert.throws(()=>runtime.submit('excusals',event),/predates/);
  source.createTime=source.lastSubmittedTime;

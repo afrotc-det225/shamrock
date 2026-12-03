@@ -70,7 +70,7 @@ export function productionFormsIntake(services: NativeFormsServices, pin: Origin
         Object.values(map).some(id => !id) || new Set(Object.values(map)).size !== 3))
     fail('forms_configuration', 'Invalid original Form intake binding.');
   const runtime = formsRuntime(services,pin);
-  return {submit:runtime.submit,flush:runtime.flush,status:runtime.status,pendingReplayQueue:runtime.pendingReplayQueue,reviewReplay:runtime.reviewReplay,refresh:()=>runtime.refresh()};
+  return {adoptClosedOriginals:runtime.adoptClosedOriginals,resumePublication:runtime.resumePublication,resumeIntake:runtime.resumeIntake,submit:runtime.submit,flush:runtime.flush,status:runtime.status,pendingReplayQueue:runtime.pendingReplayQueue,reviewReplay:runtime.reviewReplay,refresh:()=>runtime.refresh()};
 }
 export function createNativeFormsRuntime(services: NativeFormsServices) { return formsRuntime(services); }
 function formsRuntime(services: NativeFormsServices, production?: OriginalFormsPin) {
@@ -462,6 +462,50 @@ function formsRuntime(services: NativeFormsServices, production?: OriginalFormsP
       if(services.scheduled&&!services.scheduled.availability(ctx.config.principalId).acceptingCommands)return{status:'paused'};
       if(services.scheduled&&!services.scheduled.reconcile&&props.getProperty(FORMS_PROPERTIES.intakeWork)===idleMarker(ctx,ctx.config.intakeFileId))return{status:'idle',attempted:0};
       return lock(() => { ctx.isolation(); markWork(FORMS_PROPERTIES.intakeWork);return flushIntakes(ctx); }); },
+    adoptClosedOriginals() {
+      if (!production) fail('forms_setup', 'Use the dedicated original Form adapter.');
+      const pin = production;
+      return lock(() => {
+        const ctx = context();
+        if (!ctx || ctx.config.enabled || ctx.config.intakeEnabled) fail('forms_setup', 'Disable publication and intake before adoption.');
+        ctx.isolation(true);
+        const script = services.ScriptApp, originals = new Set(Object.values(pin.forms));
+        const installed = script.getProjectTriggers().filter((t: any) =>
+          t.getTriggerSource() === script.TriggerSource.FORMS && originals.has(t.getTriggerSourceId()));
+        if (installed.length !== 3) fail('forms_setup', 'Verify the three original Form triggers before setup.');
+        const store = ctx.storage<FormsState>(ctx.config.stateFileId), state = store.load();
+        if (state.pending || state.claim || state.completed || state.environment !== 'production' || state.generation !== pin.generation)
+          fail('forms_setup', 'The original publication checkpoint is unavailable.');
+        const boundaries = new Set<number>();
+        let emptyWindows = 0;
+        for (const form of ctx.config.forms) {
+          const uid = pin.triggers[form.key], editionId = state.current[form.key];
+          const captured = installed.some((t: any) => t.getHandlerFunction() === 'receiveProductionForm' &&
+            t.getTriggerSourceId() === form.formId && String(t.getUniqueId()) === uid && t.getEventType() === script.EventType.ON_FORM_SUBMIT);
+          if (!captured) fail('forms_setup', 'The original Form trigger differs from its recorded binding.');
+          const actual = ctx.read(form), edition = state.editions[editionId], windows = state.choiceWindows?.[form.key];
+          if (actual.acceptingResponses || actual.settings.emailCollectionType !== 'VERIFIED')
+            fail('forms_setup', 'Close the original Forms and verify Google email collection before setup.');
+          if (!edition || edition.formId !== form.formId || edition.generation !== pin.generation || edition.resourceKey !== form.resourceKey ||
+              actual.linkedSheetId !== pin.backendId || state.published?.[form.key] !== formReadFingerprint(actual) || !Array.isArray(windows))
+            fail('forms_setup', 'Original Form choices or their response destination differ from the reviewed publication.');
+          if (!windows.length) emptyWindows++;
+          else if (windows.length === 1 && windows[0].editionId === editionId &&
+              Number.isSafeInteger(windows[0].from) && windows[0].from > 0 && windows[0].from <= now()) boundaries.add(windows[0].from);
+          else fail('forms_setup', 'The original Form already has a different submission boundary.');
+        }
+        if (emptyWindows !== 3 && (emptyWindows !== 0 || boundaries.size !== 1))
+          fail('forms_setup', 'All original Forms must share one submission boundary.');
+        const verifiedFrom = emptyWindows === 3 ? now() : [...boundaries][0];
+        if (emptyWindows === 3) {
+          for (const form of ctx.config.forms) state.choiceWindows![form.key].push({from:verifiedFrom,editionId:state.current[form.key]});
+          store.save(state);
+        }
+        paused(FORMS_PROPERTIES.pause); paused(FORMS_PROPERTIES.intakePause);
+        props.setProperty(FORMS_PROPERTIES.setup, JSON.stringify({bindings:ctx.signer.sha256(formsCanonical(ctx.config.forms)),ids:pin.triggers}));
+        return {status:'ready-paused',triggers:installed.length,verifiedFrom};
+      });
+    },
     setup() {
       paused(FORMS_PROPERTIES.intakePause); markWork(FORMS_PROPERTIES.intakeWork);markWork(FORMS_PROPERTIES.publicationWork); const ctx = context(); if (!ctx) return fail('forms_configuration', 'Managed Forms are not configured.');
       return lock(() => { ctx.isolation(); const ids: Record<string, string> = {};

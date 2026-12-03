@@ -386,6 +386,52 @@ function productionFormsRuntime_(settings) {
   return SHAMROCKProduction.productionFormsIntake({PropertiesService,Utilities,ScriptApp,Session,UrlFetchApp,FormApp,LockService},pin);
 }
 
+// Run after publishing and checking all original Forms, while they are closed.
+function adoptProductionFormIntake() {
+  const {project,account,config,roles}=productionOwner_();
+  const props=PropertiesService.getScriptProperties(), lock=LockService.getScriptLock();
+  let settings;
+  lock.waitLock(20000);
+  try {
+    const bridge=JSON.parse(props.getProperty('production.bridgeReceipt')||'null');
+    if (!bridge || bridge.project!==project) throw Error('Verify the installed production bridge first.');
+    const files=DriveApp.getFilesByName('SHAMROCK production Form configuration');
+    if (!files.hasNext()) throw Error('Missing private Form configuration.');
+    const file=files.next();
+    if (files.hasNext() || file.isTrashed() || file.getMimeType()!=='application/json' ||
+        file.getOwner()?.getEmail()!==account || file.getSharingAccess()!==DriveApp.Access.PRIVATE ||
+        file.getViewers().length || file.getEditors().some(u=>u.getEmail()!==account))
+      throw Error('Verify the unique custodian-private Form configuration.');
+    for (const role of roles) {
+      const form=FormApp.openById(config.forms[role]);
+      if (form.getId()!==config.forms[role] || form.getDestinationId()!==config.backendId || form.isAcceptingResponses())
+        throw Error('Close the three original Forms at their existing response destination before adoption.');
+    }
+    const stable={project,owner:account,backendId:config.backendId,generation:bridge.generation,
+      keyId:bridge.keyId,configFileId:file.getId(),publicationEnabled:true};
+    const previous=props.getProperty('production.dispatch');
+    settings=previous ? JSON.parse(previous) : {...stable,verifiedFrom:Date.now()};
+    if (Object.entries(stable).some(([k,v])=>settings[k]!==v) || !Number.isSafeInteger(settings.verifiedFrom) || settings.verifiedFrom<=0)
+      throw Error('The recorded production intake boundary differs.');
+  } finally {lock.releaseLock();}
+  const result=productionFormsRuntime_(settings).adoptClosedOriginals();
+  const raw=JSON.stringify({...settings,verifiedFrom:result.verifiedFrom});
+  const previous=props.getProperty('production.dispatch');
+  if (previous && previous!==raw) throw Error('The adoption boundary changed during verification.');
+  props.setProperty('production.dispatch',raw);
+  if (props.getProperty('production.dispatch')!==raw) throw Error('Production dispatch binding readback failed.');
+  return result;
+}
+
+function resumeProductionFormIntake() {
+  productionOwner_();
+  const settings=JSON.parse(PropertiesService.getScriptProperties().getProperty('production.dispatch')||'null');
+  if (!settings) throw Error('Adopt the original Form intake before resuming it.');
+  const runtime=productionFormsRuntime_(settings);
+  runtime.resumePublication();
+  return runtime.resumeIntake();
+}
+
 function refreshProductionFormChoices() {
   const settings=JSON.parse(PropertiesService.getScriptProperties().getProperty('production.dispatch')||'null');
   if (!settings?.publicationEnabled) return {status:'disabled'};

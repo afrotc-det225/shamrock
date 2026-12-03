@@ -233,3 +233,6 @@ Retry an interrupted delivery with the same review. Check its final receipt
 before preparing another review. A response that still lacks a verified
 binding stays in the queue. Historical responses already included in the
 import stay under their original identities.
+
+Run `adoptProductionFormIntake` in the dedicated project after publishing to the original Forms. At Form setup, keep the original Forms closed with verified email collection. The production runtime adopts the three previously captured submission triggers by handler, original Form and trigger ID. If Google shows a missing, duplicate or replaced trigger, reconcile its inventory before resuming submissions.
+The adoption verifies the visible choices and native navigation against the reviewed edition and saves its submission start time. After the D1 writer and private configuration are ready, run `resumeProductionFormIntake` to reopen the originals.
