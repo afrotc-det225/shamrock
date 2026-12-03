@@ -78,7 +78,16 @@
 @container (min-width:42rem) {
   .org-canvas > .org-fork[data-tier="1"] {max-width:var(--ideal-fork-width);margin-inline:auto}
   .org-canvas .org-fork[data-tier="1"] {display:grid;grid-template-columns:var(--branches)}
-  .org-fork[data-tier="1"]:not(:has(> .org-column)) > li {display:grid;grid-row:span 2;grid-template-rows:subgrid}
+  .org-fork[data-tier="1"]:not(:has(> .org-column)) > li {display:grid;grid-row:span 2;grid-template-columns:minmax(0,1fr);grid-template-rows:subgrid}
+  .org-fork[data-tier="1"] > li > .org-fork[data-tier="2"] {
+    width:var(--reports-width,100%);margin-inline-start:var(--reports-start,0%);
+  }
+  .org-fork[data-tier="1"] > li > .org-fork[data-tier="2"]::before {left:var(--reports-parent,50%)}
+  /* Extend the child rail to the parent stem, including single-child forks. */
+  .org-fork[data-tier="1"] > li > .org-fork[data-tier="2"]::after {
+    content:"";position:absolute;top:var(--stem);left:min(50%,var(--reports-parent,50%));
+    right:min(50%,calc(100% - var(--reports-parent,50%)));border-top:1.5px solid var(--line);pointer-events:none;
+  }
   .org-fork[data-tier="1"] > li > .org-post {display:flex;flex-direction:column}
   .org-fork[data-tier="1"] > li:has(> ul) > .org-post::after {content:"";flex:1;align-self:center;border-left:1.5px solid var(--line)}
 }
