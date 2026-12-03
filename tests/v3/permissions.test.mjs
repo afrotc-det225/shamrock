@@ -44,6 +44,15 @@ test('trusted policy preserves wing-wide Leadership attendance and exact operati
  r=buildRolePermissionPolicy({...base,people:[{...p,role:'Mission Support Squadron Commander'}]});assert.equal(r.adminGrants.length,0);
  const duplicate={...base,people:[{...p,role:'Blue Squadron Commander'},{...p,personId:'p2',email:'other@example.invalid',role:'Blue Squadron Commander'}],accounts:[...base.accounts,{principalId:'b',personId:'p2',email:'other@example.invalid',active:true}]};r=buildRolePermissionPolicy(duplicate);assert.equal(r.google.squadronCommanders.length,0);assert.equal(r.diagnostics[0].code,'ambiguous_squadron_commander');
 });
+test('an enrolled shared mailbox can confirm identity without acquiring role or Google permissions', () => {
+ const account={principalId:'staff',email:'staff@example.invalid',personId:null,active:true};
+ const input={people:[],contacts:[],accounts:[account],flights:[],squadrons:[],operationalSquadronIds:[]};
+ const empty=buildRolePermissionPolicy({...input,accounts:[]});
+ assert.deepEqual(buildRolePermissionPolicy(input),{...empty,accounts:[account]});
+ assert.deepEqual(buildRolePermissionPolicy({...input,accounts:[{...account,active:false}]}),empty);
+ assert.deepEqual(buildRolePermissionPolicy({...input,contacts:[{email:account.email,active:false,personId:null}]}),empty);
+ assert.equal(buildRolePermissionPolicy({...input,accounts:[account,{...account,principalId:'duplicate'}]}).accounts.length,0);
+});
 test('first enable requires publisher-attested exact native fence; a human manager cannot self-attest',async t=>{
  const f=await fixture(t);assert.equal((await f.send(admin())).status,200);const c=f.configure();
  assert.equal((await f.send(c,'/v1/admin/permissions/commands')).body.error.code,'PERMISSION_FENCE_REQUIRED');

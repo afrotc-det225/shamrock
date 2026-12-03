@@ -119,7 +119,15 @@ export function buildRolePermissionPolicy(input: {
                 leaders.push({ principalId: account.principalId, email, role });
         }
         else if (!account.personId) {
-            const manual = input.contacts.filter(c => c.personId === null && c.active && c.email.trim().toLowerCase() === email);
+            const matchingContacts = input.contacts.filter(c => c.email.trim().toLowerCase() === email);
+            // A manager can enroll a shared staff mailbox without a Directory or Leadership record.
+            // Publish its verified identity for Sheet confirmations. Its D1 grants remain explicit.
+            if (!matchingContacts.length) {
+                if (!result.accounts.some(a => a.principalId === account.principalId))
+                    result.accounts.push({ ...account, email });
+                continue;
+            }
+            const manual = matchingContacts.filter(c => c.personId === null && c.active);
             if (manual.length !== 1) {
                 if (manual.length)
                     result.diagnostics.push({ code: 'ambiguous_manual_contact', key: account.principalId });

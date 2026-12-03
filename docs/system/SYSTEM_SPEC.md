@@ -1,6 +1,6 @@
 # SHAMROCK System Specification (Internal)
 
-This document is the canonical, internal specification for the current SHAMROCK Google Sheets + Google Forms system.
+D1 became authoritative on December 2, 2026. Production web and Google edits pass through the Worker. The original Backend workbook retains Form responses and historical evidence. The specification below describes the legacy system retained for recovery. Production authority, publication and recovery are documented in the [D1 runbook](../runbooks/D1_PRODUCTION_CUTOVER.md).
 
 - Audience: developers and AI agents working in this repository.
 - Scope: system-wide invariants and architecture rules that all features must follow.

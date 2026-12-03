@@ -1,6 +1,6 @@
 # SHAMROCK Operator Feature Catalog
 
-The planned D1 transition keeps the existing spreadsheet and Form bookmarks. Operators can review the [original-file adoption procedure](../runbooks/D1_PRODUCTION_CUTOVER.md).
+The web panel and original Google Forms and Sheets now use D1. Existing bookmarks still work. Operators can review the [production and recovery procedure](../runbooks/D1_PRODUCTION_CUTOVER.md).
 
 This is the operator-facing feature catalog for SHAMROCK. Keep it concise, current, and free of secrets, raw IDs, personal emails, phone numbers, and cadet data.
 

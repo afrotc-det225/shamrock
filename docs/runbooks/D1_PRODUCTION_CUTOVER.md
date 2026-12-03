@@ -2,6 +2,12 @@
 
 Cadets keep their existing Attendance, Excusals and Directory Form bookmarks. Operators keep the Main and Excusals Management links, including links to individual tabs. Use the original files as D1 publication targets. Keep the Backend as the original Forms response destination and retain its tabs, the Archive, and the historical tabs in Main. Staging is the reference for the desired presentation. Its file IDs, sharing, checkpoints and trigger IDs belong to staging.
 
+## Production handoff on December 2, 2026
+
+The canonical site and the original Google input paths use production generation 2. The legacy bound script is on standby. The pilot verified a submission on the original Excusals Form, a confirmed decision on the original Blue Sheet and a self-update on the original Directory Form. Publication was checked against the original attendance values and percentages, excusal records, leadership contacts and dashboard charts. The fictional profile was retired and its operational notices were suppressed before ordinary delivery was enabled.
+
+To check a future handoff, compare the physical Sheets and visible Form choices with the current D1 projection after the last refresh is acknowledged. A retired profile can remain in a private historical Form edition. Verify that it is inactive and absent from the selectable roster. Check the current D1 permission version before preparing a named-account change because a Directory update can advance the version before the Google permission refresh finishes.
+
 ## Prepare privately
 
 Use the same coherent source capture and reviewed operational adoption model as the final D1 import. See [import parity](D1_IMPORT_PARITY.md) and [operational adoption](D1_OPERATIONAL_ADOPTION.md). Build with `npm run build:v3` first. All paths below denote restricted local files. Outputs contain private data, use owner-only permissions and require a new filename.
@@ -272,6 +278,6 @@ For a timed-out normal publication lease, issue a recovery against the current p
 
 ### Original Sheet decision confirmations
 
-Include the custodian and other authorized non-roster decision editors in the applied named-account policy. A non-roster account has a null person ID. The verified editor email and existing decision grant must resolve to the same principal. Workbook ownership alone does not provide this binding.
+Include the custodian and other authorized non-roster decision editors in the applied named-account policy. A verified shared staff account can have a null person ID and no Leadership contact. Its named-account binding lets Google identify the editor. D1 still requires an explicit grant for the operation. The verified editor email and existing decision grant must resolve to the same principal. Workbook ownership alone does not provide this binding.
 
 If Google recorded a confirmation while that binding was missing, correct and publish the named-account policy first. In the custodian-private production bindings, set `reviewedSheetConfirmation` to the current generation, the original confirmation Form ID (`formId`) and its verified REST `responseId`. Run `retryProductionSheetConfirmation` as the custodian and verify the committed Sheet and D1 receipts. Remove the temporary binding afterward. Replay uses the original respondent, frozen changes, versions and permissions and reuses the original command identity.

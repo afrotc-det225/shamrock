@@ -6,7 +6,7 @@ This file is the first stop for AI agents working in this repository. Follow it 
 
 SHAMROCK is a Google Apps Script system written in TypeScript. It provisions and operates Google Sheets workbooks and Google Forms for cadet directory, attendance, excusals, audit, and operator workflows.
 
-The production runtime is Apps Script V8. Local development compiles `src/**/*.ts` into `dist/` with `tsc`, then deploys with `clasp`.
+Since December 2, 2026 the production Worker and D1 own operational writes. The custodian-owned Apps Script V8 adapter serves the original Forms and Sheets. The bound legacy project is on standby. Read `docs/runbooks/D1_PRODUCTION_CUTOVER.md` for production work. Root `npm run push` targets the standby project and is only appropriate for an explicitly authorized legacy recovery.
 
 SHAMROCK is now an established operational system, not a greenfield scaffold. Treat the current checked-in source and docs as the supported baseline. Historical implementation notes and old compatibility paths are not requirements unless a task explicitly preserves them.
 
@@ -58,7 +58,7 @@ There are currently no `src/sheets/` or `src/triggers/` directories. Put sheet h
 
 ### Isolated D1 Redesign
 
-The authorized redesign has a separate local/staging prototype in `packages/domain/`, `apps/worker/`, `apps/google-adapter/`, and `database/`. Read `docs/runbooks/D1_PROTOTYPE_RUNBOOK.md` before working there. These packages use ES modules and a separate `tsconfig.v3.json`; the namespace convention below remains applicable to the current `src/` runtime. Keep the two builds and resource bindings separate until an approved cutover.
+The D1 system has separate builds and environments in `packages/domain/`, `apps/worker/`, `apps/google-adapter/`, and `database/`. Read `docs/runbooks/D1_PROTOTYPE_RUNBOOK.md` before working there. These packages use ES modules and a separate `tsconfig.v3.json`; the namespace convention below remains applicable to the current `src/` runtime. Keep production, staging and legacy resource bindings separate.
 
 - Build prototype artifacts: `npm run build:v3` (ignored `.build/`, not `dist/`).
 - Run all current and prototype checks: `npm run check`.
@@ -89,7 +89,7 @@ These are non-negotiable unless the user explicitly asks to change the system de
 - Row 2 contains display headers where applicable.
 - Code must read/write by header name, not by hardcoded column position, except where Apps Script APIs require temporary positional operations and the mapping is local and obvious.
 - Data Legend ranges drive dropdowns and validation lists.
-- Backend/admin workbook data is authoritative; frontend/main workbook is protected and user-facing.
+- Production D1 data is authoritative. The frontend/main workbook is protected and user-facing. Preserve the Backend workbook and its original Form responses.
 - Forms must require verified responder emails where Apps Script supports it.
 - Admin menu actions should be auditable through `AuditService` when they mutate data or affect operator state.
 - Every operator-invoked menu action must run through `runMenuAction(...)` so it receives the shared live-progress, audit, cancellation, and failure behavior. New workflows must add plain-language `ProgressService` stages and hints at meaningful boundaries; use stage-based progress when exact row-level progress is unavailable rather than inventing precision.
