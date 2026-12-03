@@ -35,4 +35,8 @@ test('production signs canonical web requests for its own generation and omits r
   assert.throws(()=>new HostedBackend({...prod,SOURCE_KIND:'test'},'operator'));
   assert.throws(()=>recordsEnvironment(req('fictional'),{...prod,REHEARSAL_DB:rehearsal}));
   assert.equal(recordsEnvironment(req('old-key'),prod).BRIDGE_KEY_ID,'prod');
+  const boundary='2026-12-03T01:00:00.000Z';
+  assert.equal(recordsEnvironment(req('prod'),{...prod,PRODUCTION_MAIL_FROM:boundary}).PRODUCTION_MAIL_FROM,boundary);
+  for(const key of ['primary','fictional'])
+    assert.equal(recordsEnvironment(req(key),{...env,PRODUCTION_MAIL_FROM:boundary}).PRODUCTION_MAIL_FROM,undefined);
 });
