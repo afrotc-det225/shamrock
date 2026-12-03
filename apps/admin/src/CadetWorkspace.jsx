@@ -1,3 +1,4 @@
+import {PageSkeleton, SkeletonStatus, SkeletonTable} from "./LoadingSkeleton";
 import React, { useEffect, useState, useRef, useMemo } from "react";
 import { compareCadetsForDisplay } from "../../../packages/domain/src/cadet-display-order";
 import { api, logout, eventTypes } from "./api";
@@ -392,7 +393,7 @@ function FlightReport({ state, save, disabled, previewId }) {
       <button type="button" aria-label="Discard draft" onClick={()=>forgetDraft(draft)}>Discard</button>
     </div>}
     <EventPicker label="Attendance event" {...{events,type,setType,eventId,choose}}/>
-    {event && !details && !error && <p role="status">Loading event roster…</p>}
+    {event && !details && !error && <SkeletonStatus label="Loading event roster"><SkeletonTable columns={2} rows={4}/></SkeletonStatus>}
     {error && <p role="alert">{error} <button type="button" onClick={()=>{setError("");retry(n=>n+1);}}>Retry</button></p>}
     {event && details && (roster.length ? <>
       <h2>{type==="secondary"?"All Flights":type==="mando" && campus ? campus+" · All Flights" : flight+" Flight"}</h2>
@@ -447,8 +448,8 @@ function Flight({ state, save, disabled }) {
     </FlightHome>
   );
 }
-export default function CadetWorkspace({ session }) {
-  const [state, setState] = useState(null),
+export default function CadetWorkspace({ session, accountSettings, requireSignIn }) {
+  const [loaded, setLoaded] = useState(null),
     [tab, setTab] = useState(() => pageFromUrl("cadet")),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
@@ -468,7 +469,7 @@ export default function CadetWorkspace({ session }) {
       if (!preview || e.code!=="VIEW_AS_CHANGED" || signal?.aborted) throw e;
       s=await api(path,undefined,{signal});
     }
-    if(currentSection.current===section){setState(s);setReadError(null);}
+    if(!signal?.aborted && currentSection.current===section){setLoaded({section, state:s});setReadError(null);}
     return s;
   };
   useEffect(() => {
@@ -476,12 +477,23 @@ export default function CadetWorkspace({ session }) {
     setReadError(null);
     load(controller.signal).catch(e=>{
       if(!controller.signal.aborted && currentSection.current===section){
-        setState(null);
-        setReadError(e);
+        if(e.code==="SIGN_IN_REQUIRED"){requireSignIn();return;}
+        setReadError({section, error:e});
       }
     });
     return ()=>controller.abort();
   }, [section]);
+  const state = loaded?.state;
+  const waiting = loaded?.section !== section;
+  const sectionError = readError?.section === section ? readError.error : null;
+  const retryRead = () => {
+    setReadError(null);
+    load().catch(e=>{
+      if(currentSection.current!==section)return;
+      if(e.code==="SIGN_IN_REQUIRED")requireSignIn();
+      else setReadError({section, error:e});
+    });
+  };
   useEffect(() => { setNotice(""); }, [tab]);
   async function save(kind, fields, done, savedId) {
     if (active.current || !state?.writable || (preview && state?.readOnly !== false)) return;
@@ -515,6 +527,7 @@ export default function CadetWorkspace({ session }) {
   )?.label;
   const pages = personalPages(state);
   const page = pages.find(([title]) => title === tab)?.[0] || pages[0]?.[0];
+  const fallingBack = !!(page && tab && tab !== page);
   useEffect(() => {
     const restore = () => {
       if (workspaceFromUrl() !== "leadership") setTab(pageFromUrl("cadet"));
@@ -523,8 +536,11 @@ export default function CadetWorkspace({ session }) {
     return () => window.removeEventListener("popstate", restore);
   }, []);
   useEffect(() => {
-    if (page) writePageUrl("cadet",page,true);
-  }, [page, tab]);
+    if (page && !waiting && !sectionError) {
+      writePageUrl("cadet",page,true);
+      if (tab && tab !== page) setTab(page);
+    }
+  }, [page, tab, waiting, sectionError]);
   const navigate = title => {
     writePageUrl("cadet",title);
     setTab(title);
@@ -561,7 +577,9 @@ export default function CadetWorkspace({ session }) {
     access: { capabilities: { fullSnapshot: false } },
   };
   return (
-    <WorkspaceShell session={session} preview={session.viewAs} workspace="cadet" pages={pages} page={state?.registration ? "Create profile" : page} navigate={navigate} account={<>
+    <WorkspaceShell session={session} preview={session.viewAs} workspace="cadet" pages={pages}
+      navigationPending={!state && !sectionError} accountSettings={state ? accountSettings : null}
+      page={state?.registration ? "Create profile" : waiting ? tab || page : page} navigate={navigate} account={<>
       {state && !state.writable && <small role="status" className="submission-status">Submissions are paused.</small>}
       {preview && <ViewAsAccount busy={busy} onExit={async () => {
         try {
@@ -576,18 +594,17 @@ export default function CadetWorkspace({ session }) {
       </p>
     </>}>
 
+      {error && <p className="error" role="alert">{error}</p>}
+      {sectionError ? (
+        <p className="error" role="alert">
+          {sectionError.message}{" "}
+          {(!preview || !["VIEW_AS_UNAVAILABLE","NOT_AUTHORIZED"].includes(sectionError.code)) &&
+            <button onClick={retryRead}>Reload</button>}
+        </p>
+      ) : waiting || fallingBack ? <PageSkeleton page={fallingBack ? page : tab || page}/> : <>
       {state?.registration && !preview && <p className="existing-profile">Already have a SHAMROCK profile? Verify your original school email. <button type="button" onClick={()=>window.dispatchEvent(new Event("shamrock-find-account"))}>Use my existing profile</button></p>}
       {page !== "Excusals" && page !== "Overview" && page !== "Cadets" && <Heading title={state?.registration ? "Create profile" : page || "My workspace"} />}
-      {error && <p className="error" role="alert">{error}</p>}
-      {readError && (
-        <p className="error" role="alert">
-          {readError.message}{" "}
-          {(!preview || !["VIEW_AS_UNAVAILABLE","NOT_AUTHORIZED"].includes(readError.code)) &&
-            <button onClick={()=>load().catch(e=>{if(currentSection.current===section)setReadError(e);})}>Reload</button>}
-        </p>
-      )}
       {notice && <div className="success" role="status">{notice}</div>}
-      {!state && !error && !readError && <p role="status">Loading your workspace…</p>}
       {page === "Excusals" && (
         <Excusals
           list={list}
@@ -608,13 +625,13 @@ export default function CadetWorkspace({ session }) {
           }
         />
       )}
-      {page==="Overview" && (state?.overview ? <Overview overview={state.overview} memberReport={state.compiled}
-        birthdayCalendar={state.birthdayCalendar} birthdayFlights={state.birthdayFlights} birthdaySquadrons={state.birthdaySquadrons}/> : <p role="status">Loading Overview…</p>)}
-      {page==="Leadership" && (state?.section==="leadership" ? <CadetDirectory rows={state.directory} contacts={state.leadership}/> : <p role="status">Loading Leadership…</p>)}
-      {page==="Cadets" && (state?.section==="directory" ? <CadetDirectory rows={state.directory}/> : <p role="status">Loading Directory…</p>)}
+      {page==="Overview" && state.overview && <Overview overview={state.overview} memberReport={state.compiled}
+        birthdayCalendar={state.birthdayCalendar} birthdayFlights={state.birthdayFlights} birthdaySquadrons={state.birthdaySquadrons}/>}
+      {page==="Leadership" && <CadetDirectory rows={state.directory} contacts={state.leadership}/>}
+      {page==="Cadets" && <CadetDirectory rows={state.directory}/>}
       {page==="Attendance reviews" && <AttendanceReviews state={state} save={save} disabled={disabled}/>}
-      {page==="My attendance" && (state.section==="attendance" ? <PersonalAttendance state={state} flags={flags} save={save} disabled={disabled}/> : <p role="status">Loading attendance…</p>)}
-      {page==="Submit attendance" && (state.section==="report" ? <FlightReport key={(session.viewAs?.entryAuditId || "self")+state.profile.personId} previewId={session.viewAs?.entryAuditId} state={state} save={save} disabled={disabled}/> : <p role="status">Loading Flight roster…</p>)}
+      {page==="My attendance" && <PersonalAttendance state={state} flags={flags} save={save} disabled={disabled}/>}
+      {page==="Submit attendance" && <FlightReport key={(session.viewAs?.entryAuditId || "self")+state.profile.personId} previewId={session.viewAs?.entryAuditId} state={state} save={save} disabled={disabled}/>}
       {page === "My Flight" && !state.section && (
         <Flight state={state} save={save} disabled={disabled} />
       )}
@@ -661,6 +678,7 @@ export default function CadetWorkspace({ session }) {
           </section>
         </div>
       )}
+      </>}
     </WorkspaceShell>
   );
 }

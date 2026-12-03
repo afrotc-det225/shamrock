@@ -5,10 +5,45 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#0c2340" />
     <link rel="icon" type="image/svg+xml" href="/shamrock.svg" />
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/loading.css" />
     <title>SHAMROCK</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="app startup-shell">
+        <div class="sidebar" aria-hidden="true">
+          <div class="brand"><img class="brand-mark" src="/shamrock.svg" alt="" /><div>SHAMROCK<small>Detachment 225</small></div></div>
+          <div class="sidebar-skeleton"><i class="skeleton-block"></i><i class="skeleton-block"></i><i class="skeleton-block"></i><i class="skeleton-block"></i><i class="skeleton-block"></i></div>
+        </div>
+        <div class="mobile-bar" aria-hidden="true">
+          <div class="brand"><img class="brand-mark" src="/shamrock.svg" alt="" /><div>SHAMROCK</div></div>
+          <i class="skeleton-block"></i>
+        </div>
+        <div class="workspace"><main>
+          <div role="status">
+            <span class="skeleton-status">Checking access to SHAMROCK</span>
+            <div aria-hidden="true">
+              <div class="skeleton-title skeleton-block"></div>
+              <div class="skeleton-metrics">
+                <div><i class="skeleton-block"></i><i class="skeleton-block"></i></div>
+                <div><i class="skeleton-block"></i><i class="skeleton-block"></i></div>
+                <div><i class="skeleton-block"></i><i class="skeleton-block"></i></div>
+                <div><i class="skeleton-block"></i><i class="skeleton-block"></i></div>
+                <div><i class="skeleton-block"></i><i class="skeleton-block"></i></div>
+              </div>
+              <div class="skeleton-panels">
+                <div><div class="skeleton-metrics">
+                  <div><i class="skeleton-block"></i><i class="skeleton-block"></i></div>
+                  <div><i class="skeleton-block"></i><i class="skeleton-block"></i></div>
+                </div></div>
+                <div><i class="skeleton-block"></i><i class="skeleton-block"></i><i class="skeleton-block"></i></div>
+              </div>
+            </div>
+          </div>
+        </main></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

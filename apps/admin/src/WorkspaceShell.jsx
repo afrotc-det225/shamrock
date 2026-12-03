@@ -18,7 +18,7 @@ export function PageLink({workspace, title, navigate, children, className="", ..
   }}>{children}</a>;
 }
 
-export default function WorkspaceShell({ workspace="leadership", pages, page, fullWing, tabTitle=page, navigate, account, children, drawer, session, preview }) {
+export default function WorkspaceShell({ workspace="leadership", pages, page, fullWing, tabTitle=page, navigate, account, children, drawer, session, preview, navigationPending, accountSettings }) {
   useLayoutEffect(() => {
     document.title = tabTitle ? tabTitle + " · SHAMROCK" : "SHAMROCK";
     return () => { document.title = "SHAMROCK"; };
@@ -105,17 +105,20 @@ export default function WorkspaceShell({ workspace="leadership", pages, page, fu
     <div className="sidebar-bottom">
       {key && navigation?.key === key && navigation.failed && <button type="button" data-keep-menu-open onClick={()=>setMenuAttempt(n=>n+1)}>Retry loading menu</button>}
       {wingSwitch || personalSwitch}
-      {!preview && session?.hosted && <button className="account-settings-button" type="button" onClick={()=>window.dispatchEvent(new Event("shamrock-account"))}>Account settings</button>}
+      {accountSettings && <button className="account-settings-button" type="button" onClick={()=>window.dispatchEvent(new Event("shamrock-account"))}>Account settings</button>}
       {account}
     </div>
   </>;
+  const sidebar = suspended ? null : navigationPending ? <div className="sidebar-skeleton" aria-hidden="true">
+    {Array.from({length:5}, (_, index) => <i className="skeleton-block" key={index}/>)}
+  </div> : links;
   return (
     <div className="app">
       {mobile ? <>
         <header className="mobile-bar">
           {brand}<div className="mobile-page"><strong>{page}</strong></div>
-          <button aria-label="Open navigation" aria-expanded={open} aria-controls="mobile-navigation"
-            onClick={() => {menu.current.showModal(); setOpen(true);}}><Menu size={19}/> Menu</button>
+          {suspended ? null : navigationPending ? <i className="skeleton-block" aria-hidden="true"/> : <button aria-label="Open navigation" aria-expanded={open} aria-controls="mobile-navigation"
+            onClick={() => {menu.current.showModal(); setOpen(true);}}><Menu size={19}/> Menu</button>}
         </header>
         <dialog ref={menu} id="mobile-navigation" className="sidebar mobile-menu" aria-label="Navigation"
           onClose={() => setOpen(false)}
@@ -132,9 +135,10 @@ export default function WorkspaceShell({ workspace="leadership", pages, page, fu
           }}>{links}</div>
           </div>
         </dialog>
-      </> : <aside className="sidebar">{brand}{links}</aside>}
+      </> : <aside className="sidebar">{brand}{sidebar}</aside>}
       <div className="workspace" ref={content}><main>{children}</main></div>
       {drawer}
+      {accountSettings}
     </div>
   );
 }

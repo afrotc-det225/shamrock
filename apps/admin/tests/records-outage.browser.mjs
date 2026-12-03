@@ -46,11 +46,12 @@ try {
     assert.equal(reads, expected, 'the deadline starts exactly one record request');
   };
   await page.goto(`http://127.0.0.1:${server.address().port}`);
-  await page.getByRole('heading', { name: "You're signed in", exact: true }).waitFor();
+  await page.getByRole('heading', { name: "Records unavailable", exact: true }).waitFor();
   assert.match(await page.locator('.records-unavailable').innerText(), /could not load cadet records/);
   assert.equal(await page.getByRole('alert').count(), 0, 'initial readonly failure does not expose a mutation alert');
   assert.equal(await page.getByText(/check its receipt/i).count(), 0);
   assert.equal(await page.getByRole('navigation').count(), 0);
+  assert.equal(await page.locator('.login').count(), 0, 'outages stay in the workspace');
   assert.equal(await page.getByRole('textbox').count(), 0);
   assert.equal(reads, 1); assert.equal(sessions, 1);
   await focusBurst();
@@ -74,7 +75,7 @@ try {
   // A successful recovery resets the next failure to the initial one-minute delay.
   unavailable = true;
   await nextRetry(60000, 7, false);
-  await page.getByRole('heading', { name: "You're signed in", exact: true }).waitFor();
+  await page.getByRole('heading', { name: "Records unavailable", exact: true }).waitFor();
   await nextRetry(60000, 8);
   assert.equal(await page.getByRole('alert').count(), 0, 'background readonly failure has no stale mutation error');
   assert.equal(await page.getByText(/check its receipt/i).count(), 0);

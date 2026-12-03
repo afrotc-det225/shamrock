@@ -16,13 +16,12 @@ import "@fontsource/libre-franklin/latin-500.css";
 import "@fontsource/libre-franklin/latin-600.css";
 import "@fontsource/libre-franklin/latin-700.css";
 import "@fontsource/barlow-condensed/latin-600.css";
-import Brand from "./Brand";
 import LoginScreen from "./LoginScreen";
 import AccountSettings from "./AccountSettings";
-import {workspaceFromUrl, pageFromUrl, writePageUrl, rememberSignInPage, restoreSignInPage} from "./page-url";
+import {workspaceFromUrl, pageFromUrl, writePageUrl, restoreSignInPage} from "./page-url";
 import WorkspaceShell, {PageLink} from "./WorkspaceShell";
 import { ViewAsSelector, ViewAsAccount, viewAsStatus } from "./ViewAs";
-import "./style.css";
+import {PageSkeleton} from "./LoadingSkeleton";
 const profileFor = page => page === "Cadets" ? cadetBrowseProfile() : ({
   Leadership:"leadership", Attendance:"attendance", Excusals:"excusals",
   "Semester planning":"semester", Overview:"overview", Events:"events",
@@ -41,10 +40,14 @@ function App() {
     [sessionInfo, setSessionInfo] = useState(null),
     [readOutage, setReadOutage] = useState(null),
     [sync, setSync] = useState("");
+  const [accountIntent, setAccountIntent] = useState(() => {
+    const query = new URL(location.href).searchParams;
+    return query.get("password") === "setup" ? "password" : query.has("account") ? "account" : null;
+  });
   const [routeFamily, setRouteFamily] = useState(workspaceFromUrl);
   const [destination, setDestination] = useState(null);
   const [preview, setPreview] = useState(null);
-  const [readProgress, setReadProgress] = useState({stage: "Checking access"});
+  const [readProgress, setReadProgress] = useState(null);
   const pendingAbort = useRef(null);
   const pendingActions = useRef(0);
   const readIntent = useRef(0);
@@ -103,7 +106,7 @@ function App() {
       throw Object.assign(new Error("A newer view is loading."), {code:"SUPERSEDED"});
     const controller = new AbortController();
     pendingAbort.current = controller;
-    setReadProgress({stage: "Checking access"});
+    setReadProgress({stage: "Preparing records"});
     profile ||= profileFor(live.current.page);
     const task = api("/state", undefined, {profile, signal: controller.signal, onProgress: value => {
       if (!controller.signal.aborted && pendingAbort.current === controller) setReadProgress(value);
@@ -198,9 +201,11 @@ function App() {
           if (e.code === "SUPERSEDED") { schedule(); return; }
           if (e.recordReadUnavailable) { schedule(); return; }
           failures = Math.min(failures + 1, 3);
-          if (e.code === "SIGN_IN_REQUIRED" || e.status === 403) {
+          if (e.code === "SIGN_IN_REQUIRED") requireSignIn();
+          else if (e.status === 403) {
             setData(null);
-            if (!current.preview) requireSignIn();
+            setErrorSource("read");
+            setError(e.message);
           } else setSync("Updates interrupted. Retrying automatically.");
         }
       }
@@ -336,13 +341,11 @@ function App() {
   const access = data?.snapshot?.access || data?.manifest?.access;
   const scoped = access && !access.capabilities.fullSnapshot;
   const browseReady = page === "Cadets" ? ["cadets","cadet-details"].includes(data?.browse?.profile) : data?.browse?.profile === profileFor(page);
-  const visiblePages = blockedPreview || (sessionInfo?.hosted && !access) ? [] : leadershipPages(!scoped, preview);
+  const visiblePages = blockedPreview || !sessionInfo || (sessionInfo.hosted && !access) ? [] : leadershipPages(!scoped, preview);
   const navigationPage = destination?.page ?? page;
   const common = { ...data, propose, busy, readOnly: !!preview && !data?.meta.delegatedEdits, notify: setNotice, refresh: reload, run };
   useEffect(() => {
-    if (!signIn) return;
-    document.title = "Sign in · SHAMROCK";
-
+    if (signIn) document.title = "Sign in · SHAMROCK";
   }, [signIn]);
   if (signIn) {
     const code = new URLSearchParams(location.search).get("signin");
@@ -369,20 +372,19 @@ function App() {
     return <LoginScreen message={message}/>;
   }
 
+  const accountSettings = sessionInfo?.hosted && !preview
+    ? <AccountSettings intent={accountIntent} onIntentHandled={() => setAccountIntent(null)}/>
+    : null;
   let outageScreen = null;
   if(sessionInfo && (routeFamily==="cadet" ||
     !preview && (sessionInfo.schoolLogin || sessionInfo.cadetWorkspace && routeFamily!=="leadership")))
-    return <CadetWorkspace session={{...sessionInfo,viewAs:preview}}/>;
+    return <CadetWorkspace session={{...sessionInfo,viewAs:preview}} accountSettings={accountSettings} requireSignIn={requireSignIn}/>;
   if (sessionInfo && readOutage) {
     const retryTime = new Intl.DateTimeFormat(undefined, {
       hour:"2-digit", hourCycle:"h23", minute:"2-digit", timeZoneName:"short",
     }).format(new Date(readOutage.retryAt));
-    outageScreen = <div className="login records-unavailable">
-      <section className="login-brand"><Brand /></section>
-      <main className="login-form">
-        <span className="session-confirmed">Signed in securely</span>
-        <h1>You're signed in</h1>
-        <p role="status">Cadet records are temporarily unavailable.</p>
+    outageScreen = <section className="records-unavailable">
+        <h1>Records unavailable</h1>
         <p>{readOutage.limited
           ? `The database has reached its daily allowance. We'll check again after ${retryTime}.`
           : `SHAMROCK could not load cadet records. We'll try again after ${retryTime}. You can stay on this page.`}</p>
@@ -394,16 +396,18 @@ function App() {
             onClick={() => run(() => reload(true))}>Retry records</button>
           <button disabled={busy} onClick={() => run(logout)}>Sign out</button>
         </div>
-      </main>
-    </div>;
+    </section>;
   }
 
   return (
-    <>
-    <div hidden={!!outageScreen} inert={outageScreen ? true : undefined}>
     <EditorSuspended.Provider value={!!outageScreen}>
     <EditorError.Provider value={error}>
-      <WorkspaceShell fullWing={access?.capabilities.fullSnapshot} session={sessionInfo} preview={preview} tabTitle={outageScreen ? "Records unavailable" : navigationPage === "History" ? "Attendance history" : navigationPage} pages={visiblePages} page={navigationPage === "History" ? "Attendance" : navigationPage} navigate={navigate} account={<>
+      <WorkspaceShell fullWing={access?.capabilities.fullSnapshot} session={sessionInfo} preview={preview}
+        navigationPending={!sessionInfo || sessionInfo.hosted && !data && !error && !blockedPreview}
+        accountSettings={data && !outageScreen ? accountSettings : null}
+        tabTitle={outageScreen ? "Records unavailable" : !sessionInfo ? "" : navigationPage === "History" ? "Attendance history" : navigationPage}
+        pages={visiblePages} page={!sessionInfo ? "" : navigationPage === "History" ? "Attendance" : navigationPage}
+        navigate={navigate} account={sessionInfo && <>
       {preview && <ViewAsAccount busy={busy} onExit={() => viewAs(null)} />}
             {!preview && !scoped && data?.meta.viewAsEnabled &&
               <ViewAsSelector people={data.snapshot?.people ?? (["cadets","leadership","cadet-details","semester"].includes(data.browse?.profile) ? data.list.people : null)} onSelect={viewAs} busy={busy} />}
@@ -425,7 +429,7 @@ function App() {
                 </button>
               )}
             </p>
-      </>} drawer={proposal && (
+      </>} drawer={!outageScreen && proposal && (
           <Drawer modal title="Review change" onClose={() => setProposal(null)}>
             <div className="fields">
               <h3>{proposal.summary.title}</h3>
@@ -470,6 +474,8 @@ function App() {
           </Drawer>
         )}>
 
+            {outageScreen || <>
+
             {sync && (
               <small className="sync-status" role="status">
                 {sync}
@@ -486,29 +492,15 @@ function App() {
                 {notice}
               </div>
             )}
-            {destination && data && <span role="status" className="page-transfer">Opening {destination.page}…</span>}
-            <div inert={destination && data ? true : undefined} aria-busy={!!destination}>
+            </>}
+            {!outageScreen && destination && data && <span role="status" className="page-transfer">Opening {destination.page}…</span>}
+            <div hidden={!!outageScreen} inert={outageScreen || destination && data ? true : undefined} aria-busy={!!destination}>
             {blockedPreview ? <div><p>{viewAsStatus[preview.status] || "This account cannot be previewed."}</p>
               {preview.status === "starting" && <button disabled={busy} onClick={()=>viewAs({personId:preview.personId})}>Retry view</button>}</div> : !data || (!data.snapshot && !browseReady && !["History", "Assistant", "System"].includes(page) && !(page === "Events" && data.eventsList)) ? (
-              <section className="loading-panel" aria-busy={!error}>
-                {error ? (
-                  <button
-                    onClick={() =>
-                      run(() => { bootstrap.current = null; return reload(true); })
-                    }
-                  >
-                    Retry connection
-                  </button>
-                ) : (
-                  <>
-                    <h1 className="page-title">{page}</h1>
-                    <div className="loading-status"><span role="status">{readProgress.stage}…</span>
-                      <button onClick={cancelRead}>Cancel</button></div>
-                    {readProgress.total && <progress aria-label="Record groups loaded" value={readProgress.completed} max={readProgress.total} />}
-                    <div className="loading-table" aria-hidden="true">{Array.from({length:6},(_,i)=><div key={i}><i/><i/><i/></div>)}</div>
-                  </>
-                )}
-              </section>
+              error ? <button onClick={() =>
+                run(() => { bootstrap.current = null; return reload(true); })
+              }>Retry connection</button> : <PageSkeleton page={sessionInfo ? page : null}
+                progress={readProgress} onCancel={pendingAbort.current ? cancelRead : undefined}/>
             ) : (
               <React.Fragment key={preview?.entryAuditId || "own-account"}>
                 {!scoped && page === "Events" && <Events {...common} />}{" "}
@@ -541,9 +533,6 @@ function App() {
       </WorkspaceShell>
     </EditorError.Provider>
     </EditorSuspended.Provider>
-    </div>
-    {outageScreen}
-    </>
   );
 }
 function displayTarget(target, s) {
@@ -599,4 +588,4 @@ function displayValue(value, s, key) {
   return String(value);
 }
 restoreSignInPage();
-createRoot(document.getElementById("root")).render(<><App /><AccountSettings /></>);
+createRoot(document.getElementById("root")).render(<App />);

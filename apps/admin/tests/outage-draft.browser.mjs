@@ -49,11 +49,12 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('dialog:modal').waitFor();
   await page.getByRole('button', { name: 'Review change', exact: true }).click();
-  await page.getByText("You're signed in", { exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Records unavailable", exact: true }).waitFor();
   await page.screenshot({ path: '/tmp/shamrock-outage-draft-paused.png', animations: 'disabled' });
   assert.equal(await page.getByRole('dialog').count(), 0, 'outage removes the draft dialog from the accessibility tree');
   assert.equal(await page.locator('dialog:modal').count(), 0, 'outage closes the top-layer modal without unmounting its draft');
   assert.equal(await page.getByRole('navigation').count(), 0);
+  assert.equal(await page.locator('.login').count(), 0, 'outages stay in the workspace');
   assert.equal(await page.getByRole('textbox').count(), 0, 'no accessible writable fields during outage');
   assert.equal(await page.getByRole('combobox').count(), 0);
   assert.equal(await page.getByRole('button', { name: 'Review change', exact: true }).count(), 0);
@@ -80,7 +81,7 @@ try {
     fields: [...form.elements].map(e => ({ tag: e.tagName, type: e.type, value: e.value, checked: e.checked })) }));
   assert.equal(recovered.same, true);
   assert.deepEqual(recovered.fields, draft, 'every original form value and checkbox survives recovery');
-  assert.equal(await page.getByText("You're signed in", { exact: true }).count(), 0);
+  assert.equal(await page.getByRole("heading", { name: "Records unavailable", exact: true }).count(), 0);
   await page.screenshot({ path: '/tmp/shamrock-outage-draft-recovered.png', animations: 'disabled' });
   await page.getByRole('button', { name: 'Review change', exact: true }).click();
   await page.getByRole('button', { name: 'Apply change', exact: true }).waitFor();

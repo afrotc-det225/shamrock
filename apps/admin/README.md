@@ -131,6 +131,7 @@ npm test --prefix apps/admin
 # Install a test browser once if needed:
 npm exec --prefix apps/admin -- playwright install chromium
 npm run test:browser --prefix apps/admin
+node apps/admin/tests/startup.browser.mjs
 npm run build
 git diff --check
 ```

@@ -1207,15 +1207,6 @@ html:has(dialog:modal) {
 .view-as-people small { color: var(--muted); }
 
 
-.loading-panel h1 { margin: 0 0 24px; }
-.loading-status { display: flex; align-items: center; justify-content: space-between; gap: 16px; color: var(--muted); font-size: 14px; }
-.loading-panel progress { width: 100%; height: 4px; margin: 18px 0; accent-color: var(--gold); }
-.loading-table { margin-top: 22px; border: 1px solid var(--line); }
-.loading-table > div { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 28px; padding: 23px 18px; border-bottom: 1px solid var(--line); }
-.loading-table > div:last-child { border-bottom: 0; }
-.loading-table i { display: block; height: 12px; border-radius: 3px; background: #e9eef3; animation: loading-breathe 1.8s ease-in-out infinite; }
-@keyframes loading-breathe { 50% { opacity: .45; } }
-@media (prefers-reduced-motion: reduce) { .loading-table i { animation: none; } }
 .editor-loading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 14px; margin-bottom: 16px; background: #edf2f7; color: var(--navy); font-size: 13px; }
 @media (max-width: 640px) {
   .sidebar { display: grid; grid-template-columns: minmax(0, 1fr) clamp(80px, calc(100vw - 220px), 160px); gap: 8px; }
@@ -1227,10 +1218,9 @@ html:has(dialog:modal) {
 }
 
 /* Authentication remains usable while operational records are unavailable. */
-.records-unavailable .login-form { max-width: 620px; }
-.session-confirmed { color: var(--green, #176344); font-size: .78rem; font-weight: 600; letter-spacing: .04em; }
+.records-unavailable { max-width: 620px; }
 .outage-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
-.records-unavailable .login-form > p { line-height: 1.6; }
+.records-unavailable > p { line-height: 1.6; }
 
 /* Squadron hue identifies the formation; steps in lightness distinguish its flights. */
 .roster-tag {
@@ -1450,10 +1440,6 @@ h1.page-title {position:absolute;width:1px;height:1px;margin:0;padding:0;overflo
 
 .sidebar .workspace-page-link { display: inline-flex; align-items: center; text-decoration: none; }
 
-.pending-rows { padding: .3rem .8rem; }
-.pending-rows > div { display: grid; grid-template-columns: 2fr 1fr 1fr; align-items: center; gap: 6%; height: 2rem; border-bottom: 1px solid var(--line); }
-.pending-rows i { height: .42rem; border-radius: .2rem; background: #e5ebe9; }
-.pending-rows i:first-child { width: 76%; }
 
 /* The sticky box starts at its pinned position; the inset belongs inside it. */
 @media (min-width: 641px) {
@@ -1671,7 +1657,7 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .chat-main {min-width:0}
 .app:has(.chat-workspace) {height:100dvh;min-height:0}
 .workspace:has(.chat-workspace) main {height:100%;display:flex;flex-direction:column}
-.workspace main > div:has(.chat-workspace),.assistant-page:has(.chat-workspace) {display:flex;flex-direction:column;min-height:0;flex:1}
+.workspace main > div:not([hidden]):has(.chat-workspace),.assistant-page:has(.chat-workspace) {display:flex;flex-direction:column;min-height:0;flex:1}
 .chat-workspace {display:flex;flex:1;min-height:0}
 .chat-main {display:flex;flex-direction:column;width:100%;max-width:48rem;margin-inline:auto;min-height:0;gap:.6rem}
 .chat-main .conversation {flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}

@@ -26,7 +26,7 @@ try {
  await page.goto(`http://127.0.0.1:${server.address().port}/`);
  await page.getByRole('button',{name:'Add event',exact:true}).waitFor({timeout:10000});
  await page.clock.fastForward(61000);
- await page.getByRole('heading',{name:"You're signed in",exact:true}).waitFor({timeout:10000});
+ await page.getByRole('heading',{name:"Records unavailable",exact:true}).waitFor({timeout:10000});
  assert.equal(await page.getByRole('navigation').count(),0);
  assert.equal(await page.getByRole('button',{name:'Add event',exact:true}).count(),0);
  assert(await page.getByRole('button',{name:'Retry records',exact:true}).isDisabled());
@@ -45,7 +45,7 @@ try {
  await page.route('**/api/session',async route=>{sessions++;await route.continue();});
  await page.route('**/api/state*',async route=>{initialReads++;if(!unavailable)return route.continue();await route.fulfill({status:503,headers:{'Retry-After':'60'},json:{error:{code:'SERVICE_LIMIT_REACHED',message:'Daily allowance exhausted.'}}});});
  await page.reload();
- await page.getByRole('heading',{name:"You're signed in",exact:true}).waitFor({timeout:10000});
+ await page.getByRole('heading',{name:"Records unavailable",exact:true}).waitFor({timeout:10000});
  assert.equal(sessions,1);assert.equal(initialReads,1);
  assert.equal(await page.getByRole('navigation').count(),0);
  await page.screenshot({path:'/tmp/shamrock-records-unavailable-mobile.png',animations:'disabled'});
@@ -57,7 +57,7 @@ try {
  assert.equal(initialReads,2,'one record recovery request');
  // Sign out uses the independent session even if no operational records ever load.
  unavailable=true;await page.reload();
- await page.getByRole('heading',{name:"You're signed in",exact:true}).waitFor({timeout:10000});
+ await page.getByRole('heading',{name:"Records unavailable",exact:true}).waitFor({timeout:10000});
  let signouts=0;
  await page.route('**/auth/logout',async route=>{signouts++;assert(route.request().headers()['x-shamrock-csrf']);
    await page.unroute('**/api/session');

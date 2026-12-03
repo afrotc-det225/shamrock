@@ -1,3 +1,4 @@
+import {SkeletonStatus, SkeletonTable} from "./LoadingSkeleton";
 import {EventApproval} from "./EventApproval";
 import { MaintenanceProposal } from "./MaintenanceProposal";
 import React, { useLayoutEffect, useEffect, useRef, useState } from "react";
@@ -111,7 +112,7 @@ function AdministratorList({lookup,cohort}){
     return ()=>controller.abort();
   },[attempt,endpoint,cohort]);
   if(error)return <p role="alert">{error} <button onClick={()=>{setError("");retry(i=>i+1);}}>Retry</button></p>;
-  if(!rows)return <p role="status">Checking current records…</p>;
+  if(!rows)return <SkeletonStatus label="Checking current records"><SkeletonTable columns={2} rows={3}/></SkeletonStatus>;
   if(lookup || cohort)return rows.rows.length ? <ul>{rows.rows.map((row,i)=><li key={i}>{row}</li>)}</ul> : <p>No matching cadets were found.</p>;
   const workbook=rows.workbook;
   const checked=workbook && new Date(workbook.checkedAt);
@@ -247,7 +248,7 @@ function AssistantWorkspace({ meta }) {
       setMessages(messages);setText(draft=>draft || question);setError(e.message);
     }finally{inFlight.current=false;setBusy(false);}
   }
-  const historyNotice=historyState==="loading" ? <small role="status">Loading recent chats…</small> :
+  const historyNotice=historyState==="loading" ? <SkeletonStatus label="Loading recent chats"><div className="skeleton-chat-history"><i className="skeleton-block"/><i className="skeleton-block"/><i className="skeleton-block"/></div></SkeletonStatus> :
     historyState==="failed" ? <button type="button" onClick={()=>retryHistory(n=>n+1)}>Retry loading recent chats</button> :
     !chats.length ? <small>No conversations yet.</small> : null;
   const groups=new Map();

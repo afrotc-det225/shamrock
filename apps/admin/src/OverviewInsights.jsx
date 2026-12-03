@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { LoadingRows } from "./components";
+import {SkeletonMetrics, SkeletonPlots, SkeletonStatus} from "./LoadingSkeleton";
 import { api } from "./api";
 import BirthdayAgenda from "./BirthdayAgenda";
 import { WingCharts, percent, archivedComparisons } from "./WingCharts";
@@ -28,7 +28,7 @@ function AttendanceSummary({dashboard, history, error, retry}) {
       <AttendanceRate label="Overall" value={dashboard.averageOverall} history={history} metric="overall"/>
       <AttendanceRate label="LLAB" value={dashboard.averageLlab} history={history} metric="llab"/>
     </dl> : error ? <p role="alert">{error} <button onClick={retry}>Retry</button></p>
-      : <LoadingRows label="Loading Wing attendance" rows={2}/>}
+      : <SkeletonStatus label="Loading Wing attendance"><SkeletonMetrics/></SkeletonStatus>}
   </section>;
 }
 
@@ -112,7 +112,7 @@ export default function OverviewInsights({
         calendar={calendar}
         now={reportingTime || Date.now()}
       />
-      {d && (
+      {d ? (
         <WingCharts
           key={context}
           dashboard={d}
@@ -122,7 +122,7 @@ export default function OverviewInsights({
           history={compiled?.history || []}
           awaitingHistory={compiled?.awaitingHistory}
         />
-      )}
+      ) : !error && <SkeletonStatus label="Loading Wing charts" className="skeleton-plots"><SkeletonPlots/></SkeletonStatus>}
     </div>
   );
 }
