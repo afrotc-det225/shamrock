@@ -70,7 +70,7 @@ Missing supplemental configuration, or `{enabled:false}`, explicitly retains Mai
 
 ## Private state and initial binding
 
-The `stateFileId` is an existing owner-only JSON file, bounded to 5 MiB. It contains `version: 1`, `environment: 'staging'`, the generation, a `baselines` entry and a `drafts` array for each of `directory`, `leadership` and `attendance`. Baselines hold the last verified stable-key values and field/domain versions. Frozen drafts retain their original target, value and base version. This information belongs only in private operations storage, never hidden user-facing tabs.
+The `stateFileId` is an existing owner-only JSON file, bounded to 12 MiB to retain both the verified baseline and a pending full-roster publication before writing to Sheets. Ordinary provider responses retain their 5 MiB limit. It contains `version: 1`, `environment: 'staging'`, the generation, a `baselines` entry and a `drafts` array for each of `directory`, `leadership` and `attendance`. Baselines hold the last verified stable-key values and field/domain versions. Frozen drafts retain their original target, value and base version. This information belongs only in private operations storage, never hidden user-facing tabs.
 
 Full mode adds `supplemental: {dashboardRevision, baselines: {blue, gold}, drafts: {blue, gold}}`. Initialize both queue baselines through explicit empty-table or reviewed fictional-reset binding. Decision versions come from the actual request; they are independent of attendance pair versions. The Dashboard revision tracks the coherent reporting snapshot, and current queues use each request's recorded flight/squadron, rather than a cadet's later assignment.
 

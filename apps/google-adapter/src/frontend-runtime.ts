@@ -67,7 +67,9 @@ export interface FrontendSupplementalPlans {
   dashboard: DashboardPublicationPlan;
   excusals: Record<SquadronQueue, FrontendPublicationPlan>;
 }
-const MAX_STATE_BYTES = 5 * 1024 * 1024;
+const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
+// A retained publication includes both the verified baseline and all pending Sheet plans.
+const MAX_STATE_BYTES = 12 * 1024 * 1024;
 const MAX_GOOGLE_BYTES = 1_800_000;
 const MAX_BATCH_REQUESTS = 1000;
 const LEASE_RESERVE_SECONDS = 45;
@@ -395,7 +397,7 @@ export function consumeFrontendRefresh(runtime: FrontendRefreshPorts): { status:
       }
       const response = runtime.transport.send(buildSignedFrontendRequest(action, { workerId: runtime.workerId, principalId: runtime.principalId, claim, closedWindow: window }, runtime.config, runtime.signer, runtime.nowSeconds()));
       if (response.status !== 200) fail('frontend_delivery', `The frontend ${action} request did not complete (HTTP ${response.status}). Retained work needs review.`);
-      if (typeof response.body !== 'string' || bytes(response.body) > MAX_STATE_BYTES) fail('frontend_contract', 'The frontend response exceeds its reviewed bound.');
+      if (typeof response.body !== 'string' || bytes(response.body) > MAX_RESPONSE_BYTES) fail('frontend_contract', 'The frontend response exceeds its reviewed bound.');
       try { return record(JSON.parse(response.body)); } catch { return fail('frontend_contract', 'The frontend response is invalid.'); }
     };
     let claim = runtime.claimStore.load();
@@ -664,7 +666,7 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
   };
   const now = services.nowSeconds ?? (() => Math.floor(Date.now() / 1000));
   const account = () => services.Session.getEffectiveUser().getEmail().trim().toLowerCase();
-  function api(url: string, body?: unknown, patch = false, max = MAX_STATE_BYTES): Record<string, any> {
+  function api(url: string, body?: unknown, patch = false, max = MAX_RESPONSE_BYTES): Record<string, any> {
     const token = services.ScriptApp.getOAuthToken(); if (!token) fail('frontend_google_auth', 'Authorize the automation account.');
     const payload = body === undefined ? undefined : JSON.stringify(body);
     if (payload && bytes(payload) > max) fail('frontend_capacity', 'The bounded Google request is too large.');
@@ -756,7 +758,7 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
       || properties.getProperty(FRONTEND_PROPERTIES.config) !== null) fail('closed_publication', 'The private input and access fences must already be closed.');
     const privateJson = (id: string) => {
       const file = inspectFile(fileId(id), owner);
-      if (file.mimeType !== 'application/json' || Number(file.size) > MAX_STATE_BYTES) fail('closed_publication', 'A bound private JSON checkpoint is required.');
+      if (file.mimeType !== 'application/json' || Number(file.size) > MAX_RESPONSE_BYTES) fail('closed_publication', 'A bound private JSON checkpoint is required.');
       return api(`${driveUrl(id)}?alt=media`);
     };
     const root = privateJson(fileId(properties.getProperty(CONFIG_FILE_ID_PROPERTY)));
@@ -794,7 +796,7 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
       consumeFrontendResume({ request: config.resumeRequest, properties, lock: services.LockService.getScriptLock(), readStateSha256() {
         const info = inspectFile(config.stateFileId, host.expectedAutomationEmail);
         if (info.mimeType !== 'application/json' || Number(info.size) > MAX_STATE_BYTES) fail('frontend_state', 'A private bounded checkpoint is required for resume.');
-        const state = api(`${driveUrl(config.stateFileId)}?alt=media`);
+        const state = api(`${driveUrl(config.stateFileId)}?alt=media`, undefined, false, MAX_STATE_BYTES);
         validState(state as FrontendPublicationState, config.generation, config.environment);
         return signer.sha256(canonical(state));
       } });
@@ -1073,8 +1075,8 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
     const checkpoint = createPrivateCheckpoint<FrontendPublicationState>({
       version() { const info = inspectFile(config.stateFileId, host.expectedAutomationEmail);
         if (Number(info.size) > MAX_STATE_BYTES) fail('frontend_state', 'The private state file exceeds its bound.'); return String(info.version); },
-      read: () => api(`${driveUrl(config.stateFileId)}?alt=media`),
-      write(value) { const updated = api(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(config.stateFileId)}?uploadType=media&fields=id,version`, value, true);
+      read: () => api(`${driveUrl(config.stateFileId)}?alt=media`, undefined, false, MAX_STATE_BYTES),
+      write(value) { const updated = api(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(config.stateFileId)}?uploadType=media&fields=id,version`, value, true, MAX_STATE_BYTES);
         if (updated.id !== config.stateFileId || !updated.version) fail('frontend_state', 'Private state persistence was not acknowledged.'); },
       validate: value => validState(value as FrontendPublicationState, host.generation, host.environment), digest: value => signer.sha256(canonical(value)),
     });
