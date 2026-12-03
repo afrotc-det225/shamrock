@@ -30,6 +30,8 @@ export interface FrontendPublicationRow {
   /** Frozen catalog revision for each editable attendance event column. */
   eventVersions?: Record<string, number>;
   readonlyHeaders?: string[];
+  /** New reporting cells stay blank and protected until their first resolved value. */
+  withheldHeaders?: string[];
   commandBindings?: Record<string, FrontendEditBinding>;
 }
 export interface FrontendEditBinding {
@@ -387,9 +389,20 @@ export function planFrontendPublication(input: FrontendPublicationInput): Fronte
       const column = columns.get(header)!, serverValue = server.values[header], existingField = current.headers.includes(header);
       const canEdit = column.editable && !readonlyHeaders.includes(header);
       const draft = drafts.get(cellKey(key, header));
+      const withheld = base?.withheldHeaders?.includes(header) ?? false;
+      if (withheld && (base?.values[header] !== null || !blank(finalRows[index][header]) || draft))
+        fail('A protected blank awaiting reporting review has changed.');
       if (holds.has(cellKey(key, header))) {
-        if (!base || !existingField) fail('A new unresolved reporting cell cannot be initialized as an authoritative value.');
         diagnostics.push({ code: 'reporting-review', key, header });
+        if (!base || !existingField || withheld) {
+          if (table.kind !== 'attendance' || draft || !blank(finalRows[index][header])) fail('A new reporting hold requires a blank attendance cell.');
+          (next.withheldHeaders ??= []).push(header);
+          next.values[header] = null;
+          if (column.editable) next.versions[header] = server.versions[header];
+          if (header.startsWith('event:')) next.eventVersions![header] = server.eventVersions![header];
+          delete next.commandBindings![header];
+          continue;
+        }
         if (canEdit && (!equal(local![header], base.values[header]) || draft)) retainedDrafts.push(clone(draft ?? { key, header, value: local![header], baseVersion: base.versions[header], ...(header.startsWith('event:') ? { expectedEventVersion: base.eventVersions![header] } : {}), ...(base.commandBindings?.[header] ? { command: base.commandBindings[header] } : {}) }));
         next.values[header] = base?.values[header] ?? null;
         if (column.editable) next.versions[header] = base?.versions[header] ?? server.versions[header];
@@ -398,7 +411,7 @@ export function planFrontendPublication(input: FrontendPublicationInput): Fronte
         continue;
       }
       if (base && existingField) {
-        if (column.editable && (server.versions[header] < base.versions[header] || (!base.retired && server.versions[header] === base.versions[header] && !equal(serverValue, base.values[header])))) fail('Server field value/version is inconsistent with the last published base.');
+        if (column.editable && (server.versions[header] < base.versions[header] || (!base.retired && !withheld && server.versions[header] === base.versions[header] && !equal(serverValue, base.values[header])))) fail('Server field value/version is inconsistent with the last published base.');
         if (header.startsWith('event:') && (server.eventVersions![header] < base.eventVersions![header]
           || (previousRetirements.has(header) && !Object.hasOwn(table.inactiveEventVersions ?? {}, header)
             && server.eventVersions![header] === base.eventVersions![header]))) fail('Event catalog version is stale.');

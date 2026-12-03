@@ -308,6 +308,21 @@ test('review holds preserve existing values and percentages instead of publishin
   assert.equal(plan.diagnostics[0].code, 'reporting-review'); assert.equal(entered(plan.expectedAfter.rows[0][1]), 'A');
 });
 
+test('a new cadet can appear while a disputed attendance cell stays blank and locked until resolution',()=>{
+  const input=attendanceInput(1), extra=structuredClone(input.table.rows[0]), header='event:event-0';
+  extra.key='new-cadet';extra.values.person_id=extra.key;extra.values[header]='R';input.table.rows.push(extra);
+  input.table.holds=[{key:extra.key,header,reason:'review'}];
+  const plan=planFrontendPublication(input),row=plan.nextBaseline.rows.find(r=>r.key===extra.key);
+  assert.equal(row.values[header],null);assert.deepEqual(row.withheldHeaders,[header]);
+  assert.equal(row.commandBindings[header],undefined);assert.equal(plan.complete,false);
+  input.current=apply(input.current,plan.requests);input.baseline=plan.nextBaseline;
+  assert.equal(planFrontendPublication(input).changedCells,0);
+  input.table.holds=[];extra.values[header]='E';
+  const resolved=planFrontendPublication(input),fresh=resolved.nextBaseline.rows.find(r=>r.key===extra.key);
+  assert.equal(fresh.values[header],'E');assert.equal(fresh.withheldHeaders,undefined);
+  assert(verifyFrontendPublicationReadback(resolved,apply(input.current,resolved.requests)));
+});
+
 test('stale revisions, rebound identity, formula cells, noneditable tampering and lost fence fail before any writes', () => {
   for (const mutate of [x => x.editFenceVerified = false, x => x.generation = 2, x => x.revision.operations = 0,
     x => x.current.rows[0][3].userEnteredValue.stringValue = 'unknown-person',

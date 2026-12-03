@@ -183,3 +183,5 @@ configuration. A normal refresh cannot substitute for either effect.
    all four Forms are closed, and the permission receipt is still pending.
    Remove the temporary window object from the root configuration and verify the
    ordinary pause settings. Leave the central staging command gate closed.
+
+When a new attendance row or event has an unresolved reporting cell, publication leaves that cell blank and protected. Existing held values retain their published baseline. A resolved projection can release the protected blank without an operator copying attendance.

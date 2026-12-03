@@ -213,7 +213,7 @@ export function frontendRowLocks(kind: Kind | 'excusal', table: FrontendTableRea
     if (!id(key) || !row || seen.has(key)) fail('frontend_state', 'Frontend row identity differs from the private published policy.');
     seen.add(key);
     if (kind === 'leadership' && !Array.isArray(row.readonlyHeaders)) fail('frontend_state', 'Leadership requires an explicit per-contact field ownership policy.');
-    const headers = row.readonlyHeaders ?? [];
+    const headers = [...new Set([...(row.readonlyHeaders ?? []), ...(row.withheldHeaders ?? [])])];
     if (!Array.isArray(headers) || new Set(headers).size !== headers.length || headers.some(h => !table.headers.includes(h))) fail('frontend_state', 'The published field ownership policy is invalid.');
     return { rowIndex: index + 2, headers: [...headers] };
   }).filter(row => row.headers.length > 0);
