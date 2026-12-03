@@ -75,24 +75,34 @@
 .org-contact dt {font-size:.8rem;font-weight:600;color:#526479}
 .org-contact dd {margin:.15rem 0 0;overflow-wrap:anywhere}
 .org-contact a {color:var(--navy);text-underline-offset:.15em}
-@container (min-width:42rem) {
+@container (width > 42rem) {
   .org-canvas > .org-fork[data-tier="1"] {max-width:var(--ideal-fork-width);margin-inline:auto}
   .org-canvas .org-fork[data-tier="1"] {display:grid;grid-template-columns:var(--branches)}
   .org-fork[data-tier="1"]:not(:has(> .org-column)) > li {display:grid;grid-row:span 2;grid-template-columns:minmax(0,1fr);grid-template-rows:subgrid}
   .org-fork[data-tier="1"] > li > .org-fork[data-tier="2"] {
     width:var(--reports-width,100%);margin-inline-start:var(--reports-start,0%);
   }
-  .org-fork[data-tier="1"] > li > .org-fork[data-tier="2"]::before {left:var(--reports-parent,50%)}
-  /* Extend the child rail to the parent stem, including single-child forks. */
-  .org-fork[data-tier="1"] > li > .org-fork[data-tier="2"]::after {
-    content:"";position:absolute;top:var(--stem);left:min(50%,var(--reports-parent,50%));
-    right:min(50%,calc(100% - var(--reports-parent,50%)));border-top:1.5px solid var(--line);pointer-events:none;
+  /* Draw the whole rail once, from the outermost attachment on either side. */
+  .org-fork[data-tier] {--parent-anchor:50%}
+  .org-fork[data-tier="2"] {--parent-anchor:var(--reports-parent,50%)}
+  .org-fork[data-tier]::before {left:var(--parent-anchor)}
+  .org-fork[data-tier]::after {
+    content:"";position:absolute;top:var(--stem);left:min(var(--first-anchor),var(--parent-anchor));
+    right:calc(100% - max(var(--last-anchor),var(--parent-anchor)));border-top:1.5px solid var(--line);pointer-events:none;
   }
+  .org-fork[data-tier] > li::before {display:none}
+  .org-fork[data-tier] > li::after {border-top:0}
   .org-fork[data-tier="1"] > li > .org-post {display:flex;flex-direction:column}
-  .org-fork[data-tier="1"] > li:has(> ul) > .org-post::after {content:"";flex:1;align-self:center;border-left:1.5px solid var(--line)}
+  /* One stroke from the card through the shared row to the reporting rail. */
+  .org-fork[data-tier="1"] > li:has(> .org-fork) > .org-post::after {
+    content:"";position:relative;left:50%;align-self:flex-start;flex:1;
+    margin-bottom:calc(-1 * var(--stem));border-left:1.5px solid var(--line);
+  }
+  .org-fork[data-tier="1"] > li > .org-fork[data-tier="2"]::before {display:none}
 }
 @container (max-width:65rem) {
-  .org-canvas[data-full="true"] .org-fork[data-tier="2"] {display:none}
+  .org-canvas[data-full="true"] .org-fork[data-tier="2"],
+  .org-canvas[data-full="true"] .org-fork[data-tier="1"] > li > .org-post::after {display:none}
 }
 @container (max-width:42rem) {
   .org-canvas[data-focus] .org-fork[data-tier="2"],.org-canvas[data-focus="operations-officer"] > .org-fork[data-tier="1"] {display:none}

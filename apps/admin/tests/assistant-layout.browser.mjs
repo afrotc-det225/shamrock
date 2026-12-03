@@ -10,12 +10,15 @@ try {
   for(const width of [1440,900,390]){
     const page=await browser.newPage({viewport:{width,height:850},isMobile:width===390,hasTouch:width===390});
     const threads=new Map();
-    let owner=true,chatReads=0;
+    let administrator=true,chatReads=0;
     let paidCalls=0, failHistory=width===390;
     await page.route("**/api/**",route=>{
       const path=new URL(route.request().url()).pathname;
-      if(path==="/api/session")return route.fulfill({json:{csrf:"fixture",schoolLogin:false}});
-      if(path==="/api/state")return route.fulfill({json:{meta:{hosted:true,assistantAvailable:owner},transport:"paged-v1",manifest:{access:{capabilities:{fullSnapshot:true}}},history:[]}});
+      if(path==="/api/session")return route.fulfill({json:{csrf:"fixture",hosted:true,schoolLogin:false,cadetWorkspace:true,schoolWingAccess:true}});
+      if(path==="/api/navigation")return route.fulfill({json:{personal:{registration:false}}});
+      if(path==="/api/state")return route.fulfill({json:{
+        ...(new URL(route.request().url()).searchParams.get("profile")==="overview" ? {browse:{profile:"overview",tables:{terms:"[]"}}} : {}),
+        meta:{hosted:true,assistantAvailable:administrator},transport:"paged-v1",manifest:{access:{capabilities:{fullSnapshot:true}}},history:[]}});
       if(path==="/api/chat/history"){
         chatReads++;
         if(failHistory){failHistory=false;return route.fulfill({status:503,json:{error:{message:"Try again."}}});}
@@ -34,7 +37,9 @@ try {
       }
       return route.abort();
     });
-    await page.goto((process.env.SHAMROCK_TEST_ORIGIN || "http://127.0.0.1:"+server.address().port)+"/assistant");
+    await page.goto((process.env.SHAMROCK_TEST_ORIGIN || "http://127.0.0.1:"+server.address().port)+"/overview");
+    if(width===390)await page.getByRole("button",{name:"Open navigation"}).click();
+    await page.getByRole("navigation",{name:"Main navigation"}).getByRole("link",{name:"Assistant",exact:true}).click();
     const heading=page.getByRole("heading",{name:"Assistant",exact:true}), input=page.getByLabel("Ask SHAMROCK");
     await input.waitFor();
     const recent=page.getByRole("button",{name:"Recent chats",exact:true});
@@ -112,7 +117,7 @@ try {
       assert(await page.getByRole("button",{name:"Send question"}).isEnabled());
     }
     assert.equal(paidCalls,1);
-    owner=false;
+    administrator=false;
     const priorReads=chatReads;
     await page.goto("http://127.0.0.1:"+server.address().port+"/assistant");
     await page.waitForURL("**/overview");

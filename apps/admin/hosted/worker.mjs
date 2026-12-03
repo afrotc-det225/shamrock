@@ -1,5 +1,5 @@
 import guide from "../README.md";
-const operatorGuide = guide.split("## Operator guide\n")[1].split("## Hosted staging Assistant")[0].trim();
+const operatorGuide = guide.split("## Operator guide\n")[1].split("## Hosted Assistant")[0].trim();
 import records from "../../worker/src/index.ts";
 import { isUnifiedSite, recordsEnvironment, siteOrigin } from "./site.mjs";
 import handler from "./panel-handler.mjs";

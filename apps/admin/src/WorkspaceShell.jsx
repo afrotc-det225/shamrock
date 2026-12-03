@@ -8,7 +8,7 @@ import {api} from "./api";
 import {leadershipPages, personalPages} from "./site-navigation";
 import {pageHref,writePageUrl} from "./page-url";
 
-const navigationOrder = ["Overview","My Flight","My excusals","My attendance","Submit attendance","Events","Attendance","Excusals","Attendance reviews","Cadets","Leadership","My profile","Semester planning","System"];
+const navigationOrder = ["Overview","Assistant","My Flight","My excusals","My attendance","Submit attendance","Events","Attendance","Excusals","Attendance reviews","Cadets","Leadership","My profile","Semester planning","System"];
 
 export function PageLink({workspace, title, navigate, children, className="", ...props}) {
   return <a {...props} className={`workspace-page-link ${className}`} href={pageHref(workspace,title)} onClick={event => {

@@ -323,7 +323,7 @@ export default {
         const {access}=await backend.panelAuthority();
         if (!access.capabilities.fullSnapshot || !available(env,user,preview,access.capabilities))
           throw new PanelError("FORBIDDEN","Assistant access is restricted.",403);
-        const releaseOwner=env.ASSISTANT_OWNER_SUB===user.google_sub;
+        const releaseOwner=env.ENVIRONMENT==="staging" && env.ASSISTANT_OWNER_SUB && env.ASSISTANT_OWNER_SUB===user.google_sub;
         if(testJob && !releaseOwner)throw new PanelError("FORBIDDEN","Website tests and releases require the SHAMROCK owner.",403);
         if(approveWing){
           if(body?.approved!==true)throw new PanelError("INVALID_REQUEST","Review and approve the named account.");

@@ -2,16 +2,17 @@ import {accessEvidence,asksForAdministrators} from "./admin-directory.mjs";
 import {planSchema,rosterVocabulary,runRosterQuery} from "./roster-query.mjs";
 import {reportSources,reportCatalog} from "./operational-reports.mjs";
 import {afrotcContext} from "./afrotc-context.mjs";
-import {isUnifiedSite} from "./site.mjs";
+import {isProductionSite, isUnifiedSite} from "./site.mjs";
 import { areas, patchSourceArea, maintenanceRequest, proposalResult } from "./maintenance.mjs";
 import { PanelError } from "../errors.mjs";
 
 export const model = "gpt-5.4-mini-2026-03-17";
 export function available(env, user, preview, capabilities) {
-  return !preview && env.ENVIRONMENT === "staging" && env.STAGING_DATASET === "real" &&
-    (isUnifiedSite(env) || env.BACKEND_SERVICE_NAME === "shamrock-real-parity") && String(env.GENERATION) === "1" &&
-    Boolean(env.ASSISTANT_KEY && env.ASSISTANT_OWNER_SUB && env.PANEL_DB?.reserveAssistant) &&
-    (env.ASSISTANT_OWNER_SUB === user.google_sub || capabilities?.canViewAs === true);
+  const staging = env.ENVIRONMENT === "staging" && env.STAGING_DATASET === "real" &&
+    String(env.GENERATION) === "1" && (isUnifiedSite(env) || env.BACKEND_SERVICE_NAME === "shamrock-real-parity");
+  const owner = Boolean(env.ASSISTANT_OWNER_SUB && env.ASSISTANT_OWNER_SUB === user.google_sub);
+  return !preview && (isProductionSite(env) || staging) && Boolean(env.ASSISTANT_KEY && env.PANEL_DB?.reserveAssistant) &&
+    (owner || capabilities?.canViewAs === true);
 }
 
 // One shared ledger across both panel hostnames and all sessions. The reservation

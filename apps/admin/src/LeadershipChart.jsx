@@ -95,7 +95,13 @@ function OfficeFork({depth, counts, priority, children}) {
   const tracks=grouped ? `repeat(${columns},minmax(0,1fr))` :
     lanes.map(lane=>`minmax(0,${lane}fr)`).join(" ");
   const bands=depth===1 && !grouped ? reportBands(lanes,counts) : [];
+  // A grouped column connects at the left edge of its rail. Individual
+  // offices connect at the center of their track, including unequal tracks.
+  const totalLanes=lanes.reduce((sum,lane)=>sum+lane,0);
+  const firstAnchor=grouped ? ".3rem" : (50*lanes[0]/totalLanes)+"%";
+  const lastAnchor=grouped ? `calc(${100*(columns-1)/columns}% + .3rem)` : (100-50*lanes.at(-1)/totalLanes)+"%";
   return <ul ref={ref} className="org-fork" data-tier={depth} style={{"--branches":tracks,
+    "--first-anchor":firstAnchor,"--last-anchor":lastAnchor,
     "--ideal-fork-width":weights.reduce((a,b)=>a+b,0)*19+"rem"}}>
     {grouped ? Array.from({length:columns},(_,i)=>{
       const start=Math.floor(i*children.length/columns);

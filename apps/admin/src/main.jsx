@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import {Sparkles} from "lucide-react";
 import {leadershipPages} from "./site-navigation";
 import { api, startSession, label, logout } from "./api";
 import { Drawer, EditorError, EditorSuspended } from "./components";
@@ -20,7 +19,7 @@ import Brand from "./Brand";
 import LoginScreen from "./LoginScreen";
 import AccountSettings from "./AccountSettings";
 import {workspaceFromUrl, pageFromUrl, writePageUrl, rememberSignInPage, restoreSignInPage} from "./page-url";
-import WorkspaceShell, {PageLink} from "./WorkspaceShell";
+import WorkspaceShell from "./WorkspaceShell";
 import { ViewAsSelector, ViewAsAccount, viewAsStatus } from "./ViewAs";
 import "./style.css";
 const profileFor = page => page === "Cadets" ? cadetBrowseProfile() : ({
@@ -338,7 +337,7 @@ function App() {
   const access = data?.snapshot?.access || data?.manifest?.access;
   const scoped = access && !access.capabilities.fullSnapshot;
   const browseReady = page === "Cadets" ? ["cadets","cadet-details"].includes(data?.browse?.profile) : data?.browse?.profile === profileFor(page);
-  const visiblePages = blockedPreview || (sessionInfo?.hosted && !access) ? [] : leadershipPages(!scoped, preview);
+  const visiblePages = blockedPreview || (sessionInfo?.hosted && !access) ? [] : leadershipPages(!scoped, preview, data?.meta.assistantAvailable);
   const navigationPage = destination?.page ?? page;
   const common = { ...data, propose, busy, readOnly: !!preview && !data?.meta.delegatedEdits, notify: setNotice, refresh: reload, run };
   useEffect(() => {
@@ -409,16 +408,6 @@ function App() {
       {preview && <ViewAsAccount busy={busy} onExit={() => viewAs(null)} />}
             {!preview && !scoped && data?.meta.viewAsEnabled &&
               <ViewAsSelector people={data.snapshot?.people ?? (["cadets","leadership","cadet-details","semester"].includes(data.browse?.profile) ? data.list.people : null)} onSelect={viewAs} busy={busy} />}
-            {!preview && !scoped && data?.meta.assistantAvailable && (
-              <PageLink workspace="leadership" title="Assistant" navigate={navigate}
-                className={page === "Assistant" ? "selected" : ""}
-              >
-                <Sparkles size={20} />
-                <span>
-                  Assistant
-                </span>
-              </PageLink>
-            )}
             <p>
               {scoped ? "Flight / Squadron access" : "Administrator"}
               {data?.meta.hosted && (

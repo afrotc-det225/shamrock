@@ -81,7 +81,7 @@ try {
             if(!fork) return {head:head.toJSON()};
             const box=fork.getBoundingClientRect();
             return {head:head.toJSON(),box:box.toJSON(),
-              stem:box.left+parseFloat(getComputedStyle(fork,"::before").left)};
+              stem:head.left+parseFloat(getComputedStyle(branch.querySelector(":scope > .org-post"),"::after").left)};
           }));
         let reused=false;
         for(const [i,row] of rows.entries()){
@@ -98,10 +98,55 @@ try {
         }
         assert(reused,"Fixture includes adjacent short and deep branches");
       }
+      async function assertConnectedRails(){
+        const chart=region.locator(".org-canvas");
+        const png=(await chart.screenshot()).toString("base64");
+        const failures=await chart.evaluate(async(el,image)=>{
+          const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(image),c=>c.charCodeAt(0))],{type:"image/png"}));
+          const canvas=document.createElement("canvas");
+          canvas.width=bitmap.width; canvas.height=bitmap.height;
+          const context=canvas.getContext("2d");
+          context.drawImage(bitmap,0,0);
+          const {data}=context.getImageData(0,0,canvas.width,canvas.height);
+          const origin=el.getBoundingClientRect();
+          const isLine=(x,y)=>{
+            const i=4*(y*canvas.width+x);
+            return data[i]===82 && data[i+1]===111 && data[i+2]===136;
+          };
+          const missing=[];
+          for(const fork of el.querySelectorAll(".org-fork[data-tier]")){
+            const box=fork.getBoundingClientRect();
+            if(!box.width || getComputedStyle(fork).display==="block")continue;
+            const parent=fork.previousElementSibling.querySelector(".command-office");
+            const card=parent.getBoundingClientRect();
+            const stem=card.left+card.width/2-origin.left;
+            const anchors=[stem,...Array.from(fork.children,child=>{
+              const grouped=child.querySelector(":scope > .sibling-rail");
+              const rect=(grouped || child).getBoundingClientRect();
+              return rect.left-origin.left+(grouped ? 0 : rect.width/2);
+            })];
+            const y=Math.round(box.top+parseFloat(getComputedStyle(fork).paddingTop)-origin.top);
+            const start=Math.ceil(Math.min(...anchors)),end=Math.floor(Math.max(...anchors));
+            let joined=false,straight=false;
+            for(let offset=-1;offset<=1;offset++){
+              let x=start;
+              while(x<=end && isLine(x,y+offset))x++;
+              if(x>end)joined=true;
+              let row=Math.ceil(card.bottom-origin.top);
+              while(row<y && isLine(Math.round(stem)+offset,row))row++;
+              if(row===y)straight=true;
+            }
+            if(!joined || !straight)missing.push({tier:fork.dataset.tier,joined,straight});
+          }
+          return missing;
+        },png);
+        assert.deepEqual(failures,[],"Every parent stem and its reporting rail are continuous");
+      }
       for(const width of [320,390,1024,1280,1440,1920]){
         await page.setViewportSize({width,height:850});
         await assertChartFits();
         if(width===1920) await assertReportSpace();
+        if(width>=1280) await assertConnectedRails();
         const before=width>=1280 ? await wingLayout() : null;
         await region.getByRole("button",{name:"Focus on Operations Officer",exact:true}).click();
         if(before) assert.deepEqual(await wingLayout(),before,"The cadre chain leaves the Wing its full width");

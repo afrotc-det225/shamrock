@@ -30,6 +30,17 @@ test("Assistant requires owner or administrator tools in the signed-in workspace
   for (const [e,subject,preview] of [[env,"other",null],[env,"owner",{}],[{...env,GENERATION:"2"},"owner",null],
     [{...env,ASSISTANT_KEY:""},"owner",null]]) assert.equal(available(e,{google_sub:subject},preview), false);
 });
+test("the canonical production Assistant admits Wing administrators with their own identity", () => {
+  const origin="https://shamrock.det225.workers.dev";
+  const production={ENVIRONMENT:"production", GENERATION:"2", APP_ORIGIN:origin, BACKEND_ORIGIN:origin,
+    BACKEND_SERVICE_NAME:"shamrock", ASSISTANT_KEY:"fixture", PANEL_DB:env.PANEL_DB};
+  const admin={google_sub:"administrator"}, access={fullSnapshot:true,canViewAs:true};
+  assert.equal(available(production,admin,null,access),true);
+  assert.equal(available(production,admin,null,{fullSnapshot:true}),false);
+  assert.equal(available(production,admin,{status:"ready"},access),false);
+  for(const changed of [{APP_ORIGIN:"https://example.org"},{REHEARSAL_DB:{}},{ASSISTANT_KEY:""},{PANEL_DB:{}}])
+    assert.equal(available({...production,...changed},admin,null,access),false);
+});
 test("bounded text-only call ignores client settings and fails closed before dispatch", async () => {
   const body = {messages:[{role:"user",content:"How do corrections work?"}],model:"other",tools:["search"]};
   let sent = 0;
