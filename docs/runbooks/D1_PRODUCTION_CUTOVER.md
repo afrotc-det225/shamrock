@@ -240,3 +240,15 @@ The adoption verifies the visible choices and native navigation against the revi
 For a pre-cutover read against the canonical URL, deploy the candidate at zero default traffic alongside the previous version. Prepare one owner-only JSON file named `SHAMROCK production candidate check <script ID>` with the project, production generation and bridge key ID, candidate version UUID, inactive principal ID, and comparison date (`asOfDate`). Run `verifyProductionCandidate` in the dedicated script. It checks default and pinned routing, incorrect signatures and generations, and the inactive principal. It then reads the current term with the publisher’s paged transport and writes only counts and sorted attendance digests into that private file. Compare both digests with the original attendance before moving traffic.
 
 When the only source changes under the final fence are newly appended Backend audit rows, use an empty `desired` object and supply those original rows as evidence. Include the prior occurrence IDs from the verified backup. The refresh checks the row location and raw fingerprint and rejects any row already present in another import. Its single completion receipt records zero business inserts and updates.
+
+
+For the original-Form production test, set the custodian script property
+`production.pilotRespondent` to the approved test mailbox before resuming
+intake. Only that verified respondent's Excusals and Directory responses
+advance to D1 during the test. Attendance and other respondents keep their
+original Google response references for retry. Set the production mail
+eligibility boundary at the opening of verified intake and keep delivery
+suppressed while testing. After reconciling the test receipts, enable normal
+mail for newly processed commands, delete the pilot property, and run
+`retryProductionIntake` until the retained submissions have receipts or an
+owner-review disposition. An empty pilot property continues holding intake.

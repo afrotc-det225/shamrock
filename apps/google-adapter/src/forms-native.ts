@@ -530,6 +530,14 @@ function formsRuntime(services: NativeFormsServices, production?: OriginalFormsP
         const setup = JSON.parse(props.getProperty(FORMS_PROPERTIES.setup) ?? 'null');
         if (production ? production.triggers[key] !== String(event.triggerUid) : (!setup || setup.bindings !== ctx.signer.sha256(formsCanonical(ctx.config.forms)) || setup.ids[key] !== event.triggerUid)) fail('forms_setup', 'Managed Form trigger setup must be verified.');
         const source = readNativeSubmission(ctx, binding, event.response.getId());
+        if (production) {
+          // The submit trigger retains the original reference until retry returns a terminal receipt.
+          const pilot = props.getProperty('production.pilotRespondent');
+          if (pilot !== null && (key === 'attendance' || !source.verifiedResponder ||
+              !pilot || source.respondentEmail.trim().toLowerCase() !== pilot.trim().toLowerCase())) {
+            return {status: 'awaiting-release'};
+          }
+        }
         const id = ctx.signer.sha256(formsCanonical([binding.formId, source.responseId, source.lastSubmittedTime]));
         const store = ctx.storage<IntakeState>(ctx.config.intakeFileId), journal = store.load();
         if (journal.version !== 1 || journal.environment !== ctx.config.environment || journal.generation !== ctx.config.generation) fail('forms_state', 'The intake journal belongs to another generation.');

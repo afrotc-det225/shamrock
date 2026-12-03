@@ -335,3 +335,25 @@ test('original link Form dispatch uses verified, post-cutover responses and pres
  assert.throws(()=>runtime.pendingReplayQueue(),{code:'confirmation_required'});
  assert.throws(()=>runtime.reviewReplay(request),{code:'confirmation_required'});
 });
+
+
+test('production pilot holds original responses until release and replays them once', () => {
+ const {f,source,runtime,event}=originalFixture();
+ const props=f.services.PropertiesService.getScriptProperties();
+ const original=source.respondentEmail;
+ source.createTime=source.lastSubmittedTime;
+ props.setProperty('production.pilotRespondent','pilot@example.invalid');
+ assert.equal(runtime.submit('excusals',event).status,'awaiting-release');
+ assert.equal(runtime.submit('excusals',event).status,'awaiting-release');
+ assert.equal(f.fx.commands.length,0);
+ assert.deepEqual(f.fx.files['intake-file'].value.entries,{});
+ props.setProperty('production.pilotRespondent',original.toUpperCase());
+ assert.equal(runtime.submit('excusals',event).status,'committed');
+ source.responseId='other-original';
+ props.setProperty('production.pilotRespondent','');
+ assert.equal(runtime.submit('excusals',event).status,'awaiting-release');
+ props.setProperty('production.pilotRespondent',null);
+ assert.equal(runtime.submit('excusals',event).status,'committed');
+ assert.equal(runtime.submit('excusals',event).status,'committed');
+ assert.equal(f.fx.commands.length,2);
+});
