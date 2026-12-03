@@ -422,11 +422,14 @@ function retryProductionSheetConfirmation() {
 
 // Install the vector mark's bundled PNG once. The regular publisher owns only cell values and charts.
 function installProductionDashboardMark() {
-  const {config} = productionOwner_();
+  return embedProductionDashboardMark_(productionOwner_().config.mainId);
+}
+
+function embedProductionDashboardMark_(mainId) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    const sheet = SpreadsheetApp.openById(config.mainId).getSheetByName('Dashboard');
+    const sheet = SpreadsheetApp.openById(mainId).getSheetByName('Dashboard');
     if (!sheet || sheet.getRange('A1').getValue() !== 'SHAMROCK Dashboard') throw Error('Unexpected Dashboard header.');
     const anchor = sheet.getRange('L1');
     const legacy = '=IMAGE("https://raw.githubusercontent.com/afrotc-det225/shamrock/a3925c35ba08a50c3d5bfb78af539ed0c7698d52/assets/brand/shamrock.png",4,36,35)';
@@ -447,6 +450,7 @@ function installProductionDashboardMark() {
     if (anchor.getFormula() === legacy) anchor.clearContent();
     SpreadsheetApp.flush();
     if (!anchor.isBlank()) throw Error('The logo cell still contains a value.');
+    PropertiesService.getScriptProperties().setProperty('production.embeddedDashboardMark', mainId);
     console.log('Verified one embedded Dashboard mark and an empty logo cell.');
   } finally { lock.releaseLock(); }
 }
@@ -818,6 +822,8 @@ function runProductionPublication(event) {
   forms.flush();
   books.flush({force:frontend?.status === 'published-with-drafts'});
   if (scheduled.reconcile) props.setProperty('production.publicationHour', hour);
+  const mainId = JSON.parse(props.getProperty('production.workbooks')).main.id;
+  if (props.getProperty('production.embeddedDashboardMark') !== mainId) embedProductionDashboardMark_(mainId);
   if (intakeDeferred) throw Error('Publication finished. Original Form responses remain queued for retry.');
   return {status:'complete'};
 }

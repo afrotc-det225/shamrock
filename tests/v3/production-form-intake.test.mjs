@@ -203,10 +203,17 @@ test('an idle production publication tick passes one bounded probe to both origi
   f.ctx.productionFormsRuntime_=(_pin,scheduled)=>{assert.equal(scheduled,hints);return {
     refresh:()=>calls.push('forms'),flush:()=>calls.push('form-retry')
   };};
+  f.properties.set('production.workbooks',JSON.stringify({main:{id:'main'}}));
+  let installations=0;
+  f.ctx.embedProductionDashboardMark_=id=>{
+    assert.equal(id,'main');
+    installations++;
+    f.properties.set('production.embeddedDashboardMark',id);
+  };
   const tick=()=>f.ctx.runProductionPublication({triggerUid:'clock'});
   tick();assert.equal(hints.reconcile,true);
   assert.deepEqual(calls,['intake','permissions','sheets','forms','form-retry','edits']);
-  tick();assert.equal(hints.reconcile,false);
+  tick();assert.equal(hints.reconcile,false);assert.equal(installations,1);
   calls.length=0;
   f.ctx.retryProductionIntake=()=>{calls.push('intake');throw Error('retained');};
   assert.throws(tick,/Publication finished/);
