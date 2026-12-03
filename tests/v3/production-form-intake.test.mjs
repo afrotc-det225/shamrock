@@ -173,3 +173,21 @@ test('an idle production publication tick passes one bounded probe to both origi
   f.properties.set('SHAMROCK_V3_PERMISSION_FENCED','pending');calls.length=0;
   assert.equal(tick().status,'permissions-fenced');assert.deepEqual(calls,['intake','permissions']);
 });
+
+test('closed original Attendance navigation rolls back an interrupted write and detects changed routes',()=>{
+  const f=fixture(), modes=new Map([[4,'SUBMIT'],[6,'SUBMIT']]);
+  f.ctx.FormApp.ItemType={PAGE_BREAK:'page',CHECKBOX:'check'};
+  f.ctx.FormApp.PageNavigationType={CONTINUE:'CONTINUE',SUBMIT:'SUBMIT'};
+  const item=(id,type)=>({getId:()=>id,getType:()=>type,asPageBreakItem(){return this;},
+    getPageNavigationType:()=>modes.get(id),setGoToPage:mode=>modes.set(id,mode)});
+  const items=[item(1,'other'),item(2,'page'),item(3,'check'),item(4,'page'),item(5,'check'),item(6,'page')];
+  f.ctx.FormApp.openById=()=>({getId:()=>f.forms.attendance,getDestinationId:()=>'back',isAcceptingResponses:()=>false,getItems:()=>items});
+  f.properties.set('production.attendanceNavigationBefore',JSON.stringify({project:'project',formId:f.forms.attendance,
+    itemIds:items.map(i=>i.getId()),exits:[[4,'CONTINUE'],[6,'SUBMIT']]}));
+  f.ctx.restoreProductionAttendanceNavigation();f.ctx.restoreProductionAttendanceNavigation();
+  assert.deepEqual([...modes],[[4,'CONTINUE'],[6,'SUBMIT']]);
+  modes.set(6,'GO_TO_PAGE');modes.set(4,'SUBMIT');
+  assert.throws(()=>f.ctx.restoreProductionAttendanceNavigation(),/changed/);
+  assert.equal(modes.get(4),'SUBMIT');
+  f.properties.set('production.dispatch','active');assert.throws(()=>f.ctx.restoreProductionAttendanceNavigation(),/Disarm/);
+});

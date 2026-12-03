@@ -164,6 +164,24 @@ function finishProductionAttendanceNavigation() {
     const allowed = [FormApp.PageNavigationType.CONTINUE, FormApp.PageNavigationType.SUBMIT];
     if (exits.some(e => !allowed.includes(e.boundary.getPageNavigationType()) && e.boundary.getPageNavigationType() != null))
       throw Error('A roster exit has an unexpected directed navigation.');
+    // FormApp stores these exits independently of the REST question document.
+    // Retain the first observation across partial writes and repeated publication.
+    const props = PropertiesService.getScriptProperties();
+    const restoreKey = 'production.attendanceNavigationBefore';
+    const before = {project, formId:form.getId(), itemIds:ids,
+      exits:exits.map(e => [e.boundary.getId() >>> 0, String(e.boundary.getPageNavigationType() || FormApp.PageNavigationType.CONTINUE)])};
+    const saved = props.getProperty(restoreKey);
+    if (!saved) {
+      const serialized = JSON.stringify(before);
+      props.setProperty(restoreKey, serialized);
+      if (props.getProperty(restoreKey) !== serialized) throw Error('Could not retain the prior roster exits.');
+    } else {
+      const original = JSON.parse(saved);
+      if (original.project !== project || original.formId !== before.formId ||
+          JSON.stringify(original.itemIds) !== JSON.stringify(ids) ||
+          JSON.stringify(original.exits.map(e => e[0])) !== JSON.stringify(before.exits.map(e => e[0])))
+        throw Error('Retained roster exits belong to a different publication.');
+    }
     for (const exit of exits) {
       if (exit.boundary.getPageNavigationType() !== FormApp.PageNavigationType.SUBMIT)
         exit.boundary.setGoToPage(FormApp.PageNavigationType.SUBMIT);
@@ -175,6 +193,41 @@ function finishProductionAttendanceNavigation() {
       throw Error('Native roster exit readback failed.');
     DriveApp.createFile('SHAMROCK production Attendance navigation receipt ' + project,
       JSON.stringify({scriptId:project,formId:form.getId(),itemIds:ids,rosterExits:pairs,generatedAt:new Date().toISOString()}), MimeType.PLAIN_TEXT);
+  } finally { lock.releaseLock(); }
+}
+
+// Before resuming legacy intake, restore the page exits while the reviewed
+// post-publication questions are still present. The operator then restores REST items.
+function restoreProductionAttendanceNavigation() {
+  const {config, project} = productionOwner_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const props = PropertiesService.getScriptProperties();
+    if (props.getProperty('production.dispatch')) throw Error('Disarm production intake before restoring legacy navigation.');
+    const saved = JSON.parse(props.getProperty('production.attendanceNavigationBefore') || 'null');
+    const form = FormApp.openById(config.forms.attendance);
+    if (!saved || saved.project !== project || saved.formId !== form.getId() || form.getId() !== config.forms.attendance ||
+        form.getDestinationId() !== config.backendId || form.isAcceptingResponses())
+      throw Error('Expected reviewed navigation for the closed original Attendance Form.');
+    const items = form.getItems(), exits = productionRosterExits_(items);
+    if (JSON.stringify(items.map(i => i.getId() >>> 0)) !== JSON.stringify(saved.itemIds) ||
+        exits.length !== saved.exits.length || exits.some((e,i) => {
+          const [id, mode] = saved.exits[i];
+          const current = String(e.boundary.getPageNavigationType() || FormApp.PageNavigationType.CONTINUE);
+          return id !== (e.boundary.getId() >>> 0) || !['CONTINUE','SUBMIT'].includes(mode) ||
+            (current !== mode && current !== 'SUBMIT');
+        })) throw Error('The original roster or its navigation changed.');
+    for (const [i, exit] of exits.entries()) {
+      const mode = saved.exits[i][1];
+      if (String(exit.boundary.getPageNavigationType() || FormApp.PageNavigationType.CONTINUE) !== mode)
+        exit.boundary.setGoToPage(FormApp.PageNavigationType[mode]);
+    }
+    const actual = productionRosterExits_(form.getItems()).map(e => [e.boundary.getId() >>> 0,
+      String(e.boundary.getPageNavigationType() || FormApp.PageNavigationType.CONTINUE)]);
+    if (form.isAcceptingResponses() || JSON.stringify(actual) !== JSON.stringify(saved.exits))
+      throw Error('Roster exit restoration could not be verified.');
+    console.log('Verified the prior roster exits. The Attendance Form is still closed.');
   } finally { lock.releaseLock(); }
 }
 
