@@ -3,7 +3,7 @@ import { createNativeHistoryRuntime } from './history-native.js';
 import { createNativePermissionRuntime } from './permissions-host.js';
 import { PERMISSION_FENCE_PROPERTY } from './permissions-refresh.js';
 /** One cheap five-minute poll; full reconciliation and slower maintenance have explicit cadences. */
-import {AdapterError} from './index.js';
+import {AdapterError, validateAdapterConfig, type AdapterConfig} from './index.js';
 import {createGoogleSigner} from './apps-script.js';
 import {HOST_PROPERTIES,parseStagingHostConfig} from './staging-host.js';
 import {createNativeStagingHost} from './native-runtime.js';
@@ -17,14 +17,25 @@ export interface EffectAvailability {acceptingCommands:boolean;frontendPending:b
 export interface ScheduledHints {availability(principalId:string):EffectAvailability;reconcile:boolean}
 export const SCHEDULE_PROPERTIES={reconciled:'SHAMROCK_V3_IDLE_RECONCILED_WINDOW',maintenance:'SHAMROCK_V3_MAINTENANCE_WINDOW'} as const;
 function fail(message:string):never{throw new AdapterError('scheduled_probe',message);}
-export function createEffectAvailabilityProbe(services:Pick<Parameters<typeof createNativeFrontendRuntime>[0],'PropertiesService'|'Utilities'|'UrlFetchApp'>,nowSeconds:()=>number){
+type ProbeServices=Pick<Parameters<typeof createNativeFrontendRuntime>[0],'PropertiesService'|'Utilities'|'UrlFetchApp'>;
+export function createEffectAvailabilityProbe(services:ProbeServices,nowSeconds:()=>number,production?:AdapterConfig){
+  if(production) {
+    validateAdapterConfig(production);
+    if(production.environment!=='production')fail('Expected production publication bindings.');
+  }
   const cached=new Map<string,EffectAvailability>();
   return(principalId:string):EffectAvailability=>{
-    const props=services.PropertiesService.getScriptProperties(),raw=props.getProperty(HOST_PROPERTIES.config);if(!raw)fail('The automation host is not configured.');
-    const host=parseStagingHostConfig(JSON.parse(raw)),body=JSON.stringify({environment:'staging',generation:host.generation,principalId});
+    const props=services.PropertiesService.getScriptProperties();
+    const config=production??(() => {
+      const raw=props.getProperty(HOST_PROPERTIES.config);
+      if(!raw)fail('The automation host is not configured.');
+      const host=parseStagingHostConfig(JSON.parse(raw));
+      return {environment:'staging',generation:host.generation,baseUrl:host.workerOrigin,keyId:host.keyId};
+    })();
+    const body=JSON.stringify({environment:config.environment,generation:config.generation,principalId});
     if(cached.has(body))return cached.get(body)!;
     const signer=createGoogleSigner(services.Utilities,props.getProperty(HOST_PROPERTIES.secret)??''),timestamp=String(nowSeconds()),path='/v1/admin/effects/availability';
-    const response=services.UrlFetchApp.fetch(host.workerOrigin+path,{method:'post',contentType:'application/json',payload:body,headers:{'x-shamrock-key-id':host.keyId,'x-shamrock-timestamp':timestamp,'x-shamrock-signature':signer.hmacSha256(`POST\n${path}\n${timestamp}\n${signer.sha256(body)}`)},muteHttpExceptions:true,followRedirects:false,validateHttpsCertificates:true});
+    const response=services.UrlFetchApp.fetch(config.baseUrl+path,{method:'post',contentType:'application/json',payload:body,headers:{'x-shamrock-key-id':config.keyId,'x-shamrock-timestamp':timestamp,'x-shamrock-signature':signer.hmacSha256(`POST\n${path}\n${timestamp}\n${signer.sha256(body)}`)},muteHttpExceptions:true,followRedirects:false,validateHttpsCertificates:true});
     if(response.getResponseCode()!==200)fail('The current-authority work check failed; no idle result was assumed.');
     const text=response.getContentText();if(text.length>4096)fail('The work check exceeded its bounded response.');let value:EffectAvailability;
     try{value=JSON.parse(text);}catch{return fail('The work check returned an ambiguous response.');}

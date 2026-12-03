@@ -18,3 +18,5 @@ export {createMailAppProvider,flushNotificationDelivery,planNotificationWork,adv
 export {createPrivateCheckpoint} from '../src/private-checkpoint.js';
 export {createPagedFrontendTransport} from '../src/frontend-page-client.js';
 export {buildCoherentFrontendReporting} from '../src/frontend-history-summary.js';
+
+export {createEffectAvailabilityProbe} from '../src/scheduled-runtime.js';

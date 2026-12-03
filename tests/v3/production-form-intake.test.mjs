@@ -128,3 +128,48 @@ test('custodian exports minimal pending references only to a private report from
   f.ctx.Session.getActiveUser=()=>({getEmail:()=>''});
   assert.throws(()=>f.ctx.exportHeldProductionResponses(),/custodian/);
 });
+
+test('production clocks resume partial installation, accept only their own trigger, and pause before any projection', () => {
+  const f=fixture(), pin={project:'project',owner:'custodian@example.invalid',generation:2,keyId:'production.test'};
+  for(const k of ['production.dispatch','production.workbooks','production.bridgeReceipt']) f.properties.set(k,JSON.stringify(pin));
+  f.ctx.ScriptApp.TriggerSource.CLOCK='CLOCK';
+  f.ctx.ScriptApp.EventType.CLOCK='CLOCK';
+  const intervals=[];
+  f.ctx.ScriptApp.newTrigger=handler=>({timeBased:()=>({everyMinutes:minutes=>({create:()=>{
+    const t={getHandlerFunction:()=>handler,getTriggerSource:()=>'CLOCK',getEventType:()=>'CLOCK',getUniqueId:()=>handler+'-uid'};
+    intervals.push(minutes); f.triggers.push(t); return t;
+  }})})});
+  f.ctx.installProductionSchedules(); f.ctx.installProductionSchedules();
+  assert.deepEqual(intervals,[5,15]);
+  assert.throws(()=>f.ctx.runProductionPublication({triggerUid:'wrong'}),/installed production clock/);
+  f.ctx.UrlFetchApp={};
+  f.ctx.SHAMROCKProduction={createEffectAvailabilityProbe:(_services,_clock,config)=>{
+    assert.equal(config.environment,'production');
+    return principal=>{assert.equal(principal,'service:google-projection');return {acceptingCommands:false};};
+  }};
+  assert.equal(f.ctx.runProductionPublication({triggerUid:'runProductionPublication-uid'}).status,'paused');
+  assert.equal(f.ctx.runScheduledProductionNotices({triggerUid:'runScheduledProductionNotices-uid'}).state,'paused');
+  f.triggers.pop(); assert.throws(()=>f.ctx.installProductionSchedules(),/differs from its receipt/);
+});
+
+test('an idle production publication tick passes one bounded probe to both original-file publishers',()=>{
+  const f=fixture(), pin={generation:2,keyId:'production.test',publicationEnabled:true},calls=[];
+  f.properties.set('production.dispatch',JSON.stringify(pin));
+  f.properties.set('production.clock.runProductionPublication','clock');
+  f.ctx.UrlFetchApp={};f.ctx.SHAMROCKProduction={createEffectAvailabilityProbe:()=>()=>({acceptingCommands:true})};
+  let hints;
+  f.ctx.retryProductionIntake=()=>calls.push('intake');
+  f.ctx.productionWorkbooks_=scheduled=>{hints=scheduled;return {
+    refreshPermissions:()=>calls.push('permissions'),publish:()=>{calls.push('sheets');return {status:'idle'};},
+    flush:({force})=>{assert.equal(force,false);calls.push('edits');}
+  };};
+  f.ctx.productionFormsRuntime_=(_pin,scheduled)=>{assert.equal(scheduled,hints);return {
+    refresh:()=>calls.push('forms'),flush:()=>calls.push('form-retry')
+  };};
+  const tick=()=>f.ctx.runProductionPublication({triggerUid:'clock'});
+  tick();assert.equal(hints.reconcile,true);
+  assert.deepEqual(calls,['intake','permissions','sheets','forms','form-retry','edits']);
+  tick();assert.equal(hints.reconcile,false);
+  f.properties.set('SHAMROCK_V3_PERMISSION_FENCED','pending');calls.length=0;
+  assert.equal(tick().status,'permissions-fenced');assert.deepEqual(calls,['intake','permissions']);
+});

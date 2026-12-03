@@ -265,7 +265,7 @@ function prepareProductionWorkbookControls() {
 }
 
 // Installed only on the two original workbooks and the verified editor confirmation Form.
-function productionWorkbooks_() {
+function productionWorkbooks_(scheduled) {
   const props = PropertiesService.getScriptProperties();
   const raw = props.getProperty('production.workbooks');
   if (!raw) return null;
@@ -275,7 +275,7 @@ function productionWorkbooks_() {
       pin.main?.id !== config.mainId || pin.excusals?.id !== config.managementId ||
       !Number.isSafeInteger(pin.generation) || pin.generation < 2 || !/^production\./.test(pin.keyId))
     throw Error('The production workbook bindings changed.');
-  return SHAMROCKProduction.productionWorkbookAdapter({PropertiesService, Utilities, ScriptApp, Session, UrlFetchApp, FormApp, LockService}, pin);
+  return SHAMROCKProduction.productionWorkbookAdapter({PropertiesService, Utilities, ScriptApp, Session, UrlFetchApp, FormApp, LockService, scheduled}, pin);
 }
 
 function shamrockV3NativeFrontendEdit(event) {
@@ -375,7 +375,7 @@ function runProductionNotices() {
   });
 }
 
-function productionFormsRuntime_(settings) {
+function productionFormsRuntime_(settings, scheduled) {
   const props=PropertiesService.getScriptProperties();
   const {project,account,config,roles}=productionBindings_();
   const intake=JSON.parse(props.getProperty('production.formIntake')||'null');
@@ -383,7 +383,7 @@ function productionFormsRuntime_(settings) {
       intake?.owner!==account || intake.project!==project ||
       roles.some(role=>intake.bindings[role]?.formId!==config.forms[role])) throw Error('Production Form publication binding changed.');
   const pin={...settings,forms:config.forms,triggers:Object.fromEntries(roles.map(role=>[role,intake.bindings[role].triggerUid]))};
-  return SHAMROCKProduction.productionFormsIntake({PropertiesService,Utilities,ScriptApp,Session,UrlFetchApp,FormApp,LockService},pin);
+  return SHAMROCKProduction.productionFormsIntake({PropertiesService,Utilities,ScriptApp,Session,UrlFetchApp,FormApp,LockService,scheduled},pin);
 }
 
 // Run after publishing and checking all original Forms, while they are closed.
@@ -552,4 +552,71 @@ function verifyProductionCandidate() {
     marksDigest:signer.sha256(JSON.stringify(marks.sort())),ratesDigest:signer.sha256(JSON.stringify(rates.sort()))};
   file.setContent(JSON.stringify({...pin,result}));
   console.log('Candidate attendance and access checks finished. Comparison receipt saved.');
+}
+
+// Install after the original-file handoff. A retained trigger must match the
+// current project and owner before it may run or be reused by the installer.
+function installProductionSchedules() {
+  const {project, account} = productionOwner_();
+  const props = PropertiesService.getScriptProperties();
+  const bridge = JSON.parse(props.getProperty('production.bridgeReceipt') || 'null');
+  const dispatch = JSON.parse(props.getProperty('production.dispatch') || 'null');
+  const books = JSON.parse(props.getProperty('production.workbooks') || 'null');
+  if (!bridge || ![dispatch, books].every(p => p && p.project === project &&
+      p.owner === account && p.generation === bridge.generation && p.keyId === bridge.keyId))
+    throw Error('Adopt the original Forms and workbooks before scheduling maintenance.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    for (const [handler, minutes] of [['runProductionPublication',5], ['runScheduledProductionNotices',15]]) {
+      const key = 'production.clock.' + handler;
+      const retained = props.getProperty(key);
+      const find = () => ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === handler);
+      const valid = t => t.getTriggerSource() === ScriptApp.TriggerSource.CLOCK && t.getEventType() === ScriptApp.EventType.CLOCK;
+      const current = find();
+      if (current.length > 1 || current.some(t => !valid(t)) ||
+          (retained && (current.length !== 1 || String(current[0].getUniqueId()) !== retained)))
+        throw Error('The scheduled production trigger differs from its receipt.');
+      if (!current.length) ScriptApp.newTrigger(handler).timeBased().everyMinutes(minutes).create();
+      const actual = find();
+      if (actual.length !== 1 || !valid(actual[0])) throw Error('Scheduled trigger installation was not verified.');
+      props.setProperty(key, String(actual[0].getUniqueId()));
+    }
+  } finally { lock.releaseLock(); }
+}
+
+function productionClock_(handler, event) {
+  const retained = PropertiesService.getScriptProperties().getProperty('production.clock.' + handler);
+  if (!retained || !event || String(event.triggerUid) !== retained)
+    throw Error('Use the installed production clock trigger.');
+}
+
+function runScheduledProductionNotices(event) {
+  productionClock_('runScheduledProductionNotices', event);
+  return runProductionNotices();
+}
+
+function runProductionPublication(event) {
+  productionClock_('runProductionPublication', event);
+  const props = PropertiesService.getScriptProperties();
+  const pin = JSON.parse(props.getProperty('production.dispatch') || 'null');
+  if (!pin) return {status:'paused'};
+  const config = {environment:'production', baseUrl:'https://shamrock.det225.workers.dev',
+    generation:pin.generation, keyId:pin.keyId};
+  const hour = String(Math.floor(Date.now()/3600000));
+  const scheduled = {reconcile:props.getProperty('production.publicationHour') !== hour,
+    availability:SHAMROCKProduction.createEffectAvailabilityProbe({PropertiesService, Utilities, UrlFetchApp}, () => Math.floor(Date.now()/1000), config)};
+  if (!scheduled.availability('service:google-projection').acceptingCommands) return {status:'paused'};
+  const books = productionWorkbooks_(scheduled);
+  if (!books) throw Error('The production workbook publisher is unbound.');
+  retryProductionIntake();
+  books.refreshPermissions();
+  if (props.getProperty('SHAMROCK_V3_PERMISSION_FENCED') !== null) return {status:'permissions-fenced'};
+  const frontend = books.publish();
+  const forms = productionFormsRuntime_(pin, scheduled);
+  if (pin.publicationEnabled) forms.refresh();
+  forms.flush();
+  books.flush({force:frontend?.status === 'published-with-drafts'});
+  if (scheduled.reconcile) props.setProperty('production.publicationHour', hour);
+  return {status:'complete'};
 }

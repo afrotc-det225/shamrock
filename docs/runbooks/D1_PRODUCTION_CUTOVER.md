@@ -252,3 +252,11 @@ suppressed while testing. After reconciling the test receipts, enable normal
 mail for newly processed commands, delete the pilot property, and run
 `retryProductionIntake` until the retained submissions have receipts or an
 owner-review disposition. An empty pilot property continues holding intake.
+
+After original-file adoption, run `installProductionSchedules` from the
+custodian project. It verifies one five-minute publication trigger and one
+15-minute notice trigger and records their IDs. Repeat the installer to verify
+existing triggers. Publication checks D1 for pending work before reading a full
+snapshot and reconciles idle state hourly. The notice trigger requires the
+separate production mail binding. Review Apps Script executions for the two
+handlers and verify their receipt effects after enabling writes.
