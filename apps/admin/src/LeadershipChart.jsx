@@ -36,9 +36,34 @@ function Office({node,onFocus,focused=false}) {
   </div>;
 }
 
+// The heads occupy the first row. Below them, consecutive leaf tracks are
+// free: give edge space to the nearest fork and split interior gaps halfway.
+function reportBands(lanes, counts) {
+  let cursor=0;
+  const tracks=lanes.map(width=>{
+    const start=cursor;
+    cursor+=width;
+    return {start,end:cursor};
+  });
+  const forks=tracks.map((_,i)=>i).filter(i=>counts[i]>0);
+  const styles=[];
+  forks.forEach((i,k)=>{
+    const {start,end}=tracks[i];
+    const left=k ? (tracks[forks[k-1]].end+start)/2 : 0;
+    const right=k+1<forks.length ? (end+tracks[forks[k+1]].start)/2 : cursor;
+    const percent=ratio=>ratio*100+"%";
+    styles[i]={
+      "--reports-start":percent((left-start)/(end-start)),
+      "--reports-width":percent((right-left)/(end-start)),
+      "--reports-parent":percent(((start+end)/2-left)/(right-left)),
+    };
+  });
+  return styles;
+}
+
 // A fork can use one column per office while each label has room. Larger
 // sibling sets share reporting rails, with the same order and parentage.
-function OfficeFork({depth, weights, priority, children}) {
+function OfficeFork({depth, counts, priority, children}) {
   const ref=useRef(null);
   const [capacity,setCapacity]=useState(children.length);
   useLayoutEffect(()=>{
@@ -59,6 +84,7 @@ function OfficeFork({depth, weights, priority, children}) {
   const grouped=columns<children.length;
   // Give each branch a second lane before a large staff gets its third.
   // This keeps sibling squadrons side by side whenever space permits.
+  const weights=counts.map(count=>depth===1 ? Math.max(1,count) : 1);
   const lanes=weights.map(()=>1);
   let spare=capacity-columns;
   for(let tier=2;spare>0 && tier<=Math.max(...weights);tier++) {
@@ -68,6 +94,7 @@ function OfficeFork({depth, weights, priority, children}) {
   }
   const tracks=grouped ? `repeat(${columns},minmax(0,1fr))` :
     lanes.map(lane=>`minmax(0,${lane}fr)`).join(" ");
+  const bands=depth===1 && !grouped ? reportBands(lanes,counts) : [];
   return <ul ref={ref} className="org-fork" data-tier={depth} style={{"--branches":tracks,
     "--ideal-fork-width":weights.reduce((a,b)=>a+b,0)*19+"rem"}}>
     {grouped ? Array.from({length:columns},(_,i)=>{
@@ -76,7 +103,7 @@ function OfficeFork({depth, weights, priority, children}) {
       return <li key={children[start].key} className="org-column">
         <ul className="org-rail sibling-rail">{children.slice(start,end)}</ul>
       </li>;
-    }) : children}
+    }) : children.map((child,i)=>bands[i] ? React.cloneElement(child,{style:bands[i]}) : child)}
   </ul>;
 }
 
@@ -96,12 +123,12 @@ function Branches({nodes=[],depth=1,onFocus,flightRoster=[]}) {
     </div>
   </li>);
   if(depth>2) return <ul className="org-rail" data-tier={depth}>{offices}</ul>;
-  const weights=nodes.map(n=>depth===1 ? Math.max(1,n.children?.length || 0) : 1);
-  if(flightRoster.length) weights.push(1);
+  const counts=nodes.map(n=>n.children?.length || 0);
+  if(flightRoster.length) counts.push(0);
   // Break ties for a spare column in favor of branches with more levels below them.
   const heights=depth===1 ? nodes.map(reportingDepth) : [];
-  const priority=weights.map((_,i)=>i).sort((a,b)=>(heights[b] || 0)-(heights[a] || 0));
-  return <OfficeFork depth={depth} weights={weights} priority={priority}>{offices}</OfficeFork>;
+  const priority=counts.map((_,i)=>i).sort((a,b)=>(heights[b] || 0)-(heights[a] || 0));
+  return <OfficeFork depth={depth} counts={counts} priority={priority}>{offices}</OfficeFork>;
 }
 
 function CadreReports({node,onFocus}) {

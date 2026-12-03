@@ -73,9 +73,35 @@ try {
           });
         });
       }
+      async function assertReportSpace(){
+        const rows=await region.locator('.org-canvas > .org-fork[data-tier="1"]').evaluate(list=>
+          [...list.children].map(branch=>{
+            const head=branch.querySelector(":scope > .org-post").getBoundingClientRect();
+            const fork=branch.querySelector(':scope > .org-fork');
+            if(!fork) return {head:head.toJSON()};
+            const box=fork.getBoundingClientRect();
+            return {head:head.toJSON(),box:box.toJSON(),
+              stem:box.left+parseFloat(getComputedStyle(fork,"::before").left)};
+          }));
+        let reused=false;
+        for(const [i,row] of rows.entries()){
+          if(!row.box) continue;
+          assert(Math.abs(row.stem-(row.head.left+row.head.width/2))<2,"Reporting line starts below its parent");
+          if(i && !rows[i-1].box){
+            assert(row.box.left<row.head.left-10,"Reports can use the space below a shorter neighbor");
+            reused=true;
+          }
+          if(i+1<rows.length && !rows[i+1].box){
+            assert(row.box.right>row.head.right+10,"Reports can use space to the right as well");
+            reused=true;
+          }
+        }
+        assert(reused,"Fixture includes adjacent short and deep branches");
+      }
       for(const width of [320,390,1024,1280,1440,1920]){
         await page.setViewportSize({width,height:850});
         await assertChartFits();
+        if(width===1920) await assertReportSpace();
         const before=width>=1280 ? await wingLayout() : null;
         await region.getByRole("button",{name:"Focus on Operations Officer",exact:true}).click();
         if(before) assert.deepEqual(await wingLayout(),before,"The cadre chain leaves the Wing its full width");
