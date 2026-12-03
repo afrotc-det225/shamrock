@@ -81,7 +81,35 @@ function incrementalImport({before,desired,evidence,context,review},environment)
       }else{if(table==='legacy_attendance_baselines')check(row.import_run_id===runId,'REFRESH_BASELINE_EVIDENCE');check(['append','upsert'].includes(spec.mode),'REFRESH_EXISTING_KEY_REQUIRED');if(spec.version)check(row.version===1,'REFRESH_VERSION');inserts.push(columns.map(c=>row[c]));}}
     for(const rows of split(inserts))groups.push({table,columns,rows});
   }
-  check(changes.length+groups.reduce((n,g)=>n+g.rows.length,0)>0,'REFRESH_EMPTY');
+  // A final Google capture can contain new audit rows without any new business state.
+  // Only accept original, previously unimported row locations in this narrower mode.
+  const auditOnly = changes.length === 0 && groups.length === 0;
+  if (auditOnly) {
+    check(environment === 'production' && review.googleWritersFenced === true &&
+      Object.keys(desired).length === 0 && evidence.groups.every(g => g.table === 'legacy_source_occurrences'),
+      'REFRESH_EMPTY');
+    const prior = before.legacy_source_occurrences;
+    check(Array.isArray(prior) && prior.length > 0, 'REFRESH_AUDIT_BASELINE');
+    const seen = new Set(prior.map(row => row.occurrence_id));
+    const lastAuditRow = new Map();
+    const tabKey = locator => JSON.stringify([locator.resourceKey, locator.providerId, locator.sheetId]);
+    for (const row of prior.filter(row => row.source_kind === 'audit')) {
+      const locator = JSON.parse(row.locator_json);
+      if (locator.type !== 'sheet-row' || locator.resourceKey !== 'backend') continue;
+      const key = tabKey(locator);
+      lastAuditRow.set(key, Math.max(lastAuditRow.get(key) ?? -1, locator.rowIndex));
+    }
+    for (const group of evidence.groups) for (const values of group.rows) {
+      const row = Object.fromEntries(group.columns.map((column, i) => [column, values[i]]));
+      const locator = JSON.parse(row.locator_json);
+      check(row.source_kind === 'audit' && row.disposition === 'evidence-only' &&
+        row.import_run_id === runId && locator.resourceKey === 'backend' && locator.type === 'sheet-row' &&
+        Number.isSafeInteger(locator.sheetId) && Number.isSafeInteger(locator.rowIndex) && locator.rowIndex >= 2 &&
+        lastAuditRow.has(tabKey(locator)) && locator.rowIndex > lastAuditRow.get(tabKey(locator)) &&
+        row.occurrence_id === 'occ_' + importDigest(locator) && row.fingerprint === importDigest(JSON.parse(row.raw_json)) &&
+        !seen.has(row.occurrence_id), 'REFRESH_AUDIT_EVIDENCE');
+    }
+  }
   const evidenceGroups=[];for(const group of evidence.groups){check(specs[group.table]?.mode==='evidence','REFRESH_EVIDENCE_TABLE');const rows=group.rows.map(r=>Object.fromEntries(group.columns.map((c,i)=>[c,r[i]])));validateRows(group.table,rows);for(const chunk of split(group.rows))evidenceGroups.push({...group,rows:chunk});}
   check(new Set(evidenceGroups.flatMap(g=>g.rows.map(r=>`${g.table}:${keyOf(Object.fromEntries(g.columns.map((c,i)=>[c,r[i]])),specs[g.table].keys)}`))).size===evidenceGroups.reduce((n,g)=>n+g.rows.length,0),'REFRESH_DUPLICATE_EVIDENCE');
   const patchGroups=[];for(const table of Object.keys(specs)){const selected=changes.filter(c=>c.table===table);for(const chunk of split(selected)){patchGroups.push({table,columns:chunk[0].columns,keys:chunk[0].keys,changes:chunk});}}
@@ -94,6 +122,15 @@ function incrementalImport({before,desired,evidence,context,review},environment)
   const run={...evidence.run,plan_sha256:bindingSha256,review_reference:review.reviewReference,environment,generation:context.generation,state:'loading',expected_batches:evidenceGroups.length,manifest_json:JSON.stringify(manifest),started_at:context.importedAt,completed_at:null};
   check(run.expected_occurrences===evidenceGroups.filter(g=>g.table==='legacy_source_occurrences').reduce((n,g)=>n+g.rows.length,0),'REFRESH_OCCURRENCE_COUNT');
   const runColumns=Object.keys(run);const initialize=[fence(),assertion('binding',`NOT EXISTS(SELECT 1 FROM legacy_import_runs WHERE import_run_id=? AND (plan_sha256<>? OR snapshot_sha256<>?))`,[runId,bindingSha256,run.snapshot_sha256]),sql(`INSERT INTO legacy_import_runs(${runColumns.join(',')}) SELECT ${runColumns.map(()=>'?').join(',')} WHERE NOT EXISTS(SELECT 1 FROM legacy_import_runs WHERE import_run_id=?)`,...runColumns.map(c=>run[c]),runId)];
+  if (auditOnly) {
+    for (const [i, group] of evidenceGroups.entries()) {
+      const ids = group.rows.map(row => row[group.columns.indexOf('occurrence_id')]);
+      initialize.push(assertion('new-audit:' + i, `NOT EXISTS(
+        SELECT 1 FROM legacy_import_runs prior CROSS JOIN json_each(?) incoming
+        JOIN legacy_source_occurrences existing ON existing.import_run_id=prior.import_run_id
+          AND existing.occurrence_id=incoming.value WHERE prior.import_run_id<>?)`, [JSON.stringify(ids), runId]));
+    }
+  }
   const steps=evidenceGroups.map((group,index)=>{const payloadSha256=importDigest(group);return {index,table:group.table,columns:group.columns,rows:group.rows,payloadSha256,batch:[fence(),assertion(`batch:${index}`,`EXISTS(SELECT 1 FROM legacy_import_runs WHERE import_run_id=? AND plan_sha256=?) AND NOT EXISTS(SELECT 1 FROM legacy_import_batches WHERE import_run_id=? AND batch_index=? AND payload_sha256<>?)`,[runId,bindingSha256,runId,index,payloadSha256]),sql(`${insertRows(group,runId).sql} AND NOT EXISTS(SELECT 1 FROM legacy_import_batches WHERE import_run_id=? AND batch_index=?)`,...insertRows(group,runId).params,runId,index),sql(`INSERT INTO legacy_import_batches VALUES(?,?,?,?) ON CONFLICT(import_run_id,batch_index) DO NOTHING`,runId,index,payloadSha256,context.importedAt)]};});
   const finish=[fence(),assertion('all-evidence',`EXISTS(SELECT 1 FROM legacy_import_runs WHERE import_run_id=? AND plan_sha256=?) AND (SELECT COUNT(*) FROM legacy_import_batches WHERE import_run_id=?)=? AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(SELECT 1 FROM legacy_import_batches b WHERE b.import_run_id=? AND b.batch_index=json_extract(j.value,'$.index') AND b.payload_sha256=json_extract(j.value,'$.hash')))`,[runId,bindingSha256,runId,steps.length,JSON.stringify(steps.map(s=>({index:s.index,hash:s.payloadSha256}))),runId])];
   for(const [i,g]of patchGroups.entries()){

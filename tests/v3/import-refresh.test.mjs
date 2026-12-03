@@ -77,3 +77,43 @@ test('production catch-up requires a closed Google boundary and rejects a stagin
  assert.equal(db.prepare('SELECT code FROM legacy_attendance_baselines WHERE baseline_id=?').get(old.baseline_id).code,'P');
  assert.deepEqual({...db.prepare('SELECT * FROM legacy_source_occurrences WHERE import_run_id=?').get('old')},oldSource);
 });
+
+test('production can retain new audit evidence without changing an attendance record', async t => {
+  const {productionBootstrap} = await import('../../scripts/lib/production-schema.mjs');
+  const {createProductionIncrementalImportPlan} = await import('../../scripts/lib/import-refresh.mjs');
+  const {importDigest} = await import('../../scripts/lib/import-capture.mjs');
+  const {input,oldSource} = fixture(t);
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  db.exec((await productionBootstrap(2,'b'.repeat(40))).sql);
+  input.context = {...input.context,environment:'production',generation:2,schemaVersion:19};
+  input.before.shamrock_migrations = db.prepare('SELECT * FROM shamrock_migrations').all();
+  input.review.googleWritersFenced = true;
+  input.desired = {};
+  const locator = {resourceKey:'backend',providerId:'fictional',sheetId:3,type:'sheet-row',rowIndex:4};
+  const previous = {...locator,rowIndex:3};
+  input.before.legacy_source_occurrences = [{...oldSource,source_kind:'audit',
+    occurrence_id:'occ_'+importDigest(previous),locator_json:JSON.stringify(previous)}];
+  const raw = ['Completed fictional maintenance'];
+  const row = {...oldSource,import_run_id:'new',source_kind:'audit',disposition:'evidence-only',
+    occurrence_id:'occ_'+importDigest(locator),locator_json:JSON.stringify(locator),fingerprint:importDigest(raw),raw_json:JSON.stringify(raw)};
+  input.evidence.groups = [{table:'legacy_source_occurrences',columns:Object.keys(row),rows:[Object.values(row)]}];
+  const plan = createProductionIncrementalImportPlan(input);
+  assert.equal(plan.manifest.changes,0);
+  assert.equal(plan.manifest.inserts,0);
+  assert.equal(plan.manifest.evidenceRows,1);
+  const apply = batch => {db.exec('BEGIN');try{for(const q of batch)db.prepare(q.sql).run(...q.params);db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}};
+  db.exec("INSERT INTO principals VALUES('service:legacy-import',NULL,0)");
+  apply(plan.initialize);for(const step of plan.steps)apply(step.batch);apply(plan.finish);apply(plan.initialize);apply(plan.finish);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM legacy_source_occurrences').get().n,1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM admin_commands').get().n,1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM attendance_corrections').get().n,0);
+  input.before.legacy_source_occurrences.push(row);
+  assert.throws(()=>createProductionIncrementalImportPlan(input),/AUDIT_EVIDENCE/);
+  input.before.legacy_source_occurrences.pop();
+  input.before.legacy_source_occurrences[0].locator_json = JSON.stringify({...previous,sheetId:99});
+  assert.throws(()=>createProductionIncrementalImportPlan(input),/AUDIT_EVIDENCE/);
+  input.before.legacy_source_occurrences[0].locator_json = JSON.stringify(previous);
+  input.evidence.groups[0].rows[0][Object.keys(row).indexOf('source_kind')] = 'attendance';
+  assert.throws(()=>createProductionIncrementalImportPlan(input),/AUDIT_EVIDENCE/);
+});
