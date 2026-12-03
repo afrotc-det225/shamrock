@@ -10,7 +10,7 @@ export function productionWorkbookAdapter(services:NativeInputServices, pin:Orig
   const inputs=createNativeFrontendInput(services, frontend, pin);
   const permissions=createNativePermissionRuntime(services,frontend,pin);
   return {refreshPermissions:permissions.refresh, permissionControl:permissions.applyControl, publish:frontend.refresh, edit:inputs.onEdit, confirm:inputs.confirm, setup:inputs.setup.bind(inputs),
-    resume:inputs.resume.bind(inputs), flush:inputs.flush.bind(inputs)};
+    resume:inputs.resume.bind(inputs), flush:inputs.flush.bind(inputs), replayConfirmation:inputs.replayConfirmation.bind(inputs)};
 }
 
 export {createGoogleSigner,createGoogleTransport} from '../src/apps-script.js';

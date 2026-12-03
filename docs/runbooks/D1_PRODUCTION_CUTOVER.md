@@ -268,3 +268,10 @@ handlers and verify their receipt effects after enabling writes.
 After the pilot receipts are verified and its temporary identity retired, record those receipts and the private mail checkpoint in the custodian binding under `operationalRelease`. Run `finishProductionPilot` to release normal Form submissions and bind mail. Enable the existing D1 delivery budget for new notices only. A retained Form error is reported after independent scheduled workbook publication has completed.
 
 For a timed-out normal publication lease, issue a recovery against the current private checkpoint and the original claim. The production Worker checks the generation, current publisher authority and retained claim before renewal.
+
+
+### Original Sheet decision confirmations
+
+Include the custodian and other authorized non-roster decision editors in the applied named-account policy. A non-roster account has a null person ID. The verified editor email and existing decision grant must resolve to the same principal. Workbook ownership alone does not provide this binding.
+
+If Google recorded a confirmation while that binding was missing, correct and publish the named-account policy first. In the custodian-private production bindings, set `reviewedSheetConfirmation` to the current generation, the original confirmation Form ID (`formId`) and its verified REST `responseId`. Run `retryProductionSheetConfirmation` as the custodian and verify the committed Sheet and D1 receipts. Remove the temporary binding afterward. Replay uses the original respondent, frozen changes, versions and permissions and reuses the original command identity.

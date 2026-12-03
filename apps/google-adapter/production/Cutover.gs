@@ -407,6 +407,19 @@ function shamrockV3NativeFrontendConfirm(event) {
   return runtime.confirm({source:event.source,triggerUid:event.triggerUid,response:{getId:()=>id}});
 }
 
+// Replay one Google-verified response through the same frozen-edit and authority checks.
+function retryProductionSheetConfirmation() {
+  const {config} = productionOwner_();
+  const pin = JSON.parse(PropertiesService.getScriptProperties().getProperty('production.workbooks') || 'null');
+  const review = config.reviewedSheetConfirmation;
+  if (!pin || !review || review.formId !== pin.confirmationId || review.generation !== pin.generation ||
+      typeof review.responseId !== 'string' || !/^[A-Za-z0-9_-]{1,512}$/.test(review.responseId))
+    throw Error('Select a verified response from the original Sheet confirmation Form.');
+  const result = productionWorkbooks_().replayConfirmation(review.responseId);
+  if (result?.status !== 'committed') throw Error('The confirmation is still pending. Inspect its original receipt before retrying.');
+  console.log('Verified the committed spreadsheet decision against the original confirmation.');
+}
+
 function publishProductionWorkbooks() {
   return productionWorkbooks_()?.publish();
 }
