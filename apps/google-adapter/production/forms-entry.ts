@@ -16,3 +16,5 @@ export function productionWorkbookAdapter(services:NativeInputServices, pin:Orig
 export {createGoogleSigner,createGoogleTransport} from '../src/apps-script.js';
 export {createMailAppProvider,flushNotificationDelivery,planNotificationWork,advanceSundayCloseout} from '../src/notification-runtime.js';
 export {createPrivateCheckpoint} from '../src/private-checkpoint.js';
+export {createPagedFrontendTransport} from '../src/frontend-page-client.js';
+export {buildCoherentFrontendReporting} from '../src/frontend-history-summary.js';

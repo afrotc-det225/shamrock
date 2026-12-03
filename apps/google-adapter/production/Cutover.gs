@@ -503,3 +503,53 @@ function prepareProductionBridge() {
     console.log('Production bridge credential installed. Live inputs remain on their current writer.');
   } finally {lock.releaseLock();}
 }
+
+// Read the candidate through the same signed, paged transport used by the native publisher.
+function verifyProductionCandidate() {
+  const {project, account} = productionOwner_();
+  const files = DriveApp.getFilesByName('SHAMROCK production candidate check ' + project);
+  if (!files.hasNext()) throw Error('Candidate check configuration is missing.');
+  const file = files.next();
+  if (files.hasNext() || file.isTrashed() || file.getOwner()?.getEmail() !== account ||
+      file.getSharingAccess() !== DriveApp.Access.PRIVATE || file.getViewers().length ||
+      file.getEditors().some(user => user.getEmail() !== account) || file.getSize() > 8192)
+    throw Error('Use one custodian-private candidate check file.');
+  const pin = JSON.parse(file.getBlob().getDataAsString());
+  const props = PropertiesService.getScriptProperties();
+  const bridge = JSON.parse(props.getProperty('production.bridgeReceipt') || 'null');
+  if (!bridge || bridge.project !== project || pin.project !== project || pin.generation !== bridge.generation ||
+      pin.keyId !== bridge.keyId || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(pin.version) ||
+      !/^google\.[a-f0-9]{64}$/.test(pin.inactivePrincipal) || !/^\d{4}-\d{2}-\d{2}$/.test(pin.asOfDate))
+    throw Error('Candidate check bindings are invalid.');
+  const config = {environment:'production', baseUrl:'https://shamrock.det225.workers.dev', generation:pin.generation, keyId:pin.keyId};
+  const signer = SHAMROCKProduction.createGoogleSigner(Utilities, props.getProperty('SHAMROCK_V3_BRIDGE_SECRET'));
+  const direct = SHAMROCKProduction.createGoogleTransport(UrlFetchApp);
+  const pinned = {send: req => direct.send({...req, headers:{...req.headers,
+    'Cloudflare-Workers-Version-Overrides':'shamrock="' + pin.version + '"'}})};
+  const clock = () => Math.floor(Date.now()/1000);
+  const service = 'service:google-projection', page = '/v1/admin/snapshot/page';
+  const base = {environment:config.environment, generation:config.generation, principalId:service};
+  function probe(transport, overrides, validKey) {
+    const body = JSON.stringify({...base, ...overrides, section:'manifest', sections:[], offset:0, revision:null});
+    const timestamp = String(clock()), signature = signer.hmacSha256(['POST',page,timestamp,signer.sha256(body)].join('\n'));
+    return transport.send({method:'POST', url:config.baseUrl+page, body, headers:{'x-shamrock-key-id':config.keyId,
+      'x-shamrock-timestamp':timestamp,'x-shamrock-signature':validKey ? signature : '0'.repeat(64)}}).status;
+  }
+  const checks = [probe(direct,{},true), probe(pinned,{},false), probe(pinned,{generation:pin.generation-1},true),
+    probe(pinned,{principalId:pin.inactivePrincipal},true), probe(pinned,{},true)];
+  if (JSON.stringify(checks) !== '[401,401,409,403,200]') throw Error('Candidate routing and authorization returned HTTP ' + checks.join(', '));
+  const reader = SHAMROCKProduction.createPagedFrontendTransport(pinned,config,signer,clock);
+  const snapshot = JSON.parse(reader.send({method:'POST',url:config.baseUrl+'/v1/admin/snapshot',body:JSON.stringify(base),headers:{}}).body);
+  const report = SHAMROCKProduction.buildCoherentFrontendReporting(snapshot,pin.asOfDate);
+  const rows = report.matrices.find(m => m.termId === report.currentTermId).rows;
+  const marks = [], rates = [];
+  for (const row of rows) {
+    for (const cell of row.cells) marks.push(JSON.stringify([row.personId,cell.eventId,cell.effectiveCode]));
+    rates.push(JSON.stringify([row.personId,...[row.overall.percentage,row.llab.percentage].map(v => v === null ? null : Math.round(v*1e9))]));
+  }
+  const result = {version:pin.version,revision:snapshot.revision,checks,at:new Date().toISOString(),marks:marks.length,
+    rates:rates.length*2,requests:snapshot.requests.length,contacts:snapshot.leadership.length,
+    marksDigest:signer.sha256(JSON.stringify(marks.sort())),ratesDigest:signer.sha256(JSON.stringify(rates.sort()))};
+  file.setContent(JSON.stringify({...pin,result}));
+  console.log('Candidate attendance and access checks finished. Comparison receipt saved.');
+}
