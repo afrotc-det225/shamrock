@@ -420,6 +420,37 @@ function retryProductionSheetConfirmation() {
   console.log('Verified the committed spreadsheet decision against the original confirmation.');
 }
 
+// Install the vector mark's bundled PNG once. The regular publisher owns only cell values and charts.
+function installProductionDashboardMark() {
+  const {config} = productionOwner_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sheet = SpreadsheetApp.openById(config.mainId).getSheetByName('Dashboard');
+    if (!sheet || sheet.getRange('A1').getValue() !== 'SHAMROCK Dashboard') throw Error('Unexpected Dashboard header.');
+    const anchor = sheet.getRange('L1');
+    const legacy = '=IMAGE("https://raw.githubusercontent.com/afrotc-det225/shamrock/a3925c35ba08a50c3d5bfb78af539ed0c7698d52/assets/brand/shamrock.png",4,36,35)';
+    if (!anchor.isBlank() && anchor.getFormula() !== legacy) throw Error('Review the occupied logo cell.');
+    const title = 'SHAMROCK Dashboard mark';
+    const atAnchor = () => sheet.getImages().filter(image => image.getAnchorCell().getA1Notation() === 'L1');
+    const images = atAnchor();
+    if (images.length > 1 || (images.length && images[0].getAltTextTitle() !== title))
+      throw Error('Review the existing Dashboard image.');
+    const image = images[0] || sheet.insertImage(Utilities.newBlob(
+      Utilities.base64Decode(SHAMROCKProduction.dashboardMarkPng()), 'image/png', 'shamrock.png'), 12, 1).setAltTextTitle(title);
+    image.setWidth(35).setHeight(36).setAnchorCellXOffset(Math.max(0, Math.floor((sheet.getColumnWidth(12) - 35) / 2)))
+      .setAnchorCellYOffset(Math.max(0, Math.floor((sheet.getRowHeight(1) - 36) / 2)));
+    SpreadsheetApp.flush();
+    const saved = atAnchor();
+    if (saved.length !== 1 || saved[0].getAltTextTitle() !== title || saved[0].getWidth() !== 35 || saved[0].getHeight() !== 36)
+      throw Error('The embedded Dashboard mark did not verify.');
+    if (anchor.getFormula() === legacy) anchor.clearContent();
+    SpreadsheetApp.flush();
+    if (!anchor.isBlank()) throw Error('The logo cell still contains a value.');
+    console.log('Verified one embedded Dashboard mark and an empty logo cell.');
+  } finally { lock.releaseLock(); }
+}
+
 function publishProductionWorkbooks() {
   return productionWorkbooks_()?.publish();
 }

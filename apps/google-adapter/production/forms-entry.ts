@@ -20,3 +20,6 @@ export {createPagedFrontendTransport} from '../src/frontend-page-client.js';
 export {buildCoherentFrontendReporting} from '../src/frontend-history-summary.js';
 
 export {createEffectAvailabilityProbe} from '../src/scheduled-runtime.js';
+
+declare const __DASHBOARD_MARK_PNG__: string;
+export function dashboardMarkPng(): string { return __DASHBOARD_MARK_PNG__; }

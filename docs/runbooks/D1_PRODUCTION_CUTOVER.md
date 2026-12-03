@@ -8,6 +8,8 @@ The canonical site and the original Google input paths use production generation
 
 To check a future handoff, compare the physical Sheets and visible Form choices with the current D1 projection after the last refresh is acknowledged. A retired profile can remain in a private historical Form edition. Verify that it is inactive and absent from the selectable roster. Check the current D1 permission version before preparing a named-account change because a Directory update can advance the version before the Google permission refresh finishes.
 
+The production Dashboard stores its shamrock as an embedded image over L1. To install or restore it, run `installProductionDashboardMark` from the custodian adapter. The installer uses the packaged PNG and checks the image before clearing the earlier external formula. Regular workbook refreshes preserve the image.
+
 ## Prepare privately
 
 Use the same coherent source capture and reviewed operational adoption model as the final D1 import. See [import parity](D1_IMPORT_PARITY.md) and [operational adoption](D1_OPERATIONAL_ADOPTION.md). Build with `npm run build:v3` first. All paths below denote restricted local files. Outputs contain private data, use owner-only permissions and require a new filename.

@@ -22,7 +22,7 @@ import type { FrontendSnapshot } from '../../../packages/domain/src/admin.js';
 import { buildCoherentFrontendReporting } from './frontend-history-summary.js';
 import { excusalRowFormats, buildExcusalPublicationTables, planExcusalPublication, planDashboardPublication, verifyDashboardPublicationReadback, dashboardReadFingerprint,
   type DashboardPublicationPlan, type DashboardPublicationRead } from './frontend-supplemental.js';
-import { SHAMROCK_MARK_FORMULA, type DashboardAction } from './frontend-dashboard.js';
+import type { DashboardAction } from './frontend-dashboard.js';
 import { createPrivateCheckpoint } from './private-checkpoint.js';
 import { freezeFrontendPhotos, inspectFrontendPhotoPhase, splitFrontendPhotos, type FrozenPhotoCell } from './frontend-photos.js';
 import type { SnapshotRevision } from '../../../packages/domain/src/admin.js';
@@ -1002,10 +1002,8 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
           if (operation === 'updateCells') {
             if (!inRange(body.range) || body.fields !== 'userEnteredValue' || !Array.isArray(body.rows)
               || body.rows.length !== body.range.endRowIndex - (body.range.startRowIndex ?? 0)
-              || body.rows.some((row: any, rowOffset: number) => !Array.isArray(row.values) || row.values.length !== body.range.endColumnIndex - (body.range.startColumnIndex ?? 0)
-                || row.values.some((cell: any, columnOffset: number) => cell.userEnteredValue?.formulaValue
-                  && !(dashboardSheet === dashboard.sheetId && (body.range.startRowIndex ?? 0) + rowOffset === 0
-                    && (body.range.startColumnIndex ?? 0) + columnOffset === 11 && cell.userEnteredValue.formulaValue === SHAMROCK_MARK_FORMULA)
+              || body.rows.some((row: any) => !Array.isArray(row.values) || row.values.length !== body.range.endColumnIndex - (body.range.startColumnIndex ?? 0)
+                || row.values.some((cell: any) => cell.userEnteredValue?.formulaValue
                   && !dashboard.actions.some(a => cell.userEnteredValue.formulaValue === `=HYPERLINK("${a.url}","Open →")`)))) fail('frontend_request', 'Dashboard cell write is outside its approved bounds or links.');
           } else if (operation === 'updateChartSpec') {
             if (!dashboard.chartIds.includes(body.chartId) || !body.spec?.basicChart) fail('frontend_request', 'An unbound Dashboard chart update was retained.');

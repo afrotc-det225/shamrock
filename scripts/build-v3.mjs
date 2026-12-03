@@ -34,6 +34,7 @@ await build({
 await build({
   absWorkingDir: root,
   entryPoints: ['apps/google-adapter/production/forms-entry.ts'],
+  define: { __DASHBOARD_MARK_PNG__: JSON.stringify((await readFile(new URL('../assets/brand/shamrock.png', import.meta.url))).toString('base64')) },
   outfile: fileURLToPath(new URL('ProductionForms.js', artifacts)),
   bundle: true, format: 'iife', globalName: 'SHAMROCKProduction', platform: 'browser', target: 'es2019',
   sourcemap: false, legalComments: 'none',
