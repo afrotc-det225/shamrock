@@ -120,7 +120,7 @@ try {
     await page
       .getByRole("button", { name: "Apply change", exact: true })
       .click();
-    await page.locator("dialog").waitFor({ state: "detached" });
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
   };
   await page
     .getByRole("button", { name: "Edit Veterans Day", exact: true })
@@ -175,7 +175,7 @@ try {
   await page
     .getByRole("button", { name: "Save schedule", exact: true })
     .click();
-  await page.locator("dialog").waitFor({ state: "detached" });
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
   const afterSchedule = await service.snapshot();
   for (const original of beforeSchedule.events.filter(
     (e) => e.eventType === "mando",
@@ -384,7 +384,7 @@ try {
   await page.getByLabel("Training weeks", { exact: true }).fill("2");
   await page.getByRole("button", { name: "Review semester plan" }).click();
   await page.getByRole("button", { name: "Apply change", exact: true }).click();
-  await page.locator("dialog").waitFor({ state: "detached" });
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
   assert.equal(
     (await service.snapshot()).terms.find((t) => t.isCurrent).termId,
     "fall-2026",

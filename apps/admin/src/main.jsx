@@ -1,3 +1,4 @@
+import WorkspaceNotice, { useWorkspaceNotice } from "./WorkspaceNotice";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {leadershipPages} from "./site-navigation";
@@ -33,7 +34,7 @@ function App() {
     [data, setData] = useState(null),
     [error, setError] = useState(""),
     [errorSource, setErrorSource] = useState("read"),
-    [notice, setNotice] = useState(""),
+    [notice, setNotice] = useWorkspaceNotice(),
     [busy, setBusy] = useState(false),
     [proposal, setProposal] = useState(null),
     [signIn, setSignIn] = useState(false),
@@ -266,10 +267,10 @@ function App() {
     run(async () => {
       let result = await api(`/proposals/${id}/apply`, { approved: true, ...(preview?{viewEntry:preview.entryAuditId}:{}) });
       for (let step = 0; result.state === "continuing" && step < 40; step++) {
-        setNotice("Preparing the semester. Progress is being saved.");
+        setNotice("Preparing the semester. Progress is being saved.", "progress");
         result = await api(`/proposals/${id}/apply`, { approved: true, ...(preview?{viewEntry:preview.entryAuditId}:{}) });
       }
-      setNotice(result.message);
+      setNotice(result.message, result.state === "continuing" ? "info" : "success");
       setProposal(null);
       await reload(true);
     });
@@ -331,7 +332,7 @@ function App() {
     setPreview(result.viewAs);
     setProposal(null); setData(null); setNotice("");
     await reload(true);
-    if (result.auditRecorded === false) setNotice("Exited View as; the exit audit could not be saved.");
+    if (result.auditRecorded === false) setNotice("Exited View as; the exit audit could not be saved.", "info");
   });
   const blockedPreview = preview && preview.status !== "ready";
   const access = data?.snapshot?.access || data?.manifest?.access;
@@ -455,7 +456,7 @@ function App() {
                 disabled={busy}
                 onClick={() => apply(proposal.id)}
               >
-                {busy ? "Saving…" : "Apply change"}
+                {busy ? notice?.tone === "progress" ? "Preparing semester…" : "Saving…" : "Apply change"}
               </button>
             </footer>
           </Drawer>
@@ -472,11 +473,7 @@ function App() {
                 {error}
               </div>
             )}
-            {notice && (
-              <div className="success" role="status">
-                {notice}
-              </div>
-            )}
+            <WorkspaceNotice notice={notice?.tone === "progress" ? null : notice} onClear={setNotice}/>
             {destination && data && <span role="status" className="page-transfer">Opening {destination.page}…</span>}
             <div inert={destination && data ? true : undefined} aria-busy={!!destination}>
             {blockedPreview ? <div><p>{viewAsStatus[preview.status] || "This account cannot be previewed."}</p>

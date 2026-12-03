@@ -8,6 +8,8 @@ Use this file to answer: what does the feature do, where does an operator use it
 
 Internal architecture rules live in `docs/system/SYSTEM_SPEC.md`. Deployment and recovery procedures live in `docs/runbooks/OPERATOR_RUNBOOK.md`.
 
+Save confirmations appear briefly in the corner of the web panel, or at the bottom center on phones. You can dismiss them immediately.
+
 ## Web Sign-in
 
 Sign in with your school email using Google or email/password. The same verified
