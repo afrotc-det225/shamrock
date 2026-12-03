@@ -206,7 +206,7 @@ try {
         await nav.getByRole("link", {name:"My profile"}).click();
         assert.equal(await page.locator('nav [aria-current="page"]').textContent(), "My profile");
         await page.getByLabel("First name", {exact:true}).waitFor();
-        assert.equal(await page.getByText(/Have your school email/).count(),role==="Cadet"?1:0);
+        assert(await page.getByText("Shown in the cadet Directory. Manage sign-in emails in Account settings.",{exact:true}).isVisible());
         if (preview) assert.equal(await page.getByText("Acting as Sample Cadet").count(),0);
         for (const field of ["First name","Last name","AS year","Rank","Role","University","Contact email"])
           assert(await page.getByLabel(field,{exact:true}).isVisible());
@@ -455,6 +455,7 @@ try {
     assert.equal(await nav.getByRole("link",{name:"My profile",exact:true}).count(),0);
     await page.locator(".sidebar-bottom").getByRole("link",{name:"Exit view",exact:true}).click();
     await page.waitForURL("**/me/flight");
+    await page.getByRole("heading",{name:"My Flight",level:1}).waitFor();
     await openNavigation(page);
     await switcher.waitFor();
     assert.equal(await nav.getByRole("link",{name:"System",exact:true}).count(),0);
@@ -464,6 +465,7 @@ try {
     await page.route("**/api/session",route=>route.fulfill({json:{hosted:true,cadetWorkspace:true,csrf:"fixture",
       viewAs:{personId:"fixture",status:"ready",entryAuditId:"entry"}}}));
     await page.goto(origin+"/me/requests");
+    await page.getByRole("heading",{name:"My excusals",level:1}).waitFor();
     await openNavigation(page);
     await switcher.waitFor();
     if(width===390) {
