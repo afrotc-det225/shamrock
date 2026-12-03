@@ -1,0 +1,21 @@
+import React from "react";
+import {Drawer} from "./components";
+import {name} from "./api";
+
+export default function ContactCard({contact, flight, onClose, onEdit}) {
+  const phone=contact.personId ? contact.phone : contact.cellPhone;
+  const contactFields=[
+    ["Appointment",contact.role],["Flight",flight],
+    ["Email",contact.email,"mailto:"],["Cell phone",phone,"tel:"],
+    ["Office phone",contact.officePhone,"tel:"],["Office",contact.officeLocation],["Reports to",contact.reportsTo],
+  ].filter(([,value])=>value);
+  return <Drawer title={name(contact)} onClose={onClose}>
+      <div className="fields">{(contact.rank || contact.asYear) && <p>{[contact.rank,contact.asYear].filter(Boolean).join(" · ")}</p>}
+        {!contact.email && !phone && !contact.officePhone && <p>No email or phone number on file.</p>}
+        <dl className="org-contact">{contactFields.map(([label,value,protocol])=><div key={label}><dt>{label}</dt>
+          <dd>{protocol ? <a href={protocol+value}>{value}</a> : value}</dd></div>)}</dl>
+      </div>
+      {onEdit && <footer className="actions"><button onClick={()=>{onClose();onEdit(contact);}}>
+        {contact.contactId ? "Edit contact" : "Add contact details"}</button></footer>}
+    </Drawer>;
+}

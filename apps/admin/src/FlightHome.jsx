@@ -1,10 +1,15 @@
 import React, { useEffect, useState } from "react";
-import { api, displayDate } from "./api";
+import { api, displayDate, name } from "./api";
 import { Empty, Table } from "./components";
 import { attendanceMeanings } from "./AttendanceMatrix";
 import { compareCadetsForDisplay } from "../../../packages/domain/src/cadet-display-order";
 
-function RollCall() {
+export function FlightContactName({person, onSelect, children}) {
+  return <button type="button" className="flight-contact-name" aria-label={"Contact details for "+name(person)}
+    onClick={()=>onSelect(person)}>{children}</button>;
+}
+
+export function FlightAttendance({onSelect}) {
   const [board, setBoard] = useState(null),
     [error, setError] = useState(""),
     [selected, select] = useState(""),
@@ -78,7 +83,7 @@ function RollCall() {
               {[...board.members].sort(compareCadetsForDisplay).map((m) => (
                 <tr key={m.personId}>
                   <td>
-                    {m.lastName}, {m.firstName}
+                    <FlightContactName person={m} onSelect={onSelect}>{m.lastName}, {m.firstName}</FlightContactName>
                   </td>
                   <td>
                     <span className="flight-mark code-label" data-mark={m.code || ""}>{attendanceMeanings[m.code] || "Unmarked"}</span>
@@ -94,8 +99,4 @@ function RollCall() {
       )}
     </section>
   );
-}
-
-export function FlightHome({children}) {
-  return <><RollCall />{children}</>;
 }

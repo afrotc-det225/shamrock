@@ -1,7 +1,7 @@
 import React, {createContext, useContext, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {buildWingOrganization, filterWingOrganization} from "./wing-organization";
 import {name} from "./api";
-import {Drawer} from "./components";
+import ContactCard from "./ContactCard";
 import "./leadership-chart.css";
 
 const SelectContact=createContext(null);
@@ -194,11 +194,6 @@ export default function LeadershipChart({roster,query="",onEdit}) {
   const focusOps=selected?.id==="cadre-operations";
   const ops=focusOps ? tree : tree?.children?.find(n=>n.id==="cadre-operations");
   const wingTree=selected && !focusOps ? tree : ops?.children?.find(n=>n.id==="wing");
-  const contactFields=contact && [
-    ["Appointment",contact.role],["Flight",roster.flights.find(f=>f.flightId===contact.flightId)?.label],
-    ["Email",contact.email,"mailto:"],["Cell phone",contact.personId ? contact.phone : contact.cellPhone,"tel:"],
-    ["Office phone",contact.officePhone,"tel:"],["Office",contact.officeLocation],["Reports to",contact.reportsTo],
-  ].filter(([,value])=>value);
   return <SelectContact.Provider value={selectContact}><section className="wing-organization" aria-label="Cadet Wing organization">
     <header className="org-heading">
       <div><small>Detachment 225</small><h2>Cadet Wing Organization</h2></div>
@@ -219,13 +214,7 @@ export default function LeadershipChart({roster,query="",onEdit}) {
         <Branches nodes={wingTree.children} onFocus={onFocus} flightRoster={selected?.flight ? wingTree.team : undefined}/></>}
     </div> : <p role="status">No matching people or offices.</p>}
   </section>
-    {contact && <Drawer title={name(contact)} onClose={()=>selectContact(null)}>
-      <div className="fields">{(contact.rank || contact.asYear) && <p>{[contact.rank,contact.asYear].filter(Boolean).join(" · ")}</p>}
-        <dl className="org-contact">{contactFields.map(([label,value,protocol])=><div key={label}><dt>{label}</dt>
-          <dd>{protocol ? <a href={protocol+value}>{value}</a> : value}</dd></div>)}</dl>
-      </div>
-      {onEdit && <footer className="actions"><button onClick={()=>{selectContact(null);onEdit(contact);}}>
-        {contact.contactId ? "Edit contact" : "Add contact details"}</button></footer>}
-    </Drawer>}
+    {contact && <ContactCard contact={contact} flight={roster.flights.find(f=>f.flightId===contact.flightId)?.label}
+      onClose={()=>selectContact(null)} onEdit={onEdit}/>}
   </SelectContact.Provider>;
 }

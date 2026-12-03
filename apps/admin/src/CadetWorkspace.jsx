@@ -16,7 +16,8 @@ import {loadReportDraft, restoreSelections, rosterSignature} from "./report-draf
 import {Overview} from "./Secondary";
 import CadetDirectory from "./CadetDirectory";
 import { cellStyle, yearColors, rateStyle } from "./roster-colors";
-import { FlightHome } from "./FlightHome";
+import ContactCard from "./ContactCard";
+import { FlightAttendance, FlightContactName } from "./FlightHome";
 import { calculateAttendanceCredit } from "../../../packages/domain/src/frontend-reporting";
 import { ATTENDANCE_CODES } from "../../../packages/domain/src/index";
 import { selfServiceRoles } from "../../../packages/domain/src/flight-roles";
@@ -424,14 +425,17 @@ function FlightReport({ state, save, disabled, previewId }) {
   </form></section>;
 }
 function Flight({ state, save, disabled }) {
-  return (
-    <FlightHome>
+  const [contact,setContact]=useState(null);
+  const flight=state.flights.find(f=>f.flightId===state.profile.flightId)?.label;
+  return (<>
+      <FlightAttendance onSelect={setContact}/>
       <section className="flight-flags"><h2>Flagged attendance</h2>
       {!state.actions.some(a=>a.kind==="flag" && a.flightId===state.profile.flightId && !a.resolution) && <Empty>No open Flight flags.</Empty>}
       {state.actions
         .filter((a) => a.kind === "flag" && a.flightId===state.profile.flightId && !a.resolution)
-        .map((a) => (
-          <form
+        .map((a) => {
+          const member=state.roster.find(person=>person.personId===a.personId);
+          return <form
             key={a.actionId}
             className="cadet-form"
             onSubmit={(e) => {
@@ -443,7 +447,7 @@ function Flight({ state, save, disabled }) {
             }}
           >
             <strong>
-              {a.person} · {a.event}
+              {member ? <FlightContactName person={member} onSelect={setContact}>{a.person}</FlightContactName> : a.person} · {a.event}
             </strong>
             <p>{a.detail}</p>
             {a.change ? <p>Requested <span className="code-label" data-mark={a.change.code}>{a.change.code}</span> · Awaiting Squadron review</p> : <>
@@ -451,11 +455,12 @@ function Flight({ state, save, disabled }) {
               <input name="resolution" required maxLength={500} />
             </Field>
             <button disabled={disabled}>Mark reviewed</button></>}
-          </form>
-        ))}
+          </form>;
+        })}
 
       </section>
-    </FlightHome>
+      {contact && <ContactCard contact={contact} flight={flight} onClose={()=>setContact(null)}/>}
+    </>
   );
 }
 export default function CadetWorkspace({ session }) {

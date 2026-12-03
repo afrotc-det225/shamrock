@@ -7,7 +7,7 @@ import {
 } from "../../../packages/domain/src/admin.js";
 import {memberOverview} from "./member-overview.js";
 import { assignFlightRole } from "./flight-role-assignment.js";
-import { currentFlightEvent, flightAttendance, scheduledFlightEvents, type ScheduledFlightEvent } from "./flight-attendance.js";
+import { currentFlightEvent, flightAttendance, flightContactColumns, scheduledFlightEvents, type ScheduledFlightEvent } from "./flight-attendance.js";
 import { HttpError } from "./http-error.js";
 import { acceptAttendanceCorrection, pairRevisionSql } from "./corrections.js";
 import { ATTENDANCE_CODES, type AttendanceCode } from "../../../packages/domain/src/index.js";
@@ -288,7 +288,7 @@ export async function readCadetWorkspace(
     data.push(
       db
         .prepare(
-          `SELECT d.person_id AS personId,d.last_name || ', ' || d.first_name AS name,d.role,d.version FROM directory_profiles d
+          `SELECT d.person_id AS personId,d.last_name || ', ' || d.first_name AS name,${flightContactColumns},d.version FROM directory_profiles d
     JOIN memberships m ON m.person_id=d.person_id AND m.unit_id=d.flight_id AND m.active=1 WHERE d.flight_id=?
     AND d.flight_path_status NOT IN ('Inactive','Dropped','Commissioned') ORDER BY d.last_name,d.first_name`,
         )

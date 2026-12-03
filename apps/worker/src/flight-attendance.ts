@@ -43,6 +43,9 @@ export function currentFlightEvent(
     .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
   return { event, refreshAt: boundary ?? null };
 }
+// Both My Flight lists use the same Directory contact address.
+export const flightContactColumns = `d.first_name AS firstName,d.last_name AS lastName,d.as_year AS asYear,d.rank,d.role,d.phone,
+  COALESCE((SELECT email FROM directory_contact_emails WHERE person_id=d.person_id),d.email) AS email`;
 export async function flightAttendance(
   db: D1Database,
   event: ScheduledFlightEvent,
@@ -50,7 +53,7 @@ export async function flightAttendance(
 ) {
   const members = db
     .prepare(
-      `SELECT d.person_id AS personId,d.last_name AS lastName,d.first_name AS firstName,d.as_year AS asYear
+      `SELECT d.person_id AS personId,${flightContactColumns}
     FROM memberships m JOIN directory_profiles d ON d.person_id=m.person_id AND d.flight_id=m.unit_id
     JOIN event_details e ON e.event_id=? WHERE m.unit_id=? AND m.active=1 AND d.flight_path_status NOT IN ('Inactive','Dropped','Commissioned')
     AND (NOT EXISTS(SELECT 1 FROM event_roster_versions v WHERE v.event_id=e.event_id AND v.version=e.version)

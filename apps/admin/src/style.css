@@ -1912,6 +1912,9 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .account-dialog-header h2 {margin:0;}
 .account-dialog-header button {font-size:22px;line-height:1;padding:4px 8px;}
 .account-dialog section {margin-top:24px;border-top:1px solid var(--border);padding-top:12px;}
+.account-email {overflow-wrap:anywhere;margin:.4rem 0 1rem;}
+.account-dialog h4 {margin:1rem 0 .35rem;}
+.flight-contact-name {color:var(--navy);padding:.25rem 0;background:none;border:0;text-align:left;text-decoration:underline;text-underline-offset:.16em;}
 .account-dialog li {overflow-wrap:anywhere;margin-bottom:8px;}
 .account-dialog small {color:var(--muted);font-weight:400;}
 .account-verify-link {display:inline-block;font-size:13px;margin-top:16px;}
