@@ -375,17 +375,54 @@ function runProductionNotices() {
   });
 }
 
-function refreshProductionFormChoices() {
+function productionFormsRuntime_(settings) {
   const props=PropertiesService.getScriptProperties();
-  const settings=JSON.parse(props.getProperty('production.dispatch')||'null');
-  if (!settings?.publicationEnabled) return {status:'disabled'};
   const {project,account,config,roles}=productionBindings_();
   const intake=JSON.parse(props.getProperty('production.formIntake')||'null');
   if (project!==settings.project || account!==settings.owner || settings.backendId!==config.backendId ||
       intake?.owner!==account || intake.project!==project ||
       roles.some(role=>intake.bindings[role]?.formId!==config.forms[role])) throw Error('Production Form publication binding changed.');
   const pin={...settings,forms:config.forms,triggers:Object.fromEntries(roles.map(role=>[role,intake.bindings[role].triggerUid]))};
-  return SHAMROCKProduction.productionFormsIntake({PropertiesService,Utilities,ScriptApp,Session,UrlFetchApp,FormApp,LockService},pin).refresh();
+  return SHAMROCKProduction.productionFormsIntake({PropertiesService,Utilities,ScriptApp,Session,UrlFetchApp,FormApp,LockService},pin);
+}
+
+function refreshProductionFormChoices() {
+  const settings=JSON.parse(PropertiesService.getScriptProperties().getProperty('production.dispatch')||'null');
+  if (!settings?.publicationEnabled) return {status:'disabled'};
+  return productionFormsRuntime_(settings).refresh();
+}
+
+// Run interactively as the custodian. Only response references leave the private intake journal.
+function exportHeldProductionResponses() {
+  const {account,project} = productionOwner_();
+  const props = PropertiesService.getScriptProperties();
+  const settings = JSON.parse(props.getProperty('production.dispatch') || 'null');
+  if (!settings) return {status:'disabled'};
+  const entries = productionFormsRuntime_(settings).pendingReplayQueue().map(entry => ({
+    form:entry.formKey, responseId:entry.source.responseId, submittedAt:entry.source.lastSubmittedTime,
+    verifiedEmail:entry.source.respondentEmail, issue:entry.issue, intakeId:entry.id,
+    sourceHash:entry.sourceHash, entryHash:entry.entryHash, bindingHash:entry.bindingHash, principalHash:entry.principalHash
+  }));
+  const title = 'SHAMROCK held original Form responses ' + project;
+  const files = DriveApp.getFilesByName(title);
+  const file = files.hasNext() ? files.next() : DriveApp.createFile(title,'[]',MimeType.PLAIN_TEXT);
+  if (files.hasNext() || file.getOwner()?.getEmail() !== account || file.getSharingAccess() !== DriveApp.Access.PRIVATE ||
+      file.getEditors().some(user=>user.getEmail()!==account) || file.getViewers().length)
+    throw Error('The held-response report must be unique and custodian-private.');
+  file.setContent(JSON.stringify(entries,null,2));
+  console.log('Held responses in the private report: ' + entries.length);
+}
+
+function reviewHeldProductionResponse() {
+  productionOwner_();
+  const props = PropertiesService.getScriptProperties();
+  const settings = JSON.parse(props.getProperty('production.dispatch') || 'null');
+  if (!settings) return {status:'disabled'};
+  const review = JSON.parse(props.getProperty('production.responseReview') || 'null');
+  const runtime = productionFormsRuntime_(settings);
+  const result = runtime.reviewReplay(review);
+  if (result.status === 'queued') runtime.flush();
+  return {status:runtime.reviewReplay(review).status};
 }
 
 // One-use transfer to this project's Script Properties while original Google is

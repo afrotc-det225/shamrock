@@ -212,3 +212,24 @@ menu opens the canonical site. Before D1 accepts operational writes, rollback
 consists of restoring the archived index, verifying the exact deployed files
 and trigger inventory, then restoring the prior input state. After D1 accepts
 writes, reconcile those receipts into Google before returning writer authority.
+
+### Original responses from alternate Google accounts
+
+The original Attendance and Excusals Forms retain each verified response. An
+unrecognized mailbox goes to private review before it can change a cadet record.
+An exact name or matching email username can help locate a cadet for follow-up.
+Confirm the alternate address through the existing roster identity before
+enrolling it, and preserve its authorized Flight or Squadron scope.
+
+After dispatch is bound, run `exportHeldProductionResponses` in the custodian
+script editor to update the private Drive report. Find the original response
+by its Form and response ID. Compare the original submission with subsequent
+decisions and the current attendance. For a warranted replay, refresh the
+report after verifying enrollment. Copy the five fingerprint and ID fields
+(`intakeId`, `sourceHash`, `entryHash`, `bindingHash`, `principalHash`) into
+the JSON script property `production.responseReview`, with a unique `reviewId`
+and a short `reason`. Run `reviewHeldProductionResponse` as the custodian.
+Retry an interrupted delivery with the same review. Check its final receipt
+before preparing another review. A response that still lacks a verified
+binding stays in the queue. Historical responses already included in the
+import stay under their original identities.

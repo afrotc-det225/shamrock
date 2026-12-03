@@ -285,4 +285,22 @@ test('original link Form dispatch uses verified, post-cutover responses and pres
  assert.equal(runtime.submit('excusals',event).status,'committed');
  assert.equal(f.fx.commands.length,1);
  assert.equal(f.fx.commands[0].environment,'production');
+ source.responseId='unlinked-response';
+ source.respondentEmail='other-mailbox@example.invalid';
+ const otherEvent={...event,response:{getId:()=>source.responseId}};
+ const held=runtime.submit('excusals',otherEvent);
+ assert.equal(held.status,'pending-review');
+ assert.deepEqual(runtime.submit('excusals',otherEvent),held);
+ const [entry]=runtime.pendingReplayQueue();
+ assert.equal(entry.id,held.intakeId);
+ assert.equal(entry.source.respondentEmail,source.respondentEmail);
+ assert.deepEqual(entry.commands,[]);
+ const request={intakeId:entry.id,reviewId:'check-original',sourceHash:entry.sourceHash,entryHash:entry.entryHash,
+  bindingHash:entry.bindingHash,principalHash:entry.principalHash,reason:'Checked enrollment.'};
+ assert.equal(runtime.reviewReplay(request).status,'pending-review');
+ assert.equal(runtime.reviewReplay(request).replayed,true);
+ assert.equal(f.fx.commands.length,1);
+ f.services.Session.getActiveUser=()=>({getEmail:()=>source.respondentEmail});
+ assert.throws(()=>runtime.pendingReplayQueue(),{code:'confirmation_required'});
+ assert.throws(()=>runtime.reviewReplay(request),{code:'confirmation_required'});
 });

@@ -97,3 +97,34 @@ test('the legacy standby serves the web menu and leaves all writer and scheduler
  assert.deepEqual(calls,[]);
  ctx.onBackendOpen();assert.deepEqual(calls,[['Open SHAMROCK','openShamrockPanel']]);
 });
+
+test('custodian exports minimal pending references only to a private report from the bound production journal',()=>{
+  const f=fixture();
+  f.ctx.installProductionFormIntake();
+  f.properties.set('production.dispatch',JSON.stringify({project:'project',owner:'custodian@example.invalid',backendId:'back'}));
+  f.ctx.UrlFetchApp={};
+  const entry={formKey:'attendance',id:'held',source:{responseId:'response',lastSubmittedTime:'2026-12-01T12:00:00Z',
+    respondentEmail:'alternate@example.invalid',answers:{private:'sensitive answer'}},sourceHash:'source',
+    entryHash:'entry',principalHash:'principal',bindingHash:'binding',issue:'confirmation_required'};
+  let content,shared=false;
+  const report={getOwner:f.ctx.Session.getEffectiveUser,getSharingAccess:()=>'private',getEditors:()=>[],
+    getViewers:()=>shared?[{}]:[],setContent:s=>{content=JSON.parse(s);}};
+  const lookup=f.ctx.DriveApp.getFilesByName;
+  f.ctx.DriveApp.getFilesByName=name=>{
+    if(!name.startsWith('SHAMROCK held original Form responses '))return lookup(name);
+    let available=true;
+    return {hasNext:()=>available,next:()=>{available=false;return report;}};
+  };
+  f.ctx.SHAMROCKProduction={productionFormsIntake:(services,pin)=>{
+    assert.equal(pin.triggers.attendance,'uid-form-a');
+    return {pendingReplayQueue:()=>[entry]};
+  }};
+  f.ctx.exportHeldProductionResponses();
+  assert.equal(content[0].intakeId,entry.id);
+  assert.equal(content[0].verifiedEmail,entry.source.respondentEmail);
+  assert(!JSON.stringify(content).includes('sensitive answer'));
+  shared=true;
+  assert.throws(()=>f.ctx.exportHeldProductionResponses(),/private/);
+  f.ctx.Session.getActiveUser=()=>({getEmail:()=>''});
+  assert.throws(()=>f.ctx.exportHeldProductionResponses(),/custodian/);
+});

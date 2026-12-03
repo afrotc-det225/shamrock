@@ -70,7 +70,7 @@ export function productionFormsIntake(services: NativeFormsServices, pin: Origin
         Object.values(map).some(id => !id) || new Set(Object.values(map)).size !== 3))
     fail('forms_configuration', 'Invalid original Form intake binding.');
   const runtime = formsRuntime(services,pin);
-  return {submit:runtime.submit,flush:runtime.flush,status:runtime.status,refresh:()=>runtime.refresh()};
+  return {submit:runtime.submit,flush:runtime.flush,status:runtime.status,pendingReplayQueue:runtime.pendingReplayQueue,reviewReplay:runtime.reviewReplay,refresh:()=>runtime.refresh()};
 }
 export function createNativeFormsRuntime(services: NativeFormsServices) { return formsRuntime(services); }
 function formsRuntime(services: NativeFormsServices, production?: OriginalFormsPin) {
