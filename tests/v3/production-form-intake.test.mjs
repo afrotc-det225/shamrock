@@ -207,8 +207,28 @@ test('an idle production publication tick passes one bounded probe to both origi
   tick();assert.equal(hints.reconcile,true);
   assert.deepEqual(calls,['intake','permissions','sheets','forms','form-retry','edits']);
   tick();assert.equal(hints.reconcile,false);
+  calls.length=0;
+  f.ctx.retryProductionIntake=()=>{calls.push('intake');throw Error('retained');};
+  assert.throws(tick,/Publication finished/);
+  assert.deepEqual(calls,['intake','permissions','sheets','forms','form-retry','edits']);
   f.properties.set('SHAMROCK_V3_PERMISSION_FENCED','pending');calls.length=0;
   assert.equal(tick().status,'permissions-fenced');assert.deepEqual(calls,['intake','permissions']);
+});
+
+test('normal intake release verifies its private generation and preserves other script properties',()=>{
+  const f=fixture(),props=f.properties;
+  const sample={generation:2,owner:'owner',project:'project',backendId:'backend',keyId:'production.key'};
+  const cfg={backendId:'backend',operationalRelease:{generation:2,verifiedRequest:'excusal',directoryCommand:'directory',pilotEmail:'test@example.invalid',mailStateFileId:'state'}};
+  f.ctx.productionOwner_=()=>({account:'owner',project:'project',config:cfg});
+  f.ctx.PropertiesService.getScriptProperties=()=>({getProperty:k=>props.get(k)??null,setProperty:(k,v)=>props.set(k,v),deleteProperty:k=>props.delete(k)});
+  let owner='owner';
+  f.ctx.DriveApp.getFileById=()=>({isTrashed:()=>false,getOwner:()=>({getEmail:()=>owner}),getSharingAccess:()=>'private',
+    getViewers:()=>[],getEditors:()=>[],getSize:()=>100,getBlob:()=>({getDataAsString:()=>JSON.stringify({project:'project',generation:2,environment:'production',delivery:{}})})});
+  props.set('production.dispatch',JSON.stringify(sample));props.set('production.pilotRespondent','test@example.invalid');
+  owner='other';assert.throws(()=>f.ctx.finishProductionPilot(),/private/);assert(props.has('production.pilotRespondent'));
+  owner='owner';f.ctx.finishProductionPilot();f.ctx.finishProductionPilot();assert(!props.has('production.pilotRespondent'));
+  assert.equal(JSON.parse(props.get('production.mail')).stateFileId,'state');
+  assert.equal(props.get('production.dispatch'),JSON.stringify(sample));
 });
 
 test('closed original Attendance navigation rolls back an interrupted write and detects changed routes',()=>{

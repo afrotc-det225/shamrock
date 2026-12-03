@@ -452,6 +452,38 @@ function inspectProductionMailQuota() {
 
 // The clock trigger is installed only after the legacy sender is retired.
 // A missing release property is a cheap no-op during rehearsal and rollback.
+// Activate normal intake and the verified mail checkpoint after the original-file pilot.
+function finishProductionPilot() {
+  const {account,project,config} = productionOwner_();
+  const props = PropertiesService.getScriptProperties();
+  const release = config.operationalRelease;
+  const dispatch = JSON.parse(props.getProperty('production.dispatch') || 'null');
+  if (!release || !dispatch || dispatch.owner !== account || dispatch.project !== project ||
+      dispatch.generation !== release.generation || dispatch.backendId !== config.backendId ||
+      !release.verifiedRequest || !release.directoryCommand || !release.pilotEmail)
+    throw Error('Verify the native pilot and production bindings before release.');
+  const pilot = props.getProperty('production.pilotRespondent');
+  if (pilot !== null && pilot !== release.pilotEmail) throw Error('Unexpected pilot account.');
+  const stateFile = DriveApp.getFileById(release.mailStateFileId);
+  if (stateFile.isTrashed() || stateFile.getOwner()?.getEmail() !== account ||
+      stateFile.getSharingAccess() !== DriveApp.Access.PRIVATE || stateFile.getViewers().length ||
+      stateFile.getEditors().some(user=>user.getEmail()!==account) || stateFile.getSize()>1048576)
+    throw Error('Verify the private production mail checkpoint.');
+  const state = JSON.parse(stateFile.getBlob().getDataAsString());
+  if (state.project!==project || state.generation!==dispatch.generation || state.environment!=='production' ||
+      !state.delivery || typeof state.delivery!=='object' || Array.isArray(state.delivery))
+    throw Error('Verify the production mail checkpoint generation.');
+  const mail = JSON.stringify({project,owner:account,backendId:config.backendId,generation:dispatch.generation,
+    principalId:'service:production-notices',keyId:dispatch.keyId,stateFileId:release.mailStateFileId});
+  const previous = props.getProperty('production.mail');
+  if (previous !== null && previous !== mail) throw Error('Another mail checkpoint is bound.');
+  if (!previous) props.setProperty('production.mail',mail);
+  props.deleteProperty('production.pilotRespondent');
+  if (props.getProperty('production.pilotRespondent') !== null || props.getProperty('production.mail') !== mail)
+    throw Error('Normal production controls did not persist.');
+  console.log('Normal original Form intake and the private mail checkpoint are ready.');
+}
+
 function runProductionNotices() {
   const props = PropertiesService.getScriptProperties();
   const raw = props.getProperty('production.mail');
@@ -731,7 +763,9 @@ function runProductionPublication(event) {
   if (!scheduled.availability('service:google-projection').acceptingCommands) return {status:'paused'};
   const books = productionWorkbooks_(scheduled);
   if (!books) throw Error('The production workbook publisher is unbound.');
-  retryProductionIntake();
+  let intakeDeferred = false;
+  try { retryProductionIntake(); }
+  catch { intakeDeferred = true; }
   books.refreshPermissions();
   if (props.getProperty('SHAMROCK_V3_PERMISSION_FENCED') !== null) return {status:'permissions-fenced'};
   const frontend = books.publish();
@@ -740,5 +774,6 @@ function runProductionPublication(event) {
   forms.flush();
   books.flush({force:frontend?.status === 'published-with-drafts'});
   if (scheduled.reconcile) props.setProperty('production.publicationHour', hour);
+  if (intakeDeferred) throw Error('Publication finished. Original Form responses remain queued for retry.');
   return {status:'complete'};
 }
