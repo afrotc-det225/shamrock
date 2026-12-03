@@ -149,6 +149,10 @@ test('Dashboard keeps compact layout and four chart identities while publishing 
   assert.equal(plan.birthdayCount, 1); assert.equal(cell(plan, 49, 0).stringValue, 'Birthday calendar');
   assert.equal(cell(plan, 51, 0).stringValue, 'Fictional'); assert.match(cell(plan, 51, 3).stringValue, /C\/Fictional \(3\/1\)/);
   assert.equal(plan.expectedAfter.data[0][5].userEnteredValue.stringValue, 'Term');
+  const years = column => plan.expectedAfter.data.slice(1).map(row=>row[column].userEnteredValue?.stringValue).filter(Boolean);
+  const dashboard = input.reporting.result.dashboard;
+  assert.deepEqual(years(0), dashboard.attendanceByYear.filter(year=>year.terms.some(t=>t.percentage!==null)).map(y=>y.asYear));
+  assert.deepEqual(years(11), dashboard.rosterByYear.filter(y=>y.cadets>0).map(y=>y.asYear));
   assert.equal(plan.expectedAfter.charts[0].spec.hiddenDimensionStrategy, 'SHOW_ALL');
   assert.equal(verifyDashboardPublicationReadback(plan, structuredClone(plan.expectedAfter)), true);
   const reordered = structuredClone(plan.expectedAfter);

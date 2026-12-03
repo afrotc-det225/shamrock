@@ -192,23 +192,25 @@ export function planDashboardPublication(input: {
   if (!integer(current.sheetId) || !integer(current.dataSheetId) || current.sheetId === current.dataSheetId || input.chartIds.length !== 4 || new Set(input.chartIds).size !== 4 || current.charts.length !== 4 || input.chartIds.some(id => !integer(id) || current.charts.filter(c => c.chartId === id).length !== 1)) fail('Dashboard chart identity is missing or ambiguous.');
   if (!current.canvas.length || current.canvas.length > 602 || current.canvas.some(r => r.length !== 12) || !current.data.length || current.data.length > 1002 || current.data.some(r => r.length !== 16) || dashboard.birthdays.length > 500) fail('Dashboard managed read is outside its bounds.');
   const sources: FrontendValue[][] = [], setSource = (row: number, column: number, v: FrontendValue) => { sources[row] ??= Array.from({ length: 16 }, () => null); sources[row][column] = v; };
-  const comparisons = dashboard.attendanceByYear[0]?.terms ?? [];
+  const rosterYears = dashboard.rosterByYear.filter(year => year.cadets > 0);
+  const attendanceYears = dashboard.attendanceByYear.filter(year => year.terms.some(term => term.percentage !== null));
+  const comparisons = attendanceYears[0]?.terms ?? [];
   ['AS Year', ...comparisons.map(t => t.label)].forEach((v, c) => setSource(0, c, v));
-  dashboard.attendanceByYear.forEach((year, r) => { setSource(r + 1, 0, year.asYear); year.terms.forEach((t, i) => setSource(r + 1, i + 1, t.percentage)); });
+  attendanceYears.forEach((year, r) => { setSource(r + 1, 0, year.asYear); year.terms.forEach((t, i) => setSource(r + 1, i + 1, t.percentage)); });
   ['Term', 'Overall Attendance'].forEach((v, c) => setSource(0, c + 5, v));
   dashboard.termTrend.forEach((t, r) => { setSource(r + 1, 5, t.label); setSource(r + 1, 6, t.percentage); });
   ['Flight', 'Overall Attendance'].forEach((v, c) => setSource(0, c + 8, v));
   dashboard.attendanceByFlight.forEach((f, r) => { setSource(r + 1, 8, f.flight); setSource(r + 1, 9, f.percentage); });
   ['AS Year', 'Cadets'].forEach((v, c) => setSource(0, c + 11, v));
-  dashboard.rosterByYear.forEach((year, r) => { setSource(r + 1, 11, year.asYear); setSource(r + 1, 12, year.cadets); });
+  rosterYears.forEach((year, r) => { setSource(r + 1, 11, year.asYear); setSource(r + 1, 12, year.cadets); });
   // Focus percentage comparisons without clipping a cadet group below 80%.
   const minimum = (values: (number | null)[]) => Math.max(0, Math.min(0.8,
     Math.floor((Math.min(1, ...values.filter((v): v is number => v !== null)) - 0.02) * 20) / 20));
   const definitions = [
-    { title: 'Overall Attendance by AS Year — Current vs Historical', axis: 'AS Year', sourceColumn: 0, sourceEndRow: Math.max(2, dashboard.attendanceByYear.length + 1), percentage: true, minimum: minimum(dashboard.attendanceByYear.flatMap(y => y.terms.map(t => t.percentage))) },
+    { title: 'Overall Attendance by AS Year — Current vs Historical', axis: 'AS Year', sourceColumn: 0, sourceEndRow: Math.max(2, attendanceYears.length + 1), percentage: true, minimum: minimum(dashboard.attendanceByYear.flatMap(y => y.terms.map(t => t.percentage))) },
     { title: 'Wing Attendance Trend by Term', axis: 'Term', sourceColumn: 5, sourceEndRow: Math.max(2, dashboard.termTrend.length + 1), kind: 'LINE' as const, percentage: true, minimum: minimum(dashboard.termTrend.map(t => t.percentage)) },
     { title: 'Current Overall Attendance by Flight', axis: 'Flight', sourceColumn: 8, sourceEndRow: Math.max(2, dashboard.attendanceByFlight.length + 1), percentage: true, minimum: minimum(dashboard.attendanceByFlight.map(f => f.percentage)) },
-    { title: 'Current Roster by AS Year', axis: 'AS Year', sourceColumn: 11, sourceEndRow: Math.max(2, dashboard.rosterByYear.length + 1), kind: 'BAR' as const },
+    { title: 'Current Roster by AS Year', axis: 'AS Year', sourceColumn: 11, sourceEndRow: Math.max(2, rosterYears.length + 1), kind: 'BAR' as const },
   ];
   const metricValues = [dashboard.totalCadets, dashboard.gmcCadets, dashboard.pocCadets, dashboard.averageOverall, dashboard.averageLlab, dashboard.belowEighty];
   const metrics = ['Total cadets', 'GMC cadets', 'POC cadets', 'Average overall', 'Average LLAB', 'Below 80%'].map((label, i) => ({ label, value: metricValues[i] ?? 0, format: (i === 3 || i === 4 ? 'percent' : 'count') as 'percent' | 'count' }));
