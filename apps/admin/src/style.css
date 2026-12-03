@@ -1912,7 +1912,6 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .account-dialog li {overflow-wrap:anywhere;margin-bottom:8px;}
 .account-dialog small {color:var(--muted);font-weight:400;}
 .account-verify-link {display:inline-block;font-size:13px;margin-top:16px;}
-.account-settings-button {background:none;border:0;padding:6px 0;color:inherit;justify-content:flex-start;font-size:13px;}
 .existing-profile {margin-top:0;color:var(--muted);font-size:13px;}
 
 .account-dialog h3 {overflow-wrap:anywhere;}

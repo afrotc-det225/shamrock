@@ -281,3 +281,12 @@ For a timed-out normal publication lease, issue a recovery against the current p
 Include the custodian and other authorized non-roster decision editors in the applied named-account policy. A verified shared staff account can have a null person ID and no Leadership contact. Its named-account binding lets Google identify the editor. D1 still requires an explicit grant for the operation. The verified editor email and existing decision grant must resolve to the same principal. Workbook ownership alone does not provide this binding.
 
 If Google recorded a confirmation while that binding was missing, correct and publish the named-account policy first. In the custodian-private production bindings, set `reviewedSheetConfirmation` to the current generation, the original confirmation Form ID (`formId`) and its verified REST `responseId`. Run `retryProductionSheetConfirmation` as the custodian and verify the committed Sheet and D1 receipts. Remove the temporary binding afterward. Replay uses the original respondent, frozen changes, versions and permissions and reuses the original command identity.
+
+### Verify cadet directory photos after a resource change
+
+The Directory stores each source link in D1. The web panel reads the corresponding
+thumbnail from the production `HISTORY_FILES` KV namespace. When the namespace or
+person IDs change, compare the current person and Drive file pairs with the reviewed
+import, then [publish the thumbnails](../../apps/admin/README.md) into the bound namespace.
+Verify that an authorized cadet can see a portrait on **Cadets** and that a signed-out
+request for the same portrait requires sign-in.

@@ -18,8 +18,8 @@ New cadets can open `https://shamrock.det225.workers.dev/?join=1`, create an acc
 and complete their Directory profile. Email/password users verify their inbox once
 at setup, then use their password on later visits. Existing cadets using a new
 school email can choose **Use my existing profile** and verify their original
-school inbox. **Account settings** lets cadets add verified school emails and
-set/change a password. An unrelated person's profile is never attached by name.
+school inbox. Open **My profile → Account settings** to add a verified school
+email or change your password. An unrelated person's profile is never attached by name.
 
 Existing Directory, Flight and staff permission checks still apply. These login
 methods do not change Google Sheets or Forms access. Validate an existing account,

@@ -11,10 +11,12 @@ if (!Array.isArray(roster) || roster.length > 1000 || roster.some(p => !p.person
   throw Error("Invalid reviewed Directory roster.");
 const token = execFileSync("gcloud", ["auth","print-access-token","--account="+account], {encoding:"utf8"}).trim();
 const authorization = "Bearer " + token;
+const driveHeaders = {authorization};
+if (process.env.GOOGLE_CLOUD_QUOTA_PROJECT) driveHeaders["X-Goog-User-Project"] = process.env.GOOGLE_CLOUD_QUOTA_PROJECT;
 
 async function thumbnail({file, resourceKey}) {
   const response = await fetch("https://www.googleapis.com/drive/v3/files/"+file+"?supportsAllDrives=true&fields=mimeType,thumbnailLink,trashed,capabilities(canDownload)", {
-    headers:{authorization,...(resourceKey ? {"X-Goog-Drive-Resource-Keys":file+"/"+resourceKey} : {})}, redirect:"error",
+    headers:{...driveHeaders,...(resourceKey ? {"X-Goog-Drive-Resource-Keys":file+"/"+resourceKey} : {})}, redirect:"error",
   });
   if (response.status === 404) return null;
   if (!response.ok) throw Error("Drive file check failed (HTTP "+response.status+"). No upload prepared.");

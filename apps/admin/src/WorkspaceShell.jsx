@@ -105,7 +105,6 @@ export default function WorkspaceShell({ workspace="leadership", pages, page, fu
     <div className="sidebar-bottom">
       {key && navigation?.key === key && navigation.failed && <button type="button" data-keep-menu-open onClick={()=>setMenuAttempt(n=>n+1)}>Retry loading menu</button>}
       {wingSwitch || personalSwitch}
-      {!preview && session?.hosted && <button className="account-settings-button" type="button" onClick={()=>window.dispatchEvent(new Event("shamrock-account"))}>Account settings</button>}
       {account}
     </div>
   </>;

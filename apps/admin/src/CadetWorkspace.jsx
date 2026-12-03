@@ -578,6 +578,11 @@ export default function CadetWorkspace({ session }) {
 
       {state?.registration && !preview && <p className="existing-profile">Already have a SHAMROCK profile? Verify your original school email. <button type="button" onClick={()=>window.dispatchEvent(new Event("shamrock-find-account"))}>Use my existing profile</button></p>}
       {page !== "Excusals" && page !== "Overview" && page !== "Cadets" && <Heading title={state?.registration ? "Create profile" : page || "My workspace"} />}
+      {session.hosted && !preview && (state?.registration || page === "My profile") && (
+        <button type="button" aria-haspopup="dialog" onClick={()=>window.dispatchEvent(new Event("shamrock-account"))}>
+          Account settings
+        </button>
+      )}
       {error && <p className="error" role="alert">{error}</p>}
       {readError && (
         <p className="error" role="alert">
