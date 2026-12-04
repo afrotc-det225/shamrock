@@ -217,16 +217,55 @@ test('production catalogs bind plain choices on a closed verified original and r
   }
 });
 
-test('production refresh saves the prior acceptance before closing any original and restores each Form independently',()=>{
- const {fx,io,books}=runtimeFixture();
+function productionRuntimeFixture() {
+ const runtime=runtimeFixture(), {fx,io}=runtime;
  io.config={...io.config,environment:'production',generation:2,keyId:'production.fixture',baseUrl:'https://shamrock.det225.workers.dev'};
  Object.assign(fx.state,{environment:'production',generation:2,choiceWindows:{attendance:[],excusals:[],directory:[]}});
- const project=io.effects.project;io.effects.project=c=>{const p=project(c);return {...p,snapshot:{...p.snapshot,environment:'production',generation:2}}};
+ const project=io.effects.project;
+ io.effects.project=c=>{const p=project(c);return {...p,snapshot:{...p.snapshot,environment:'production',generation:2}}};
+ return runtime;
+}
+
+test('production refresh retains its complete plan before closing an original Form',()=>{
+ const {fx,io,books}=productionRuntimeFixture();
  books.directory.acceptingResponses=false;
- const set=io.forms.setAccepting;let interrupt=true;
- io.forms.setAccepting=(b,open)=>{set(b,open);if(interrupt && !open && b.key==='attendance'){interrupt=false;throw Error('interrupted');}};
+ const set=io.forms.setAccepting;
+ let interrupt=true;
+ io.forms.setAccepting=(b,open)=>{
+   if(!open) assert(fx.state.pending?.plans.length===3);
+   set(b,open);
+   if(interrupt && !open && b.key==='attendance'){interrupt=false;throw Error('interrupted');}
+ };
  assert.throws(()=>consumeFormsRefresh(io),/interrupted/);assert.equal(fx.ack,0);
- assert.deepEqual(fx.state.originalAccepting,{attendance:true,excusals:true,directory:false});
+ assert.deepEqual(fx.state.pending.previouslyAccepting,{attendance:true,excusals:true,directory:false});
  assert.equal(consumeFormsRefresh(io).status,'published');
  assert.deepEqual(Object.fromEntries(Object.entries(books).map(([key,book])=>[key,book.acceptingResponses])),{attendance:true,excusals:true,directory:false});
+});
+
+test('a failed production preflight leaves verified intake open',()=>{
+ const {fx,io,books}=productionRuntimeFixture();
+ io.retainCatalog=()=>{throw Error('interrupted catalog review');};
+ io.forms.setAccepting=()=>assert.fail('preflight must not close a Form');
+ assert.throws(()=>consumeFormsRefresh(io),/interrupted catalog review/);
+ assert.equal(fx.ack,0);
+ assert.equal(fx.state.pending,undefined);
+ assert(Object.values(books).every(b=>b.acceptingResponses));
+});
+
+test('a Directory catalog change leaves Attendance and Excusals open through a failed acknowledgement',()=>{
+ const {fx,io,books}=productionRuntimeFixture();
+ assert.equal(consumeFormsRefresh(io).status,'published');
+ const project=io.effects.project;
+ io.effects.project=c=>{
+   const p=project(c);
+   return {...p,snapshot:{...p.snapshot,people:p.snapshot.people.map(row=>({...row,version:row.version+1}))}};
+ };
+ const set=io.forms.setAccepting;
+ const closed=[];
+ io.forms.setAccepting=(b,open)=>{if(!open)closed.push(b.key);set(b,open);};
+ io.effects.ack=()=>{throw Error('acknowledgement interrupted');};
+ assert.throws(()=>consumeFormsRefresh(io),/acknowledgement interrupted/);
+ assert.deepEqual(closed,['directory']);
+ assert(Object.values(books).every(b=>b.acceptingResponses));
+ assert(fx.state.completed);
 });
