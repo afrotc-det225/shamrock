@@ -351,7 +351,9 @@ export async function claimLocalNotification(env: NotificationEnv, input: {
   }
   const candidate = await statement(env.DB, `SELECT notice_id AS noticeId,notice_key AS noticeKey,recipe_json AS recipe,payload_hash AS payloadHash,recipient_count AS recipientCount
   FROM notification_intents WHERE environment=? AND generation=? AND mode=? AND created_at>=? AND state='queued' AND (${auth.sql})
-  AND EXISTS(SELECT 1 FROM notification_delivery_control WHERE singleton=1 AND mode=?) ORDER BY created_at,notice_id LIMIT 1`, env.ENVIRONMENT,Number(env.GENERATION),mode,productionBoundary(env) ?? '',...auth.values,mode).first<{
+  AND EXISTS(SELECT 1 FROM notification_delivery_control WHERE singleton=1 AND mode=?)
+  ORDER BY CASE WHEN kind='event-day' AND local_date=? THEN 0 ELSE 1 END,created_at,notice_id LIMIT 1`,
+  env.ENVIRONMENT,Number(env.GENERATION),mode,productionBoundary(env) ?? '',...auth.values,mode,clock.date).first<{
     noticeId: string;
     noticeKey: string;
     recipe: string;

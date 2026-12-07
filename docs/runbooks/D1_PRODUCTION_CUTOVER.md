@@ -171,6 +171,8 @@ bind `production.mail` in the custodian project. Use a dedicated notice principa
 the reviewed sender and original Backend, and a custodian-private checkpoint.
 The checkpoint contains the project, environment, generation, and a `delivery`
 object initially empty. Schedule `runProductionNotices` only on that project.
+Today's event summaries take priority over older queued notices. Verify the
+delivery ledger before attempting a manual resend.
 The boundary applies to the original action time. Imported history, actions
 during the quiet test, and already-suppressed notices cannot be bulk released.
 MailApp's current allowance also applies. An interrupted provider call with an
