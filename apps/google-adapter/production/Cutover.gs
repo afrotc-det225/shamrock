@@ -593,20 +593,43 @@ function runProductionNotices() {
       throw Error('The mail checkpoint belongs to a different release.');
     return value;
   }
+  const drive = productionGoogleHttp_(config.googleApiProject);
+  const checkpointPath = '/drive/v3/files/' + encodeURIComponent(pin.stateFileId);
+  function checkpointRequest(path, options = {}) {
+    const response = drive.fetch('https://www.googleapis.com' + path, {
+      ...options, headers:{Authorization:'Bearer ' + ScriptApp.getOAuthToken()}, muteHttpExceptions:true, followRedirects:false
+    });
+    if (response.getResponseCode() !== 200) throw Error('The production mail checkpoint request failed (HTTP ' + response.getResponseCode() + ').');
+    return JSON.parse(response.getContentText());
+  }
   const store=SHAMROCKProduction.createPrivateCheckpoint({
-    version:()=>String(file().getLastUpdated().getTime()),read:()=>JSON.parse(file().getBlob().getDataAsString()),
-    write:value=>file().setContent(JSON.stringify(value)),validate,digest:value=>api.signer.sha256(JSON.stringify(value))
+    version:()=>{file();return checkpointRequest(checkpointPath+'?fields=version').version;},
+    read:()=>checkpointRequest(checkpointPath+'?alt=media'),
+    write(value) {
+      const receipt=checkpointRequest('/upload'+checkpointPath+'?uploadType=media&fields=id,version',
+        {method:'patch',contentType:'application/json',payload:JSON.stringify(value)});
+      if (receipt.id!==pin.stateFileId || !receipt.version) throw Error('The production mail checkpoint write was not acknowledged.');
+    },
+    validate,digest:value=>api.signer.sha256(JSON.stringify(value))
   });
   const enabled=()=>props.getProperty('production.mail')===raw;
   // Sunday closeout owns that week's reminder and final attendance decisions.
   const source={kind:'sheet',resourceKey:'sheet-main'};
   if(enabled()) SHAMROCKProduction.advanceSundayCloseout(api,source);
   SHAMROCKProduction.planNotificationWork(api,source,enabled(),true);
-  return SHAMROCKProduction.flushNotificationDelivery({
+  const ports={
     api,lock:LockService.getScriptLock(),enabled,assertPrivateState:file,
     state:{load:()=>store.load().delivery,save:delivery=>store.save({environment:'production',generation:pin.generation,project,delivery})},
     newClaimId:()=>Utilities.getUuid(),provider:SHAMROCKProduction.createMailAppProvider(MailApp)
-  });
+  };
+  // One scheduled run can deliver the six Flight summaries before training.
+  const until=Date.now()+180000;
+  let result;
+  for(let i=0;i<6 && Date.now()<until;i++){
+    result=SHAMROCKProduction.flushNotificationDelivery(ports);
+    if(result.state!=='sent' && result.state!=='routing-or-content-changed') return result;
+  }
+  return result;
 }
 
 function productionFormsRuntime_(settings, scheduled) {

@@ -173,6 +173,10 @@ bind `production.mail` in the custodian project. Use a dedicated notice principa
 the reviewed sender and original Backend, and a custodian-private checkpoint.
 The checkpoint contains the project, environment, generation, and a `delivery`
 object initially empty. Schedule `runProductionNotices` only on that project.
+The production scheduler verifies every mail checkpoint write through the
+Drive API. If the private file is empty, inspect D1 for unresolved delivery
+attempts before restoring it. Preserve any claim whose provider result is
+unknown. A scheduler run can process up to six notices.
 The boundary applies to the original action time. Imported history, actions
 during the quiet test, and already-suppressed notices cannot be bulk released.
 MailApp's current allowance also applies. An interrupted provider call with an
