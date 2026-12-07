@@ -30,6 +30,7 @@ export async function cachedPanelRead(env: ReadEnv, url: URL, body: string, load
   if (url.pathname==='/v1/admin/panel/browse' && input.profile==='overview') parts.push('roster-counts-v1');
   if (url.pathname==='/v1/admin/panel/browse' && input.profile==='leadership') parts.push('directory-contact-v2');
   if (url.pathname==='/v1/admin/panel/browse' && input.profile==='cadets') parts.push('directory-photos-v1');
+  if (url.pathname==='/v1/admin/panel/browse' && input.profile==='excusals') parts.push('excusal-decision-access-v1');
   const address = await cacheAddress(url.origin,'/_private/read/',parts);
   let edge: Cache;
   try {

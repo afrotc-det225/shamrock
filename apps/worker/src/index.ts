@@ -173,7 +173,8 @@ function membershipGuard(ctx: Context): { sql: string; values: (string | number 
 function guardParts(env: Env, command: Command, ctx: Context, scope?: CommandScopeGuard): { sql: string; values: (string | number | null)[] } {
   const decision=command.operation==='excusal.decide',permission=scope?.memberReport && command.operation==='attendance.report'
     ? {sql:'EXISTS(SELECT 1 FROM principals p JOIN memberships m USING(person_id) WHERE p.principal_id=? AND p.active=1 AND m.active=1)',values:[command.actor.principalId]}
-    : decision?excusalDecisionPermission(command.actor.principalId,command.payload.requestId,ctx.unitId):{sql:permissionSql,values:[command.actor.principalId,capability(command),ctx.unitId,submission(command)?ctx.personId:null]};
+    : decision ? (scope?.wingExcusalDecision ? {sql:'1',values:[]} : excusalDecisionPermission(command.actor.principalId,command.payload.requestId,ctx.unitId))
+    : {sql:permissionSql,values:[command.actor.principalId,capability(command),ctx.unitId,submission(command)?ctx.personId:null]};
   return {
     sql: `${controlSql} AND ${permission.sql} AND ${sourceSql}
       AND NOT EXISTS (SELECT 1 FROM json_each(?) selected WHERE NOT EXISTS
@@ -578,7 +579,7 @@ const worker = {
         }
         const command = parseCommand(input);
         if (command.operation !== 'excusal.decide') throw new HttpError(400, 'INVALID_PANEL_OPERATION', 'Use a supported panel operation.');
-        const check = await preparePanelAuthorization(env, { environment: command.environment, generation: command.generation, principalId: command.actor.principalId, operation: command.operation, target: { requestId: command.payload.requestId } });
+        const check = await preparePanelAuthorization(env, { environment: command.environment, generation: command.generation, principalId: command.actor.principalId, operation: command.operation, target: { requestId: command.payload.requestId } }, command.source.kind === 'web');
         const receipt = await acceptCommand(env, command, check.guard), result = receipt.result as ExcusalRequest;
         // A scoped decision receipt must not reveal the saved native source or other actors.
         return json({ ...receipt, result: { requestId: result.requestId, version: result.version, status: result.status, decision: result.decision } });

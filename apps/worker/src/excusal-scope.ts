@@ -23,5 +23,5 @@ function decisionPredicate(principal: string, flight: string, request: string): 
       JOIN json_each(pc.policy_json,'$.google.squadronCommanders') commander
       WHERE pc.singleton=1 AND pc.enabled=1 AND json_extract(commander.value,'$.email')=a.email
       AND json_extract(commander.value,'$.squadronId')=(SELECT sc.squadron_id FROM excusal_records decision_request
-        LEFT JOIN excusal_request_scopes sc ON sc.request_id=decision_request.request_id WHERE decision_request.request_id=${request}))))`;
+      LEFT JOIN excusal_request_scopes sc ON sc.request_id=decision_request.request_id WHERE decision_request.request_id=${request}))))`;
 }

@@ -61,11 +61,11 @@ async function fixture(t) {
         ]);
     }
     await reconcile();
-    async function send(input, path = '/v1/admin/panel/page', overrideDB) {
+    async function send(input, path = '/v1/admin/panel/page', overrideDB, environment = 'local') {
         const body = JSON.stringify(input), timestamp = String(Math.floor(Date.now() / 1000));
         const signature = createHmac('sha256', secret).update(`POST\n${path}\n${timestamp}\n${createHash('sha256').update(body).digest('hex')}`).digest('hex');
         const init = { method: 'POST', body, headers: { 'content-type': 'application/json', 'x-shamrock-key-id': keyId, 'x-shamrock-timestamp': timestamp, 'x-shamrock-signature': signature } };
-        const r = overrideDB ? await worker.fetch(new Request(`https://fixture.invalid${path}`, init), { DB: overrideDB, ENVIRONMENT: 'local', GENERATION: '1', BRIDGE_KEY_ID: keyId, BRIDGE_SECRET: secret }) : await mf.dispatchFetch(`https://fixture.invalid${path}`, init);
+        const r = overrideDB ? await worker.fetch(new Request(`https://fixture.invalid${path}`, init), { DB: overrideDB, ENVIRONMENT: environment, GENERATION: '1', BRIDGE_KEY_ID: keyId, BRIDGE_SECRET: secret }) : await mf.dispatchFetch(`https://fixture.invalid${path}`, init);
         return { status: r.status, body: await r.json() };
     }
     async function read(principal, section, revision) {
@@ -385,6 +385,38 @@ test('panel decisions preserve exact Blue/Gold authority, strict replays and sco
     assert.equal((await f.send(again, '/v1/commands')).status, 200, 'existing core decision permission is unchanged');
     await f.db.prepare("UPDATE directory_profiles SET role='Cadet',version=version+1 WHERE person_id='blue'").run(); await f.reconcile();
     assert.equal((await f.send(command, '/v1/admin/panel/commands')).status, 403);
+});
+
+test('full Wing operations admins can decide through the panel and retain separate Google Sheet scope', async t => {
+    const f = await fixture(t); await f.request('other', 'wing-reviewed-request');
+    await f.db.prepare("INSERT INTO admin_grants VALUES('owner','directory.manage','wing','*'),('owner','leadership.manage','wing','*'),('owner','attendance.correct','wing','*')").run();
+    const browse = await f.send({environment:'local',generation:1,principalId:'owner',profile:'excusals'}, '/v1/admin/panel/browse');
+    assert.equal(browse.status, 200);
+    assert.deepEqual(JSON.parse(browse.body.tables.requests).map(r=>[r[0],r[9]]), [['wing-reviewed-request',1]]);
+    const command = f.command('owner', 'wing-panel-decision', 'excusal.decide', { requestId:'wing-reviewed-request',expectedVersion:1,decision:'Approved',reason:'Fictional Wing review' });
+    // Local migrations use the old registry. This test needs the production
+    // web channel as well as the separate, enrolled Google Sheet source.
+    await f.db.batch([
+        f.db.prepare('DROP TABLE adapter_sources'),
+        f.db.prepare("CREATE TABLE adapter_sources (source_kind TEXT NOT NULL CHECK(source_kind IN ('form','sheet','web')), resource_key TEXT NOT NULL, active INTEGER NOT NULL, PRIMARY KEY(source_kind,resource_key))"),
+        f.db.prepare("INSERT INTO adapter_sources VALUES('web','shamrock-web',1),('sheet','sheet-excusals',1)"),
+        f.db.prepare('DROP TABLE system_control'),
+        f.db.prepare('CREATE TABLE system_control (singleton INTEGER PRIMARY KEY, environment TEXT NOT NULL, generation INTEGER NOT NULL, accepting_commands INTEGER NOT NULL)'),
+        f.db.prepare("INSERT INTO system_control VALUES(1,'production',1,1)"),
+    ]);
+    command.environment = 'production';
+    const send = path => f.send(command, path, f.db, 'production');
+    command.source.kind = 'sheet';
+    command.source.resourceKey = 'sheet-excusals';
+    assert.equal((await send('/v1/admin/panel/commands')).status,403);
+    command.source.kind = 'web';
+    command.source.resourceKey = 'shamrock-web';
+    assert.equal((await send('/v1/commands')).status,403);
+    const applied = await send('/v1/admin/panel/commands');
+    assert.equal(applied.status,200,JSON.stringify(applied.body));
+    assert.equal(applied.body.result.status,'Approved');
+    await f.db.prepare("DELETE FROM admin_grants WHERE principal_id='owner' AND capability='directory.manage'").run();
+    assert.equal((await send('/v1/admin/panel/commands')).status,403);
 });
 
 test('panel authorization accepts only exact server targets and panel apply excludes other operation families', async t => {

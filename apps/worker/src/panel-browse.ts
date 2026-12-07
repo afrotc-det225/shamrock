@@ -124,8 +124,8 @@ export async function browsePanel(env:Env, identity:{environment:string;generati
     table('people',people,personRef+',personId,lastName,firstName,asYear,flightId,flightPathStatus');
     table('events',q.events,eventRef+',eventId,termId,label,columnLabel,eventType,status,trainingWeek,displayOrder,hasRoster,version'+(profile==='excusals'?',startAt':''));
     if(profile==='excusals') {
-      const decision = excusalDecisionRowPermission(identity.principalId, '?2');
-      const requests = wing ? { ...q.requests, select: q.requests.select + ',NULL AS personDisplayName,' + decision.sql + ' AS canDecide' } : q.requests;
+      const decision = authority.wingDecision ? '1' : excusalDecisionRowPermission(identity.principalId, '?2').sql;
+      const requests = wing ? { ...q.requests, select: q.requests.select + ',NULL AS personDisplayName,' + decision + ' AS canDecide' } : q.requests;
       table('requests',requests,"requestId,personId,eventId,flightId,status,requestedOutcome,reason,version,personDisplayName,canDecide,submittedAt,capturedSquadronLabel,capturedFlightLabel,decisionReason",'WHERE '+activeEvents);
     } else {
       table('squadrons',q.squadrons,'squadronId,label');

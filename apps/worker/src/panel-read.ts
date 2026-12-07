@@ -67,8 +67,14 @@ export function panelSectionQueries() {
     return queries;
 }
 
-export function scopedPanelSource(principal: string, flightIds: readonly string[], mode: 'page' | 'counts' | 'browse', squadronCommander = false) {
-    const decision = excusalDecisionRowPermission(principal);
+const wingOperationsCapabilities = ['frontend.read', 'directory.manage', 'leadership.manage', 'events.manage', 'attendance.correct'];
+function hasWingOperations(authority: PanelAuthority) {
+    const grants = new Set(authority.explicitAdminGrants.filter(g => g.kind === 'wing' && g.scope === '*').map(g => g.capability));
+    return wingOperationsCapabilities.every(capability => grants.has(capability));
+}
+
+export function scopedPanelSource(principal: string, flightIds: readonly string[], mode: 'page' | 'counts' | 'browse', squadronCommander = false, wingDecision = false) {
+    const decision = wingDecision ? {sql:'1',values:[]} : excusalDecisionRowPermission(principal);
     // Manifest counts reuse the same small scope sets in eleven subqueries. Keep
     // them within this transaction instead of recalculating decisions per count.
     // Page queries retain streaming plans so LIMIT can stop reads early.
@@ -128,7 +134,7 @@ export async function panelContextFromRows(first:Row[][], principal:string) {
     const hashInput = JSON.stringify({ principalId: principal, authority, permissionVersion: control.permissionVersion, permissionHash: control.permissionHash, termId: control.termId });
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(hashInput));
     const revision: PanelRevision = { operations: Number(control.operations), administration: Number(control.administration), access: [...new Uint8Array(digest)].map(v => v.toString(16).padStart(2, '0')).join('') };
-    return {first,access,control,revision,squadronCommander:authority.commanderSquadronIds.length > 0};
+    return {first,access,control,revision,squadronCommander:authority.commanderSquadronIds.length > 0,wingDecision:hasWingOperations(authority)};
 }
 
 /** Signed adapter route; principalId must come from the panel server's verified session, never browser JSON. */
@@ -149,12 +155,12 @@ export async function panelSnapshotPage(env: Env, input: unknown, authorityOnly:
         || Object.keys(expected).sort().join(',') !== 'access,administration,operations' || typeof expected.access !== 'string' || !/^[a-f0-9]{64}$/.test(expected.access)
         || ![expected.operations, expected.administration].every(v => Number.isSafeInteger(v) && v >= 0)) fail(400, 'INVALID_PANEL_REQUEST');
     if (section === 'verify' && offset !== 0 || section !== 'manifest' && section !== 'verify' && offset > FRONTEND_SECTION_BOUNDS[section]) fail(400, 'INVALID_PANEL_REQUEST');
-    const {first,access,control,revision,squadronCommander} = await readPanelContext(env,principal);
+    const {first,access,control,revision,squadronCommander,wingDecision} = await readPanelContext(env,principal);
     if (expected && (expected.operations !== revision.operations || expected.administration !== revision.administration || expected.access !== revision.access)) fail(409, 'SNAPSHOT_CHANGED');
     const response: PanelPage = { contractVersion: PANEL_PAGE_VERSION, environment: env.ENVIRONMENT as PanelPage['environment'], generation: Number(env.GENERATION), section, revision, scope: { termId: String(control.termId), currentTermId: String(control.termId) }, access };
     // All authority inputs came from one transactional D1 batch. There are no business rows to fence.
     if (authorityOnly === "bookmark") return {...response, section:'verify', verified:true};
-    const {cte, bind} = scopedPanelSource(principal, access.flightIds, section === "manifest" ? "counts" : "page", squadronCommander);
+    const {cte, bind} = scopedPanelSource(principal, access.flightIds, section === "manifest" ? "counts" : "page", squadronCommander && !access.capabilities.fullSnapshot, wingDecision);
     const allQueries = panelSectionQueries(), statements = authorityStatements(env, principal), dataIndex = statements.length;
     if (!authorityOnly && section === 'manifest' && selectedSections.length) statements.push(env.DB.prepare(`${cte} SELECT ${selectedSections.map(s => `(SELECT COUNT(*) ${allQueries[s].countFrom ?? allQueries[s].from}) AS ${s}`).join(',')}`).bind(...bind));
     else if (section !== 'verify' && section !== 'manifest') {
@@ -205,7 +211,7 @@ function scopeRevision(principal: string): CommandScopeGuard {
 }
 
 /** Targeted preview and an internal atomic commit/replay guard. No state is changed or grant inferred. */
-export async function preparePanelAuthorization(env: Env, input: unknown): Promise<{ authorization: PanelAuthorization; guard: CommandScopeGuard }> {
+export async function preparePanelAuthorization(env: Env, input: unknown, allowWingDecision = true): Promise<{ authorization: PanelAuthorization; guard: CommandScopeGuard }> {
     if (!input || typeof input !== 'object' || Array.isArray(input)) return fail(400, 'INVALID_PANEL_REQUEST');
     const req = input as Row, target = req.target as Row;
     if (Object.keys(req).sort().join(',') !== 'environment,generation,operation,principalId,target' || !identifier(req.principalId)
@@ -216,7 +222,8 @@ export async function preparePanelAuthorization(env: Env, input: unknown): Promi
     const principal = String(req.principalId), source = scopeRevision(principal);
     const authorityQueries = authorityStatements(env, principal), sourceIndex = authorityQueries.length;
     const initial = await env.DB.batch<Row>([...authorityQueries, env.DB.prepare(source.sql).bind(...source.values)]);
-    const access = resolvePanelAccess(authorityFrom(initial.slice(0, sourceIndex).map(r => r.results)));
+    const authority = authorityFrom(initial.slice(0, sourceIndex).map(r => r.results));
+    const access = resolvePanelAccess(authority);
     if (!access) return fail(403, 'NOT_AUTHORIZED');
     const control = initial[0].results[0];
     if (control.ready !== 1) return fail(409, 'SNAPSHOT_IMPORT_ACTIVE');
@@ -224,8 +231,9 @@ export async function preparePanelAuthorization(env: Env, input: unknown): Promi
     if (control.termCount !== 1 || !control.termId) return fail(409, 'TERM_SCOPE_UNAVAILABLE');
     const sourceValue = String(initial[sourceIndex].results[0].revision), full = access.capabilities.fullSnapshot ? 1 : 0;
     let from: string, select: string, targetValues: (string | number | null)[], selectValues: (string | number | null)[] = [];
+    const wingExcusalDecision = decision && allowWingDecision && hasWingOperations(authority);
     if (decision) {
-        const permission = excusalDecisionRowPermission(principal);
+        const permission = wingExcusalDecision ? {sql:'1',values:[]} : excusalDecisionRowPermission(principal);
         from = `FROM excusal_records r JOIN event_details d ON d.event_id=r.event_id WHERE r.request_id=? AND d.status='active'
           AND (r.origin='native' OR EXISTS(SELECT 1 FROM legacy_operational_adoptions a WHERE a.adoption_id=r.legacy_adoption_id AND a.state='complete'))
           AND (?=1 OR EXISTS(SELECT 1 FROM terms t WHERE t.term_id=d.term_id AND t.is_current=1)) AND ${permission.sql}`;
@@ -255,6 +263,6 @@ export async function preparePanelAuthorization(env: Env, input: unknown): Promi
     return {
         authorization: { contractVersion: 'panel-authorization-v1', environment: env.ENVIRONMENT as PanelAuthorization['environment'], generation: Number(env.GENERATION), allowed: true,
             operation: req.operation, target, current } as PanelAuthorization,
-        guard: { sql: `(${source.sql})=? AND EXISTS(SELECT 1 ${from})`, values: [...source.values, sourceValue, ...targetValues] },
+        guard: { ...(wingExcusalDecision ? { wingExcusalDecision: true } : {}), sql: `(${source.sql})=? AND EXISTS(SELECT 1 ${from})`, values: [...source.values, sourceValue, ...targetValues] },
     };
 }

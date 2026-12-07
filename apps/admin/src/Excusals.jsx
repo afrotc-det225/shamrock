@@ -81,8 +81,7 @@ export default function Excusals({
     setEdit({requestId:request.requestId,version:request.version});
   }
   function submissionOrder(a, b) {
-    return Number(b.status === "Submitted") - Number(a.status === "Submitted") ||
-      (a.status === "Submitted" ? 1 : -1) * ((a.submittedAt || "").localeCompare(b.submittedAt || "")) ||
+    return (b.submittedAt || "").localeCompare(a.submittedAt || "") ||
       who(a).localeCompare(who(b)) || a.requestId.localeCompare(b.requestId);
   }
   visible.sort((a, b) => {
@@ -138,7 +137,7 @@ export default function Excusals({
               ]}
             />
             <Select label="Sort by" value={sort} onChange={setSort} options={[
-              {value:"submission",label:"Submission time"},
+              {value:"submission",label:"Submission time · newest first"},
               {value:"event-asc",label:"Event date · earliest first"},
               {value:"event-desc",label:"Event date · latest first"},
             ]}/>
