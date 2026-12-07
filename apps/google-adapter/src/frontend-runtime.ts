@@ -660,7 +660,8 @@ export interface NativeFrontendServices {
  * The root host wires snapshotToFrontendReportingInput/buildFrontendReporting here.
  */
 export function createNativeFrontendRuntime(services: NativeFrontendServices,
-  modelBuilder?: (snapshot: FrontendSnapshot) => FrontendPublicationModel, original?: OriginalFrontendPin) {
+  modelBuilder?: (snapshot: FrontendSnapshot) => FrontendPublicationModel, original?: OriginalFrontendPin,
+  retireExcusalEditEvents?: () => void) {
   const properties = services.PropertiesService.getScriptProperties();
   const pauseFrontend = () => {
     properties.setProperty(FRONTEND_PROPERTIES.pause, 'true');
@@ -862,6 +863,7 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
         range: { ...table.range, startColumnIndex: 0 }, hiddenColumns: Array.from({ length: width }, (_, c) => c).filter(c => source.columnMetadata?.[c]?.hiddenByUser === true), machineRowHidden: source.rowMetadata?.[0]?.hiddenByUser === true };
     }
     function readExcusal(queue: SquadronQueue, freshInput = false, includeNotes = false): FrontendTableRead {
+      includeNotes ||= Boolean(retireExcusalEditEvents);
       const book = supplemental!.excusals, metadata = readExcusalMetadata(), binding = book.sheets[queue];
       const sheet = metadata.sheets?.find((s: any) => s.properties?.sheetId === binding.sheetId);
       const table = sheet?.tables?.find((t: any) => t.tableId === binding.tableId);
@@ -1043,9 +1045,22 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
           if (body.fields !== 'gridProperties.rowCount,gridProperties.columnCount' || !sheetIds.has(body.properties?.sheetId)
             || !natural(body.properties?.gridProperties?.rowCount) || body.properties.gridProperties.rowCount < 3 || body.properties.gridProperties.rowCount > 10002
             || !natural(body.properties?.gridProperties?.columnCount) || body.properties.gridProperties.columnCount < 1 || body.properties.gridProperties.columnCount > 512) fail('frontend_request', 'A retained frontend grid update is invalid.');
+        } else if (excusals && retireExcusalEditEvents && operation === 'moveDimension') {
+          const from = body.source, destination = body.destinationIndex;
+          if (!from || !sheetIds.has(from.sheetId) || from.dimension !== 'ROWS' || !natural(from.startIndex) ||
+            from.endIndex !== from.startIndex + 1 || from.endIndex > 502 || !natural(destination) || destination < 2 || destination >= from.startIndex)
+            fail('frontend_request', 'The excusal sort exceeds the protected queue body.');
         } else if (excusals && operation === 'repeatCell') {
           if (!boundedRange(body.range)) fail('frontend_request', 'Unbound excusal format target.');
           const queue = QUEUES.find(key => supplemental?.excusals.sheets[key].sheetId === body.range.sheetId);
+          if (queue && retireExcusalEditEvents && body.fields === 'note') {
+            const decision = readExcusal(queue).headers.indexOf('decision');
+            if (body.range.startRowIndex < 2 || body.range.endRowIndex !== body.range.startRowIndex + 1 ||
+              body.range.startColumnIndex !== decision || body.range.endColumnIndex !== decision + 1 ||
+              typeof body.cell?.note !== 'string' || !body.cell.note.includes('SHAMROCK: Review and confirm these frozen changes: see '))
+              fail('frontend_request', 'The repositioned confirmation note is outside the decision column.');
+            continue;
+          }
           if (!queue || !excusalRowFormats(body.range.sheetId, body.range.startRowIndex, body.range.endRowIndex, readExcusal(queue).headers)
             .some(format => canonical(format) === canonical(request))) fail('frontend_request', 'Unexpected excusal format or field mask.');
         } else if (!excusals && (operation === 'repeatCell' || (operation === 'updateDimensionProperties' && body.fields === 'pixelSize'))) {
@@ -1060,6 +1075,7 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
               && source.startColumnIndex === seed.columnIndex && source.endColumnIndex === seed.columnIndex + 1)) fail('frontend_request', 'A retained validation copy is outside its protected seed binding.');
         } else fail('frontend_request', 'Unsupported operation in the retained frontend publication.');
       }
+      if (excusals && requests.some(request => request.moveDimension)) retireExcusalEditEvents!();
       applyRequests(requests, bookId);
     };
     const assertPolicy = (closed: boolean) => {
@@ -1133,18 +1149,20 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
           services.Utilities.formatDate(new Date(now() * 1000), 'America/Indiana/Indianapolis', 'yyyy-MM-dd')) };
         const dashboard = planDashboardPublication({ revision: snapshot.revision, previousRevision: state.dashboardRevision, reporting,
           current: readDashboard(), chartIds: supplemental.dashboard.chartIds, actions: supplemental.dashboard.actions, editFenceVerified: true });
-        const models = buildExcusalPublicationTables({ snapshot, blueSquadronId: supplemental.excusals.sheets.blue.squadronId,
-          goldSquadronId: supplemental.excusals.sheets.gold.squadronId, timeZone: 'America/Indiana/Indianapolis',
-          timestampSerial(iso, timeZone) {
+        const timeZone = 'America/Indiana/Indianapolis';
+        const timestampSerial = (iso: string) => {
             const local = services.Utilities.formatDate!(new Date(iso), timeZone, 'yyyy-MM-dd HH:mm:ss');
             if (!/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(local)) fail('frontend_contract', 'The native timestamp formatter returned invalid calendar fields.');
             return (Date.parse(local.replace(' ', 'T') + 'Z') - Date.UTC(1899, 11, 30)) / 86400000;
-          } });
+        };
+        const models = buildExcusalPublicationTables({ snapshot, blueSquadronId: supplemental.excusals.sheets.blue.squadronId,
+          goldSquadronId: supplemental.excusals.sheets.gold.squadronId, timeZone, timestampSerial });
         const seeds = readNativeSeeds(supplemental.excusals.spreadsheetId, readExcusalMetadata(), supplemental.excusals.seeds);
         const excusals = Object.fromEntries(QUEUES.map(queue => {
           const table = models.find(model => model.squadronId === supplemental.excusals.sheets[queue].squadronId)!;
           return [queue, planExcusalPublication({ generation: snapshot.generation, revision: snapshot.revision, table, current: readExcusal(queue),
-            baseline: state.baselines[queue], drafts: state.drafts[queue], seeds, editFenceVerified: true })];
+            baseline: state.baselines[queue], drafts: state.drafts[queue], seeds, editFenceVerified: true,
+            ...(retireExcusalEditEvents ? { originalTimestampSerial: timestampSerial } : {}) })];
         })) as FrontendSupplementalPlans['excusals'];
         return { dashboard, excusals };
       },

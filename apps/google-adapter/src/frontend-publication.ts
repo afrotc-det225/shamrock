@@ -56,6 +56,7 @@ export interface FrontendPublicationModel {
   tables: FrontendPublicationTable[];
 }
 export interface NativeCellData {
+  note?: string;
   userEnteredValue?: { stringValue?: string; numberValue?: number; boolValue?: boolean; formulaValue?: string };
   chipRuns?: { startIndex?: number; chip?: { richLinkProperties?: { uri?: string }; personProperties?: unknown } }[];
 }
@@ -671,6 +672,10 @@ export function verifyFrontendPublicationReadback(plan: FrontendPublicationPlan,
       && !expected.hiddenColumns.includes(change.range.startIndex) && actual.hiddenColumns.includes(change.range.startIndex);
   })) return false;
   if (expected.filterViews && (!actual.filterViews || !sameFrontendViews(expected.filterViews, actual.filterViews))) return false;
+  if (plan.requests.some(request => {
+    const change = request.repeatCell as { range: { startRowIndex: number; startColumnIndex: number }; fields: string; cell: NativeCellData } | undefined;
+    return change?.fields === 'note' && actual.rows[change.range.startRowIndex - 2]?.[change.range.startColumnIndex]?.note !== change.cell.note;
+  })) return false;
   try {
     return actual.rows.every((row, r) => row.length === expected.headers.length && row.every((cell, c) => {
       const column: FrontendColumn = { header: expected.headers[c], label: expected.labels[c], editable: false, fileChip: !!expected.rows[r][c].chipRuns?.length };

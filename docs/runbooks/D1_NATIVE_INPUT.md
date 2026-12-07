@@ -97,6 +97,12 @@ Operator entry points are `shamrockV3NativeInputSetup`, `shamrockV3NativeInputRe
 
 ## Explicit paused Directory and Leadership reorder
 
+The original production Blue and Gold tabs display the latest submission
+timestamps first in their normal view. Publication moves complete request rows
+under the editing fence, refreshes the Excusals Management edit trigger before
+moving rows, and verifies the resulting request bindings before reopening the
+Decision cells. Existing drafts and confirmation links follow the request.
+
 Normal publication retains physical slots even when a cadet's display order changes.
 An owner-reviewed `reorder` control can put existing Directory and Leadership rows
 in the supported seniority/name and Leadership role order. Attendance, Blue and

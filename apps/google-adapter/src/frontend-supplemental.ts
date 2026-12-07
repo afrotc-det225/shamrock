@@ -137,16 +137,60 @@ export function excusalRowFormats(sheetId: number, top: number, bottom: number, 
 }
 
 /** Same keyed preservation/version/seed/read-back contract as the Main tables. */
-export function planExcusalPublication(input: FrontendPublicationInput & { table: ExcusalPublicationTable }) {
+export function planExcusalPublication(input: FrontendPublicationInput & {
+  table: ExcusalPublicationTable;
+  originalTimestampSerial?: (iso: string) => number;
+}) {
   if (input.table.keyHeader !== 'request_id' || input.table.columns.filter(c => c.editable).some(c => c.header !== 'decision')) fail('Only the bound excusal decision may be edited.');
   for (const draft of input.drafts) if (draft.header !== 'decision' || !(EXCUSAL_DECISIONS as readonly unknown[]).includes(draft.value)) fail('A frozen decision draft must contain an explicit supported decision.');
   const plan = planFrontendPublication(input);
   const top = Math.max(2, input.current.range.endRowIndex), bottom = plan.expectedAfter.range.endRowIndex;
-  if (plan.complete && bottom > top) {
+  if ((plan.complete || input.originalTimestampSerial) && bottom > top) {
     const formats = excusalRowFormats(input.current.sheetId, top, bottom, plan.expectedAfter.headers);
     plan.requests.push(...formats);
     plan.batches.push(formats);
   }
+  if (!input.originalTimestampSerial) return plan;
+  const { expectedAfter, nextBaseline } = plan;
+  if (!nextBaseline.slots) fail('Sorting the original excusals requires verified request slots.');
+  const timestamp = expectedAfter.headers.indexOf('timestamp'), decision = expectedAfter.headers.indexOf('decision');
+  const dates = expectedAfter.rows.map(row => {
+    const value = row[timestamp].userEnteredValue;
+    return value?.numberValue ?? (value?.stringValue ? input.originalTimestampSerial!(value.stringValue) : -Infinity);
+  });
+  const permutation = dates.map((_, i) => i).sort((a, b) => dates[b] - dates[a] || a - b);
+  if (permutation.every((source, index) => source === index)) return plan;
+  const current = dates.map((_, i) => i);
+  const positions = new Map(permutation.map((source, index) => [source, index]));
+  const moves: Record<string, unknown>[] = [];
+  for (const [target, row] of permutation.entries()) {
+    const source = current.indexOf(row);
+    if (source === target) continue;
+    moves.push({ moveDimension: { source: { sheetId: expectedAfter.sheetId, dimension: 'ROWS', startIndex: source + 2, endIndex: source + 3 }, destinationIndex: target + 2 } });
+    current.splice(target, 0, current.splice(source, 1)[0]);
+  }
+  // Grouped confirmation notes refer to an anchor cell. Keep that reference
+  // with the same request as it moves, leaving full Form links untouched.
+  const noteWrites: Record<string, unknown>[] = [];
+  expectedAfter.rows = permutation.map((source, target) => {
+    const cells = expectedAfter.rows[source], cell = cells[decision];
+    const note = cell.note;
+    if (!note) return cells;
+    const after = note.replace(/^SHAMROCK: Review and confirm these frozen changes: see ([A-Z]+)(\d+)\.$/gm, (line, column, rowNumber) => {
+      const index = positions.get(Number(rowNumber) - 3);
+      return index === undefined ? line : `SHAMROCK: Review and confirm these frozen changes: see ${column}${index + 3}.`;
+    });
+    if (after === note) return cells;
+    cell.note = after;
+    noteWrites.push({ repeatCell: { range: range(expectedAfter.sheetId, target + 2, target + 3, decision, decision + 1), cell: { note: after }, fields: 'note' } });
+    return cells;
+  });
+  nextBaseline.slots.keys = permutation.map(index => nextBaseline.slots!.keys[index]);
+  plan.validationExpectations = plan.validationExpectations.flatMap(expectation =>
+    permutation.flatMap((source, target) => source + 2 >= expectation.startRowIndex && source + 2 < expectation.endRowIndex
+      ? [{ ...expectation, startRowIndex: target + 2, endRowIndex: target + 3 }] : []));
+  plan.requests.push(...moves, ...noteWrites);
+  plan.batches.push([...moves, ...noteWrites]);
   return plan;
 }
 
