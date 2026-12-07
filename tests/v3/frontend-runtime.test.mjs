@@ -262,7 +262,8 @@ test('unexplained mixed publication state fails closed instead of overwriting lo
 test('completed checkpoint permits safe protection restoration retry without replaying content', () => {
   const { fx, runtime } = fixture(); fx.mode = 'restore-fails'; assert.throws(() => consumeFrontendRefresh(runtime));
   assert.ok(fx.state.completedClaim); assert.equal(fx.state.pending, undefined); assert.equal(fx.fenced, true);
-  fx.enabled = true; fx.mode = 'normal'; assert.equal(consumeFrontendRefresh(runtime).status, 'published'); assert.equal(fx.writes, 1);
+  assert.equal(fx.paused, 0);
+  fx.mode = 'normal'; assert.equal(consumeFrontendRefresh(runtime).status, 'published'); assert.equal(fx.writes, 1);
 });
 
 test('lost acknowledgement retains claim; retry never erases a new user draft after publication', () => {

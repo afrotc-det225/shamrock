@@ -102,6 +102,8 @@ timestamps first in their normal view. Publication moves complete request rows
 under the editing fence, refreshes the Excusals Management edit trigger before
 moving rows, and verifies the resulting request bindings before reopening the
 Decision cells. Existing drafts and confirmation links follow the request.
+Once publication has saved its verified checkpoint, a later scheduled run can
+retry protection verification and acknowledgement without moving the rows again.
 
 Normal publication retains physical slots even when a cadet's display order changes.
 An owner-reviewed `reorder` control can put existing Directory and Leadership rows

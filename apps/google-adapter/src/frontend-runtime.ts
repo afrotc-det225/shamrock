@@ -362,7 +362,7 @@ export function assertNativeFrontendVisibilityRequest(body: Record<string, any>,
 export function consumeFrontendRefresh(runtime: FrontendRefreshPorts): { status: 'disabled' | 'idle' | 'published' | 'published-with-drafts'; changedCells?: number; retainedDrafts?: number } {
   if (!runtime.enabled()) return { status: 'disabled' };
   if (!runtime.lock.tryLock(100)) fail('frontend_busy', 'Another frontend publication is in progress.');
-  let fenced = false;
+  let fenced = false, verifiedContentPersisted = false;
   try {
     if (!runtime.enabled()) return { status: 'disabled' };
     runtime.assertIsolation();
@@ -474,6 +474,7 @@ export function consumeFrontendRefresh(runtime: FrontendRefreshPorts): { status:
       // The signed ACK rechecks authority without rereading a newer live snapshot.
       if (window && !equal(state.baselines.attendance.revision, window.revision))
         fail('frontend_contract', 'The completed publication belongs to another reviewed revision.');
+      verifiedContentPersisted = !window;
       finishPolicy();
     } else {
       const projected = send('project', claim);
@@ -584,6 +585,7 @@ export function consumeFrontendRefresh(runtime: FrontendRefreshPorts): { status:
       state.completedClaim = { effectId: claim.effectId, claimToken: claim.claimToken }; delete state.pending;
       runtime.state.save(validState(state, runtime.config.generation, runtime.config.environment));
       if (!equal(runtime.state.load(), state)) fail('frontend_state', 'The completed frontend checkpoint did not persist.');
+      verifiedContentPersisted = !window;
       finishPolicy(); fenced = false;
     }
     checkLease();
@@ -595,9 +597,10 @@ export function consumeFrontendRefresh(runtime: FrontendRefreshPorts): { status:
       + (state.supplemental ? QUEUES.reduce((sum, queue) => sum + state.supplemental!.drafts[queue].length, 0) : 0);
     return { status: retainedDrafts ? 'published-with-drafts' : 'published', retainedDrafts };
   } catch (error) {
-    // A failure while fenced must remain visibly paused. Never reopen stale ranges
-    // from finally; a verified recovery or explicit operator reconciliation is needed.
-    if (fenced) runtime.pause();
+    // Until the complete checkpoint is verified, partial writes require review.
+    // Afterward a later tick can safely retry the exact edit policy and ACK from
+    // that checkpoint, without moving or republishing any request rows.
+    if (fenced && !verifiedContentPersisted) runtime.pause();
     throw error;
   } finally { runtime.lock.releaseLock(); }
 }
