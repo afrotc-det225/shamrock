@@ -269,6 +269,11 @@ test('lost acknowledgement retains claim; retry never erases a new user draft af
   const { fx, runtime } = fixture(); fx.mode = 'ack-lost'; assert.throws(() => consumeFrontendRefresh(runtime));
   assert.ok(fx.claim); assert.ok(fx.state.completedClaim); assert.equal(fx.fenced, false);
   fx.current.directory.rows[0][1] = frontendLiteralCell('new user draft'); fx.mode = 'normal';
+  const send = runtime.transport.send;
+  runtime.transport.send = request => {
+    assert(!request.url.endsWith('/project'), 'completed receipt must not fetch a new snapshot');
+    return send(request);
+  };
   assert.equal(consumeFrontendRefresh(runtime).status, 'published'); assert.equal(fx.writes, 1);
   assert.equal(fx.current.directory.rows[0][1].userEnteredValue.stringValue, 'new user draft');
 });

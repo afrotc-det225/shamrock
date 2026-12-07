@@ -196,6 +196,7 @@ test('an idle production publication tick passes one bounded probe to both origi
   f.ctx.UrlFetchApp={};f.ctx.SHAMROCKProduction={createEffectAvailabilityProbe:()=>()=>({acceptingCommands:true})};
   let hints;
   f.ctx.retryProductionIntake=()=>calls.push('intake');
+  f.ctx.retryProductionSheetConfirmations_=()=>calls.push('confirmations');
   f.ctx.productionWorkbooks_=scheduled=>{hints=scheduled;return {
     refreshPermissions:()=>calls.push('permissions'),publish:()=>{calls.push('sheets');return {status:'idle'};},
     flush:({force})=>{assert.equal(force,false);calls.push('edits');}
@@ -212,12 +213,12 @@ test('an idle production publication tick passes one bounded probe to both origi
   };
   const tick=()=>f.ctx.runProductionPublication({triggerUid:'clock'});
   tick();assert.equal(hints.reconcile,true);
-  assert.deepEqual(calls,['intake','permissions','sheets','forms','form-retry','edits']);
+  assert.deepEqual(calls,['intake','permissions','sheets','edits','confirmations','forms','form-retry']);
   tick();assert.equal(hints.reconcile,false);assert.equal(installations,1);
   calls.length=0;
   f.ctx.retryProductionIntake=()=>{calls.push('intake');throw Error('retained');};
   assert.throws(tick,/Publication finished/);
-  assert.deepEqual(calls,['intake','permissions','sheets','forms','form-retry','edits']);
+  assert.deepEqual(calls,['intake','permissions','sheets','edits','confirmations','forms','form-retry']);
   f.properties.set('SHAMROCK_V3_PERMISSION_FENCED','pending');calls.length=0;
   assert.equal(tick().status,'permissions-fenced');assert.deepEqual(calls,['intake','permissions']);
 });
@@ -263,4 +264,34 @@ test('Google API project attribution is restricted to exact Google REST origins'
       'https://example.invalid/v1/commands','https://forms.googleapis.com.example.invalid/v1/test'])api.fetch(url,{headers:{Authorization:'fixture'}});
   assert.deepEqual(sent.map(([,opts])=>opts.headers['X-Goog-User-Project']),['detachment-apis','detachment-apis','detachment-apis',undefined,undefined]);
   assert(sent.every(([,opts])=>opts.headers.Authorization==='fixture'));
+});
+
+test('the original Sheet confirmation is retained through a busy publisher and dispatched with the original trigger and response',()=>{
+  const f=fixture(), confirmationId='original-confirmation';
+  const response={getId:()=>'native-confirmation',getTimestamp:()=>new Date('2026-12-06T21:00:00Z')};
+  f.ctx.FormApp.openById=id=>({getId:()=>id,getResponse:id=>{assert.equal(id,'native-confirmation');return response;}});
+  f.ctx.productionRestResponseId_=()=> 'verified-provider-response';
+  const props={getProperty:k=>f.properties.get(k)??null,getProperties:()=>Object.fromEntries(f.properties),
+    setProperty:(k,v)=>f.properties.set(k,v),deleteProperty:k=>f.properties.delete(k)};
+  f.ctx.PropertiesService.getScriptProperties=()=>props;
+  f.properties.set('production.workbooks',JSON.stringify({confirmationId}));
+  let busy=true, calls=0;
+  const books={confirm:event=>{
+    assert.equal(event.source.getId(),confirmationId);
+    assert.equal(event.triggerUid,'original-trigger');
+    assert.equal(event.response.getId(),'verified-provider-response');
+    if(busy)throw Error('publisher busy');
+    calls++;
+    return {status:'committed'};
+  }};
+  f.ctx.productionWorkbooks_=()=>books;
+  const event={source:{getId:()=>confirmationId},response,triggerUid:'original-trigger'};
+  assert.throws(()=>f.ctx.shamrockV3NativeFrontendConfirm(event),/publisher busy/);
+  const pending=()=>[...f.properties.keys()].filter(k=>k.startsWith('production.sheetConfirmation.'));
+  assert.equal(pending().length,1);
+  busy=false;
+  f.ctx.retryProductionSheetConfirmations_(props,books);
+  assert.equal(pending().length,0);
+  f.ctx.retryProductionSheetConfirmations_(props,books);
+  assert.equal(calls,1);
 });

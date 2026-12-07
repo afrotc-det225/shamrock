@@ -469,16 +469,18 @@ export function consumeFrontendRefresh(runtime: FrontendRefreshPorts): { status:
     const lease = claim;
     const checkLease = () => { if (Date.parse(lease.leaseExpiresAt) <= (runtime.nowSeconds() + LEASE_RESERVE_SECONDS) * 1000) fail('frontend_lease_expired', 'The frontend lease needs reconciliation before further writes.'); };
     checkLease();
-    const projected = send('project', claim);
-    if (window && !equal(projected.snapshot?.revision, window.revision)) fail('frontend_contract', 'The projection revision differs from the reviewed maintenance snapshot.');
-    if (!projected.effect || projected.effect.effectId !== claim.effectId || projected.effect.kind !== 'frontend.refresh'
-      || projected.snapshot?.contractVersion !== 1 || projected.snapshot.environment !== runtime.config.environment
-      || projected.snapshot.generation !== runtime.config.generation) fail('frontend_contract', 'The snapshot does not match the leased effect.');
     if (state.completedClaim?.effectId === claim.effectId && state.completedClaim.claimToken === claim.claimToken) {
-      // A prior run completed publication and restored the field policy. New human
-      // drafts may now exist: do not replay the previous publication over them.
+      // The receipt belongs to content already verified and saved for this exact claim.
+      // The signed ACK rechecks authority without rereading a newer live snapshot.
+      if (window && !equal(state.baselines.attendance.revision, window.revision))
+        fail('frontend_contract', 'The completed publication belongs to another reviewed revision.');
       finishPolicy();
     } else {
+      const projected = send('project', claim);
+      if (window && !equal(projected.snapshot?.revision, window.revision)) fail('frontend_contract', 'The projection revision differs from the reviewed maintenance snapshot.');
+      if (!projected.effect || projected.effect.effectId !== claim.effectId || projected.effect.kind !== 'frontend.refresh'
+        || projected.snapshot?.contractVersion !== 1 || projected.snapshot.environment !== runtime.config.environment
+        || projected.snapshot.generation !== runtime.config.generation) fail('frontend_contract', 'The snapshot does not match the leased effect.');
       fenced = true; fencePublication(); checkLease();
       if (state.pending) {
         if (!equal(state.pending.claim, claim)) fail('frontend_claim', 'A pending publication belongs to another lease.');
@@ -1068,7 +1070,6 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
       if(!closed&&!permissionRepair)assertPermissionFenceClear(properties);
       const plan = planFrontendProtections(protectionInput(closed)); if (plan.requests.length) applyRequests(plan.requests);
       if (supplemental) { const other = planFrontendProtections(excusalProtectionInput(closed)); if (other.requests.length) applyRequests(other.requests, supplemental.excusals.spreadsheetId); }
-      assertPolicy(closed);
     };
     const checkpoint = createPrivateCheckpoint<FrontendPublicationState>({
       version() { const info = inspectFile(config.stateFileId, host.expectedAutomationEmail);

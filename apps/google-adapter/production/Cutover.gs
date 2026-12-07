@@ -398,13 +398,46 @@ function shamrockV3NativeFrontendEdit(event) {
 }
 
 function shamrockV3NativeFrontendConfirm(event) {
-  const runtime = productionWorkbooks_();
-  if (!runtime) return;
-  const pin = JSON.parse(PropertiesService.getScriptProperties().getProperty('production.workbooks'));
-  if (event.source.getId() !== pin.confirmationId) throw Error('Unexpected confirmation Form.');
+  const props = PropertiesService.getScriptProperties();
+  const pin = JSON.parse(props.getProperty('production.workbooks') || 'null');
+  if (!pin || event.source.getId() !== pin.confirmationId) throw Error('Unexpected confirmation Form.');
+  const ref = {formId:pin.confirmationId, responseId:event.response.getId(), time:event.response.getTimestamp().toISOString(), triggerUid:String(event.triggerUid)};
+  if (typeof ref.responseId !== 'string' || !/^[A-Za-z0-9_-]{1,512}$/.test(ref.responseId))
+    throw Error('Missing original Sheet confirmation response identity.');
+  const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify(ref), Utilities.Charset.UTF_8);
+  const key = 'production.sheetConfirmation.' + Utilities.base64EncodeWebSafe(digest);
+  props.setProperty(key,JSON.stringify(ref));
+  return forwardProductionSheetConfirmation_(props,key,ref,productionWorkbooks_(),event.response);
+}
+
+function forwardProductionSheetConfirmation_(props,key,ref,books,response) {
+  const pin = JSON.parse(props.getProperty('production.workbooks') || 'null');
+  if (!pin || ref.formId!==pin.confirmationId || !books) throw Error('Original Sheet confirmation binding changed.');
   const {config} = productionBindings_();
-  const id = productionRestResponseId_(pin.confirmationId, event.response, config.googleApiProject);
-  return runtime.confirm({source:event.source,triggerUid:event.triggerUid,response:{getId:()=>id}});
+  const form = FormApp.openById(ref.formId);
+  const original = response || form.getResponse(ref.responseId);
+  if (original.getId()!==ref.responseId || original.getTimestamp().toISOString()!==ref.time)
+    throw Error('The retained Sheet confirmation response changed.');
+  const id = productionRestResponseId_(ref.formId,original,config.googleApiProject);
+  const result = books.confirm({source:form,triggerUid:ref.triggerUid,response:{getId:()=>id}});
+  if (['committed','conflict','rejected','superseded'].includes(result?.status)) props.deleteProperty(key);
+  return result;
+}
+
+function retryProductionSheetConfirmations_(props,books) {
+  const entries = Object.entries(props.getProperties()).filter(([key])=>key.startsWith('production.sheetConfirmation.'));
+  if (!entries.length) return;
+  entries.sort(([a],[b])=>a.localeCompare(b));
+  const cursorKey = 'production.lastSheetConfirmation';
+  const offset = (entries.findIndex(([key])=>key===props.getProperty(cursorKey))+1)%entries.length;
+  let deferred = false;
+  for (let n=0;n<Math.min(entries.length,2);n++) {
+    const [key,raw] = entries[(offset+n)%entries.length];
+    try { forwardProductionSheetConfirmation_(props,key,JSON.parse(raw),books); }
+    catch { deferred = true; }
+    props.setProperty(cursorKey,key);
+  }
+  if (deferred) throw Error('Original Sheet confirmations remain queued for retry.');
 }
 
 // Replay one Google-verified response through the same frozen-edit and authority checks.
@@ -817,13 +850,17 @@ function runProductionPublication(event) {
   books.refreshPermissions();
   if (props.getProperty('SHAMROCK_V3_PERMISSION_FENCED') !== null) return {status:'permissions-fenced'};
   const frontend = books.publish();
+  books.flush({force:frontend?.status === 'published-with-drafts'});
+  let confirmationsDeferred = false;
+  try { retryProductionSheetConfirmations_(props,books); }
+  catch { confirmationsDeferred = true; }
   const forms = productionFormsRuntime_(pin, scheduled);
   if (pin.publicationEnabled) forms.refresh();
   forms.flush();
-  books.flush({force:frontend?.status === 'published-with-drafts'});
   if (scheduled.reconcile) props.setProperty('production.publicationHour', hour);
   const mainId = JSON.parse(props.getProperty('production.workbooks')).main.id;
   if (props.getProperty('production.embeddedDashboardMark') !== mainId) embedProductionDashboardMark_(mainId);
+  if (confirmationsDeferred) throw Error('Publication finished. Original Sheet confirmations remain queued for retry.');
   if (intakeDeferred) throw Error('Publication finished. Original Form responses remain queued for retry.');
   return {status:'complete'};
 }
