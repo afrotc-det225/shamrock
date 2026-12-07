@@ -156,6 +156,14 @@ test('explicit owner and manager full reads survive; explicit decision grants ne
     const owner = (await f.send(base('owner'))).body;
     assert.equal(owner.access.mode, 'wing'); assert.equal(owner.access.capabilities.fullSnapshot, true); assert.deepEqual(owner.access.flightIds, ['alpha', 'bravo']);
     assert.equal((await f.read('owner', 'requests')).rows[0].canDecide, false, 'read authority is not decision authority');
+    const browse = principalId => f.send({environment:'local',generation:1,principalId,profile:'excusals'}, '/v1/admin/panel/browse');
+    const ownerBrowse = await browse('owner');
+    assert.equal(ownerBrowse.status, 200);
+    assert.deepEqual(JSON.parse(ownerBrowse.body.tables.requests).map(r=>[r[0],r[9]]), [['request',0]]);
+    await f.db.prepare("INSERT INTO access_grants VALUES('owner','excusal.decide','alpha','unit')").run();
+    const ownerWithGrant = await browse('owner');
+    assert.equal(ownerWithGrant.status, 200);
+    assert.deepEqual(JSON.parse(ownerWithGrant.body.tables.requests).map(r=>[r[0],r[9]]), [['request',1]]);
     await f.db.prepare("INSERT INTO permission_managers VALUES('flight',1)").run();
     assert.equal((await f.send(base('flight'))).body.access.capabilities.fullSnapshot, true);
     await f.db.prepare("INSERT INTO access_grants VALUES('outsider','excusal.decide','alpha','unit')").run();
@@ -310,6 +318,7 @@ test('targeted authorization returns only current permissible target context and
         const denied = await f.send(authorizeInput(principal, 'excusal.decide', { requestId: request }), '/v1/admin/panel/authorize');
         assert.equal(denied.status, 403); assert.deepEqual(Object.keys(denied.body), ['error']); assert.equal(JSON.stringify(denied.body).includes('Fictional'), false);
     }
+    assert.equal((await f.send(authorizeInput('blue', 'excusal.decide', {requestId:'request-bravo'}), '/v1/admin/panel/authorize')).body.error.code, 'EXCUSAL_DECISION_NOT_AUTHORIZED');
     await f.db.prepare('UPDATE system_control SET accepting_commands=0').run();
     const correction = await f.send(authorizeInput('flight', 'attendance.correct', { personId: 'cadet', eventId: 'event' }), '/v1/admin/panel/authorize');
     assert.equal(correction.status, 200); assert.deepEqual(Object.keys(correction.body.current).sort(), ['expectedBaseVersion', 'expectedEventVersion', 'flightId']); assert.equal(correction.body.current.flightId, 'alpha');

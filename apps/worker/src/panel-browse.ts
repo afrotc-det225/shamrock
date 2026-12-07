@@ -6,6 +6,7 @@ import {panelContextFromRows,readPanelContext, authorityStatements, panelSection
 import {scopeCte, semesterQueries, directoryCatalogQuery, leadershipCatalogQuery} from './frontend-transport.js';
 import {baselineRevisionSql} from './corrections.js';
 import {HttpError} from './http-error.js';
+import {excusalDecisionRowPermission} from './excusal-scope.js';
 type Env = {DB:D1Database;ENVIRONMENT:string;GENERATION:string};
 type Query = {select:string;from:string;order:string};
 export const profiles = ['cadets','cadet-details','leadership','attendance','excusals','overview','semester','diagnostics','view-as-people','event-editor','event-list','directory-editor'] as const;
@@ -123,8 +124,9 @@ export async function browsePanel(env:Env, identity:{environment:string;generati
     table('people',people,personRef+',personId,lastName,firstName,asYear,flightId,flightPathStatus');
     table('events',q.events,eventRef+',eventId,termId,label,columnLabel,eventType,status,trainingWeek,displayOrder,hasRoster,version'+(profile==='excusals'?',startAt':''));
     if(profile==='excusals') {
-      table('requests',q.requests,"requestId,personId,eventId,flightId,status,requestedOutcome,reason,version,"+
-        (wing?'NULL,1':'personDisplayName,canDecide')+',submittedAt,capturedSquadronLabel,capturedFlightLabel,decisionReason','WHERE '+activeEvents);
+      const decision = excusalDecisionRowPermission(identity.principalId, '?2');
+      const requests = wing ? { ...q.requests, select: q.requests.select + ',NULL AS personDisplayName,' + decision.sql + ' AS canDecide' } : q.requests;
+      table('requests',requests,"requestId,personId,eventId,flightId,status,requestedOutcome,reason,version,personDisplayName,canDecide,submittedAt,capturedSquadronLabel,capturedFlightLabel,decisionReason",'WHERE '+activeEvents);
     } else {
       table('squadrons',q.squadrons,'squadronId,label');
       const visiblePeople = wing ? '' : ' AND person_id IN(SELECT person_id FROM scoped_people)';
@@ -150,9 +152,10 @@ export async function browsePanel(env:Env, identity:{environment:string;generati
   // Each compound query lets scoped views reuse materialized Flight membership,
   // visible requests and event scope across tables within the authorization fence.
   const payload:D1PreparedStatement[]=[];
+  const secondaryBinding = wing && profile === 'excusals' ? identity.principalId : recordId;
   for(let start=0; start<selects.length; start+=5) {
     const sql=source.cte+selects.slice(start,start+5).join(' UNION ALL ');
-    payload.push(env.DB.prepare(sql).bind(...source.bind,...(recordId && sql.includes('?2') ? [recordId] : [])));
+    payload.push(env.DB.prepare(sql).bind(...source.bind,...(secondaryBinding && sql.includes('?2') ? [secondaryBinding] : [])));
   }
   const load = async () => {
     const results=await env.DB.batch<Record<string,unknown>>([...fence,...payload]);

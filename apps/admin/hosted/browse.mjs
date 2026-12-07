@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { PanelError } from "../errors.mjs";
 export const browseProfiles = ["cadets","cadet-details","leadership","attendance","excusals","overview","semester"];
 const cache = new Map();
-const cacheProfiles = {excusals:"excusals-with-event-dates", "event-editor":"event-editor-active-cohorts"};
+const cacheProfiles = {excusals:"excusals-with-decision-access", "event-editor":"event-editor-active-cohorts"};
 // Each entry is private to the current actor, preview entry, effective scope and data revisions.
 export async function browseState(backend, authority, requested, recordId) {
   const profile = authority.access.capabilities.fullSnapshot || requested === "excusals" ? requested : "attendance";

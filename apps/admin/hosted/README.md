@@ -573,8 +573,10 @@ still needs a measured daily workload before production cutover.
 
 Scoped navigation exposes separate Attendance and Excusals pages. Each requests its own authorized data. Flight Commanders can see
 their authorized Flights without receiving private Directory/contact fields.
-Blue/Gold decision authority comes from each server-authorized request's
-`canDecide`; attendance correction controls follow the separate Flight capability.
+All panel views, including Wing admin, show decision controls only when D1
+reports decision authority for the individual request. If access changes during
+review, the panel explains the denial while keeping the records open.
+Attendance correction controls follow the separate Flight capability.
 Hiding controls is not authorization: both preview and apply check fresh backend
 authority, and scoped decisions/corrections use `/v1/admin/panel/commands`, whose
 scope predicate is checked inside the mutation transaction and on receipt replay.

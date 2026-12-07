@@ -12,8 +12,8 @@ export function excusalDecisionPermission(principalId: string, requestId: string
     return { sql: decisionPredicate('?', '?', '?'), values: [principalId, flightId, requestId] };
 }
 /** Same authorization as mutation, correlated to the trusted excusal_records SQL alias r. */
-export function excusalDecisionRowPermission(principalId: string) {
-    return { sql: decisionPredicate('?', 'r.unit_id', 'r.request_id'), values: [principalId] };
+export function excusalDecisionRowPermission(principalId: string, parameter: '?' | '?2' = '?') {
+    return { sql: decisionPredicate(parameter, 'r.unit_id', 'r.request_id'), values: [principalId] };
 }
 function decisionPredicate(principal: string, flight: string, request: string): string {
     return `EXISTS(SELECT 1 FROM principals p WHERE p.principal_id=${principal} AND p.active=1 AND (

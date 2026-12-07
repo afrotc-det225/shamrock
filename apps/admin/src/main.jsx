@@ -230,7 +230,7 @@ function App() {
       if (e.code === "SUPERSEDED") return;
       if (!e.recordReadFailure) pauseAtServiceLimit(e);
       if (e.code === "SIGN_IN_REQUIRED") requireSignIn();
-      const deniedEdit = e.code === "PERMISSION_MANAGER_REQUIRED" && !e.recordReadFailure;
+      const deniedEdit = ["PERMISSION_MANAGER_REQUIRED","EXCUSAL_DECISION_NOT_AUTHORIZED"].includes(e.code) && !e.recordReadFailure;
       if (e.code === "SIGN_IN_REQUIRED" || (e.status === 403 && !deniedEdit)) {
         setData(null);
         setProposal(null);

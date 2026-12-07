@@ -94,8 +94,7 @@ export default function Excusals({
     return submissionOrder(a, b);
   });
   const selected = edit && queue.find(r => r.requestId === edit.requestId);
-  const scoped = s.access && !s.access.capabilities.fullSnapshot;
-  const canDecide = r => !readOnly && (scoped ? r.canDecide === true : r.canDecide !== false);
+  const canDecide = r => !readOnly && r.canDecide === true;
   const showActions = visible.some(canDecide);
   const close = () => { setEdit(null); setReason(""); };
   function pick(request, decision, note = "") {

@@ -249,6 +249,8 @@ export async function preparePanelAuthorization(env: Env, input: unknown): Promi
     const rows = await env.DB.batch<Row>([env.DB.prepare(source.sql).bind(...source.values), env.DB.prepare(`SELECT ${select} ${from}`).bind(...selectValues, ...targetValues)]);
     if (rows[0].results[0]?.revision !== sourceValue) return fail(409, 'SNAPSHOT_CHANGED');
     const current = rows[1].results[0];
+    if (!current && decision)
+        throw new HttpError(403, 'EXCUSAL_DECISION_NOT_AUTHORIZED', 'Your account cannot decide this excusal. The Squadron Commander or an authorized reviewer can help.');
     if (!current) return fail(403, 'NOT_AUTHORIZED');
     return {
         authorization: { contractVersion: 'panel-authorization-v1', environment: env.ENVIRONMENT as PanelAuthorization['environment'], generation: Number(env.GENERATION), allowed: true,
