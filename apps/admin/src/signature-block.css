@@ -1,32 +1,31 @@
 .signature-workspace, .page-skeleton[data-page="Signature Block"] {max-width:72rem;}
-.signature-workspace .form-section {margin: 0; padding-bottom: .9rem; min-width: 0;}
+.signature-workspace .form-section {margin: 0; padding-bottom: .45rem; min-width: 0;}
 .signature-workspace h2 {margin: 0; font-size: 1.1rem;}
-.signature-details > .signature-heading {margin-bottom: .7rem; flex-wrap: wrap; gap: .35rem .65rem;}
-.signature-details .form-grid {gap: .9rem 1.25rem; align-items: start;}
-.signature-details .form-grid > .field {margin-bottom: 0;}
+.signature-details > .signature-heading {margin-bottom: .55rem; flex-wrap: wrap; gap: .35rem .65rem;}
+.signature-details .form-grid {gap: .65rem 1rem; align-items: start;}
+.signature-details .form-grid > .field {gap: .4rem; margin-bottom: 0;}
 .signature-save-status {color: var(--muted); font-size: .8rem;}
 .signature-outputs {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
-  gap: .9rem;
+  gap: .5rem;
   align-items: start;
-  margin-top: .9rem;
+  margin-top: .5rem;
 }
 .signature-heading {display: flex; align-items: center; justify-content: space-between; gap: .65rem;}
 .signature-output .signature-heading button {flex: none;}
-.signature-output p {margin: .6rem 0 0;}
+.signature-output :is(p, pre) {margin: .25rem 0 0;}
 .signature-output pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   background: #f2f6f9;
   border: 1px solid var(--border);
   border-radius: .25rem;
-  padding: .8rem;
-  margin: .6rem 0 0;
+  padding: .5rem .65rem;
   font-family: inherit;
   font-size: .93rem;
 }
 @media (max-width: 720px) {
-  .signature-details .form-grid {row-gap: .75rem;}
+  .signature-details .form-grid {row-gap: .45rem;}
   .signature-output .signature-heading button {min-height: 44px;}
 }
