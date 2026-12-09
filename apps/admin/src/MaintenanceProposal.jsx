@@ -61,7 +61,7 @@ export function MaintenanceProposal({proposal:p,autoTest=false}) {
     published:"Saved for review",unavailable:"Checking update status",
   };
   return <section>
-    <details><summary>See proposed changes</summary>{p.routing && <p>Routed by {p.routing} · GPT-5.3-Codex</p>}{(p.edits ?? [p]).map(edit=><div key={edit.path}><strong>{edit.path}</strong><p>Current</p><pre>{edit.before}</pre><p>Proposed</p><pre>{edit.after || "(remove)"}</pre></div>)}</details>
+    <details><summary>See proposed changes</summary>{p.routing && <p>Routed by {p.routing} (GPT-5.3-Codex)</p>}{(p.edits ?? [p]).map(edit=><div key={edit.path}><strong>{edit.path}</strong><p>Current</p><pre>{edit.before}</pre><p>Proposed</p><pre>{edit.after || "(remove)"}</pre></div>)}</details>
 
     {p.jobId && <p role="status">{labels[testState] ?? "Checking update status"}</p>}
     {testState==="passed" && <button onClick={publish}>Approve and publish</button>}

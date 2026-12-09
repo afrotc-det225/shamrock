@@ -174,7 +174,7 @@ function SelectableMatrix({zoom, rows, events, canCorrect, onSelection, readOnly
               const description = [
                 row.firstName + " " + row.lastName,
                 e.label,
-                attendanceMeanings[code] ? code + " · " + attendanceMeanings[code] : label,
+                attendanceMeanings[code] ? code + ", " + attendanceMeanings[code] : label,
                 c?.needsReview ? "Needs review" : "",
               ]
                 .filter(Boolean)

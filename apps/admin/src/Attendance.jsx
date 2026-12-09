@@ -56,7 +56,7 @@ export default function Attendance({
     setCode(codes.size===1 ? [...codes][0] : "choose");
     const versions=new Map(s.attendanceVersions.map(v=>[JSON.stringify([v.personId,v.eventId]),v.version]));
     setEdit(targets.map(({row,event})=>({
-      label:name(row)+" · "+event.label,
+      label:name(row)+" for "+event.label,
       personId:row.personId,eventId:event.eventId,expectedEventVersion:event.version,
       expectedBaseVersion:versions.get(JSON.stringify([row.personId,event.eventId])) || 0
     })));
@@ -140,7 +140,7 @@ export default function Attendance({
           onClose={()=>{if(!busy)dismiss();}}
           onSubmit={review ? applySelected : submit}>
           <ul className="correction-targets" role="list">{edit.map(t=><li key={JSON.stringify([t.personId,t.eventId])}>{t.label}</li>)}</ul>
-          {review ? <><p>{code || "Clear to blank"} · {reason}</p>
+          {review ? <><p><strong>{code || "Clear to blank"}</strong></p><p>{reason}</p>
             {review.next>0 && <p role="status">{review.next} of {edit.length} saved</p>}</> : <>
           <Select
             label="Attendance code"

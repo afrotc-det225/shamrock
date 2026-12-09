@@ -68,7 +68,7 @@ export default function OrganizationCatalog({onClose,onSaved}) {
           <button type="button" aria-pressed={edit?.key===s.squadronId} onClick={()=>start("squadron",s)}>{s.label} Squadron</button>
           {catalog.flights.filter(f=>f.squadronId===s.squadronId).map(f=><button style={{"--job-depth":1}}
             key={f.flightId} type="button" aria-pressed={edit?.key===f.flightId} onClick={()=>start("flight",f)}>
-            {f.label} Flight{f.active ? "" : " · Retired"}
+            {f.label} Flight{f.active ? "" : " (Retired)"}
           </button>)}
           <button style={{"--job-depth":1}} type="button" onClick={()=>start("flight",{},s.squadronId)}>Add Flight</button>
         </React.Fragment>)}

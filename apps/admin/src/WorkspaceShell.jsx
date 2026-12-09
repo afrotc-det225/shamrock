@@ -19,7 +19,7 @@ export function PageLink({workspace, title, navigate, children, className="", ..
 
 export default function WorkspaceShell({ workspace="leadership", pages, page, fullWing, tabTitle=pageLabel(page), navigate, account, children, drawer, session, preview, guides }) {
   useLayoutEffect(() => {
-    document.title = tabTitle ? tabTitle + " · SHAMROCK" : "SHAMROCK";
+    document.title = tabTitle ? tabTitle + " | SHAMROCK" : "SHAMROCK";
     return () => { document.title = "SHAMROCK"; };
   }, [tabTitle]);
   const mobile = usePhone();

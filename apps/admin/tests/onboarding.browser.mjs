@@ -103,7 +103,7 @@ try {
     await page.goto(origin);
     await heading("My attendance").waitFor();
     await page.getByRole("button", {name:/Fixture LLAB.*request correction/}).waitFor();
-    assert.equal(await page.title(), "My attendance · SHAMROCK");
+    assert.equal(await page.title(), "My attendance | SHAMROCK");
     assert.equal(new URL(page.url()).pathname, "/me/attendance");
     const attendanceMark = page.getByRole("button", {name:/Fixture LLAB.*request correction/});
     const attendanceTable = page.getByRole("table", {name:"Attendance"});

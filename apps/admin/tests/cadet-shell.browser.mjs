@@ -92,7 +92,7 @@ try {
             submittedAt:"2026-10-10T13:20:00Z",reason:"Fixture scheduling conflict",flightId:"test-flight",capturedFlightLabel:flight,capturedSquadronLabel:squadron},
             ...[["earlier","2026-10-12T14:00:00Z"],["undated",null]].map(([id,eventStartAt])=>({
               requestId:id,version:2,eventId:id,event:id,eventStartAt,personDisplayName:id,
-              requestedOutcome:"E",status:"Approved",submittedAt:"2026-10-11T12:00:00Z",flightId:"test-flight",capturedFlightLabel:flight,capturedSquadronLabel:squadron
+              requestedOutcome:"E",status:"Approved",submittedAt:eventStartAt ? "2026-10-11T12:00:00Z" : null,flightId:"test-flight",capturedFlightLabel:flight,capturedSquadronLabel:squadron
             }))] : [],
           requests: [{requestId:"own",event:"TW-3 LLAB",requestedOutcome:"E",reason:"Conflicting lab",status:"Approved",decisionReason:"Reviewed schedule"}], roster: [{name:"Test Cadet",personId:"member",firstName:"Test",lastName:"Cadet",version:1,role:""}], ownFlightCount:4, reportEvents:[{eventId:"lab16",eventType:"llab",label:"TW-16 LLAB"},{eventId:"sec16",eventType:"secondary",label:"TW-16 Secondary"}],
           reportRoster:section==="report-all:lab16" ? expandedRoster : section==="report:lab16" ? reportRoster : [],
@@ -159,7 +159,7 @@ try {
         await page.getByText("No scheduled Flight events remain this semester.").waitFor();
         assert.equal(await page.getByRole("button",{name:"Refresh",exact:true}).count(),0);
         await page.getByLabel("Flight attendance event").selectOption("other");
-        const repair=page.getByRole("button",{name:/Fixture Example · P · Present, correct attendance/});
+        const repair=page.getByRole("button",{name:/Fixture Example, P, Present, correct attendance/});
         await repair.waitFor();
         const contact=page.getByRole("button",{name:"Contact details for Fixture Example"});
         await contact.focus();await contact.press("Enter");
@@ -179,7 +179,7 @@ try {
         await repair.click({position:{x:markWidth-8,y:markHeight/2}});
         assert.equal(await repair.getAttribute("aria-pressed"),"true");
         const correct=page.getByRole("dialog",{name:"Correct attendance"});
-        await correct.getByRole("heading",{name:"Example, Fixture · Earlier Mando"}).waitFor();
+        await correct.getByRole("heading",{name:"Example, Fixture for Earlier Mando"}).waitFor();
         await correct.getByLabel("Attendance code").selectOption("T");
         await correct.getByLabel("Reason").fill("Verified roll call");
         await correct.getByRole("button",{name:"Save correction"}).click();
@@ -207,13 +207,20 @@ try {
         }
         const sort=page.getByLabel("Sort by",{exact:true});
         assert.equal(await sort.inputValue(),"submission");
+        assert.deepEqual(await sort.locator("option").allTextContents(),[
+          "Oldest submission time","Newest submission time","Earliest event date","Latest event date",
+        ]);
+        assert.equal(await page.locator(".excusal-submitted-label").first().isVisible(), width===390);
         const beforeSort=calls.length;
         await page.getByLabel("Decision status").selectOption("");
         const names=page.locator(".excusal-cadet button");
-        assert.deepEqual(await names.allTextContents(),["earlier","undated","Test Requester"]);
-        await sort.selectOption("event-asc");
+        assert.deepEqual(await names.allTextContents(),["Test Requester","earlier","undated"]);
+        await sort.selectOption({label:"Newest submission time"});
         assert.deepEqual(await names.allTextContents(),["earlier","Test Requester","undated"]);
-        await sort.selectOption("event-desc");
+        assert.equal(await page.locator(".excusal-event time").count(),0);
+        await sort.selectOption({label:"Earliest event date"});
+        assert.deepEqual(await names.allTextContents(),["earlier","Test Requester","undated"]);
+        await sort.selectOption({label:"Latest event date"});
         assert.deepEqual(await names.allTextContents(),["Test Requester","earlier","undated"]);
         await sort.selectOption("submission");
         await page.getByLabel("Decision status").selectOption("Submitted");
@@ -278,7 +285,9 @@ try {
         await heading("My excusals").waitFor();
         const personal=page.locator(".personal-excusals table");
         assert.deepEqual(await personal.locator("th").allTextContents(),["Event","Code","Excusal reason","Status","Decision reason"]);
-        assert.deepEqual(await personal.locator("td").allTextContents(),["TW-3 LLAB","E","Conflicting lab","Approved","Reviewed schedule"]);
+        assert.deepEqual(await personal.locator("td").allInnerTexts(),[
+          "TW-3 LLAB","E","Conflicting lab","Approved",width===390 ? "Decision reason\nReviewed schedule" : "Reviewed schedule",
+        ]);
         const compose=page.locator(".cadet-compose");
         assert((await personal.boundingBox()).y < (await compose.boundingBox()).y);
         assert(await compose.getByRole("heading",{name:"Request an excusal"}).isVisible());
@@ -350,11 +359,11 @@ try {
         await nav.getByRole("link",{name:"My attendance",exact:true}).click();
         const matrix=page.getByRole("table",{name:"Attendance",exact:true});
         const before=await matrix.boundingBox();
-        await page.getByRole("button",{name:/TW-1 LLAB.*A · Absent/}).click();
+        await page.getByRole("button",{name:/TW-1 LLAB.*A, Absent/}).click();
         const after=await matrix.boundingBox();
         assert.equal(after.y,before.y);
         await page.getByRole("dialog",{name:"Request correction"}).waitFor();
-        await page.getByRole("button",{name:/TW-2 LLAB.*A · Absent/}).click({modifiers:["Shift"]});
+        await page.getByRole("button",{name:/TW-2 LLAB.*A, Absent/}).click({modifiers:["Shift"]});
         assert.equal(await page.getByRole("group",{name:"Attendance selection"}).count(),0);
         await page.getByLabel("Requested code").selectOption("P");
         await page.getByLabel("Reason",{exact:true}).fill("Fixture review");
