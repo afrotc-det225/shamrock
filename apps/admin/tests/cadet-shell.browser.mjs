@@ -39,7 +39,7 @@ try {
         calls.push(route.request().method() + " " + path + decodeURIComponent(new URL(route.request().url()).search));
         if(path==="/api/account")return route.fulfill({json:accountState});
         if (path === "/api/session") return route.fulfill({ json: {
-          csrf: "fixture", ...(role==="Cadet" ? {hosted:true} : {}), schoolLogin: !preview, viewAs: preview ? {status:"ready", personId:"one",entryAuditId:"entry"} : null,
+          csrf: "fixture", guideProgress:{}, ...(role==="Cadet" ? {hosted:true} : {}), schoolLogin: !preview, viewAs: preview ? {status:"ready", personId:"one",entryAuditId:"entry"} : null,
         } });
         if(path==="/api/cadet" && route.request().method()==="POST"){
           const body=route.request().postDataJSON();
@@ -119,7 +119,7 @@ try {
       const nav = page.getByRole("navigation", { name:"Main navigation" });
       const heading = title => page.getByRole("heading", {name:title, level:1, exact:true});
       await heading(tabs.length ? "My attendance" : "Create profile").waitFor();
-      if (!preview && tabs.length) await page.getByRole("button", {name:"Do this later",exact:true}).click();
+      if (!preview && tabs.length) await page.getByRole("button", {name:"Dismiss",exact:true}).click();
       await openNavigation(page);
       assert.deepEqual(await nav.getByRole("link").allTextContents(), tabs);
       assert.equal(await page.getByRole("link",{name:"View as administrator"}).count(),0);
@@ -413,6 +413,13 @@ try {
         await nav.getByRole("link", {name:"My profile"}).click();
         assert.equal(await page.locator('nav [aria-current="page"]').textContent(), "My profile");
         await page.getByLabel("First name", {exact:true}).waitFor();
+        if (role === "Cadet" && width === 1440) {
+          const profileFields = page.locator(".profile-section .cadet-fields").first();
+          for (const [viewport,columns] of [[768,1],[1440,2]]) {
+            await page.setViewportSize({width:viewport,height:850});
+            assert.equal(await profileFields.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),columns);
+          }
+        }
         assert(await page.getByText("Shown in the cadet Directory. Manage sign-in emails in Account settings.").isVisible());
         assert.equal(await page.getByText(/Have your school email/).count(),0,"Sign-in email management no longer uses a profile banner");
         if(role==="Cadet"){
@@ -685,7 +692,7 @@ try {
       const url=new URL(route.request().url());
       if(url.pathname==="/api/session"){
         sessions++;
-        return route.fulfill({json:{hosted:true,csrf:"fixture",cadetWorkspace:true,schoolLogin:false,schoolWingAccess:full}});
+        return route.fulfill({json:{hosted:true,csrf:"fixture",guideProgress:{},cadetWorkspace:true,schoolLogin:false,schoolWingAccess:full}});
       }
       if(url.pathname==="/api/navigation" && failMenu) {
         failMenu=false; menuFailures++;
@@ -716,7 +723,7 @@ try {
       assert.deepEqual(await nav.getByRole("link").allTextContents(),[...selfService,"My Flight","Excusal queue","Submit attendance","Attendance records",...(cadetView ? wingResources : wingResources.filter(page => page !== "Signature Block"))]);
     };
     await page.getByRole("heading",{name:"My excusals",level:1,exact:true}).waitFor();
-    await page.getByRole("button",{name:"Do this later",exact:true}).click();
+    await page.getByRole("button",{name:"Dismiss",exact:true}).click();
     await checkMenu(true);
     await nav.getByRole("link",{name:"Attendance records",exact:true}).click();
     await page.getByRole("heading",{name:"Attendance records",level:1}).waitFor();

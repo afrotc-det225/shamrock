@@ -203,6 +203,15 @@ try {
         await region.getByRole("button",{name:"Focus on Wing Commander",exact:true}).click();
         if(before) assert.deepEqual(await wingLayout(),before,"Wing branches keep their layout when focused at "+width);
         await assertChartFits();
+        if (width === 1024 || width === 1280) {
+          const search = await region.locator(".org-search .search").boundingBox();
+          assert(search.width >= 150, "Organization search has room for a name or office");
+          for (const control of await region.locator(".org-heading button,.org-heading select").all()) {
+            const box = await control.boundingBox();
+            assert(box.x >= search.x + search.width && Math.abs(box.y - search.y) < 2,
+              "Organization controls share the search row at " + width);
+          }
+        }
         if(stacked) {
           assert.equal(await region.getByRole("button",{name:"Focus on Alpha Flight",exact:true}).count(),0);
           const toolbar=await region.locator(".org-heading").boundingBox();
@@ -255,6 +264,13 @@ try {
       continue;
     }
     await page.getByRole("button",{name:"Sample Cadet 0",exact:true}).waitFor();
+    const searchField = page.locator(".page-controls .search");
+    const searchTop = (await searchField.boundingBox()).y;
+    for (const width of [1920,1440,1320,1319,1200,1024,861,860,641]) {
+      await page.setViewportSize({width,height:850});
+      await settle();
+      assert.equal((await searchField.boundingBox()).y, searchTop, "Directory search stays level at " + width);
+    }
     for (const width of [390,1440]) {
       await page.setViewportSize({width,height:850});
       await page.getByRole("button",{name:"Sample Cadet 0",exact:true}).click();

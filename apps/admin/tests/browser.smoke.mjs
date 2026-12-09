@@ -431,12 +431,16 @@ try {
   await page.goForward();
   await page.reload();
   await page.getByRole("button", {name:"Edit Veterans Day ceremony",exact:true}).waitFor();
-  const toolbarInset = await page.locator(".page-controls").evaluate(el=>parseFloat(getComputedStyle(el).paddingTop));
+  const toolbarInset = (await page.locator(".page-controls .search").boundingBox()).y;
   await navigate("Wing overview");
   await page.locator(".overview-roster").waitFor();
   assert(Math.abs((await page.locator(".overview-roster").boundingBox()).y-toolbarInset)<1);
   for(const width of [1440,1024,800,641,640,390]){
     await page.setViewportSize({width,height:850});
+    const cards = page.locator(".insights-grid > .insight");
+    const first = await cards.first().boundingBox(), second = await cards.nth(1).boundingBox();
+    if (width === 1440) assert.equal(second.y,first.y);
+    else assert(second.y >= first.y + first.height, "Overview cards stack at " + width);
     if(width>640) assert.equal((await page.locator("aside.sidebar").boundingBox()).width,244);
     else {
       await page.getByRole("button",{name:"Open navigation"}).waitFor();
