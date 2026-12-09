@@ -268,55 +268,57 @@ export default function People({
   const dataColumns = columns.filter(key => key !== "cadet");
   return (
     <>
-      <section className="page-controls">
-        <Heading title={pageLabel(leadership ? "Leadership" : "Cadets")} />
+      {leadership ? <Heading title={pageLabel("Leadership")} /> : <section className="page-controls">
+        <Heading title={pageLabel("Cadets")} />
         <div className="toolbar">
           <SearchBox
-            guideTarget={leadership ? undefined : "cadet-search"}
-            placeholder={leadership ? "Find a person or office" : "Find a cadet"}
+            guideTarget="cadet-search"
+            placeholder="Find a cadet"
             value={query}
             onChange={setQuery}
-            resultCount={leadership ? undefined : query || squadron || flight || year || match ? rows.length : undefined}
+            resultCount={query || squadron || flight || year || match ? rows.length : undefined}
           />
-          {!leadership && <ToolbarFilters active={Boolean(squadron || flight || year || sort !== "seniority")}>
-              <Select label="Squadron" value={squadron} onChange={changeSquadron} options={[
-                {value:"",label:"Entire wing"},...(s.squadrons || []).map(q=>({value:q.squadronId,label:q.label})).sort((a,b)=>textOrder(a.label,b.label))
-              ]}/>
-              <Select label="Flight" value={flight} onChange={setFlight} options={[{value:"",label:"All flights"},...rosterFlights.map(f=>({value:f.flightId,label:f.label})).sort((a,b)=>textOrder(a.label,b.label))]}/>
-              <Select label="AS year" value={year} onChange={setYear} options={[{value:"",label:"All AS years"},...years]}/>
-              <Select label="Sort by" value={sort} onChange={key=>{setSort(key);setDescending(false);}} options={[{value:"seniority",label:"Default"},...columnKeys.map(k=>({value:k,label:columnLabel(k)}))]}/>
+          <ToolbarFilters active={Boolean(squadron || flight || year || sort !== "seniority")}>
+            <Select label="Squadron" value={squadron} onChange={changeSquadron} options={[
+              {value:"",label:"Entire wing"},...(s.squadrons || []).map(q=>({value:q.squadronId,label:q.label})).sort((a,b)=>textOrder(a.label,b.label))
+            ]}/>
+            <Select label="Flight" value={flight} onChange={setFlight} options={[{value:"",label:"All flights"},...rosterFlights.map(f=>({value:f.flightId,label:f.label})).sort((a,b)=>textOrder(a.label,b.label))]}/>
+            <Select label="AS year" value={year} onChange={setYear} options={[{value:"",label:"All AS years"},...years]}/>
+            <Select label="Sort by" value={sort} onChange={key=>{setSort(key);setDescending(false);}} options={[{value:"seniority",label:"Default"},...columnKeys.map(k=>({value:k,label:columnLabel(k)}))]}/>
             {zoom.control}
-          </ToolbarFilters>}
+          </ToolbarFilters>
           <div className="toolbar-actions">
-            {!leadership && (
-              <ToolbarPopover label="Columns" icon={Columns3}>
-                <div className="field-options">
-                  <div className="directory-columns">{columnKeys.map(key=><label key={key}>
-                    <input type="checkbox" checked={columns.includes(key)} disabled={columns.length===1 && columns[0]===key} onChange={()=>toggleColumn(key)}/>{columnLabel(key)}
-                  </label>)}</div>
-                  <Select label="Filter column" value={field} onChange={selectField} options={[
-                    {value:"",label:"Choose a column"}, ...columns.map(k=>({value:k,label:columnLabel(k)}))
-                  ]}/>
-                  {field && <Field label={"Filter by "+columnLabel(field)} disabled={waitingForField} value={match} onChange={e=>setMatch(e.target.value)}/>}
-                  {!member && <div className="roster-transfer">
-                    <button disabled={waitingForField} onClick={()=>transferRoster("clipboard")}>Copy table</button>
-                    <button disabled={waitingForField} onClick={()=>transferRoster("csv")}>Download CSV</button>
-                  </div>}
-                </div>
-              </ToolbarPopover>
-            )}
-            {!member && <button className="primary" aria-label={leadership ? "Add contact" : "Add cadet"} title={leadership ? "Add contact" : "Add cadet"} disabled={readOnly} onClick={() => open()}>
+            <ToolbarPopover label="Columns" icon={Columns3}>
+              <div className="field-options">
+                <div className="directory-columns">{columnKeys.map(key=><label key={key}>
+                  <input type="checkbox" checked={columns.includes(key)} disabled={columns.length===1 && columns[0]===key} onChange={()=>toggleColumn(key)}/>{columnLabel(key)}
+                </label>)}</div>
+                <Select label="Filter column" value={field} onChange={selectField} options={[
+                  {value:"",label:"Choose a column"}, ...columns.map(k=>({value:k,label:columnLabel(k)}))
+                ]}/>
+                {field && <Field label={"Filter by "+columnLabel(field)} disabled={waitingForField} value={match} onChange={e=>setMatch(e.target.value)}/>}
+                {!member && <div className="roster-transfer">
+                  <button disabled={waitingForField} onClick={()=>transferRoster("clipboard")}>Copy table</button>
+                  <button disabled={waitingForField} onClick={()=>transferRoster("csv")}>Download CSV</button>
+                </div>}
+              </div>
+            </ToolbarPopover>
+            {!member && <button className="primary" aria-label="Add cadet" title="Add cadet" disabled={readOnly} onClick={() => open()}>
               <Plus size={17} />
-              <span>{leadership ? "Add contact" : "Add cadet"}</span>
+              <span>Add cadet</span>
             </button>}
           </div>
         </div>
 
-      </section>
+      </section>}
       {waitingForField && (fieldError
         ? <p role="alert">{fieldError} <button onClick={()=>setRetry(retry+1)}>Retry</button></p>
         : <span className="page-transfer" role="status">Loading directory fields…</span>)}
-      {leadership ? <LeadershipChart hosted={meta?.hosted && !viewAsRevision && !readOnly} roster={s} query={query} onEdit={readOnly ? undefined : open}/> : <Table zoom={zoom.scale}
+      {leadership ? <LeadershipChart hosted={meta?.hosted && !viewAsRevision && !readOnly} roster={s} query={query} onQueryChange={setQuery}
+        onEdit={readOnly ? undefined : open} contactAction={!member && <button type="button" className="org-action primary"
+          aria-label="Add contact" title="Add contact" disabled={readOnly} onClick={()=>open()}>
+          <Plus size={17} aria-hidden="true"/><span>Add contact</span>
+        </button>}/> : <Table zoom={zoom.scale}
         className={hasCadet ? "cadet-roster with-cadet" : "cadet-roster"}
         headers={[...columns.map(k=>header(k,columnLabel(k))), ...(hasCadet && !member ? [""] : [])]}>
         {rows.map((p) => {

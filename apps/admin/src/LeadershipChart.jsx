@@ -1,7 +1,8 @@
 import React, {createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {buildWingOrganization, filterWingOrganization, wingJobs} from "./wing-organization";
 import {api, name} from "./api";
-import {Table} from "./components";
+import {SearchBox, Table} from "./components";
+import {ArrowLeft, Settings2} from "lucide-react";
 import ContactCard from "./ContactCard";
 import "./leadership-chart.css";
 import OrganizationEditor from "./OrganizationEditor";
@@ -167,7 +168,7 @@ function CadreCommand({commander,ops,hasWing,onFocus}) {
   </>;
 }
 
-export default function LeadershipChart({roster,query="",onEdit,hosted}) {
+export default function LeadershipChart({roster,query="",onQueryChange,contactAction,onEdit,hosted}) {
   const [settings,setSettings]=useState(null), [settingsError,setSettingsError]=useState("");
   const [editing,setEditing]=useState(false), [view,setView]=useState("chart");
   const [attempt,retry]=useState(0);
@@ -217,21 +218,31 @@ export default function LeadershipChart({roster,query="",onEdit,hosted}) {
   const wingTree=selected && !focusOps ? tree : ops?.children?.find(n=>n.id==="wing");
   return <SelectContact.Provider value={selectContact}><section className="wing-organization" aria-label="Cadet Wing organization">
     <header className="org-heading">
-      <div><small>Detachment 225</small><h2>Cadet Wing Organization</h2></div>
+      <h2>Cadet Wing Organization</h2>
+      <div className="org-search">
+        <SearchBox placeholder="Find a person or office" value={query} onChange={onQueryChange}/>
+        <button type="button" aria-label={view==="chart" ? "Job roster" : "Organization chart"}
+          aria-pressed={view==="jobs"} onClick={()=>setView(view==="chart" ? "jobs" : "chart")}>
+          {view==="chart" ? "Job roster" : "Org chart"}
+        </button>
+      </div>
       <div className="org-navigation">
-      <button type="button" aria-pressed={view==="jobs"} onClick={()=>setView(view==="chart" ? "jobs" : "chart")}>
-        {view==="chart" ? "Job roster" : "Organization chart"}
-      </button>
-      {settings?.canEdit && <button type="button" onClick={()=>setEditing(true)}>Edit organization</button>}
-      {view==="chart" && <>{parent && <button type="button" className="office-parent" onClick={()=>focusBranch(parent===root ? "" : parent.id)} aria-label={"Back to "+(parent===root ? "Entire Wing" : parent.title)}>← Back</button>}
-      <select ref={branchPicker} aria-label="Organization branch" value={selected?.id || ""} onChange={e=>setBranch(e.target.value)}>
-        <option value="">Entire Wing</option>
-        {Array.from(branches.values(),({node,parent})=>parent && <option key={node.id} value={node.id}>{node.title}</option>)}
-      </select></>}
+        {view==="chart" && <>
+          {parent && <button type="button" className="office-parent" onClick={()=>focusBranch(parent===root ? "" : parent.id)}
+            aria-label={"Back to "+(parent===root ? "Entire Wing" : parent.title)}>
+            <ArrowLeft size={17} aria-hidden="true"/><span>Back</span></button>}
+          <select ref={branchPicker} aria-label="Organization branch" value={selected?.id || ""} onChange={e=>setBranch(e.target.value)}>
+            <option value="">Entire Wing</option>
+            {Array.from(branches.values(),({node,parent})=>parent && <option key={node.id} value={node.id}>{node.title}</option>)}
+          </select>
+        </>}
+        {settings?.canEdit && <button type="button" className="org-action" onClick={()=>setEditing(true)}
+          aria-label="Edit organization" title="Edit organization"><Settings2 size={17} aria-hidden="true"/><span>Edit organization</span></button>}
+        {contactAction}
       </div>
     </header>
     {settingsError && <p role="status">Saved organization details are unavailable. <button onClick={()=>retry(n=>n+1)}>Retry</button></p>}
-    {view==="jobs" ? <Table headers={["Duty title","Office symbol","Assigned to"]}>
+    {view==="jobs" ? <Table className="org-job-roster" headers={["Duty title","Office symbol","Assigned to"]}>
       {jobs.filter(job=>[job.title,job.code,...job.people.map(name)].some(value=>value.toLowerCase().includes(needle)))
         .map(job=><tr key={job.id}><td>{job.title}</td><td>{job.code || "—"}</td>
           <td>{job.people.length ? <Occupants people={job.people} position={job.id}/> : "Vacant"}</td></tr>)}

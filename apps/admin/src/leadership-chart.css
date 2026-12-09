@@ -1,11 +1,18 @@
 .wing-organization {container-type:inline-size;min-width:0;color:var(--navy)}
-.org-heading {display:flex;align-items:center;justify-content:space-between;gap:.8rem;padding:.6rem 0 1rem;border-bottom:1px solid #ced8e1}
-.org-heading h2 {margin:.15rem 0 0;font-size:1.45rem}
-.org-heading small,.office-symbol {font-size:.71rem;font-weight:650;letter-spacing:.055em;color:#52697c}
-.org-heading small {text-transform:uppercase;letter-spacing:.12em}
-.org-navigation {display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:.4rem;min-width:0;max-width:60%}
-.org-heading select {scroll-margin-top:8rem;width:auto;min-width:0;max-width:100%}
-.org-navigation .office-parent {flex:none;background:transparent;border:0;color:var(--navy);padding:.35rem}
+.org-heading {display:flex;flex-wrap:wrap;align-items:center;gap:.45rem .85rem;padding:0 0 .7rem;border-bottom:1px solid #ced8e1}
+.org-heading h2 {margin:0 auto 0 0;font-size:1.45rem}
+.office-symbol {font-size:.71rem;font-weight:650;letter-spacing:.055em;color:#52697c}
+.org-search,.org-navigation {display:flex;align-items:center;gap:.4rem;min-width:0}
+.org-navigation:empty {display:none}
+.org-search .search {flex:1;min-width:0;min-height:40px;padding-inline:.65rem}
+.org-search input {min-width:0}
+.org-heading button {min-height:40px;white-space:nowrap}
+.org-navigation select {scroll-margin-top:4rem;min-width:0;width:auto;max-width:100%;text-overflow:ellipsis}
+.org-navigation :is(.office-parent,.org-action) {flex:none;gap:.35rem;padding-inline:.6rem}
+.org-job-roster {margin-top:.7rem}
+.org-job-roster td .command-occupant {
+  border:0;background:none;color:var(--navy);white-space:normal;text-align:left;padding:.25rem 0;min-height:30px;
+}
 .org-root .command-primary .office-focus {color:inherit}
 .org-canvas {--lane-rem:12;--office-width:17rem;--line:#526f88;--stem:1.15rem;--accent:#31536e;--wash:#edf3f7;padding:1.35rem 0;color:#17334b}
 .org-canvas[data-focus="branch"] {--lane-rem:15}
@@ -75,7 +82,7 @@
 .focused-cadre {max-width:calc(2 * var(--office-width));margin-inline:auto}
 .flight-members {border-top:1px solid #ccd7df;padding:.2rem .4rem}
 .flight-members summary {padding:.3rem 0;font-size:.8rem}
-@container (width > 42rem) {
+@container (width > 44rem) {
   .org-canvas > .org-fork[data-tier="1"] {max-width:var(--ideal-fork-width);margin-inline:auto}
   .org-canvas .org-fork[data-tier="1"] {display:grid;grid-template-columns:var(--branches)}
   .org-fork[data-tier="1"]:not(:has(> .org-column)) > li {display:grid;grid-row:span 2;grid-template-columns:minmax(0,1fr);grid-template-rows:subgrid}
@@ -104,33 +111,84 @@
   .org-canvas[data-full="true"] .org-fork[data-tier="2"],
   .org-canvas[data-full="true"] .org-fork[data-tier="1"] > li > .org-post::after {display:none}
 }
-@container (max-width:42rem) {
+@container (max-width:44rem) {
   .org-canvas[data-focus] .org-fork[data-tier="2"],.org-canvas[data-focus="operations-officer"] > .org-fork[data-tier="1"] {display:none}
+  .org-heading {display:grid;gap:.4rem;padding-bottom:.6rem}
+  .org-heading h2 {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .org-navigation select {flex:1;width:100%;font-size:1rem}
+  .org-navigation :is(.org-action,.office-parent) span {display:none}
+  .org-navigation .org-action {min-width:40px;justify-content:center}
+  .org-job-roster :is(td,th) {padding:.45rem .55rem;overflow-wrap:anywhere}
+  .org-job-roster th {white-space:normal}
+  .org-canvas {
+    --stack-indent:1.3rem;
+    --stack-elbow:1rem;
+    --stack-lead:.65rem;
+    --stack-row-pad:.35rem;
+    --stack-junction:calc(var(--stack-row-pad) + 1rem);
+    --rail-indent:.4rem;
+    --cadre-report-indent:.5rem;
+  }
+  .org-canvas .org-fork {display:block;padding:var(--stack-lead) 0 0 var(--stack-indent)}
   .org-canvas .cadre-fork {display:flex;flex-direction:column}
   .cadre-fork > .cadre-spacer {display:none}
   .cadre-fork > .cadre-main {order:1}
-  .cadre-main > .cadre-reports > .org-rail {width:auto;margin-left:.5rem}
-  .cadre-main .cadre-reports::before {left:0}
-  .org-canvas .command-occupant {margin-inline:0;min-height:32px;text-align:left}
-  .org-heading {align-items:start;flex-direction:column}
-  .org-navigation {justify-content:flex-start;max-width:100%}
-  .org-heading h2 {font-size:1.15rem}
-  .org-heading select {font-size:1rem;width:100%}
-  .org-canvas .org-fork {display:block;padding:.65rem 0 0 1.3rem}
-  .org-fork::before {display:none}
-  .org-fork > li {padding:.35rem 0 .35rem 1rem}
-  .org-fork > li::before,.org-fork > li::after {left:0;width:1rem;height:auto;border:0;border-left:1.5px solid var(--line)}
-  .org-fork > li::before {top:-.65rem;bottom:calc(100% - 1.7rem);border-bottom:1.5px solid var(--line)}
-  .org-fork > li:not(:last-child)::after {top:1.7rem;bottom:-.65rem}
-  .org-fork > li:last-child::after {display:none}
+  .org-canvas .org-rail {
+    --stack-elbow:.55rem;
+    --stack-lead:.4rem;
+    --stack-row-pad:.42rem;
+    position:relative;width:auto;max-width:none;margin-inline:var(--rail-indent) 0;padding-top:var(--stack-lead);
+  }
+  .org-canvas .sibling-rail {padding-top:0}
+  .org-canvas .org-fork::before,.org-canvas .org-rail::before {
+    content:"";display:block;position:absolute;top:-1px;left:0;height:calc(var(--stack-lead) + 1px);
+    border-left:1px solid var(--line);pointer-events:none;
+  }
+  .org-canvas .org-fork::before {left:var(--stack-indent)}
+  .org-canvas .sibling-rail::before {display:none}
+
+  /* Each item owns its section of the spine and one elbow into the card. */
+  .org-canvas :is(.org-fork,.org-rail) > li {padding:var(--stack-row-pad) 0 var(--stack-row-pad) var(--stack-elbow)}
+  .org-canvas .cadre-fork > .cadre-main {padding-bottom:0}
+  .wing-organization .org-canvas :is(.org-fork,.org-rail) > li::before,
+  .wing-organization .org-canvas :is(.org-fork,.org-rail) > li::after {
+    position:absolute;display:block;left:0;right:auto;border:0;pointer-events:none;
+  }
+  .wing-organization .org-canvas :is(.org-fork,.org-rail) > li::before {
+    top:0;bottom:0;height:auto;width:0;border-left:1px solid var(--line);
+  }
+  .wing-organization .org-canvas :is(.org-fork,.org-rail) > li::after {
+    top:var(--stack-junction);bottom:auto;height:0;width:var(--stack-elbow);border-top:1px solid var(--line);
+  }
+  .org-canvas .org-fork:not(.cadre-fork) > li:last-child::before,
+  .org-canvas .org-rail > li:last-child::before,
+  .org-canvas .cadre-fork > li.cadre-main::before,
+  .org-canvas .cadre-fork:not(:has(> .cadre-main)) > li:not(.cadre-spacer):not(:has(~ li:not(.cadre-spacer)))::before {
+    bottom:auto;height:calc(var(--stack-junction) + 1px);
+  }
+  .wing-organization .org-canvas .cadre-fork > .org-column::after {
+    width:calc(var(--stack-elbow) + var(--rail-indent));
+  }
+  .org-canvas .org-column > .sibling-rail > li:first-child::before {top:calc(1rem - 1px)}
+  .org-canvas .org-rail > li > .org-post::before,
+  .org-fork > li:has(> .org-rail) > .org-post > .command-office::after {display:none}
+
+  /* The Operations Officer's spine continues past cadre reports to the Wing card. */
+  .cadre-main .cadre-reports {padding:0 0 var(--stack-lead)}
+  .cadre-main .cadre-reports::before {
+    left:var(--cadre-report-indent);top:-1px;border-width:1px;
+  }
+  .org-canvas .cadre-main > .cadre-reports > .org-rail {width:auto;margin-inline:var(--cadre-report-indent) 0}
+  .org-canvas .cadre-main > .cadre-reports > .org-rail::before,
+  .wing-organization .org-canvas .cadre-main > .cadre-reports > .org-rail > li::before {display:none}
+
   .org-root,.command-office {text-align:left;justify-content:stretch}
   .org-canvas .command-office {max-width:none;width:100%;margin:0}
-  .command-primary,.command-deputy,.command-team {padding:.5rem .75rem}
-  .org-canvas .office-focus {margin:0;text-align:left;width:100%;min-height:44px;display:flex;align-items:center;justify-content:space-between}
-  .org-root .command-primary {padding:.65rem .75rem}
-  .org-canvas .org-rail {max-width:none;width:calc(100% - .4rem);margin-left:.4rem}
-  .command-occupant {font-size:.95rem}
-  .org-fork > li:has(> .org-rail) > .org-post > .command-office::after {left:.4rem}
+  .command-primary,.command-deputy,.command-team,.org-root .command-primary {padding:.35rem .6rem}
+  .command-primary > .office-symbol {margin-bottom:.12rem}
+  .org-canvas .office-focus {margin:0;text-align:left;width:100%;min-height:32px;display:flex;align-items:center;justify-content:flex-start}
+  .org-canvas .command-occupant {margin:0;min-height:32px;text-align:left}
+  .office-unassigned {margin-top:.15rem}
 }
 
 .drawer:has(.organization-editor) { width: 40rem; }
