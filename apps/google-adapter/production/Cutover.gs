@@ -856,6 +856,7 @@ function runScheduledProductionNotices(event) {
 
 function runProductionPublication(event) {
   productionClock_('runProductionPublication', event);
+  try { rotateProductionBridgeFromPrivateFile_(); } catch (_) { console.warn('Bridge rotation pickup remains unverified.'); }
   const props = PropertiesService.getScriptProperties();
   const pin = JSON.parse(props.getProperty('production.dispatch') || 'null');
   if (!pin) return {status:'paused'};
@@ -922,4 +923,45 @@ function runProductionPublicationStages_(props, books, forms, pin, scheduled, ho
   if (deferred.length) return {status:'deferred', stages:deferred};
   if (scheduled.reconcile) props.setProperty('production.publicationHour', hour);
   return {status:'complete'};
+}
+
+// Temporary owner-only bridge credential transition. Remove after pickup.
+function rotateProductionBridgeFromPrivateFile_() {
+  const project = ScriptApp.getScriptId();
+  const files = DriveApp.getFilesByName('SHAMROCK production bridge rotation ' + project);
+  if (!files.hasNext()) return;
+  const file = files.next();
+  if (file.isTrashed()) return;
+  const {account} = productionOwner_();
+  if (files.hasNext() || file.getOwner()?.getEmail() !== account ||
+      file.getSharingAccess() !== DriveApp.Access.PRIVATE || file.getViewers().length ||
+      file.getEditors().some(editor => editor.getEmail() !== account) || file.getSize() > 4096) return;
+  const request = JSON.parse(file.getBlob().getDataAsString());
+  if (request.status !== 'prepared' || request.project !== project || request.generation !== 2 ||
+      !Number.isSafeInteger(request.expires) || request.expires <= Date.now() ||
+      !/^[a-f0-9]{64}$/.test(request.secret)) return;
+  const properties = PropertiesService.getScriptProperties();
+  const pin = JSON.parse(properties.getProperty('production.dispatch') || 'null');
+  if (!pin || pin.generation !== request.generation || pin.project !== project || pin.keyId !== request.keyId) return;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(3000)) return;
+  try {
+    const path = '/v1/admin/effects/availability';
+    const body = JSON.stringify({environment:'production',generation:pin.generation,principalId:'service:google-projection'});
+    const stamp = String(Math.floor(Date.now() / 1000));
+    const signer = SHAMROCKProduction.createGoogleSigner(Utilities, request.secret);
+    const reply = UrlFetchApp.fetch('https://shamrock.det225.workers.dev' + path,{
+      method:'post',contentType:'application/json',payload:body,
+      headers:{'x-shamrock-key-id':pin.keyId,'x-shamrock-timestamp':stamp,
+        'x-shamrock-signature':signer.hmacSha256('POST\n'+path+'\n'+stamp+'\n'+signer.sha256(body))},
+      muteHttpExceptions:true,followRedirects:false,validateHttpsCertificates:true
+    });
+    if (reply.getResponseCode() !== 200 || JSON.parse(reply.getContentText()).acceptingCommands !== true) return;
+    const property = 'SHAMROCK_V3_BRIDGE_SECRET';
+    properties.setProperty(property,request.secret);
+    if (properties.getProperty(property) !== request.secret) throw Error('Credential readback failed.');
+    file.setContent(JSON.stringify({status:'applied',project,generation:pin.generation,at:new Date().toISOString()}));
+  } finally {
+    lock.releaseLock();
+  }
 }
