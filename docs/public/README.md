@@ -439,7 +439,7 @@ Cadets may also select a non-command position in their assigned Flight. A Direct
 ### Web Leadership and semester planning
 
 In **Leadership**, select someone’s name to see the office symbol for that
-appointment. **Job roster** shows positions, office symbols, and current
+duty title. **Job roster** shows duty titles, office symbols, and current
 occupants, including vacant positions. Wing administrators can add positions,
 set reporting lines, and enter symbols through **Edit organization**.
 
@@ -450,3 +450,14 @@ confirm the expected parent for an imported Flight. Assignments take effect
 after the reviewed semester plan is activated. See the
 [web organization workflow](../runbooks/D1_ORGANIZATIONAL_CATALOG.md#web-leadership-and-semester-planning)
 for the file columns and Google permission review.
+
+### Signature Block
+
+Open **Signature Block** to copy a cadet email, staff summary sheet, memorandum,
+or memorandum-for-record signature. The page also provides the memorandum FROM
+block. Review the suggested details from your cadet profile and enter your
+middle initial as needed. Edits on this page are temporary.
+
+A **duty title** is the name of your job. An **office symbol** is its
+organizational code. If your job has no listed symbol, use your Flight’s
+symbol. Leave the duty title blank when you have no assigned position.

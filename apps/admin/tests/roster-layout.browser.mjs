@@ -190,7 +190,7 @@ try {
       await region.getByRole("button",{name:"Edit organization",exact:true}).click();
       const editor=page.getByRole("dialog",{name:"Edit Wing organization",exact:true});
       await editor.getByRole("button",{name:"Add position",exact:true}).click();
-      await editor.getByLabel("Position title").fill("Sample Planning Officer");
+      await editor.getByLabel("Duty title",{exact:true}).fill("Sample Planning Officer");
       await editor.getByLabel("Office symbol",{exact:true}).fill("225 XX/X");
       if (process.env.SHAMROCK_ORG_SCREENSHOT)
         await page.screenshot({path:process.env.SHAMROCK_ORG_SCREENSHOT.replace(".png","-editor.png")});
@@ -414,7 +414,7 @@ try {
   await assignments.getByRole("button",{name:"Preview 1 row",exact:true}).click();
   await assignments.getByText("Ready",{exact:true}).waitFor();
   await assignments.getByRole("button",{name:"Add assignments to plan",exact:true}).click();
-  assert.equal(await page.getByLabel("Appointment for Sample Cadet 0",{exact:true}).inputValue(),"Sample Planning Officer");
+  assert.equal(await page.getByLabel("Duty title for Sample Cadet 0",{exact:true}).inputValue(),"Sample Planning Officer");
   assert.equal(await page.getByLabel("Flight for Sample Cadet 0",{exact:true}).inputValue(),"blue-flight");
   await page.setViewportSize({width:390,height:844});
   await page.route("**/api/state*", async route => {
@@ -453,6 +453,12 @@ try {
     }
     assert.equal(await page.locator("td.excusal-reason").innerText(),"Gold request");
   }
+  await page.goto(`http://127.0.0.1:${server.address().port}/signature-block`);
+  await page.getByRole("heading",{name:"Signature Block",level:1,exact:true}).waitFor();
+  await page.getByLabel("Full name, including middle initial").fill("Sample Q. Cadet");
+  await page.getByLabel("Cadet rank",{exact:true}).fill("C/Capt");
+  const letter=page.getByRole("region",{name:"Memorandum",exact:true});
+  await letter.getByText("SAMPLE Q. CADET, C/Capt, AFROTC",{exact:true}).waitFor();
   console.log("Desktop header positions, roster widths, mobile overflow, Leadership organization, semester planning and private-photo fallback passed.");
 } finally {
   await browser.close();

@@ -17,7 +17,7 @@ const inventory = "SELECT type,name,sql FROM sqlite_schema WHERE name NOT GLOB '
 export async function productionBootstrap(generation, commit) {
   if (!Number.isSafeInteger(generation) || generation < 1 || !/^[a-f0-9]{40}$/.test(commit)) throw Error('Invalid production generation or commit.');
   const sources = await readMigrationSources(new URL('../../database/migrations/', import.meta.url));
-  if (sources.length !== 19) throw Error('Review production bootstrap for the new database schema.');
+  if (sources.length !== 20) throw Error('Review production bootstrap for the new database schema.');
   const statements = [
     'CREATE TABLE shamrock_bootstrap_guard (ok INTEGER NOT NULL CHECK(ok=1))',
     "INSERT INTO shamrock_bootstrap_guard SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' AND name NOT IN ('_cf_KV','_cf_METADATA','shamrock_bootstrap_guard')) THEN 1 ELSE 0 END",

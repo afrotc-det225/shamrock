@@ -163,7 +163,7 @@ export default {
           return secure(json({error:{code:"WORKSPACE_SWITCHED",message:"Your workspace changed in another tab.",
             workspace:preview || (user.principal_id.startsWith("school.") && !user.wingAccess) ? "personal" : "administrator"}},409));
         const section=url.searchParams.get("section");
-        if(section!==null && !/^(?:report(?:-all)?|flight):[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(section) && !["overview","profile","report","attendance","flight","excusals","directory","leadership"].includes(section))throw new PanelError("INVALID_REQUEST","Unknown workspace section.");
+        if(section!==null && !/^(?:report(?:-all)?|flight):[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(section) && !["overview","profile","signature","report","attendance","flight","excusals","directory","leadership"].includes(section))throw new PanelError("INVALID_REQUEST","Unknown workspace section.");
         const workspace=await cadetWorkspace(section);
         if (section==="overview" && workspace.overview && request.method==="GET") {
           workspace.compiled=await memberCharts(backend,workspace.stamp,()=>cadetWorkspace("overview-charts"));

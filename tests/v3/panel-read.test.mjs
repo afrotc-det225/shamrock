@@ -642,6 +642,21 @@ test('campus enrollment, personal excusal, Flight review and duties use the veri
     assert.equal((await route()).status,403);
 });
 
+test('the signature workspace reads the cadet profile and published positions without peers',async t=>{
+  const f=await fixture(t);
+  const position={id:'job:training',title:'Training Officer',code:'225 CW/XX',parentId:'plans'};
+  await f.db.prepare(`INSERT INTO wing_organization_revisions VALUES (1,1,'sample','current','owner','2026-01-01',?)`)
+    .bind(JSON.stringify([position])).run();
+  const identity={environment:'local',generation:1,principalId:'cadet',email:'cadet@example.invalid',section:'signature'};
+  const result=await f.send(identity,'/v1/cadet/workspace');
+  assert.equal(result.status,200,JSON.stringify(result));
+  assert.equal(result.body.profile.personId,'cadet');
+  assert.deepEqual(result.body.positions,[position]);
+  assert.equal(result.body.flights.length,1);
+  assert.equal(result.body.directory,undefined);
+  assert.equal((await f.send({...identity,email:'other@example.invalid'},'/v1/cadet/workspace')).status,403);
+});
+
 test('Flight leaders can review requested corrections only for eligible cadets in their Flight',async t=>{
   const f=await fixture(t);
   await f.db.batch([f.db.prepare("INSERT INTO adapter_sources VALUES('test','admin-staging-web',1)"),

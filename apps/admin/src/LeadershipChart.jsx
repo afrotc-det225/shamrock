@@ -231,7 +231,7 @@ export default function LeadershipChart({roster,query="",onEdit,hosted}) {
       </div>
     </header>
     {settingsError && <p role="status">Saved organization details are unavailable. <button onClick={()=>retry(n=>n+1)}>Retry</button></p>}
-    {view==="jobs" ? <Table headers={["Position","Office symbol","Assigned to"]}>
+    {view==="jobs" ? <Table headers={["Duty title","Office symbol","Assigned to"]}>
       {jobs.filter(job=>[job.title,job.code,...job.people.map(name)].some(value=>value.toLowerCase().includes(needle)))
         .map(job=><tr key={job.id}><td>{job.title}</td><td>{job.code || "—"}</td>
           <td>{job.people.length ? <Occupants people={job.people} position={job.id}/> : "Vacant"}</td></tr>)}

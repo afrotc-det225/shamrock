@@ -90,7 +90,7 @@ export default function OrganizationEditor({roster,settings,onClose,onSave}) {
         <div className="organization-fields">
           <button type="button" onClick={add}>Add position</button>
           {job && <>
-            {custom ? <Field label="Position title" required maxLength={120} value={saved.title}
+            {custom ? <Field label="Duty title" required maxLength={120} value={saved.title}
                 onChange={e=>change({title:e.target.value})}/> : <h3>{job.title}</h3>}
             <Field label="Office symbol" maxLength={64} value={saved?.code ?? job.code}
               onChange={e=>change({code:e.target.value})}/>
@@ -106,7 +106,7 @@ export default function OrganizationEditor({roster,settings,onClose,onSave}) {
           <Field label="Import positions from CSV or TSV" type="file" accept=".csv,.tsv" onChange={importJobs}/>
           <p>Use Position and Office symbol columns. Include Reports to to place jobs in different branches.</p>
           {importStatus && <p role="status">{importStatus}</p>}
-          <p>Use the exact appointment title in the cadet’s Directory role or semester plan to fill a position.</p>
+          <p>Use the exact duty title in the cadet’s Directory role or semester plan to fill a position.</p>
         </div>
       </fieldset>
       {error && <p className="error" role="alert">{error}</p>}

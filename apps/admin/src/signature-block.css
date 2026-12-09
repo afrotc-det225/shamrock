@@ -1,0 +1,24 @@
+.signature-workspace {max-width: 72rem;}
+.signature-workspace .form-section {margin: 0;}
+.signature-workspace h2 {margin: 0; font-size: 1.1rem;}
+.signature-details h2 {margin-bottom: .7rem;}
+.signature-outputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: .9rem;
+  align-items: start;
+}
+.signature-heading {display: flex; align-items: center; justify-content: space-between; gap: .65rem;}
+.signature-output pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #f2f6f9;
+  border: 1px solid var(--border);
+  border-radius: .25rem;
+  padding: .8rem;
+  margin: .6rem 0;
+  font-family: inherit;
+  font-size: .93rem;
+}
+.signature-output small {display: block;}
+.signature-status {min-height: 1.45em; margin: .4rem 0;}

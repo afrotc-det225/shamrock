@@ -10,13 +10,13 @@ const browser = await chromium.launch(process.env.SHAMROCK_CHROMIUM_PATH
   ? { executablePath: process.env.SHAMROCK_CHROMIUM_PATH } : {});
 const origin = `http://127.0.0.1:${server.address().port}`;
 const selfService = ["My excusals","My attendance","Submit attendance"];
-const requests = ["Overview",...selfService,"Cadets","Leadership","My profile"];
+const requests = ["Overview",...selfService,"Cadets","Leadership","Signature Block","My profile"];
 const scenarios = [
   { role: "Cadet", tabs: requests },
-  { role: "Flight", tabs: ["Overview","My Flight",...selfService,"Excusals","Cadets","Leadership","My profile"] },
-  { role: "Squadron", tabs: ["Overview",...selfService,"Excusals","Attendance reviews","Cadets","Leadership","My profile"] },
+  { role: "Flight", tabs: ["Overview","My Flight",...selfService,"Excusals","Cadets","Leadership","Signature Block","My profile"] },
+  { role: "Squadron", tabs: ["Overview",...selfService,"Excusals","Attendance reviews","Cadets","Leadership","Signature Block","My profile"] },
   { role: "Registration", tabs: [] },
-  { role: "View as Squadron", tabs: ["Overview",...selfService,"Excusals","Attendance reviews","Cadets","Leadership","My profile"] },
+  { role: "View as Squadron", tabs: ["Overview",...selfService,"Excusals","Attendance reviews","Cadets","Leadership","Signature Block","My profile"] },
   { role: "View as", tabs: requests },
 ];
 try {
@@ -57,6 +57,13 @@ try {
           return route.fulfill({status:409,json:{error:{code:"VIEW_AS_CHANGED",message:"Records changed."}}});
         }
         const section=new URL(route.request().url()).searchParams.get("section");
+        if(section==="signature") return route.fulfill({json:{
+          section,registration:false,writable:true,linked:true,requests:[],events:[],actions:[],
+          profile:{personId:"one",firstName:"Sample",lastName:"Cadet",rank:"C/Capt",role:"Training Officer",
+            email:"cadet@example.invalid",phone:"202-555-0100",flightId:"alpha"},
+          flights:[{flightId:"alpha",label:"Alpha",squadronId:"blue",squadron:"Blue"}],
+          positions:[{id:"job:training",title:"Training Officer",code:"225 CW/XX",parentId:"plans"}],
+        }});
         if(section==="flight:other") return route.fulfill({json:{eventsForFlight:[{eventId:"other",label:"Earlier Mando"}],asOf:new Date().toISOString(),flightEvent:{eventId:"other",label:"Earlier Mando",startAt:"2026-01-01T14:00:00Z"},members:[{personId:"one",firstName:"Fixture",lastName:"Example",email:schoolEmail,phone,code:correction?.code || "P",eventVersion:2,baseVersion:correction ? 1 : 0}]}});
         if(section==="flight" && calls.filter(c=>c.endsWith("section=flight")).length===1){
           const now=Date.now();
@@ -107,6 +114,28 @@ try {
       assert.deepEqual(await nav.getByRole("link").allTextContents(), tabs);
       assert.equal(await page.getByRole("link",{name:"View as administrator"}).count(),0);
       if (width === 390) await page.keyboard.press("Escape");
+      if(role==="Cadet"){
+        await page.context().grantPermissions(["clipboard-read","clipboard-write"]);
+        await openNavigation(page);
+        await nav.getByRole("link",{name:"Signature Block",exact:true}).click();
+        await heading("Signature Block").waitFor();
+        assert.equal(new URL(page.url()).pathname,"/me/signature-block");
+        await page.getByLabel("Full name, including middle initial").fill("Sample Q. Cadet");
+        assert.equal(await page.getByLabel("Office symbol",{exact:true}).inputValue(),"225 CW/XX");
+        await page.getByRole("button",{name:"Copy Email",exact:true}).click();
+        assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),
+          "//SIGNED//\nSAMPLE Q. CADET, C/Capt, AFROTC\nTraining Officer\n225th AFROTC Cadet Wing\nComm. 202-555-0100");
+        await page.getByRole("button",{name:"Copy Memorandum for record",exact:true}).click();
+        assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),"SAMPLE Q. CADET\n225 CW/XX");
+        assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        if (process.env.SHAMROCK_SCREENSHOT_DIR) {
+          await page.evaluate(()=>document.querySelector(".workspace").scrollTo(0,0));
+          await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/signature-${width}.png`});
+        }
+        await openNavigation(page);
+        await nav.getByRole("link",{name:"My excusals",exact:true}).click();
+        await heading("My excusals").waitFor();
+      }
       if(role==="Flight"){
         await page.getByRole("button",{name:"Approve correction",exact:true}).waitFor();
         assert.equal(await page.getByRole("button",{name:"Deny request",exact:true}).count(),1);
@@ -500,7 +529,7 @@ try {
       await openNavigation(page);
       await nav.getByRole("link",{name:"My profile",exact:true}).waitFor();
       await nav.getByRole("link",{name:"Attendance",exact:true}).waitFor();
-      assert.deepEqual(await nav.getByRole("link").allTextContents(),["Overview","My Flight",...selfService,"Attendance","Excusals","Cadets","Leadership","My profile"]);
+      assert.deepEqual(await nav.getByRole("link").allTextContents(),["Overview","My Flight",...selfService,"Attendance","Excusals","Cadets","Leadership","Signature Block","My profile"]);
     };
     await page.getByRole("heading",{name:"My excusals",level:1,exact:true}).waitFor();
     await checkMenu();

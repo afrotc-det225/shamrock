@@ -112,7 +112,7 @@ export async function readCadetWorkspace(
     )
     .bind(principal, email, email);
   const rosterSection=section==="directory" || section==="leadership";
-  const personal=rosterSection || section==="profile" || section==="attendance" || flightSection(section) || section==="overview" || section==="overview-charts";
+  const personal=rosterSection || section==="profile" || section==="signature" || section==="attendance" || flightSection(section) || section==="overview" || section==="overview-charts";
   const flights = db.prepare(
     "SELECT u.unit_id AS flightId,u.label,u.roster_version AS rosterVersion,h.squadron_id AS squadronId,s.label AS squadron FROM organizational_units u JOIN flight_hierarchy h ON h.unit_id=u.unit_id JOIN squadrons s ON s.squadron_id=h.squadron_id " + (personal ? " WHERE u.unit_id=(SELECT flight_id FROM directory_profiles WHERE lower(email)=?)" : "") + " ORDER BY u.label",
   );
@@ -133,7 +133,10 @@ export async function readCadetWorkspace(
     )
     .bind(env.ENVIRONMENT, Number(env.GENERATION));
   const fence = [lookup,bindings,personal ? flights.bind(email) : flights,leadership,control];
-  const capture = await db.batch<Row>(section==="attendance" ? [...fence,...personalAttendanceQueries(db,email)] : fence);
+  const capture = await db.batch<Row>(section==="attendance" ? [...fence,...personalAttendanceQueries(db,email)]
+    : section==="signature" ? [...fence,db.prepare(`SELECT positions_json AS positions
+      FROM wing_organization_revisions WHERE generation=? ORDER BY version DESC LIMIT 1`).bind(Number(env.GENERATION))]
+    : fence);
   const first = capture.slice(0,fence.length).map(r=>r.results);
   const [people, linkedAccounts, flightList, leaders, controls] = first;
   // Wing grants use the same verified address as the personal Google login.
@@ -259,7 +262,7 @@ export async function readCadetWorkspace(
     const personalData=section==="attendance" ? personalAttendance(profile.personId,capture.slice(fence.length).map(r=>r.results)) : {attendance:[],flags:[]};
     return {registration:false,profile,flights:flightList,writable,linked:accounts.length===1 && accounts[0].principal_id===actor && accounts[0].email===email,
       flightCommander:!!flightCommander,squadron:squadronCommander ? String(owner.squadron) : null,squadronId:squadronCommander ? owner.squadron_id : null,
-      section,...overviewData,...rosterData,...flightHome,attendance:personalData.attendance,actions:personalData.flags.map(workspaceAction),reportEvents:[],reportRoster:[],ownFlightCount:null,roster:[],requests:[],events:[],queue};
+      section,...(section==="signature" ? {positions:JSON.parse(String(capture[fence.length].results[0]?.positions ?? "[]"))} : {}),...overviewData,...rosterData,...flightHome,attendance:personalData.attendance,actions:personalData.flags.map(workspaceAction),reportEvents:[],reportRoster:[],ownFlightCount:null,roster:[],requests:[],events:[],queue};
   }
   const reporting=section==="report" || reportSection(section);
   const allCadets=reportSection(section) && section.startsWith("report-all:");
@@ -410,7 +413,7 @@ export async function cadetRoute(
     : null;
   const section=object(a) ? (a.kind==="report" && object(a.fields) ? (a.fields.showAll===true ? "report-all:" : "report:")+a.fields.eventId
     : a.kind==="correctAttendance" ? "profile" : undefined) : input.section;
-  if(section!=null && !reportSection(section) && !flightSection(section) && !["overview","overview-charts","profile","attendance","report","flight","excusals","directory","leadership"].includes(String(section))) throw bad();
+  if(section!=null && !reportSection(section) && !flightSection(section) && !["overview","overview-charts","profile","signature","attendance","report","flight","excusals","directory","leadership"].includes(String(section))) throw bad();
   const state = await readCadetWorkspace(env, input.email, input.principalId, section);
   if (
     (!("linked" in state) || !state.linked) &&
