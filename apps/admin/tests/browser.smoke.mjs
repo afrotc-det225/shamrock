@@ -153,8 +153,16 @@ try {
   );
   assert.deepEqual((await service.snapshot()).events.find(e=>e.eventId==='veterans').eligiblePersonIds,
     beforeEdit.events.find(e=>e.eventId==='veterans').eligiblePersonIds,"on-demand editor preserves complete eligibility");
+  const eventsHeading = page.getByRole("heading", {name:"Events", level:1, exact:true});
+  const eventsPosition = await eventsHeading.boundingBox();
   await apply();
   await page.getByRole("button",{name:"Edit Veterans Day ceremony",exact:true}).waitFor();
+  const savedEvent = page.locator(".workspace-toast[data-tone=success]");
+  await savedEvent.getByRole("status").waitFor();
+  assert.deepEqual(await eventsHeading.boundingBox(), eventsPosition, "the save confirmation keeps the Events heading in place");
+  await savedEvent.getByRole("button", {name:"Dismiss notification"}).click();
+  await savedEvent.waitFor({state:"hidden"});
+  assert.deepEqual(await eventsHeading.boundingBox(), eventsPosition);
   assert.deepEqual(requestedSections.slice(-4).sort(),["events","manifest","terms","verify"],
     "changed revision on Events returns to the list profile after editing");
   assert.equal(

@@ -314,7 +314,19 @@ try {
         await page.getByLabel("Requested code").selectOption("P");
         await page.getByLabel("Reason",{exact:true}).fill("Fixture review");
         await page.getByRole("button",{name:"Send for Flight review"}).click();
-        await page.getByText("Saved.",{exact:true}).waitFor();
+        const saved = page.getByRole("status").filter({hasText:/^Saved\.$/});
+        await saved.waitFor();
+        assert.deepEqual(await matrix.boundingBox(), before, "the save confirmation keeps the attendance table in place");
+        const toast = page.locator(".workspace-toast[data-tone]");
+        const bounds = await toast.boundingBox();
+        assert(bounds.x >= 0 && bounds.x + bounds.width <= width && bounds.y + bounds.height <= 850);
+        if (process.env.SHAMROCK_SCREENSHOT_DIR && role === "Cadet")
+          await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/saved-${width}.png`});
+        const dismiss = toast.getByRole("button", {name:"Dismiss notification"});
+        if (width === 390) await dismiss.tap();
+        else if (role !== "Cadet") await dismiss.click();
+        await saved.waitFor({state:"hidden", timeout:9000});
+        assert.deepEqual(await matrix.boundingBox(), before, "hiding the confirmation keeps the attendance table in place");
         assert.deepEqual(flags,["llab","lab2"]);
         await openNavigation(page);
         await nav.getByRole("link",{name:"Submit attendance",exact:true}).click();
@@ -420,7 +432,7 @@ try {
           assert(await banner.evaluate(el=>el.scrollWidth<=el.clientWidth && el.querySelectorAll("button")[0].offsetTop===el.querySelectorAll("button")[1].offsetTop));
           await page.setViewportSize({width,height:844});
         }
-        assert.equal(await page.locator(".success").count(),0,"earlier page notices do not precede the draft");
+        assert.equal(await page.locator(".workspace-toast[data-tone]").count(),0,"earlier page notices do not precede the draft");
         if(process.env.SHAMROCK_SCREENSHOT_DIR && role==="Cadet")await page.screenshot({path:process.env.SHAMROCK_SCREENSHOT_DIR+"/draft-"+width+".png"});
         await banner.getByRole("button",{name:"Resume draft"}).click();
         await page.getByRole("button",{name:"Saved",exact:true}).waitFor();

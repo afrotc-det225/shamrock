@@ -18,6 +18,7 @@ import "@fontsource/barlow-condensed/latin-600.css";
 import Brand from "./Brand";
 import LoginScreen, {SignInSkeleton} from "./LoginScreen";
 import AccountSettings from "./AccountSettings";
+import WorkspaceNotice, { useWorkspaceNotice } from "./WorkspaceNotice";
 import {workspaceFromUrl, pageFromUrl, writePageUrl, rememberSignInPage, restoreSignInPage} from "./page-url";
 import WorkspaceShell from "./WorkspaceShell";
 import { ViewAsSelector, ViewAsAccount, viewAsStatus } from "./ViewAs";
@@ -33,9 +34,10 @@ function App() {
     [data, setData] = useState(null),
     [error, setError] = useState(""),
     [errorSource, setErrorSource] = useState("read"),
-    [notice, setNotice] = useState(""),
+    [notice, setNotice] = useWorkspaceNotice(),
     [busy, setBusy] = useState(false),
     [proposal, setProposal] = useState(null),
+    [preparingSemester, setPreparingSemester] = useState(false),
     [signIn, setSignIn] = useState(false),
     [sessionInfo, setSessionInfo] = useState(null),
     [readOutage, setReadOutage] = useState(null),
@@ -264,14 +266,18 @@ function App() {
   });
   const apply = (id) =>
     run(async () => {
-      let result = await api(`/proposals/${id}/apply`, { approved: true, ...(preview?{viewEntry:preview.entryAuditId}:{}) });
-      for (let step = 0; result.state === "continuing" && step < 40; step++) {
-        setNotice("Preparing the semester. Progress is being saved.");
-        result = await api(`/proposals/${id}/apply`, { approved: true, ...(preview?{viewEntry:preview.entryAuditId}:{}) });
+      try {
+        let result = await api(`/proposals/${id}/apply`, { approved: true, ...(preview?{viewEntry:preview.entryAuditId}:{}) });
+        for (let step = 0; result.state === "continuing" && step < 40; step++) {
+          setPreparingSemester(true);
+          result = await api(`/proposals/${id}/apply`, { approved: true, ...(preview?{viewEntry:preview.entryAuditId}:{}) });
+        }
+        setNotice(result.message, result.state === "continuing" ? "info" : "success");
+        setProposal(null);
+        await reload(true);
+      } finally {
+        setPreparingSemester(false);
       }
-      setNotice(result.message);
-      setProposal(null);
-      await reload(true);
     });
   const navigate = (value, fromHistory = false, semester = "latest") => {
     if (value === "History") setArchiveVersion(fromHistory ? new URL(location.href).searchParams.get("semester") || "latest" : semester);
@@ -331,7 +337,7 @@ function App() {
     setPreview(result.viewAs);
     setProposal(null); setData(null); setNotice("");
     await reload(true);
-    if (result.auditRecorded === false) setNotice("Exited View as; the exit audit could not be saved.");
+    if (result.auditRecorded === false) setNotice("Exited View as; the exit audit could not be saved.", "info");
   });
   const blockedPreview = preview && preview.status !== "ready";
   const access = data?.snapshot?.access || data?.manifest?.access;
@@ -456,7 +462,7 @@ function App() {
                 disabled={busy}
                 onClick={() => apply(proposal.id)}
               >
-                {busy ? "Saving…" : "Apply change"}
+                {busy ? preparingSemester ? "Preparing semester…" : "Saving…" : "Apply change"}
               </button>
             </footer>
           </Drawer>
@@ -473,11 +479,7 @@ function App() {
                 {error}
               </div>
             )}
-            {notice && (
-              <div className="success" role="status">
-                {notice}
-              </div>
-            )}
+            <WorkspaceNotice notice={notice} onClear={setNotice}/>
             {destination && data && <span role="status" className="page-transfer">Opening {destination.page}…</span>}
             <div inert={destination && data ? true : undefined} aria-busy={!!destination}>
             {blockedPreview ? <div><p>{viewAsStatus[preview.status] || "This account cannot be previewed."}</p>

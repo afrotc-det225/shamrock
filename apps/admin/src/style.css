@@ -433,7 +433,6 @@ summary {
   padding: 4px 0 12px;
 }
 .error,
-.success,
 .notice {
   padding: 13px 16px;
   line-height: 1.55;
@@ -446,10 +445,50 @@ summary {
   color: #8a2d24;
   border: 1px solid #edc6c1;
 }
-.success {
-  background: #edf7ed;
-  color: #28562c;
-  border: 1px solid #c7dfc8;
+/* Fixed feedback keeps both the table and its scroll position steady. */
+.workspace-toast {
+  position: fixed;
+  z-index: 55;
+  inset-inline-end: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  max-width: min(28rem, calc(100% - 2rem));
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  pointer-events: none;
+}
+.workspace-toast[data-tone] {
+  padding: 0 .25rem 0 .9rem;
+  border-radius: .5rem;
+  background: var(--navy);
+  color: white;
+  box-shadow: 0 3px 14px #0c234033;
+  font-size: .94rem;
+  line-height: 1.4;
+  pointer-events: auto;
+}
+.workspace-toast > svg {flex: none; color: #a9d9b8}
+.workspace-toast[data-tone="info"] > svg {color: #bed8ef}
+.workspace-toast [role="status"] {overflow-wrap: anywhere; padding-block: .15rem}
+.workspace-toast button {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.workspace-toast button:hover {background: #ffffff1f}
+.workspace-toast button:focus-visible {outline-offset: -4px}
+@media (max-width: 600px) {
+  .workspace-toast {
+    inset-inline: max(.75rem, env(safe-area-inset-left)) max(.75rem, env(safe-area-inset-right));
+    width: fit-content;
+    max-width: none;
+    margin-inline: auto;
+    bottom: calc(.75rem + env(safe-area-inset-bottom));
+  }
 }
 .notice {
   background: #f7f5eb;
@@ -1094,7 +1133,6 @@ tbody tr:first-child td {
   .drawer[open]::backdrop {
     animation: backdrop-enter 180ms ease-out;
   }
-  .success,
   .error {
     animation: message-enter 160ms ease-out;
   }
