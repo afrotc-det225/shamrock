@@ -198,7 +198,7 @@ test('an idle production publication tick passes one bounded probe to both origi
   f.ctx.retryProductionIntake=()=>calls.push('intake');
   f.ctx.retryProductionSheetConfirmations_=()=>calls.push('confirmations');
   f.ctx.productionWorkbooks_=scheduled=>{hints=scheduled;return {
-    refreshPermissions:()=>calls.push('permissions'),publish:()=>{calls.push('sheets');return {status:'idle'};},
+    permissionControl:()=>calls.push('permission-control'),refreshPermissions:()=>calls.push('permissions'),publish:()=>{calls.push('sheets');return {status:'idle'};},
     flush:({force})=>{assert.equal(force,false);calls.push('edits');}
   };};
   f.ctx.productionFormsRuntime_=(_pin,scheduled)=>{assert.equal(scheduled,hints);return {
@@ -213,15 +213,15 @@ test('an idle production publication tick passes one bounded probe to both origi
   };
   const tick=()=>f.ctx.runProductionPublication({triggerUid:'clock'});
   tick();assert.equal(hints.reconcile,true);
-  assert.deepEqual(calls,['intake','form-retry','permissions','sheets','edits','confirmations','forms']);
+  assert.deepEqual(calls,['intake','form-retry','permission-control','permissions','sheets','edits','confirmations','forms']);
   tick();assert.equal(hints.reconcile,false);assert.equal(installations,1);
   calls.length=0;
   f.ctx.retryProductionIntake=()=>{calls.push('intake');throw Error('retained');};
   assert.throws(tick,/original Form intake/);
-  assert.deepEqual(calls,['intake','form-retry','permissions','sheets','edits','confirmations','forms']);
+  assert.deepEqual(calls,['intake','form-retry','permission-control','permissions','sheets','edits','confirmations','forms']);
   f.ctx.retryProductionIntake=()=>calls.push('intake');
   f.properties.set('SHAMROCK_V3_PERMISSION_FENCED','pending');calls.length=0;
-  assert.equal(tick().status,'deferred');assert.deepEqual(calls,['intake','form-retry','permissions','forms']);
+  assert.equal(tick().status,'deferred');assert.deepEqual(calls,['intake','form-retry','permission-control','permissions','forms']);
 });
 
 test('normal intake release verifies its private generation and preserves other script properties',()=>{
@@ -304,10 +304,10 @@ test('production clock isolates a failed workbook and preserves Form deliveries'
   const props={getProperty:k=>properties.get(k)??null,setProperty:(k,v)=>properties.set(k,v),deleteProperty:k=>properties.delete(k)};
   ctx.retryProductionIntake=()=>calls.push('intake');
   ctx.retryProductionSheetConfirmations_=()=>calls.push('confirm');
-  const books={refreshPermissions:()=>calls.push('permissions'),publish(){throw Object.assign(Error('private'),{code:'frontend_lease_expired'});},flush:()=>calls.push('edits')};
+  const books={permissionControl:()=>calls.push('permission-control'),refreshPermissions:()=>calls.push('permissions'),publish(){throw Object.assign(Error('private'),{code:'frontend_lease_expired'});},flush:()=>calls.push('edits')};
   const forms={flush:()=>calls.push('delivery'),refresh:()=>calls.push('choices')};
   assert.throws(()=>ctx.runProductionPublicationStages_(props,books,forms,{publicationEnabled:true},{reconcile:true},'1'),/workbook publication \(frontend_lease_expired\)/);
-  assert.deepEqual(calls,['intake','delivery','permissions','edits','confirm','choices']);
+  assert.deepEqual(calls,['intake','delivery','permission-control','permissions','edits','confirm','choices']);
   assert.equal(properties.has('production.publicationHour'),false);
 });
 
@@ -320,7 +320,7 @@ test('production clock defers heavy stages at its soft limit and advances Form c
   const props={getProperty:k=>properties.get(k)??null,setProperty:(k,v)=>properties.set(k,v),deleteProperty:k=>properties.delete(k)};
   ctx.retryProductionIntake=()=>{};
   ctx.retryProductionSheetConfirmations_=()=>calls.push('confirm');
-  const books={refreshPermissions(){},publish(){calls.push('workbook');now+=125000;},flush:()=>calls.push('edits')};
+  const books={permissionControl(){},refreshPermissions(){},publish(){calls.push('workbook');now+=125000;},flush:()=>calls.push('edits')};
   const forms={flush(){},refresh:()=>calls.push('choices')};
   const run=()=>ctx.runProductionPublicationStages_(props,books,forms,{publicationEnabled:true},{reconcile:true},'1');
   assert.equal(run().status,'deferred');

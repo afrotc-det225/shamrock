@@ -889,6 +889,7 @@ function runProductionPublicationStages_(props, books, forms, pin, scheduled, ho
 
   stage('original Form intake', () => retryProductionIntake(started + 45000));
   stage('queued Form deliveries', () => forms.flush());
+  stage('reviewed spreadsheet permission controls', () => books.permissionControl());
   stage('spreadsheet permissions', () => books.refreshPermissions());
 
   function workbookStages() {

@@ -279,7 +279,7 @@ handlers and verify their receipt effects after enabling writes.
 
 After the pilot receipts are verified and its temporary identity retired, record those receipts and the private mail checkpoint in the custodian binding under `operationalRelease`. Run `finishProductionPilot` to release normal Form submissions and bind mail. Enable the existing D1 delivery budget for new notices only. A retained Form error is reported after independent scheduled workbook publication has completed.
 
-The publication clock attempts original Form intake and queued deliveries independently of workbook publication. A failed stage is reported by name after other eligible stages run. A two-minute soft budget stops the clock from starting another provider stage, and the next tick prioritizes a deferred Form refresh. A provider call already in flight is still subject to Apps Script's six-minute execution limit.
+The publication clock attempts original Form intake and queued deliveries independently of workbook publication. The clock consumes a reviewed, checkpoint-bound permission control before trying to publish current spreadsheet permissions. A failed stage is reported by name after other eligible stages run. A two-minute soft budget stops the clock from starting another provider stage, and the next tick prioritizes a deferred Form refresh. A provider call already in flight is still subject to Apps Script's six-minute execution limit.
 
 Secondary Form responses create a partial report only for Flights with at least one selected cadet. Saved submissions retain their original commands and receipts.
 
