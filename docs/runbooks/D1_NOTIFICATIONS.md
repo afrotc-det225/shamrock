@@ -1,8 +1,9 @@
 # D1 notification rules and delivery boundary
 
 `packages/domain/src/notifications.ts` supplies deterministic notification intents
-and the delivery state machine. It does not send mail. Current production Gmail
-triggers remain unchanged; the new staging runtime must suppress outbound mail.
+and the delivery state machine. The custodian’s Apps Script project sends
+production notices through MailApp. Staging keeps operational delivery suppressed.
+See the [production cutover runbook](D1_PRODUCTION_CUTOVER.md).
 
 The versioned policy carries forward the operational schedule in
 `src/services/setup.ts`: event-day notices from 05:00 and Sunday
@@ -12,14 +13,21 @@ Sunday through Saturday and include active events in the flight's explicit
 scope. Cancelled, inactive and archived events do not generate notices. Flights
 marked nonoperational, such as Abroad in the existing configuration, are excluded.
 
-Routing preserves the existing command relationships. Flight notices go to the
-flight commander with the deputy copied; if the commander is missing, the deputy
-is the primary recipient. An absent recipient becomes a visible blocked intent.
-New excusal requests go to the squadron commander, with the cadet copied and as
-reply-to. Decisions go to the cadet, with the squadron commander copied and as
-reply-to. Missing squadron routing is blocked, without an invented fallback
-address. The automation identifies itself as SHAMROCK Automations rather than
-signing as a human commander.
+Flight notices go to the Flight Commander with the deputy copied. If the
+commander’s address is missing, the deputy is the primary recipient. The daily
+email lists recorded attendance exceptions and asks the recipients to verify
+the roster and submit attendance. The closeout email lists absences and
+pending or unresolved records for the recipient’s Flight.
+
+Cadets receive a confirmation directly after a new excusal is recorded. It
+names the event and links to **My excusals**. The Squadron Commander receives a
+separate review email with a link to **Excusals** and the cadet as Reply-To. If
+the commander’s address is missing, the review notice is blocked and the
+cadet still receives the confirmation. A decision or revision goes directly
+to the cadet and can send without a commander address. It states the outcome,
+includes any recorded decision explanation, and directs questions to the
+Squadron Commander. The confirmation and review email keep the cadet’s
+original request reason in SHAMROCK.
 
 Attendance status facts in both daily and preliminary weekly notices belong to
 the Flight captured in that event's current roster version. Final Sunday closeout
@@ -30,8 +38,7 @@ Managed future rosters refresh after a transfer before notices can be planned;
 missing captured Flight identity blocks planning instead of using a guessed
 current Flight. This replaces the legacy matrix's single current-Flight column
 (`src/services/attendance.ts`), which could reassign historical follow-up after a
-transfer. Excusal submission/decision messages continue to use the request's
-captured Squadron. Daily pending-status summaries use the event roster consistently
+transfer. Commander review messages continue to use the request’s captured Squadron. Daily pending-status summaries use the event roster consistently
 with approved statuses, rather than the legacy mixture of request and matrix Flights.
 
 Messages distinguish approved excusals, pending requests, recorded A/U and
@@ -46,9 +53,12 @@ operation with its own evidence and audit history.
 
 Each intent has a deterministic key based on policy, event/flight/local day or
 the flight's training-week window. An excusal key includes request identity and
-the recorded decision version. Retries must reuse the key; content changes or a
-new scheduler invocation must not create another send for the same intended
-notice. Local date calculations account for daylight saving changes.
+the recorded decision version. Each audience has a stable submission key.
+Retries reuse the key and render the template saved with that intent. Entries queued before template versioning
+use their original wording. If a request is decided before a new confirmation
+sends, the saved submission still supports that confirmation. A superseded
+commander review or older decision is blocked at delivery. The latest
+decision has its own key. Local date calculations account for daylight saving changes.
 
 The delivery state machine is `queued → sending → sent`. Persist `sending`
 before invoking the mail provider. A proven no-send result may return to queued;

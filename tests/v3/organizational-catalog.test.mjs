@@ -64,7 +64,7 @@ test('reparent preserves captured Excusal queue, decision authority and new subm
         delete oldTask[key];
     await f.db.prepare('UPDATE excusal_notification_tasks SET request_json=? WHERE task_id=?').bind(JSON.stringify(oldTask), delayed.task_id).run();
     await f.ok({ ...read, sourceKind: 'test', sourceResource: 'console', taskId: delayed.task_id }, '/v1/admin/notifications/process');
-    const intent = await f.db.prepare("SELECT scope_id,to_json,kind FROM notification_intents WHERE kind='excusal-submitted'").first();
+    const intent = await f.db.prepare("SELECT scope_id,to_json,kind FROM notification_intents WHERE kind='excusal-submitted' AND subject LIKE 'New excusal to review%'").first();
     assert.equal(intent.scope_id, 'blue');
     assert.ok(JSON.parse(intent.to_json).includes('blue@example.invalid'));
     await f.db.prepare("UPDATE leadership_contacts SET active=0 WHERE contact_id='blue'").run();

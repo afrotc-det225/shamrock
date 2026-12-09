@@ -225,6 +225,11 @@ After adding or removing an event, verify both matrices and both forms, then rep
 Excusals capture cadet requests, route decisions through backend/management sheets, update attendance effects, and send appropriate notifications.
 Requests use a requested outcome of `P`, `T`, `E`, `ES`, or `MED`; pending requests show as `R` in Attendance until leadership records a decision.
 The Excusals Form's `Excusal Details` section explains every attendance code and identifies `P`, `T`, `E`, `ES`, and `MED` as the available requested outcomes.
+
+Cadets receive an email when SHAMROCK records a request or decision. The
+confirmation and the outcome link to **My excusals**. Squadron Commanders
+receive their own request review email. A missing commander address leaves
+the cadet’s confirmation and decision deliverable.
 The separate management workbook has one active tab for each operational squadron. Backend administrators retain full operational access. Blue and Gold squadron commanders can edit only their own Decision cells; the wing commander, canonical flight commanders, and deputy flight commanders are viewers unless they are also administrators. Headers and request details remain protected from commander edits. Active tabs use native Google Sheets tables with the same green-header and white/gray-banded styling as frontend Directory. Decision dropdowns are backed by the workbook's hidden protected Data Legend and selected decisions are color-coded. The requested-outcome column is displayed as `Type` and its codes are centered.
 
 ### Operator Entry Points
@@ -263,11 +268,9 @@ The separate management workbook has one active tab for each operational squadro
 
 ### Flight leadership notifications
 
-- At approximately 5:00 AM each day, SHAMROCK checks Events Backend. It sends a flight-level attendance-status message only when an active Mando PT or LLAB event occurs that day; no semester event means no message.
-- Each applicable flight commander receives the event notice, with the deputy copied. Event `flight_scope` limits recipients when it names specific flights.
-- The notice lists approved `E`, `ES`, and `MED` outcomes and undecided excusal requests separately. Flights with neither still receive an explicit all-clear message.
-- At approximately 5:00 PM Sunday, SHAMROCK closes out the preceding Sunday-through-Saturday training week only when that week contained an active event. Every applicable operational flight receives either its `A`/`U` discrepancies or an explicit perfect-attendance result.
-- Trigger installation uses one daily event-aware dispatcher and one Sunday closeout trigger; it does not install fixed Mando PT or LLAB weekday schedules.
+- Starting at 5:00 a.m. local time, SHAMROCK queues an event-day summary for each Flight in scope when an active Mando PT or LLAB is scheduled. The Flight Commander receives the email and the deputy is copied. If the commander’s address is missing, the deputy receives it directly.
+- The summary lists recorded attendance exceptions and links to **My Flight**. Use it to verify the roster and submit attendance after the event.
+- Sunday closeout starts at 5:00 p.m. local time and covers the previous Sunday through Saturday. The email lists absences and items that still need attention for that Flight.
 
 ## Live Menu Progress
 
