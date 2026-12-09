@@ -201,7 +201,7 @@ try {
   await navigate("Cadets");
   await page.getByLabel("Sort by", {exact:true}).selectOption("flight");
   const fieldTool = page.getByRole("button", {name:"Columns", exact:true});
-  const tableTop = () => page.locator("main table").first().evaluate(el=>el.getBoundingClientRect().top);
+  const tableTop = () => page.locator("main table:visible").first().evaluate(el=>el.getBoundingClientRect().top);
   const rosterTop = await tableTop();
   await fieldTool.focus();
   await page.keyboard.press("Enter");
@@ -551,10 +551,8 @@ try {
     throw e;
   }
   await openNavigation(page);
-  assert.equal(
-    await page.getByRole("navigation").getByRole("link").count(),
-    2,
-  );
+  assert.deepEqual(await page.getByRole("navigation").getByRole("link").allTextContents(),
+    ["Attendance", "Excusals", "Signature Block"]);
   assert.equal(
     await page.getByRole("button",{name:"Correct attendance",exact:true}).count(),
     0,

@@ -392,6 +392,8 @@ In **View as**, a full Wing administrator can act in an active cadet workspace a
 
 On Attendance, hover or focus a mark to highlight the cadet and event. Click to select one cell, Shift-click for a rectangle, and Command-click (Mac) or Ctrl-click to toggle individual cells. Shift with an arrow key extends the range. Escape clears it. Use the single-cell action or double-click to open an authorized correction or personal review. Multi-cell selection is local to the page.
 
+When you switch website tabs, the destination shows placeholders for its layout while its records load. The tab becomes usable as soon as its records arrive.
+
 On phones, search, filters, and page actions share one row. On **Events**, the sliders open the semester, type, and sort controls, the calendar opens **Change schedule**, and the plus adds an event. On **Cadets**, the columns icon opens the column picker and the plus adds a cadet.
 
 In the leadership workspace, **Attendance → Semester** shows the current matrix and the archived semesters available to your account. Past semesters open as read-only reports. Existing History bookmarks open this same workspace. On phones, **Filters** opens the flight, AS year, and sort controls. The list icon beside the Cadet heading opens the attendance code key in both current and archived matrices.

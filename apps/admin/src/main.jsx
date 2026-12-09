@@ -25,6 +25,7 @@ import {workspaceFromUrl, pageFromUrl, writePageUrl, rememberSignInPage, restore
 import WorkspaceShell from "./WorkspaceShell";
 import { ViewAsSelector, ViewAsAccount, viewAsStatus } from "./ViewAs";
 import "./style.css";
+import {PageSkeleton} from "./LoadingSkeleton";
 const profileFor = page => page === "Cadets" ? cadetBrowseProfile() : ({
   Leadership:"leadership", Attendance:"attendance", Excusals:"excusals",
   "Semester planning":"semester", Overview:"overview", Events:"events",
@@ -294,11 +295,12 @@ function App() {
     if (pendingAbort.current) { pendingAbort.current.superseded = true; pendingAbort.current.abort(); }
     setError("");
     setNotice("");
-    // Navigation can supersede the post-save refresh while the old snapshot is still visible.
+    // A tab switch can supersede an in-flight refresh.
     const needsRefresh = !data?.snapshot || pendingRead.current || pendingActions.current > 0;
     if (needsRefresh && (!["History", "Assistant", "System", "Signature Block"].includes(value) || !data)) {
       const next = {page:value};
       setDestination(next);
+      setReadProgress(null);
       if (!data) setPage(value);
       void run(() => reload(true, profileFor(value), value)).finally(() =>
         setDestination(current => current === next ? null : current));
@@ -353,6 +355,7 @@ function App() {
   const browseReady = page === "Cadets" ? ["cadets","cadet-details"].includes(data?.browse?.profile) : data?.browse?.profile === profileFor(page);
   const visiblePages = blockedPreview || (sessionInfo?.hosted && !access) ? [] : leadershipPages(!scoped, preview, data?.meta.assistantAvailable);
   const navigationPage = destination?.page ?? page;
+  const switchingPage = !!(destination && data && !blockedPreview);
   const common = { ...data, propose, busy, readOnly: !!preview && !data?.meta.delegatedEdits, notify: setNotice, refresh: reload, run };
   useEffect(() => {
     if (!signIn) return;
@@ -493,29 +496,14 @@ function App() {
               </div>
             )}
             <WorkspaceNotice notice={notice} onClear={setNotice}/>
-            {destination && data && <span role="status" className="page-transfer">Opening {destination.page}…</span>}
-            <div inert={destination && data ? true : undefined} aria-busy={!!destination}>
+            {switchingPage && <PageSkeleton page={navigationPage} progress={readProgress}/>}
+            <div hidden={switchingPage} inert={switchingPage || undefined}>
             {blockedPreview ? <div><p>{viewAsStatus[preview.status] || "This account cannot be previewed."}</p>
               {preview.status === "starting" && <button disabled={busy} onClick={()=>viewAs({personId:preview.personId})}>Retry view</button>}</div> : !data || (!data.snapshot && !browseReady && !["History", "Assistant", "System", "Signature Block"].includes(page) && !(page === "Events" && data.eventsList)) ? (
-              <section className="loading-panel" aria-busy={!error}>
-                {error ? (
-                  <button
-                    onClick={() =>
-                      run(() => { bootstrap.current = null; return reload(true); })
-                    }
-                  >
-                    Retry connection
-                  </button>
-                ) : (
-                  <>
-                    <h1 className="page-title">{page}</h1>
-                    <div className="loading-status"><span role="status">{readProgress.stage}…</span>
-                      <button onClick={cancelRead}>Cancel</button></div>
-                    {readProgress.total && <progress aria-label="Record groups loaded" value={readProgress.completed} max={readProgress.total} />}
-                    <div className="loading-table" aria-hidden="true">{Array.from({length:6},(_,i)=><div key={i}><i/><i/><i/></div>)}</div>
-                  </>
-                )}
-              </section>
+              error ? <button onClick={() =>
+                run(() => { bootstrap.current = null; return reload(true); })
+              }>Retry connection</button> : <PageSkeleton page={navigationPage}
+                progress={readProgress} onCancel={cancelRead}/>
             ) : (
               <React.Fragment key={preview?.entryAuditId || "own-account"}>
                 {!scoped && page === "Events" && <Events {...common} />}{" "}

@@ -1,9 +1,10 @@
+import {SkeletonStatus, SkeletonTable} from "./LoadingSkeleton";
 import React, {useEffect, useState} from "react";
 import {usePhone} from "./use-phone";
 import Attendance from "./Attendance";
 import HistoricalAttendance from "./History";
 import {api} from "./api";
-import {Empty, LoadingRows} from "./components";
+import {Empty} from "./components";
 
 export default function AttendancePage({archivesAllowed, archiveVersion, onSemester, ...current}) {
   const phone = usePhone();
@@ -53,7 +54,7 @@ export default function AttendancePage({archivesAllowed, archiveVersion, onSemes
           initialReport={item && catalog?.latest?.version === item.value ? catalog.latest.report : null}/>
       : <Attendance {...current} semesterPicker={picker}/>}
     {archivesAllowed && error && <p role="alert">Archived semesters could not be loaded. <button onClick={() => retry(n => n + 1)}>Retry</button></p>}
-    {archiveVersion && !catalog && !error && <LoadingRows label="Loading historical attendance" rows={7}/>}
+    {archiveVersion && !catalog && !error && <SkeletonStatus label="Loading historical attendance"><SkeletonTable columns={7} rows={7}/></SkeletonStatus>}
     {archiveVersion && !item && catalog && <Empty>This archived semester is unavailable.</Empty>}
   </>;
 }

@@ -34,16 +34,15 @@ try {
   await page.goto(`http://127.0.0.1:${server.address().port}`);
   await page.getByRole("button", { name: "Edit Veterans Day", exact: true }).waitFor();
   assert.equal(receiptCalls, 0, "Events does not fetch saved changes");
-  await navigate("Overview");
-  await page.getByText("Loading saved changes…", { exact: true }).waitFor();
-  assert.equal(await page.getByText("No changes yet.", { exact: true }).count(), 0, "unloaded receipts are not empty history");
+  await navigate("System");
+  await page.getByRole("status", { name:"Loading saved changes", exact:true }).waitFor();
+  assert.equal(await page.getByText("No saved changes yet.", { exact: true }).count(), 0, "unloaded receipts are not empty history");
   release();
   await page.getByRole("button", { name: "Retry loading changes", exact: true }).waitFor();
   failReceipt = false;
   await page.getByRole("button", { name: "Retry loading changes", exact: true }).click();
   await page.getByRole("cell", { name: /Fictional receipt rehearsal/ }).waitFor();
   assert.equal(receiptCalls, 2);
-  await navigate("System");
   await page.getByRole("button", { name: "Retry saved change", exact: true }).waitFor();
   await page.getByRole("button", { name: "Retry saved change", exact: true }).click();
   await page.getByRole("cell", { name: "Saved", exact: true }).waitFor();
@@ -56,7 +55,7 @@ try {
   const semesterReceipts = page.waitForResponse(response => response.url().endsWith("/api/receipts"));
   await navigate("Semester planning");
   await semesterReceipts;
-  await page.waitForFunction(() => !document.body.textContent.includes("Loading saved changes…"));
+  await page.waitForFunction(() => !document.body.textContent.includes("Loading saved changes"));
   assert(receiptCalls > afterApply, "Semester loads its saved preparation plans on demand");
   assert.deepEqual(errors, []);
   console.log("PASS: no eager receipts, honest loading/error/retry, actor change history, saved-change retry refresh, and Semester receipt loading.");

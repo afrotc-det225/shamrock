@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { LoadingRows } from "./components";
+import {SkeletonMetrics, SkeletonPlots, SkeletonStatus} from "./LoadingSkeleton";
 import { api } from "./api";
 import BirthdayAgenda from "./BirthdayAgenda";
 import { WingCharts, percent, archivedComparisons } from "./WingCharts";
@@ -21,14 +21,15 @@ function AttendanceRate({label, value, history, metric}) {
   </div>;
 }
 
-function AttendanceSummary({dashboard, history, error, retry}) {
+function AttendanceSummary({dashboard, history, pending, error, retry}) {
   return <section className="insight attendance-summary" aria-labelledby="wing-attendance">
     <h3 id="wing-attendance">Wing attendance</h3>
     {dashboard ? <dl className="attendance-rates">
       <AttendanceRate label="Overall" value={dashboard.averageOverall} history={history} metric="overall"/>
       <AttendanceRate label="LLAB" value={dashboard.averageLlab} history={history} metric="llab"/>
     </dl> : error ? <p role="alert">{error} <button onClick={retry}>Retry</button></p>
-      : <LoadingRows label="Loading Wing attendance" rows={2}/>}
+      : pending ? <SkeletonStatus label="Loading Wing attendance"><SkeletonMetrics/></SkeletonStatus>
+      : <p>Wing attendance is unavailable.</p>}
   </section>;
 }
 
@@ -86,6 +87,7 @@ export default function OverviewInsights({
     retry,
     context,
   ]);
+  const chartsPending = (overview || meta?.hosted) && !memberReport && loaded?.context !== context && !error;
   const compiled = memberReport ?? (loaded?.context === context ? loaded : null);
   const d =
     overview || meta?.hosted ? compiled?.dashboard : reporting?.dashboard;
@@ -105,14 +107,14 @@ export default function OverviewInsights({
   return (
     <div className="insights-grid">
       <AttendanceSummary dashboard={d} history={archivedComparisons(compiled?.history ?? [], term)}
-        error={error} retry={() => setRetry(retry + 1)}/>
+        pending={chartsPending} error={error} retry={() => setRetry(retry + 1)}/>
       <BirthdayAgenda
         squadrons={squadrons}
         flights={flights}
         calendar={calendar}
         now={reportingTime || Date.now()}
       />
-      {d && (
+      {d ? (
         <WingCharts
           key={context}
           dashboard={d}
@@ -122,7 +124,7 @@ export default function OverviewInsights({
           history={compiled?.history || []}
           awaitingHistory={compiled?.awaitingHistory}
         />
-      )}
+      ) : chartsPending && <SkeletonStatus label="Loading Wing charts" className="skeleton-plots"><SkeletonPlots/></SkeletonStatus>}
     </div>
   );
 }

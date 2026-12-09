@@ -1,9 +1,10 @@
+import {SkeletonStatus, SkeletonTable} from "./LoadingSkeleton";
 import {useTableZoom} from "./TableZoom";
 import {ToolbarFilters} from "./ToolbarFilters";
 import React, { useEffect, useState } from "react";
 import { rateStyle } from "./roster-colors";
 import { MatrixTable } from "./AttendanceMatrix";
-import { Heading, SearchBox, Empty, LoadingRows } from "./components";
+import { Heading, SearchBox, Empty } from "./components";
 import { api } from "./api";
 import { loadHistory } from "../history-client";
 
@@ -46,7 +47,7 @@ export default function HistoricalAttendance({item, initialReport, semesterPicke
       </div>
     </section>
     {error && <div className="error" role="alert">{error} <button onClick={() => setAttempt(value=>value+1)}>Retry</button></div>}
-    {!error && !current && item && <LoadingRows label="Loading historical attendance" rows={7} />}
+    {!error && !current && item && <SkeletonStatus label="Loading historical attendance"><SkeletonTable columns={7} rows={7}/></SkeletonStatus>}
     {current && <>
       {(current.summary.unresolvedRows > 0 || current.summary.formulaMismatches > 0) &&
         <p className="notice">{current.summary.unresolvedRows > 0 ? `${current.summary.unresolvedRows} historical identities are not linked to the current Directory. ` : ""}

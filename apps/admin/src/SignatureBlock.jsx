@@ -1,3 +1,4 @@
+import {SkeletonFields, SkeletonStatus} from "./LoadingSkeleton";
 import React,{useEffect,useId,useState} from "react";
 import {api} from "./api";
 import {Field,Select} from "./components";
@@ -15,7 +16,7 @@ export function WingSignatureBlock({canPrefill}) {
       .catch(()=>{}).finally(()=>{if(!controller.signal.aborted) setPending(false);});
     return ()=>controller.abort();
   },[canPrefill]);
-  return pending ? <p role="status">Loading signature details…</p> : <SignatureBlock workspace={workspace}/>;
+  return pending ? <SkeletonStatus label="Loading signature details"><SkeletonFields/></SkeletonStatus> : <SignatureBlock workspace={workspace}/>;
 }
 
 export default function SignatureBlock({workspace}) {

@@ -26,8 +26,8 @@ try {
   await route.fulfill({json:{viewAs:mode}});
  });
  await page.goto(`http://127.0.0.1:${server.address().port}`);
- await page.getByText('Checking access…',{exact:true}).waitFor();
- assert.equal(await page.locator('.loading-table > div').count(),6);
+ await page.getByRole('status',{name:'Checking access',exact:true}).waitFor();
+ assert.equal(await page.locator('.page-skeleton .skeleton-table > div').count(),7);
  await page.getByRole('button',{name:'Cancel',exact:true}).click();
  await page.getByText('Loading stopped.',{exact:true}).waitFor();
  releaseFirst();

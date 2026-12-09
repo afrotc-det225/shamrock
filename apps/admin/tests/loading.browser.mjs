@@ -49,7 +49,8 @@ try{
   try{await route.fulfill({json:await host.page(body)});}catch(error){if(!delay)throw error;}
  });
  await page.goto(`http://127.0.0.1:${server.address().port}`);
- await page.getByText('Loading events…',{exact:true}).waitFor();
+ await page.getByRole('status',{name:'Loading events',exact:true}).waitFor();
+ assert(await page.locator('.page-skeleton[data-layout=schedule] .skeleton-table').isVisible());
  await page.screenshot({path:'/tmp/shamrock-loading-desktop.png'});
  await page.setViewportSize({width:390,height:844});await page.screenshot({path:'/tmp/shamrock-loading-mobile.png'});
  await page.setViewportSize({width:1440,height:1000});
@@ -170,9 +171,9 @@ try{
  });
  await openNavigation(page);
  await page.getByRole('navigation').getByRole('link',{name:'Semester planning'}).click();
- await page.getByText('Opening Semester planning…').waitFor();
- assert.equal(await page.locator('[inert] h1').textContent(),'Leadership');
- assert.equal(await page.locator('.loading-table').count(),0);
+ await page.locator('.page-skeleton[data-layout=form] .skeleton-fields').waitFor();
+ assert.equal(await page.locator('main [inert][hidden] h1').textContent(),'Leadership');
+ assert.equal(await page.locator('main .page-transfer').count(),0);
  releaseSemester();
  const cohort=page.getByLabel('Next AS year for AS400');
  assert.equal(await cohort.inputValue(),'Commissioned');
