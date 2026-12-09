@@ -23,7 +23,7 @@ import { prepareCloseout, advanceCloseout, closeoutStatus } from './closeout.js'
 import { listLegacyHistory, readLegacyHistory, listLegacyRequestHistory } from './legacy-history.js';
 import { recoverAdminEffect } from './effect-recovery.js';
 import { transitionCommand, transitionStatus, transitionArchive } from './transitions.js';
-import { planNotifications, notificationStatus, processNotificationTask, notificationDelivery } from './notifications.js';
+import { planNotifications, notificationStatus, recentMail, processNotificationTask, notificationDelivery } from './notifications.js';
 import { acceptAttendanceCorrection } from './corrections.js';
 import { acceptAdminCommand, adminEffect, authorizeDirectoryReview, frontendSnapshot, getAdminReceipt } from './admin.js';
 import { HttpError } from './http-error.js';
@@ -529,6 +529,7 @@ const worker = {
       }
       if (url.pathname === '/v1/admin/notifications/plan' && !url.search) return json(await planNotifications(env, input));
       if (url.pathname === '/v1/admin/notifications/process' && !url.search) return json(await processNotificationTask(env, input));
+      if (url.pathname === '/v1/admin/notifications/recent' && !url.search) return json(await recentMail(env, input));
       if (url.pathname === '/v1/admin/notifications/status' && !url.search) return json(await notificationStatus(env, input));
       if (url.pathname === '/v1/admin/catalog' && !url.search) return json(await readOrganizationalCatalog(env,input));
       if (url.pathname === '/v1/admin/commands' && !url.search) {

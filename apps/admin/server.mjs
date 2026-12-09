@@ -163,6 +163,8 @@ export function createPanelServer(service, { assistantKey, port = 4173 } = {}) {
               ? await service.apply(action[1], body.approved)
               : await service.cancel(action[1]),
           );
+        if (req.method === "GET" && url.pathname === "/api/mail" && !url.search)
+          return json(200, await service.backend.post("/v1/admin/notifications/recent", service.backend.identity()));
         if (req.method === "GET" && url.pathname === "/api/transition")
           return json(
             200,

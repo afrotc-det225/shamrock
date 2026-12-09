@@ -1,13 +1,14 @@
-import {CalendarDays, ChevronsUp, ClipboardList, FileCheck2, Home, Layers, Settings, Sparkles, UserRound, Users} from "lucide-react";
+import {CalendarDays, ChevronsUp, ClipboardList, FileCheck2, Home, Layers, Mail, Settings, Sparkles, UserRound, Users} from "lucide-react";
 
 const wingPages = [
   ["Overview", Home], ["Events", CalendarDays], ["Attendance", ClipboardList],
   ["Excusals", FileCheck2], ["Cadets", Users], ["Leadership", ChevronsUp],
   ["Semester planning", Layers], ["System", Settings],
 ];
-export function leadershipPages(full, preview, assistantAvailable = false) {
+export function leadershipPages(full, preview, assistantAvailable = false, mailAvailable = false) {
   if (!full) return wingPages.filter(([page]) => page === "Attendance" || page === "Excusals");
-  return preview ? wingPages.filter(([page]) => page !== "Semester planning" && page !== "System") : assistantAvailable ? [...wingPages, ["Assistant", Sparkles]] : wingPages;
+  if (preview) return wingPages.filter(([page]) => page !== "Semester planning" && page !== "System");
+  return [...wingPages, ...(mailAvailable ? [["Mail", Mail]] : []), ...(assistantAvailable ? [["Assistant", Sparkles]] : [])];
 }
 
 export function personalPages(state) {

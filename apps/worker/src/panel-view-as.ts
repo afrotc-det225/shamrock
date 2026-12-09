@@ -3,7 +3,7 @@ import { canonicalPrincipal, cadetRoute, reportSection, eligibleSchoolSql, readC
 import type {WingTableCache} from './panel-cache.js';
 import {browsePanel, profiles, type Profile} from "./panel-browse.js";
 import { PANEL_VIEW_AS_PAGE_MAX_BYTES, type PanelViewAsAuthorization, type PanelViewAsKind, type PanelViewAsPage, type PanelViewAsStatus } from '../../../packages/domain/src/panel-view-as.js';
-import { effectiveAdminGrants, explicitWingAdministratorSql } from './permission-grants.js';
+import { effectiveAdminGrants, wingPanelReadSql, wingPanelAdministratorSql } from './permission-grants.js';
 import { panelReadAuthority, panelSnapshotPage } from './panel-read.js';
 import { frontendSnapshotPage } from './frontend-transport.js';
 import { legacyHistoryPage } from './legacy-history-transport.js';
@@ -34,20 +34,12 @@ function identity(env: Env, input: unknown): Row & { principalId: string } {
   if (input.environment !== env.ENVIRONMENT || input.generation !== Number(env.GENERATION)) fail(409, 'WRONG_GENERATION');
   return input as Row & { principalId: string };
 }
-/** Exactly the fullSnapshot predicate from resolvePanelAccess; broad derived read grants alone do not suffice. */
-const full = (principal: string) => `EXISTS(SELECT 1 FROM principals p WHERE p.principal_id=${principal} AND p.active=1 AND (
-  EXISTS(SELECT 1 FROM admin_grants g WHERE g.principal_id=p.principal_id AND g.capability='frontend.read' AND g.scope_kind='wing' AND g.scope_key='*')
-  OR EXISTS(SELECT 1 FROM permission_managers m JOIN ${effectiveAdminGrants} g ON g.principal_id=m.principal_id
-    WHERE m.principal_id=p.principal_id AND m.active=1 AND g.capability='frontend.read' AND g.scope_kind='wing' AND g.scope_key='*')))`;
-const administrator = (principal: string) => `(${full(principal)} AND (
-  EXISTS(SELECT 1 FROM permission_managers WHERE principal_id=${principal} AND active=1) OR
-  ${explicitWingAdministratorSql(principal)}))`;
 /** The picker needs only the delegation capability and the directory display fields. */
 export async function viewAsPeople(env: Env, input: unknown) {
   const req = identity(env, input);
   if (Object.keys(req).sort().join(',') !== 'environment,generation,principalId') return fail(400,'INVALID_VIEW_AS_REQUEST');
   const [result] = await env.DB.batch<Row>([env.DB.prepare(`WITH actor AS (SELECT ? AS id)
-    SELECT ${administrator('(SELECT id FROM actor)')} AS allowed,
+    SELECT ${wingPanelAdministratorSql('(SELECT id FROM actor)')} AS allowed,
       EXISTS(SELECT 1 FROM system_control WHERE singleton=1 AND environment=? AND generation=?)
       AND (SELECT COUNT(*) FROM terms WHERE is_current=1)=1
       AND NOT EXISTS(SELECT 1 FROM legacy_import_runs WHERE state<>'complete')
@@ -72,8 +64,8 @@ function bindingQuery(env: Env, actor: string, person: string, entry: string | n
     WHERE p.person_id=? AND p.active=1 ORDER BY (p.principal_id LIKE 'school.%') DESC,p.principal_id LIMIT 3)
     SELECT json_array(
       EXISTS(SELECT 1 FROM system_control WHERE singleton=1 AND environment=? AND generation=?),
-      ${administrator('(SELECT id FROM actor)')},EXISTS(SELECT 1 FROM people WHERE person_id=?),
-      json((SELECT json_group_array(json_array(id,email,evidence)) FROM target)),${full("(SELECT id FROM target ORDER BY (id LIKE 'school.%') DESC,id LIMIT 1)")},
+      ${wingPanelAdministratorSql('(SELECT id FROM actor)')},EXISTS(SELECT 1 FROM people WHERE person_id=?),
+      json((SELECT json_group_array(json_array(id,email,evidence)) FROM target)),${wingPanelReadSql("(SELECT id FROM target ORDER BY (id LIKE 'school.%') DESC,id LIMIT 1)")},
       json((SELECT json_array(audit_id,actor_id,target_person_id,target_principal_id,status,
         EXISTS(SELECT 1 FROM panel_view_as_audit x WHERE x.entry_audit_id=a.audit_id AND x.action='exit'))
         FROM panel_view_as_audit a WHERE a.audit_id=? AND a.action='enter' AND a.environment=? AND a.generation=?)),

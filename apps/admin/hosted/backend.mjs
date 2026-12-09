@@ -8,6 +8,7 @@ const paths = new Set([
   "/v1/admin/panel/view-as/page",
   "/v1/admin/panel/view-as/access",
   "/v1/admin/history/list",
+  "/v1/admin/notifications/recent",
   "/v1/admin/history/page",
   "/v1/admin/snapshot/page",
   "/v1/admin/panel/page",

@@ -25,3 +25,12 @@ export const effectiveAdminGrants = `(SELECT principal_id,capability,scope_kind,
 
 /** Current policy membership, including commanders whose Squadron has no current Flights. */
 export const effectivePermissionMembers = `(SELECT g.* FROM role_permission_members g WHERE ${validMember})`;
+
+/** Exactly the fullSnapshot predicate from resolvePanelAccess; broad derived read grants alone do not suffice. */
+export const wingPanelReadSql = (principal: string) => `EXISTS(SELECT 1 FROM principals p WHERE p.principal_id=${principal} AND p.active=1 AND (
+  EXISTS(SELECT 1 FROM admin_grants g WHERE g.principal_id=p.principal_id AND g.capability='frontend.read' AND g.scope_kind='wing' AND g.scope_key='*')
+  OR EXISTS(SELECT 1 FROM permission_managers m JOIN ${effectiveAdminGrants} g ON g.principal_id=m.principal_id
+    WHERE m.principal_id=p.principal_id AND m.active=1 AND g.capability='frontend.read' AND g.scope_kind='wing' AND g.scope_key='*')))`;
+export const wingPanelAdministratorSql = (principal: string) => `(${wingPanelReadSql(principal)} AND (
+  EXISTS(SELECT 1 FROM permission_managers WHERE principal_id=${principal} AND active=1) OR
+  ${explicitWingAdministratorSql(principal)}))`;

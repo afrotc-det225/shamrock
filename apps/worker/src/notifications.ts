@@ -1,6 +1,6 @@
 import { sourceMatchesEnvironment } from '../../../packages/domain/src/environment.js';
 import { readCloseoutNoticeContext } from './closeout.js';
-import { effectiveAdminGrants } from './permission-grants.js';
+import { effectiveAdminGrants, wingPanelAdministratorSql } from './permission-grants.js';
 /** Suppressed planning/status API and local-only transport rehearsal. No mail provider binding. */
 import { adminIdentifier, type FrontendSnapshot } from '../../../packages/domain/src/admin.js';
 import { buildFrontendReporting, REPORTING_POLICY_VERSION } from '../../../packages/domain/src/frontend-reporting.js';
@@ -304,6 +304,37 @@ export async function notificationStatus(env: NotificationEnv, input: unknown): 
   const enabled=!!productionBoundary(env) && !!await statement(env.DB,"SELECT 1 FROM notification_delivery_control WHERE singleton=1 AND mode='production' AND daily_recipient_budget>0").first();
   return { deliveryEnabled: enabled, states: result[1].results, attention: result[2].results.slice(0, 50), moreAttention: result[2].results.length > 50, attempts: result[3].results, pendingTasks: result[4].results.slice(0,50), moreTasks: result[4].results.length > 50 };
 }
+const recentMailLimit = 50;
+
+export async function recentMail(env: NotificationEnv, input: unknown) {
+  const r = record(input, ['environment', 'generation', 'principalId']);
+  if (r.environment !== env.ENVIRONMENT || r.generation !== Number(env.GENERATION)) return invalid();
+  const principalId = adminIdentifier(r.principalId);
+  const [access, mail] = await env.DB.batch<Record<string, unknown>>([
+    statement(env.DB, `WITH actor AS (SELECT ? AS id)
+      SELECT ${wingPanelAdministratorSql('(SELECT id FROM actor)')} AS allowed,
+        EXISTS(SELECT 1 FROM system_control WHERE singleton=1 AND environment=? AND generation=?) AS current,
+        EXISTS(SELECT 1 FROM notification_delivery_control WHERE singleton=1
+          AND mode='production' AND daily_recipient_budget>0) AS delivery`,
+      principalId, env.ENVIRONMENT, Number(env.GENERATION)),
+    statement(env.DB, `SELECT notice_id AS noticeId, subject, state, blocked_reason AS blockedReason,
+      to_json AS recipients, cc_json AS copied, updated_at AS updatedAt
+      FROM notification_intents WHERE environment=? AND generation=?
+        AND (environment<>'production' OR mode='production')
+      ORDER BY rowid DESC LIMIT ?`, env.ENVIRONMENT, Number(env.GENERATION), recentMailLimit + 1),
+  ]);
+  if (access.results[0]?.allowed !== 1 || access.results[0]?.current !== 1)
+    throw new HttpError(403, 'NOT_AUTHORIZED', 'Mail is available to Wing administrators.');
+  return {
+    more: mail.results.length > recentMailLimit,
+    production: env.ENVIRONMENT === 'production',
+    deliveryEnabled: !!productionBoundary(env) && access.results[0].delivery === 1,
+    messages: mail.results.slice(0, recentMailLimit).map(({recipients, copied, ...message}) => ({
+      ...message, to: JSON.parse(String(recipients)), cc: JSON.parse(String(copied)),
+    })),
+  };
+}
+
 /** Plan notices from the exact excusal version committed by the source action. */
 export async function processNotificationTask(env: NotificationEnv, input: unknown): Promise<unknown> {
   const r = record(input, ['environment', 'generation', 'principalId', 'sourceKind', 'sourceResource', 'taskId']);
