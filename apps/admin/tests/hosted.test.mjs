@@ -819,15 +819,19 @@ test('preview audit requests retain IDs before network calls and resume lost ent
   return {contractVersion:'panel-view-as-v1',readOnly:true,action:input.action,entryAuditId:input.entryAuditId||input.auditId,targetPersonId:'cadet',status:input.action==='enter'?'ready':'exited'};
  }};
  await assert.rejects(()=>changePreview(env,user,backend,{personId:'cadet'}),/Lost entry/);
- assert.equal((await getPreview(env,user)).status,'starting');
+ const starting=await getPreview(env,user);
+ assert.equal(starting.status,'starting');
  await f.run("INSERT INTO proposals(id,binding,principal,command,summary,created,state) VALUES('pending','binding','owner','{}','{}',?,'prepared')",Date.now());
  assert.equal(await new ProposalStore(f.db,'binding','owner',hash).acquire('pending'),false,'pending entry blocks mutation leases');
- assert.equal((await changePreview(env,user,backend,{personId:'cadet'})).viewAs.status,'ready');
+ assert.equal((await changePreview(env,user,backend,{personId:'cadet',entryAuditId:starting.entry_audit_id})).viewAs.status,'ready');
+ const staleExit=await changePreview(env,user,backend,{personId:null,entryAuditId:'older-view'});
+ assert.equal(staleExit.viewAs.entryAuditId,starting.entry_audit_id,'a delayed exit cannot clear the newer view');
  assert.equal(calls[0].auditId,calls[1].auditId);
- const firstExit=await changePreview(env,user,backend,{personId:null});assert.equal(firstExit.auditRecorded,false);assert.equal(await getPreview(env,user),null);
+ const firstExit=await changePreview(env,user,backend,{personId:null,entryAuditId:starting.entry_audit_id});assert.equal(firstExit.auditRecorded,false);assert.equal(await getPreview(env,user),null);
  assert.equal((await changePreview(env,user,backend,{personId:null})).auditRecorded,true);
  assert.equal(calls[2].auditId,calls[3].auditId);assert.equal(calls[2].entryAuditId,calls[0].auditId);
  assert.equal((await f.run('SELECT count(*) AS n FROM session_preview_intents')).results[0].n,0);
+ await assert.rejects(()=>changePreview(env,user,backend,{personId:'cadet',entryAuditId:starting.entry_audit_id}),e=>e.code==='VIEW_AS_CANCELLED');
 });
 
 test('a delayed entry reply cannot restore preview after Exit',async t=>{

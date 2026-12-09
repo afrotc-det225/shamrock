@@ -34,23 +34,29 @@ async function recordExit(env,user,backend,saved) {
 export async function changePreview(env,user,backend,body) {
   if(env.VIEW_AS_ENABLED!=="1" && body?.personId!==null)
     throw new PanelError("NOT_FOUND","View as is not available.",404);
-  if(!body || Object.keys(body).length!==1 || !Object.hasOwn(body,"personId") ||
+  const expected = body?.entryAuditId ?? null;
+  const guarded = typeof expected === "string" &&
+    /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(expected);
+  if(!body || Object.keys(body).length!==(guarded ? 2 : 1) || !Object.hasOwn(body,"personId") ||
       (body.personId!==null && (typeof body.personId!=="string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(body.personId))))
     throw new PanelError("INVALID_REQUEST","Select a cadet to view.");
-  const existing=await getPreview(env,user);
-  let saved=await intent(env,user);
   if(body.personId===null) {
     // Clearing local mode and retaining the exact exit request ID is one transaction.
     // A delayed enter response cannot recreate a mode whose intent is now closing.
     await env.PANEL_DB.batch([
       env.PANEL_DB.prepare(`INSERT INTO session_preview_intents SELECT token_hash,person_id,entry_audit_id,NULL FROM session_previews
-        WHERE token_hash=? ON CONFLICT(token_hash) DO NOTHING`).bind(user.token_hash),
-      env.PANEL_DB.prepare("UPDATE session_preview_intents SET exit_audit_id=COALESCE(exit_audit_id,?) WHERE token_hash=?").bind(crypto.randomUUID(),user.token_hash),
-      env.PANEL_DB.prepare("DELETE FROM session_previews WHERE token_hash=?").bind(user.token_hash),
+        WHERE token_hash=? AND (? IS NULL OR entry_audit_id=?) ON CONFLICT(token_hash) DO NOTHING`).bind(user.token_hash,expected,expected),
+      env.PANEL_DB.prepare("UPDATE session_preview_intents SET exit_audit_id=COALESCE(exit_audit_id,?) WHERE token_hash=? AND (? IS NULL OR entry_audit_id=?)").bind(crypto.randomUUID(),user.token_hash,expected,expected),
+      env.PANEL_DB.prepare("DELETE FROM session_previews WHERE token_hash=? AND (? IS NULL OR entry_audit_id=?)").bind(user.token_hash,expected,expected),
     ]);
-    saved=await intent(env,user);
-    return {viewAs:null,auditRecorded:await recordExit(env,user,backend,saved)};
+    const saved=await intent(env,user);
+    const auditRecorded = await recordExit(env,user,backend,expected && saved?.entry_audit_id !== expected ? null : saved);
+    return {viewAs:previewResponse(await getPreview(env,user)),auditRecorded};
   }
+  const existing=await getPreview(env,user);
+  let saved=await intent(env,user);
+  if (expected && (saved?.entry_audit_id !== expected || saved.person_id !== body.personId || saved.exit_audit_id))
+    throw new PanelError("VIEW_AS_CANCELLED","This View as session has ended.",409);
   if(existing && existing.person_id!==body.personId)
     throw new PanelError("VIEW_AS_ACTIVE","Exit the current view before selecting another cadet.",409);
   if(saved?.exit_audit_id) {
@@ -69,7 +75,7 @@ export async function changePreview(env,user,backend,body) {
     if(!created.meta.changes && !saved)
       throw new PanelError("CHANGE_IN_PROGRESS","Wait for the current change to finish, then try View as again.",409);
   }
-  if(saved.person_id!==body.personId || saved.exit_audit_id)
+  if(saved.person_id!==body.personId || saved.exit_audit_id || (expected && saved.entry_audit_id!==expected))
     throw new PanelError("VIEW_AS_ACTIVE","Exit the current view before selecting another cadet.",409);
   const result=await backend.post("/v1/admin/panel/view-as/authorize",{
     ...backend.identity(),action:"enter",auditId:saved.entry_audit_id,targetPersonId:saved.person_id,

@@ -5,6 +5,7 @@ import {usePhone} from "./use-phone";
 import {EditorSuspended} from "./components";
 
 import {api} from "./api";
+import {retryWorkspaceRequest} from "./workspace-retry";
 import {leadershipPages, personalPages} from "./site-navigation";
 import {pageHref,writePageUrl} from "./page-url";
 
@@ -18,7 +19,7 @@ export function PageLink({workspace, title, navigate, children, className="", ..
   }}>{children}</a>;
 }
 
-export default function WorkspaceShell({ workspace="leadership", pages, page, fullWing, tabTitle=page, navigate, account, children, drawer, session, preview }) {
+export default function WorkspaceShell({ workspace="leadership", pages, page, fullWing, tabTitle=page, navigate, account, children, drawer, session, preview, onExitView, exitingView }) {
   useLayoutEffect(() => {
     document.title = tabTitle ? tabTitle + " · SHAMROCK" : "SHAMROCK";
     return () => { document.title = "SHAMROCK"; };
@@ -45,17 +46,34 @@ export default function WorkspaceShell({ workspace="leadership", pages, page, fu
   const dual = session && !session.schoolLogin && (preview ? preview.status === "ready" && session.hosted : (session.cadetWorkspace || workspace === "cadet" && session.hosted));
   const key = dual ? include + "/" + (preview?.entryAuditId || "self") : null;
   const [navigation, setNavigation] = useState(null);
-  const [menuAttempt, setMenuAttempt] = useState(0);
   useEffect(() => {
     if (!key) return;
     const controller = new AbortController();
-    const load = () => api("/navigation?include="+include, undefined, {signal:controller.signal})
-      .then(value => { if (!controller.signal.aborted) setNavigation({key,value}); })
-      .catch(() => { if (!controller.signal.aborted) setNavigation({key,failed:true}); });
+    let loading = false, failed = false;
+    const load = async () => {
+      if (loading) return;
+      loading = true;
+      try {
+        const value = await retryWorkspaceRequest(
+          () => api("/navigation?include="+include, undefined, {signal:controller.signal}), controller.signal);
+        failed = false;
+        if (!controller.signal.aborted) setNavigation({key,value});
+      } catch {
+        failed = true;
+      } finally {
+        loading = false;
+      }
+    };
+    const retryOnFocus = () => { if (failed) load(); };
     load();
     window.addEventListener("online",load);
-    return () => { controller.abort(); window.removeEventListener("online",load); };
-  }, [key,include,menuAttempt]);
+    window.addEventListener("focus",retryOnFocus);
+    return () => {
+      controller.abort();
+      window.removeEventListener("online",load);
+      window.removeEventListener("focus",retryOnFocus);
+    };
+  }, [key,include]);
   const other = key && navigation?.key === key ? navigation.value : null;
   const showWingSwitch = workspace === "cadet" && (other ? other.leadership?.full : !preview && session?.schoolWingAccess);
   const personal = workspace === "cadet" ? pages : fullWing !== false ? [] : other?.personal?.registration
@@ -103,8 +121,10 @@ export default function WorkspaceShell({ workspace="leadership", pages, page, fu
       ))}
     </nav>
     <div className="sidebar-bottom">
-      {key && navigation?.key === key && navigation.failed && <button type="button" data-keep-menu-open onClick={()=>setMenuAttempt(n=>n+1)}>Retry loading menu</button>}
       {wingSwitch || personalSwitch}
+      {preview && <button type="button" className="workspace-page-link" disabled={exitingView} onClick={onExitView}>
+        <UserRound size={18} aria-hidden="true"/>Exit view
+      </button>}
       {account}
     </div>
   </>;

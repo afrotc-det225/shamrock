@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Eye } from "lucide-react";
 import { Drawer, SearchBox, Empty, LoadingRows } from "./components";
+import { retryWorkspaceRequest } from "./workspace-retry";
 import { name,api } from "./api";
 import { compareCadetsForDisplay } from "../../../packages/domain/src/cadet-display-order";
 export function ViewAsSelector({ people, onSelect, busy }) {
@@ -10,7 +11,7 @@ export function ViewAsSelector({ people, onSelect, busy }) {
     if (!open || people) return;
     const controller=new AbortController();
     setLoaded(null);setError("");
-    api("/view-as/people",undefined,{signal:controller.signal}).then(view=>{
+    retryWorkspaceRequest(() => api("/view-as/people",undefined,{signal:controller.signal}), controller.signal).then(view=>{
       if(!controller.signal.aborted) setLoaded(JSON.parse(view.tables.people).map(([personId,lastName,firstName,asYear,role])=>({personId,lastName,firstName,asYear,role})));
     }).catch(()=>{if(!controller.signal.aborted)setError("The cadet list could not be loaded.");});
     return ()=>controller.abort();
@@ -32,12 +33,13 @@ export function ViewAsSelector({ people, onSelect, busy }) {
   </>;
 }
 export const viewAsStatus = {
-  "starting": "The preview was interrupted before it finished. Retry or exit this view.",
+  "starting": "SHAMROCK couldn’t finish opening this workspace. Exit view and select the cadet again.",
   "no-active-principal": "This person does not have an active SHAMROCK account.",
   "ambiguous-principal": "More than one account is linked to this person. Their access cannot be previewed until the link is corrected.",
   "no-verified-login": "This person does not have a verified sign-in linked to SHAMROCK.",
   "no-panel-access": "This person does not currently have access to the panel.",
 };
-export function ViewAsAccount({ onExit, busy }) {
-  return <button className="sign-out" disabled={busy} onClick={onExit}>Exit view</button>;
-}
+export const previewEnded = error => ["VIEW_AS_UNAVAILABLE", "VIEW_AS_AUDIT_CONFLICT"].includes(error.code);
+export const previewUnavailable = "SHAMROCK couldn’t load this workspace. You can try again or select Exit view to return to your account.";
+export const changeView = (personId, entryAuditId) => retryWorkspaceRequest(() =>
+  api("/view-as", {personId, ...(entryAuditId ? {entryAuditId} : {})}));

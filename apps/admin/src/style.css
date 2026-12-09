@@ -119,7 +119,7 @@ summary:focus-visible {
   margin-top: auto;
   padding: 20px 9px 0;
 }
-.sidebar-bottom > button {
+.sidebar-bottom > button:not(.workspace-page-link) {
   border-top: 2px solid var(--gold);
   border-radius: 0;
   padding: 18px 5px;
@@ -652,7 +652,7 @@ blockquote {
     right: 10px;
     top: 12px;
   }
-  .sidebar-bottom > button {
+  .sidebar-bottom > button:not(.workspace-page-link) {
     border: 0;
     padding: 4px;
     margin: 0;
@@ -1281,7 +1281,7 @@ html:has(dialog:modal) {
   .sidebar > .brand { grid-column: 1; grid-row: 1; align-self: center; padding-bottom: 0; }
   .sidebar nav { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
   .sidebar-bottom { position: static; grid-column: 2; grid-row: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px 6px; }
-  .sidebar-bottom > button, .sidebar-bottom .sign-out { min-height: 32px; padding: 4px; font-size: 11px; gap: 4px; }
+  .sidebar-bottom > button:not(.workspace-page-link), .sidebar-bottom .sign-out { min-height: 32px; padding: 4px; font-size: 11px; gap: 4px; }
   .sidebar-bottom p { flex: none; }
 }
 
