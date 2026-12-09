@@ -13,6 +13,8 @@ Internal architecture rules live in `docs/system/SYSTEM_SPEC.md`. Deployment and
 Choose **Sign in with Google** or **Sign in with Email**. Use your school email
 and password on the email screen, or select **Send email code**.
 Either method opens the same SHAMROCK account for the same verified address.
+While SHAMROCK checks your session, it shows placeholders for the two sign-in
+choices. If you already have a session, your workspace opens automatically.
 
 New cadets can open `https://shamrock.det225.workers.dev/?join=1`, create an account
 and complete their Directory profile. Email/password users verify their inbox once

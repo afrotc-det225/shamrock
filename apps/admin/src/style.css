@@ -833,6 +833,24 @@ button.email-sign-in {
 .login-form .error {
   margin-bottom: 20px;
 }
+.sign-in-loading-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.sign-in-placeholder, .sign-in-title-placeholder span {
+  background: #e9eef3;
+  color: transparent;
+  border-radius: 4px;
+}
+.sign-in-title-placeholder span {padding-inline: 4px;}
+.email-sign-in.sign-in-placeholder {border: 1px solid transparent;}
+@media (prefers-reduced-motion: no-preference) {
+  .sign-in-placeholder, .sign-in-title-placeholder span {animation: loading-breathe 1.8s ease-in-out infinite;}
+}
 @media (max-width: 950px) {
   .login-brand .brand {
     font-size: 24px;

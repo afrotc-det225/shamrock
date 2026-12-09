@@ -5,10 +5,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#0c2340" />
     <link rel="icon" type="image/svg+xml" href="/shamrock.svg" />
+    <link rel="stylesheet" href="/src/style.css" />
     <title>SHAMROCK</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="login sign-in-startup">
+        <section class="login-brand" aria-hidden="true">
+          <div class="brand"><img class="brand-mark" src="/shamrock.svg" alt="" /><div>SHAMROCK<small>Detachment 225</small></div></div>
+        </section>
+        <main class="login-form">
+          <span class="sign-in-loading-status" role="status">Checking access to SHAMROCK</span>
+          <h1 class="sign-in-title-placeholder" aria-hidden="true"><span>Sign in</span></h1>
+          <div class="google-sign-in sign-in-placeholder" aria-hidden="true">Sign in with Google</div>
+          <div class="google-sign-in email-sign-in sign-in-placeholder" aria-hidden="true">Sign in with Email</div>
+          <small aria-hidden="true"><span class="sign-in-placeholder">Sign in with the school email listed in SHAMROCK.</span></small>
+        </main>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
