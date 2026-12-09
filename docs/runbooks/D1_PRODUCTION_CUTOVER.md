@@ -281,7 +281,7 @@ After the pilot receipts are verified and its temporary identity retired, record
 
 The publication clock attempts original Form intake and queued deliveries independently of workbook publication. The clock consumes a reviewed, checkpoint-bound permission control before trying to publish current spreadsheet permissions. If a recovered permission job has been superseded, the clock attempts the current policy in the same tick when time remains. A failed stage is reported by name after other eligible stages run. A two-minute soft budget stops the clock from starting another provider stage, and the next tick prioritizes a deferred Form refresh. A provider call already in flight is still subject to Apps Script's six-minute execution limit.
 
-Secondary Form responses create a partial report only for Flights with at least one selected cadet. Saved submissions retain their original commands and receipts.
+When a partial Attendance Form response selects cadets, it creates a report only for Flights with at least one selection. Saved submissions retain their original commands and receipts.
 
 For a timed-out normal publication lease, issue a recovery against the current private checkpoint and the original claim. The production Worker checks the generation, current publisher authority and retained claim before renewal. The receipt from the previous completed publication can coexist with a newer pending plan. Recovery verifies the newer plan against the live workbooks before deciding which writes, if any, remain.
 
