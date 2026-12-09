@@ -57,8 +57,8 @@ export function LoadingRows({ label, rows = 3 }) {
 export function Heading({ title }) {
   return <h1 className="page-title">{title}</h1>;
 }
-export function Empty({ children }) {
-  return <p className="empty">{children}</p>;
+export function Empty({ children, className }) {
+  return <p className={className ? "empty " + className : "empty"}>{children}</p>;
 }
 export function Status({ children }) {
   const text = String(children ?? ""),

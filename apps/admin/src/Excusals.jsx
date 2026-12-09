@@ -154,7 +154,7 @@ export default function Excusals({
           </ToolbarFilters>
         </div>
       </section>
-      <Table className={`excusal-queue${showActions ? " actionable" : ""}`}
+      {visible.length ? <Table className={`excusal-queue${showActions ? " actionable" : ""}`}
         headers={["Cadet", "Code", "Event", "Reason", "Submitted", "Status", ...(showActions ? ["Decision"] : [])]}>
         {visible.map(r => <tr key={r.requestId} onClick={event=>{
           if (event.target.closest("button,select,a,input,textarea,label")) return;
@@ -181,8 +181,7 @@ export default function Excusals({
             <DecisionButtons request={r} busy={busy} onPick={d => pick(r,d)} />}
           </td>}
         </tr>)}
-      </Table>
-      {!visible.length && <Empty>No requests match these filters.</Empty>}
+      </Table> : <Empty className="queue-empty">No requests match these filters.</Empty>}
       {selected && <Drawer modal={Boolean(edit.decision)}
         title={edit.decision ? decisions[edit.decision] + " excusal?" : "Request details"} onClose={close}>
         <div className="fields">

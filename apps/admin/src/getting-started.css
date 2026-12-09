@@ -129,7 +129,7 @@
   font-weight: 600;
   color: #c2d1e2;
 }
-.sidebar .nav-group:first-child .nav-group-label { margin-top: .1rem; }
+.sidebar .nav-group:first-child .nav-group-label { margin-top: 0; }
 .sidebar .nav-group .workspace-page-link { display: flex; margin: 0; }
 aside.sidebar { overflow-y: auto; }
 aside.sidebar > :is(.brand, nav, .sidebar-bottom) { flex-shrink: 0; }

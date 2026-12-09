@@ -408,7 +408,7 @@ function AttendanceReviews({state,save,disabled}) {
   const queue=state.actions.filter(a=>a.change && a.change.squadronId===state.squadronId && !a.resolution);
   return queue.length ? queue.map(a=><section className="form-section" key={a.actionId}><h2>{a.person}</h2>
     <p data-guide-target="correction-detail"><strong>{a.event}</strong></p><p>Requested code: <strong className="code-label" data-mark={a.change.code}>{a.change.code}</strong></p><p>{a.detail}</p>
-    {["Approved","Denied"].map(decision=><button key={decision} disabled={disabled} onClick={()=>save("reviewFlag",{parentId:a.actionId,decision})}>{decision==="Approved"?"Approve correction":"Deny request"}</button>)}</section>) : <Empty>No attendance corrections awaiting Squadron review.</Empty>;
+    {["Approved","Denied"].map(decision=><button key={decision} disabled={disabled} onClick={()=>save("reviewFlag",{parentId:a.actionId,decision})}>{decision==="Approved"?"Approve correction":"Deny request"}</button>)}</section>) : <Empty className="queue-empty">No attendance corrections awaiting Squadron review.</Empty>;
 }
 function FlightReport({ state, save, disabled, previewId }) {
   const key = "shamrock.reportDraft.v1." + (previewId ? "preview."+previewId+"." : "") + state.profile.personId;
@@ -841,7 +841,7 @@ export default function CadetWorkspace({ session, requireSignIn }) {
           <section className="form-section">
             <h2>My excusals</h2>
             {!state.requests.length ? (
-              <Empty>No requests this term.</Empty>
+              <Empty className="queue-empty">No requests this term.</Empty>
             ) : (
               <Table
                 className="personal-excusals" headers={["Event", "Code", "Excusal reason", "Status", "Decision reason"]}
