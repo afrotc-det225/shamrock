@@ -133,6 +133,11 @@ test('the legacy standby serves the web menu and leaves all writer and scheduler
  }
  assert.deepEqual(calls,[]);
  ctx.onBackendOpen();assert.deepEqual(calls,[['Open SHAMROCK','openShamrockPanel']]);
+ let link;
+ ctx.HtmlService={createHtmlOutput(html){link=html;return {setWidth(){return this;},setHeight(){return this;}};}};
+ ctx.SpreadsheetApp={getUi:()=>({showModalDialog(){}})};
+ ctx.openShamrockPanel();
+ assert.match(link,/href="https:\/\/shamrock\.afrotc\.org\/"/);
 });
 
 test('custodian exports minimal pending references only to a private report from the bound production journal',()=>{

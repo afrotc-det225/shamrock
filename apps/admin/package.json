@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "prebuild": "node ../../scripts/sync-profile-choices.mjs --check",
-    "build": "vite build",
+    "build": "vite build && node build-static.mjs",
     "start": "node server.mjs",
     "test": "node --test tests/*.test.mjs",
     "build:domain": "node build-domain.mjs",

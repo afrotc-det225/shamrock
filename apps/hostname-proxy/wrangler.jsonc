@@ -7,5 +7,10 @@
   "routes": [
     { "pattern": "shamrock.afrotc.org", "zone_name": "afrotc.org", "custom_domain": true }
   ],
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "none",
+    "not_found_handling": "none"
+  },
   "observability": { "enabled": false }
 }

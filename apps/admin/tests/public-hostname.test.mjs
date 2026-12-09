@@ -1,4 +1,7 @@
 import test from "node:test";
+import {readFile,readdir} from "node:fs/promises";
+import {fileURLToPath} from "node:url";
+import {Miniflare,Log,LogLevel} from "miniflare";
 import assert from "node:assert/strict";
 import proxy from "../../hostname-proxy/worker.mjs";
 import {
@@ -98,4 +101,33 @@ test("the proxy preserves browser requests and cookies without following provide
   assert.equal(response.headers.getSetCookie().length, 2);
   assert.equal((await proxy.fetch(new Request(publicOrigin + "/v1/commands"), env)).status, 404);
   assert.equal(forward.mock.callCount(), 1);
+});
+
+test("public assets bypass the proxy while missing fingerprints and documents reach the app", async t => {
+  const folder=new URL("../../hostname-proxy/",import.meta.url);
+  const {assets,main}=JSON.parse(await readFile(new URL("wrangler.jsonc",folder),"utf8"));
+  const directory=fileURLToPath(new URL(assets.directory+"/",folder));
+  assert.deepEqual((await readdir(directory)).sort(),["_headers","assets","shamrock.png","shamrock.svg"]);
+  assert.equal(assets.run_worker_first,undefined);
+  const mf=new Miniflare({
+    modules:true,modulesRoot:fileURLToPath(folder),scriptPath:fileURLToPath(new URL(main,folder)),compatibilityDate:"2026-07-01",
+    assets:{directory,routerConfig:{has_user_worker:true},assetConfig:{html_handling:assets.html_handling,not_found_handling:assets.not_found_handling}},
+    bindings:{HOSTNAME_PROXY_SECRET:secret},log:new Log(LogLevel.NONE),
+    outboundService:request=>new Response(new URL(request.url).pathname,{headers:{"x-fixture-upstream":"1"}}),
+  });
+  t.after(()=>mf.dispose());
+  const js=(await readdir(directory+"/assets")).find(name=>name.endsWith(".js"));
+  assert(js);
+  for(const path of ["/assets/"+js,"/shamrock.svg"]){
+    const response=await mf.dispatchFetch(publicOrigin+path);
+    assert.equal(response.status,200);
+    assert.equal(response.headers.get("x-fixture-upstream"),null);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()),await readFile(directory+path));
+  }
+  for(const path of ["/","/me/attendance","/auth/login","/api/cadet","/assets/new-fingerprint.js"]){
+    const response=await mf.dispatchFetch(publicOrigin+path);
+    assert.equal(response.headers.get("x-fixture-upstream"),"1",path);
+    assert.equal(await response.text(),path);
+  }
+  assert.equal((await mf.dispatchFetch(publicOrigin+"/v1/commands")).status,404);
 });

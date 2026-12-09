@@ -142,10 +142,12 @@ try{
  assert.equal(await page.locator('dialog[open]').count(),0,'late capture cannot open old editor');
  assert.equal(await page.locator('.error').count(),0);
  blockSection=null;holdSession=true;const beforeBootstrap=stateCalls;
- await page.reload();
- await page.getByRole('status').filter({hasText:'Checking access to SHAMROCK'}).waitFor();
- assert.equal(await page.locator('.sign-in-startup .google-sign-in').count(),2);
- assert.equal(await page.getByRole('navigation').count(),0);
+ const refreshed=await page.reload();
+ assert.match(await refreshed.text(),/class="app workspace-start"/);
+ assert.match(await refreshed.text(),/class="page-skeleton"/);
+ await page.locator('.page-skeleton').waitFor();
+ assert.equal(await page.locator('.sign-in-startup').count(),0);
+ assert.equal(await page.locator('nav a').count(),0);
  assert.equal(stateCalls,beforeBootstrap,'no reads before session bootstrap');
  releaseSession();
  await page.getByRole("button",{name:"Open navigation",exact:true}).waitFor();

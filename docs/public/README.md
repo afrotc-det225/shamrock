@@ -13,8 +13,10 @@ Internal architecture rules live in `docs/system/SYSTEM_SPEC.md`. Deployment and
 Choose **Sign in with Google** or **Sign in with Email**. Use your school email
 and password on the email screen, or select **Send email code**.
 Either method opens the same SHAMROCK account for the same verified address.
-While SHAMROCK checks your session, it shows placeholders for the two sign-in
-choices. If you already have a session, your workspace opens automatically.
+Opening a workspace bookmark shows the page layout while SHAMROCK checks your session.
+The navigation links appear once your access is confirmed. In **Submit attendance**,
+choose the event and check the cadets who attended. The submit and draft buttons
+stay above the roster while it loads. **My Flight** keeps the event picker above the roll.
 
 New cadets can open `https://shamrock.afrotc.org/?join=1`, create an account
 and complete their Directory profile. Email/password users verify their inbox once

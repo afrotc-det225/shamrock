@@ -31,6 +31,7 @@ try {
       const schoolEmail="fixture@example.invalid", phone="202-555-0110";
       let accountState={email:schoolEmail,emails:[schoolEmail],hasPassword:false,canSetPassword:false};
       const page = await browser.newPage({ viewport: { width, height: 850 }, hasTouch:width===390 });
+      let holdRoster;
       const calls = [], errors = [], flags = [], submissions=[], excusals=[];
       page.on("pageerror", err => errors.push(err.message));
       await page.route("**/api/**", async route => {
@@ -60,6 +61,7 @@ try {
           return route.fulfill({status:409,json:{error:{code:"VIEW_AS_CHANGED",message:"Records changed."}}});
         }
         const section=new URL(route.request().url()).searchParams.get("section");
+        if(section==="report:lab16" && holdRoster) await holdRoster.promise;
         if(section==="signature") return route.fulfill({json:{
           section,registration:false,writable:true,linked:true,requests:[],events:[],actions:[],
           profile:{personId:"one",firstName:"Sample",lastName:"Cadet",rank:"C/Capt",role:"Training Officer",
@@ -503,9 +505,18 @@ try {
         await page.getByLabel("Event type",{exact:true}).waitFor();assert.equal(await picker.count(),0);
         await page.getByLabel("Event type",{exact:true}).selectOption("llab");
         assert.deepEqual(await picker.locator("option").allTextContents(),["Select an event","TW-16 LLAB"]);
+        holdRoster=Promise.withResolvers();
         await picker.selectOption("lab16");
+        await page.getByRole("status",{name:"Loading event roster"}).waitFor();
+        const submitPosition=page.locator(".cadet-inline-actions .primary");
+        const searchBox=page.getByRole("searchbox",{name:"Find a cadet"});
+        const formBounds=async()=>Promise.all([submitPosition,searchBox].map(control=>control.boundingBox()));
+        const pendingBounds=await formBounds();
+        assert(await submitPosition.isDisabled() && await searchBox.isDisabled());
+        holdRoster.resolve();
         const seniors=page.getByRole("group",{name:"AS400",exact:true});
         await seniors.waitFor();
+        assert.deepEqual(await formBounds(),pendingBounds,"loading the roster must not move the search or submit controls");
         assert.deepEqual(await seniors.locator("label").allTextContents(),["Able, Amy","Able, Zoe","Zed, Ron"]);
         assert.deepEqual(await page.locator(".cadet-form legend").allTextContents(),["AS400","AS100"]);
         await seniors.getByLabel("Able, Amy").check();
@@ -529,6 +540,7 @@ try {
         await page.getByRole("heading",{name:"All active cadets"}).waitFor();
         const outside=page.locator(".report-checklist label").filter({hasText:"Outside, Cadet"});
         const crossFlight=page.locator(".report-checklist label").filter({hasText:"Cross-Flight, Cadet"});
+        await crossFlight.waitFor();
         for(const row of [outside,crossFlight]) assert.deepEqual(await row.locator("small").allTextContents(),["Bravo"]);
         assert(await outside.getByRole("checkbox").isDisabled());
         await crossFlight.getByRole("checkbox").check();
@@ -645,7 +657,7 @@ try {
         "GET /api/cadet?section=report", "GET /api/cadet?section=report:lab16", "GET /api/cadet?section=report-all:lab16",
         "GET /api/cadet?section=directory", "GET /api/cadet?section=leadership",
         "GET /api/cadet?section=report", "GET /api/cadet?section=report-all:lab16", "GET /api/cadet?section=report-all:lab16",
-        "POST /api/cadet", "GET /api/cadet?section=report",
+        "POST /api/cadet",
       );
       if (tabs.length) {
         // Returning to the cached form can start the draft roster and section

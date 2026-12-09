@@ -1,4 +1,4 @@
-import {isWorkspacePath} from "./src/page-url.js";
+import {workspaceDocument} from "./src/page-url.js";
 import http from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readFile, mkdir } from "node:fs/promises";
@@ -216,10 +216,8 @@ export function createPanelServer(service, { assistantKey, port = 4173 } = {}) {
       }
       if (req.method !== "GET")
         throw new PanelError("NOT_FOUND", "Not found.", 404);
-      const path =
-        (url.pathname === "/" || isWorkspacePath(url.pathname))
-          ? "index.html"
-          : decodeURIComponent(url.pathname.slice(1));
+      const entry=workspaceDocument(url, /(?:^|;\s*)shamrock_local=[^;]+/.test(req.headers.cookie || ""));
+      const path=entry ? entry.path.slice(1)+"index.html" : url.pathname === "/" ? "index.html" : decodeURIComponent(url.pathname.slice(1));
       const file = resolve(base, "dist", path);
       if (!file.startsWith(resolve(base, "dist") + "/"))
         throw new PanelError("NOT_FOUND", "Not found.", 404);

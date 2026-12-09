@@ -18,7 +18,7 @@ export function PageLink({workspace, title, navigate, children, className="", ..
   }}>{children}</a>;
 }
 
-export default function WorkspaceShell({ workspace="leadership", pages, page, fullWing, tabTitle=pageLabel(page), navigate, account, accountActions, children, drawer, session, preview, guides, onExitView, exitingView, onSignOut }) {
+export default function WorkspaceShell({ workspace="leadership", pages, navigationPending=false, page, fullWing, tabTitle=pageLabel(page), navigate, account, accountActions, children, drawer, session, preview, guides, onExitView, exitingView, onSignOut }) {
   useLayoutEffect(() => {
     document.title = tabTitle ? tabTitle + " | SHAMROCK" : "SHAMROCK";
     return () => { document.title = "SHAMROCK"; };
@@ -108,7 +108,8 @@ export default function WorkspaceShell({ workspace="leadership", pages, page, fu
     </PageLink>
   );
   const links = <>
-    <nav aria-label="Main navigation">
+    <nav aria-label="Main navigation" aria-busy={navigationPending || undefined}>
+      {navigationPending && <div className="nav-placeholder" aria-hidden="true"/>}
       {navigationGroups(workspace, fullWing, leadership, personal).map(([group, links]) =>
         <div className="nav-group" role="group" aria-label={group} key={group}>
           <div className="nav-group-label" aria-hidden="true">{group}</div>

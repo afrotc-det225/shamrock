@@ -8,6 +8,22 @@ The canonical site and the original Google input paths use production generation
 
 To check a future handoff, compare the physical Sheets and visible Form choices with the current D1 projection after the last refresh is acknowledged. A retired profile can remain in a private historical Form edition. Verify that it is inactive and absent from the selectable roster. Check the current D1 permission version before preparing a named-account change because a Directory update can advance the version before the Google permission refresh finishes.
 
+## Sheets publication and attendance traffic
+
+The original Google intake and Sheet decision triggers use the signed bridge on the
+detachment Worker. The bound spreadsheet's **Open SHAMROCK** menu opens the public
+site. A frontend publication still captures every section, checks the counts and
+verifies the revision and lease before writing. When both the records Worker and
+the production Google adapter have the paging update, roster and excusal pages
+resume at the last published key. Older installations can still page by offset.
+
+An offline rehearsal with 20 cadets submitting partial LLAB reports read 63,692
+D1 rows and wrote 1,708. One current-semester Sheets capture after those reports
+read 43,549 rows across 54 page calls, down from 82,696 for the same rows.
+Claim and acknowledgement added 175 reads in that rehearsal. These counts cover
+the native current-semester capture only. Historical Dashboard comparisons, Forms
+catalogs, reconciliation and other activity use additional capacity.
+
 ## Prepare privately
 
 Use the same coherent source capture and reviewed operational adoption model as the final D1 import. See [import parity](D1_IMPORT_PARITY.md) and [operational adoption](D1_OPERATIONAL_ADOPTION.md). Build with `npm run build:v3` first. All paths below denote restricted local files. Outputs contain private data, use owner-only permissions and require a new filename.

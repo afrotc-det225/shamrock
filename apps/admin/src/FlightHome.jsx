@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api, displayDate, name } from "./api";
-import {SkeletonStatus, SkeletonTable} from "./LoadingSkeleton";
+import {FlightEventLoading} from "./LoadingSkeleton";
 import { Empty } from "./components";
 import { attendanceMeanings } from "./AttendanceMatrix";
 import { compareCadetsForDisplay } from "../../../packages/domain/src/cadet-display-order";
@@ -62,7 +62,7 @@ export function FlightAttendance({onSelect, onCorrect, correction, disabled, att
       {error ? (
         <p role="alert">{error}</p>
       ) : !board || board.selection !== selected ? (
-        <SkeletonStatus label="Loading Flight attendance"><SkeletonTable columns={2} rows={5}/></SkeletonStatus>
+        <FlightEventLoading picker={!board?.eventsForFlight?.length}/>
       ) : !board.flightEvent ? (
         <Empty>No scheduled Flight events remain this semester.</Empty>
       ) : (

@@ -34,7 +34,14 @@ in the canonical Worker config at their existing values.
    SHAMROCK Worker from that app. The new host's email flow is disabled until
    these are supplied. The original Access app and bindings continue serving
    the old host.
-4. Deploy the hostname Worker using `apps/hostname-proxy/wrangler.jsonc` in
+4. Build the panel with `npm --prefix apps/admin run build` and release the
+   resulting `apps/admin/dist` on the application Worker and `apps/hostname-proxy/dist`
+   on the hostname Worker from that same build. The public
+   hostname serves matching fingerprinted assets and the logo through Workers
+   Static Assets. HTML, sign-in, API requests and asset misses go through the
+   proxy. Releasing the application first lets the proxy forward requests for
+   a new fingerprint until its own asset upload finishes.
+   Deploy the hostname Worker using `apps/hostname-proxy/wrangler.jsonc` in
    the domain-owning account. Confirm DNS, HTTPS, signed-out denial, onboarding,
    Google, enabled Microsoft and email callbacks, password sign-in and sign-out
    on both addresses. Check a read-only signed bridge call through the existing

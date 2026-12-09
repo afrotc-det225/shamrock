@@ -24,6 +24,7 @@ import AccountSettings from "./AccountSettings";
 import WorkspaceNotice, { useWorkspaceNotice } from "./WorkspaceNotice";
 import {workspaceFromUrl, pageFromUrl, writePageUrl, rememberSignInPage, restoreSignInPage} from "./page-url";
 import WorkspaceShell from "./WorkspaceShell";
+import WorkspaceStartup from "./WorkspaceStartup";
 import { ViewAsSelector, changeView, previewEnded, previewUnavailable, viewAsStatus } from "./ViewAs";
 import { retryWorkspaceRequest } from "./workspace-retry";
 import "./style.css";
@@ -55,6 +56,7 @@ function App() {
     [sessionInfo, setSessionInfo] = useState(null),
     [readOutage, setReadOutage] = useState(null),
     [sync, setSync] = useState("");
+  const [workspaceDocument] = useState(() => !!document.querySelector(".workspace-start"));
   const [routeFamily, setRouteFamily] = useState(workspaceFromUrl);
   const [destination, setDestination] = useState(null);
   const [openedMail, setOpenedMail] = useState(page === "Mail");
@@ -429,7 +431,11 @@ function App() {
     document.title = "Sign in | SHAMROCK";
 
   }, [signIn]);
-  if (!sessionInfo && !signIn && !error && !readOutage) return <SignInSkeleton/>;
+  if (!sessionInfo && !signIn && !error && !readOutage) {
+    if (!["cadet","leadership"].includes(routeFamily)) return workspaceDocument ? <WorkspaceStartup/> : <SignInSkeleton/>;
+    const landing=pageFromUrl(routeFamily) || (routeFamily==="cadet" ? "My attendance" : "Overview");
+    return <WorkspaceStartup workspace={routeFamily} page={landing}/>;
+  }
   if (signIn) {
     const code = new URLSearchParams(location.search).get("signin");
     const message =
@@ -490,11 +496,11 @@ function App() {
     <div hidden={!!outageScreen} inert={outageScreen ? true : undefined}>
     <EditorSuspended.Provider value={!!outageScreen}>
     <EditorError.Provider value={error}>
-      <WorkspaceShell fullWing={access?.capabilities.fullSnapshot} session={sessionInfo} preview={preview} guides={guides} onExitView={() => viewAs(null)} exitingView={busy}
+      <WorkspaceShell navigationPending={!access && !blockedPreview && !error} fullWing={access?.capabilities.fullSnapshot} session={sessionInfo} preview={preview} guides={guides} onExitView={() => viewAs(null)} exitingView={busy}
         onSignOut={data?.meta.hosted ? () => run(logout) : undefined} tabTitle={outageScreen ? "Records unavailable" : navigationPage === "History" ? "Attendance history" : pageLabel(navigationPage)} pages={visiblePages} page={navigationPage === "History" ? "Attendance" : navigationPage} navigate={navigate}
         accountActions={!preview && !scoped && data?.meta.viewAsEnabled &&
               <ViewAsSelector people={data.snapshot?.people ?? (["cadets","leadership","cadet-details","semester"].includes(data.browse?.profile) ? data.list.people : null)} onSelect={viewAs} busy={busy} />}
-        account={<p>{scoped ? "Flight / Squadron access" : "Administrator"}</p>} drawer={proposal && (
+        account={access && <p>{scoped ? "Flight / Squadron access" : "Administrator"}</p>} drawer={proposal && (
           <Drawer modal title="Review change" onClose={() => setProposal(null)}>
             <div className="fields">
               <h3>{proposal.summary.title}</h3>

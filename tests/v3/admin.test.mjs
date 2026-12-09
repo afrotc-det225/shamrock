@@ -79,10 +79,13 @@ test('roster pages stream the current-version index without rescanning the full 
   const DB={prepare:sql=>f.db.prepare(sql),batch:async statements=>{const results=await f.db.batch(statements);rowsRead+=results.reduce((sum,r)=>sum+r.meta.rows_read,0);return results;}};
   const env={...f.env,DB},manifest=await frontendSnapshotPage(env,read({section:'manifest',offset:0,revision:null}));
   const expected=(await f.db.prepare('SELECT m.event_id AS eventId,m.person_id AS personId FROM event_roster_members m JOIN event_details d ON d.event_id=m.event_id AND d.version=m.version ORDER BY m.event_id,m.person_id').all()).results;
-  const actual=[];let offset=0;
+  const actual=[];let offset=0,afterRoster;
   do{
-    rowsRead=0;const page=await frontendSnapshotPage(env,read({section:'eventRosters',offset,revision:manifest.revision}));
+    rowsRead=0;const page=await frontendSnapshotPage(env,read({section:'eventRosters',offset,revision:manifest.revision,...(afterRoster?{afterRoster}:{})}));
     if(offset===0)assert(rowsRead<expected.length,`${rowsRead} reads for the first page of ${expected.length} current members`);
+    if(afterRoster)assert(rowsRead<page.rows.length+125,`Roster continuation read ${rowsRead} rows for ${page.rows.length} members`);
+    afterRoster=page.nextRosterKey;
+    if(page.nextOffset!==null)assert.deepEqual(afterRoster,page.rows.at(-1));
     actual.push(...page.rows);offset=page.nextOffset;
   }while(offset!==null);
   assert.deepEqual(actual,expected);assert.equal(actual.length,808);

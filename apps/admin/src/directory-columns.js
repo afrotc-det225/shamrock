@@ -12,8 +12,8 @@ export const directoryPreferenceKey = member => member ? memberPreference : pref
 export function initialColumns(member = false){
   const keysAllowed = member ? memberColumns : adminColumns;
   try {
-    const saved=localStorage.getItem(directoryPreferenceKey(member));
-    const keys=JSON.parse(saved ?? (member ? null : localStorage.getItem("shamrock.cadets.columns.v1")));
+    const saved=globalThis.window?.localStorage.getItem(directoryPreferenceKey(member));
+    const keys=JSON.parse(saved ?? (member ? null : globalThis.window?.localStorage.getItem("shamrock.cadets.columns.v1")));
     if(Array.isArray(keys)) {
       const selected=keysAllowed.filter(k=>keys.includes(k) || (!saved && k==="cadet"));
       if(selected.length)return selected;

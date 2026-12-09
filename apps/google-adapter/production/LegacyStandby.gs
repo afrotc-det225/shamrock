@@ -8,7 +8,7 @@ function onBackendOpen() { onOpen(); }
 function onFrontendOpen() { onOpen(); }
 
 function openShamrockPanel() {
-  const link = '<a href="https://shamrock.det225.workers.dev/" target="_blank" rel="noopener">Open SHAMROCK</a>';
+  const link = '<a href="https://shamrock.afrotc.org/" target="_blank" rel="noopener">Open SHAMROCK</a>';
   SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(link).setWidth(220).setHeight(60), 'SHAMROCK');
 }
 

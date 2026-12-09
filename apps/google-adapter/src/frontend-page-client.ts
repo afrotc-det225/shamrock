@@ -5,7 +5,7 @@ import {operationallyActive,type DirectoryRecord} from '../../../packages/domain
 import type {FormCatalogSnapshot} from './forms-publication.js';
 import {AdapterError,type AdapterConfig,type Signer,type Transport} from './index.js';
 import {FORM_CATALOG_SECTIONS,assembleFrontendSnapshotPages,FRONTEND_PAGE_VERSION,FRONTEND_PAGE_MAX_BYTES,FRONTEND_SECTIONS,FRONTEND_SECTION_BOUNDS,
-  type BaselinePageKey,type FrontendPageManifest,type FrontendDataPage,type FrontendVerifyPage} from '../../../packages/domain/src/frontend-transport.js';
+  type PersonEventPageKey,type FrontendPageManifest,type FrontendDataPage,type FrontendVerifyPage} from '../../../packages/domain/src/frontend-transport.js';
 
 export const FRONTEND_TRANSFER_LIMITS={pages:512,bytes:5*1024*1024,seconds:120} as const;
 function fail(message:string):never{throw new AdapterError('frontend_pages',message);}
@@ -13,6 +13,7 @@ const bytes=(text:string)=>encodeURIComponent(text).replace(/%[A-F0-9]{2}/g,'x')
 const id=(value:unknown)=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
 const record=(value:unknown):value is Record<string,any>=>Boolean(value)&&typeof value==='object'&&!Array.isArray(value);
 const revision=(value:any)=>record(value)&&Object.keys(value).sort().join(',')==='administration,operations'&&Object.values(value).every(v=>Number.isSafeInteger(v)&&Number(v)>=0);
+type PageCursor={afterBaseline?:PersonEventPageKey;afterRoster?:PersonEventPageKey;afterRequestId?:string};
 const sameRevision=(a:any,b:any)=>revision(a)&&revision(b)&&a.operations===b.operations&&a.administration===b.administration;
 
 /** Only the two read paths are substituted. Commands, claims and receipts retain their exact transport. */
@@ -29,9 +30,9 @@ export function createPagedFrontendTransport(transport:Transport,config:AdapterC
     const path=effect?'/v1/admin/effects/project/page':'/v1/admin/snapshot/page',start=nowSeconds();let count=0,total=0;
     if(!Number.isSafeInteger(start)||start<0)fail('The snapshot clock is invalid.');
     const before=()=>{const now=nowSeconds();if(!Number.isSafeInteger(now)||now<start||now-start>=FRONTEND_TRANSFER_LIMITS.seconds)fail('The coherent transfer exceeded its time budget; no partial snapshot was returned.');return now;};
-    const page=(section:string,offset:number,rev:unknown,requestBase=base,requestPath=path,afterBaseline?:BaselinePageKey):any=>{
+    const page=(section:string,offset:number,rev:unknown,requestBase=base,requestPath=path,cursor?:PageCursor):any=>{
       const timestamp=String(before());if(++count>FRONTEND_TRANSFER_LIMITS.pages)fail('The coherent transfer exceeded its page budget.');
-      const body=JSON.stringify({...requestBase,section,offset,revision:rev,...(afterBaseline?{afterBaseline}:{})});
+      const body=JSON.stringify({...requestBase,section,offset,revision:rev,...cursor});
       const response=transport.send({method:'POST',url:config.baseUrl+requestPath,body,headers:{'x-shamrock-key-id':config.keyId,'x-shamrock-timestamp':timestamp,
         'x-shamrock-signature':signer.hmacSha256(`POST\n${requestPath}\n${timestamp}\n${signer.sha256(body)}`)}});
       before();
@@ -44,7 +45,7 @@ export function createPagedFrontendTransport(transport:Transport,config:AdapterC
       return value;
     };
     const read=(requestBase:any,requestPath:string,isEffect:boolean,expectedRevision?:unknown)=>{
-      const fetchPage=(section:string,offset:number,rev:unknown,after?:BaselinePageKey)=>page(section,offset,rev,requestBase,requestPath,after);
+      const fetchPage=(section:string,offset:number,rev:unknown,cursor?:PageCursor)=>page(section,offset,rev,requestBase,requestPath,cursor);
       const formsOnly=formsCatalogOnly&&isEffect;
       const expectedSections=formsOnly?FORM_CATALOG_SECTIONS:FRONTEND_SECTIONS;
       const manifest=page('manifest',0,null,formsOnly?{...requestBase,sections:FORM_CATALOG_SECTIONS}:requestBase,requestPath) as FrontendPageManifest;
@@ -56,12 +57,24 @@ export function createPagedFrontendTransport(transport:Transport,config:AdapterC
       if(manifest.scope&&(!id(manifest.scope.termId)||!id(manifest.scope.currentTermId)||manifest.scope.termId!==(requestBase.termId??manifest.scope.currentTermId)))fail('The snapshot semester does not match its request.');
       if(formsOnly&&manifest.effect?.kind!=='forms.refresh')fail('Forms require their own publication lease.');
       const pages:FrontendDataPage[]=[];
-      for(const section of manifest.sections){let offset=0;let after:BaselinePageKey|undefined;
-        do{const next=fetchPage(section.section,offset,manifest.revision,after) as FrontendDataPage;
+      for(const section of manifest.sections){let offset=0;let cursor:PageCursor|undefined;
+        do{const next=fetchPage(section.section,offset,manifest.revision,cursor) as FrontendDataPage;
           if(next.offset!==offset||!Array.isArray(next.rows)||next.rows.some(r=>!record(r))||next.rows.length>512||offset+next.rows.length>section.count
             ||next.rows.length===0&&section.count!==0||next.nextOffset!==(offset+next.rows.length<section.count?offset+next.rows.length:null))fail('A snapshot page was missing, repeated or incomplete.');
-          after=next.nextBaselineKey;
-          if(after&&(section.section!=='legacyBaselines'||!id(after.personId)||!id(after.eventId)||after.personId!==next.rows.at(-1)?.personId||after.eventId!==next.rows.at(-1)?.eventId))fail('Invalid baseline page continuation.');
+          cursor=undefined;
+          const last=next.rows.at(-1);
+          const pair=next.nextBaselineKey??next.nextRosterKey;
+          if(pair){
+            const baseline=next.nextBaselineKey!==undefined;
+            if(baseline && next.nextRosterKey!==undefined)fail('Conflicting publication page continuations.');
+            if(next.nextOffset===null||section.section!==(baseline?'legacyBaselines':'eventRosters')||
+              !id(pair.personId)||!id(pair.eventId)||pair.personId!==last?.personId||pair.eventId!==last?.eventId)fail('Invalid publication page continuation.');
+            cursor=baseline?{afterBaseline:pair}:{afterRoster:pair};
+          }
+          if(next.nextRequestId!==undefined){
+            if(next.nextOffset===null||section.section!=='requests'||!id(next.nextRequestId)||next.nextRequestId!==last?.requestId)fail('Invalid excusal page continuation.');
+            cursor={afterRequestId:next.nextRequestId};
+          }
           pages.push(next);offset+=next.rows.length;
         }while(offset<section.count);
       }

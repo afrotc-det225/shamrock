@@ -26,6 +26,24 @@ export function isWorkspacePath(pathname) {
   return !!pathRoute(pathname);
 }
 
+// A session cookie only selects anonymous loading markup. Authority always
+// comes from the session endpoint before any protected records are requested.
+export function workspaceDocument(url, hasSessionCookie = false) {
+  const workspace=workspaceFromUrl(url);
+  if (!Object.hasOwn(pages,workspace)) {
+    return hasSessionCookie && url.pathname === "/" && !url.search ? {path:"/workspace-start/"} : null;
+  }
+  const page=pageFromUrl(workspace,url) || (workspace==="cadet" ? "My attendance" : "Overview");
+  return documentForPage(workspace,page);
+}
+
+function documentForPage(workspace,page) {
+  return {workspace,page,path:`/workspace-start/${workspace}/${pages[workspace][page]}/`};
+}
+
+export function workspaceDocuments() {
+  return Object.keys(pages).flatMap(workspace=>Object.keys(pages[workspace]).map(page=>documentForPage(workspace,page)));
+}
 export function workspaceFromUrl(url = new URL(location.href)) {
   return pathRoute(url.pathname)?.workspace ?? (url.pathname === "/" ? url.searchParams.get("workspace") : null);
 }

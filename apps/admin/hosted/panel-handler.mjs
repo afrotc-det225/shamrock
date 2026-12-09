@@ -1,11 +1,11 @@
 import { browserOrigin } from "./public-hostname.mjs";
 import { directoryPortrait,profileWithPortrait } from "./directory-photo.mjs";
-import {isWorkspacePath} from "../src/page-url.js";
+import {workspaceDocument} from "../src/page-url.js";
 import {isUnifiedSite, isProductionSite} from "./site.mjs";
 import {runnerOperation,wakeRunner} from "./repository-jobs.mjs";
 import { checkChatId, readChats, saveTurn } from "./chat-history.mjs";
 import { available, answer, model } from "./openai-assistant.mjs";
-import { authRoute, session, csrfCheck, sha } from "./auth.mjs";
+import { authRoute, session, csrfCheck, sha, hasSessionCookie } from "./auth.mjs";
 import { HostedBackend } from "./backend.mjs";
 import { ProposalStore } from "./store.mjs";
 import { AdminService } from "../service-core.mjs";
@@ -76,8 +76,8 @@ export default {
           404,
         );
       if (!url.pathname.startsWith("/api/")) {
-        const workspacePage = isWorkspacePath(url.pathname);
-        const asset = await env.ASSETS.fetch(workspacePage ? new Request(new URL("/",url),request) : request);
+        const workspacePage = workspaceDocument(url, hasSessionCookie(request));
+        const asset = await env.ASSETS.fetch(workspacePage ? new Request(new URL(workspacePage.path,url),request) : request);
         // Asset uploads may retain a stale binary MIME type for the HTML entry.
         // Keep nosniff and fix only the known successful document routes.
         if (

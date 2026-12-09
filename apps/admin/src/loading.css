@@ -39,7 +39,7 @@
 .skeleton-table > div:nth-child(odd) > :first-child { width: 75%; }
 .skeleton-table .skeleton-block:last-child { width: 75%; }
 .skeleton-metrics { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: .65rem; margin-bottom: 1rem; }
-.page-skeleton[data-layout="personal-attendance"] .skeleton-metrics { grid-auto-columns: minmax(0, 4.5rem); gap: 2rem; }
+.personal-credit .credit-placeholder {width:3.5rem;height:1lh}
 .skeleton-metrics > div { padding: .4rem clamp(.45rem, 1.5vw, 1.2rem); border-left: 1px solid var(--skeleton-border); }
 .skeleton-metrics > div:first-child { border: 0; padding-left: 0; }
 .skeleton-metrics .skeleton-block:first-child { width: min(5.8rem, 90%); margin-bottom: .6rem; }
@@ -90,4 +90,19 @@
   .skeleton-table > div { padding-inline: .65rem; }
   .skeleton-table[data-columns="7"] > div { grid-template-columns: 3fr repeat(4,minmax(0,1fr)); }
   .skeleton-table[data-columns="7"] .skeleton-block:nth-child(n+6) { display: none; }
+}
+
+.nav-placeholder {
+  height: 25rem;
+  margin: .35rem .8rem;
+  width: 62%;
+  opacity: .2;
+  background: repeating-linear-gradient(to bottom, transparent 0 1rem, currentColor 1rem 1.65rem, transparent 1.65rem 2.65rem);
+}
+.flight-event-meta .flight-time-placeholder {width:12rem;height:1em;align-self:center}
+.flight-event-meta:has(.flight-time-placeholder) {min-height:1lh}
+.workspace-start .mobile-bar {display:none}
+@media (max-width:640px) {
+  .workspace-start > .sidebar {display:none}
+  .workspace-start .mobile-bar {display:flex;min-height:calc(44px + .4rem + env(safe-area-inset-top))}
 }

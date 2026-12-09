@@ -33,6 +33,23 @@ test('commands and receipts pass through unchanged without snapshot calls',()=>{
  const original={url:config.baseUrl+'/v1/admin/commands',method:'POST',headers:{signature:'unchanged'},body:'frozen'},result={status:409,body:'conflict'};
  let calls=0;const client=createPagedFrontendTransport({send:r=>{calls++;assert.equal(r,original);return result;}},config,signer,()=>0);assert.equal(client.send(original),result);assert.equal(calls,1);
 });
+test('publication resumes rosters and excusals from the last received row',()=>{
+ const records={eventRosters:[{eventId:'event',personId:'a'},{eventId:'event',personId:'b'}],
+   requests:['a','b'].map(requestId=>({requestId,personId:'a',eventId:'event',version:1,order:1}))};
+ const f=fixture({records,chunk:1,mutate:(page,body)=>{
+   if(page.nextOffset && page.section==='eventRosters')return {...page,nextRosterKey:page.rows.at(-1)};
+   if(page.nextOffset && page.section==='requests')return {...page,nextRequestId:page.rows.at(-1).requestId};
+   if(body.offset===1 && page.section==='eventRosters')assert.deepEqual(body.afterRoster,records.eventRosters[0]);
+   if(body.offset===1 && page.section==='requests')assert.equal(body.afterRequestId,'a');
+   return page;
+ }});
+ assert.equal(JSON.parse(f.client.send(f.original).body).requests.length,2);
+ for(const section of ['requests','eventRosters']){
+   const invalid=fixture({records,chunk:1,mutate:page=>page.section===section && page.nextOffset?
+     {...page,...(section==='requests'?{nextRequestId:'other'}:{nextRosterKey:{personId:'other',eventId:'event'}})} : page});
+   assert.throws(()=>invalid.client.send(invalid.original),/continuation/);
+ }
+});
 test('changed revision, wrong generation/effect, duplicate offsets and failed final verification never return partial data',()=>{
  const cases=[
   (p)=>p.section==='people'?{...p,revision:{operations:12,administration:17}}:p,

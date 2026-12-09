@@ -1,7 +1,7 @@
 import React from "react";
 import "./loading.css";
 import {pageLabel} from "./site-navigation";
-import {Table} from "./components";
+import {Select, Table} from "./components";
 import {columnLabel, initialColumns} from "./directory-columns";
 import {tableZoomPercent} from "./TableZoom";
 
@@ -82,15 +82,34 @@ export function SkeletonPlots() {
   </div>;
 }
 
+export function FlightEventLoading({picker = true}) {
+  return <>
+    {picker && <select className="flight-event-select" aria-label="Flight attendance event" disabled>
+      <option>Follow current event</option>
+    </select>}
+    <p className="flight-event-meta" aria-hidden="true"><span className="skeleton-block flight-time-placeholder"/></p>
+    <SkeletonStatus label="Loading Flight attendance"><SkeletonTable columns={2} rows={5}/></SkeletonStatus>
+  </>;
+}
+
 export function PageSkeleton({page, progress, onCancel, member = false}) {
   const layout = page ? layouts[page] || "list" : "dashboard";
   const title = pageLabel(page === "History" ? "Attendance" : page);
   const columns = ({matrix:7, queue:5, "roll-call":2, "personal-attendance":2})[layout] || 4;
+  if(member && page==="Submit attendance")return <section className="page-skeleton" data-layout="form" data-page={page}>
+    <span role="status" className="skeleton-status">Loading {title}</span>
+    <div className="cadet-form"><Select label="Event type" value="" disabled options={[{value:"",label:"Select an event type"}]}/></div>
+  </section>;
+  if(member && page==="My Flight")return <section className="page-skeleton flight-roll" data-page={page}>
+    <header><h2>Flight attendance</h2></header><FlightEventLoading/>
+  </section>;
   return <section className="page-skeleton" data-layout={layout} data-page={page}>
     <SkeletonStatus label={progress?.stage || (title ? `Loading ${title}` : "Checking access to SHAMROCK")}>
       {!title && <div className="skeleton-title skeleton-block"/>}
-      {(layout === "dashboard" || layout === "personal-attendance") &&
-        <SkeletonMetrics count={layout === "dashboard" ? 5 : 2}/>}
+      {layout === "dashboard" && <SkeletonMetrics count={5}/>}
+      {layout === "personal-attendance" && <dl className="personal-credit">
+        {["Overall","LLAB"].map(label=><div key={label}><dt>{label}</dt><dd><i className="credit-placeholder skeleton-block"/></dd></div>)}
+      </dl>}
       {layout === "dashboard" && <div className="skeleton-panels">
         <div><SkeletonMetrics/></div><div><Lines/></div>
       </div>}

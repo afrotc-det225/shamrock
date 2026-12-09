@@ -86,7 +86,7 @@ async function fixture(t, backendScript, viewAsEnabled = false, envOverrides = {
         name: "assets",
         modules: true,
         compatibilityDate: "2026-07-01",
-        script: 'export default {fetch(){return new Response("SHAMROCK")}}',
+        script: 'export default {fetch(request){return new Response(new URL(request.url).pathname)}}',
       },
     ],
     log: new Log(LogLevel.NONE),
@@ -324,8 +324,15 @@ test('concurrent invitation claims admit one subject and transaction failure ret
 test("hosted runtime refuses anonymous sessions, spoofed identity, cross-origin writes and wrong host", async (t) => {
   const f = await fixture(t),
     send = (path, init = {}) => f.mf.dispatchFetch(origin + path, init);
-  for (const path of ["/", "/mail", "/signature-block"]) {
-    const response = await send(path);
+  for (const [path,asset,cookie] of [
+    ["/","/"], ["/mail","/workspace-start/leadership/mail/"], ["/signature-block","/workspace-start/leadership/overview/"],
+    ["/me/submit-attendance","/workspace-start/cadet/submit-attendance/"],
+    ["/?workspace=cadet&page=flight","/workspace-start/cadet/flight/"],
+    ["/","/workspace-start/","__Host-shamrock-v2=expired"],
+    ["/?join=1","/","__Host-shamrock-v2=expired"]
+  ]) {
+    const response = await send(path,cookie ? {headers:{cookie}} : {});
+    assert.equal(await response.text(),asset);
     assert.match(response.headers.get("content-type"), /^text\/html/);
     assert.equal(response.headers.get("cache-control"), "no-store");
   }

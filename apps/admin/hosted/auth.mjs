@@ -33,6 +33,7 @@ const cookie = (request, name) => {
     .filter((v) => v.startsWith(name + "="));
   return matches.length === 1 ? matches[0].slice(name.length + 1) : "";
 };
+export const hasSessionCookie = request => Boolean(cookie(request, "__Host-shamrock-v2"));
 const setCookie = (name, value, seconds) =>
   `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${seconds}`;
 const redirect = (location, cookies = []) => {

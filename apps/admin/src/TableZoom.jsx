@@ -3,6 +3,7 @@ import {Select} from "./components";
 
 const levels = [40, 50, 60, 70, 75, 80, 85, 90, 100, 110, 115, 125, 130, 150];
 export function tableZoomPercent(table) {
+  if (typeof window === "undefined") return 100;
   try {
     const saved = Number(localStorage.getItem("shamrock.tableZoom." + table));
     if (levels.includes(saved)) return saved;

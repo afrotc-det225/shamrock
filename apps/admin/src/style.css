@@ -1919,7 +1919,7 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .report-cadet-scope {display:block;color:var(--muted)}
 
 .flight-flags {margin-block-start:2rem}
-.flight-event-select {width:auto;max-width:100%;font-weight:650}
+.flight-event-select {width:min(100%,24rem);max-width:100%;font-weight:650}
 .profile-section:last-child {padding-bottom:.25rem}
 .excusal-summary {display:grid;gap:.65rem;min-width:0}
 .excusal-person,.excusal-event-line,.excusal-meta {display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}

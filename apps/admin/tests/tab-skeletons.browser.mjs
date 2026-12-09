@@ -203,7 +203,7 @@ try {
   const personalAttendance = Promise.withResolvers();
   const widthChecks = [
     ["My profile","profile",".profile-form",".skeleton-fields"],
-    ["Submit attendance","report",".cadet-form",".skeleton-fields"],
+    ["Submit attendance","report",".cadet-form",".cadet-form"],
     ["My Flight",null,".flight-roll",".skeleton-table"],
     ["My excusals",null,".cadet-compose .cadet-form",".skeleton-fields"],
   ].map(([title, section, ready, skeleton]) => ({title, section, ready, skeleton, gate:Promise.withResolvers()}));
