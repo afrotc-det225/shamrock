@@ -572,3 +572,30 @@ test('competing parent commands for one native response cannot split its event c
   assert.equal(parents.results.length, 1);
   assert.equal(await f.count('command_event_scopes'), 2); assert.equal(await f.count('outbox_jobs'), 2);
 });
+
+test('a verified Secondary Form can report present cadets across Flights within the current roster', async t=>{
+  const f=await fixture(t);
+  await f.db.batch([
+    f.db.prepare("INSERT INTO terms VALUES('active-term','Active Term',1,1)"),
+    f.db.prepare("INSERT INTO event_details VALUES('event-one',1,'active-term','secondary',15,1,'Secondary','All Cadets','active',NULL,NULL,'','','2026-01-01','representative','2026-01-01')"),
+    ...[['person-a','alpha'],['person-c','bravo']].map(([id,flight])=>
+      f.db.prepare("INSERT INTO directory_profiles VALUES(?,1,?,'Example','Cadet','AS200','','','','','','','','','','','','',NULL,'Active','','2026-01-01')").bind(id,flight)),
+  ]);
+  const report=command('attendance.report',{
+    actor:{principalId:'cadet-a',evidence:'google-form'},
+    source:{kind:'form',resourceKey:'fixture-form',submissionId:'child.'+'f'.repeat(64),revision:Date.now()},
+    payload:{reportId:'secondary-example',eventId:'event-one',expectedEventVersion:1,unitId:'bravo',
+      rosterVersion:1,coveredPersonIds:['person-c'],presentPersonIds:['person-c'],completeness:'partial'},
+  });
+  assert.equal((await f.send({...report,actor:{...report.actor,principalId:'outsider'}})).status,403);
+  assert.equal((await f.send({...report,payload:{...report.payload,completeness:'complete'}})).status,403);
+  await f.db.prepare("UPDATE event_details SET event_type='llab'").run();
+  assert.equal((await f.send(report)).status,403);
+  await f.db.prepare("UPDATE event_details SET event_type='secondary'").run();
+  const accepted=await f.send(report);
+  assert.equal(accepted.status,200,JSON.stringify(accepted.body));
+  assert.equal((await f.send(report)).status,200);
+  assert.equal(await f.count('attendance_observations'),1);
+  await f.db.prepare("UPDATE directory_profiles SET flight_path_status='Dropped' WHERE person_id='person-a'").run();
+  assert.equal((await f.send(report)).status,403);
+});
