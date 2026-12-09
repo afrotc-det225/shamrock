@@ -96,7 +96,7 @@ function useChartTooltip() {
     >
       <strong>{tip.label}</strong>
       <span>
-        {tip.name} · {tip.value}
+        {tip.name}: {tip.value}
       </span>
     </div>
   );

@@ -56,7 +56,7 @@ test("month lookup reads recorded days and names, orders by day, and handles fol
   const {rosterLookup}=rosterQuestion([q("Whose birthdays are in may?")]);
   assert.deepEqual(rosterLookup,{kind:"birthday",value:"May"});
   assert.equal(rosterQuestion([q("May birthdays?"),q("What about June?")]).rosterLookup.value,"June");
-  assert.deepEqual(rosterRows("birthday","May",{birthdays:'[["One","Example","05-21","f"],["Two","Example","05-02","f"],["Three","Example","06-01","f"]]'}),["May 2 · Two Example","May 21 · One Example"]);
+  assert.deepEqual(rosterRows("birthday","May",{birthdays:'[["One","Example","05-21","f"],["Two","Example","05-02","f"],["Three","Example","06-01","f"]]'}),["May 2: Two Example","May 21: One Example"]);
 });
 
 test("career reports count active preferences separately from majors and redact unknown entries",()=>{

@@ -4,26 +4,23 @@ import {ProfileField} from "./ProfileField";
 import {signatureBlocks,signatureDetails} from "./signature-blocks.mjs";
 import "./signature-block.css";
 
-export default function SignatureBlock({workspace}) {
+export default function SignatureBlock({workspace,notify}) {
   const [defaults]=useState(()=>signatureDetails(workspace));
   const [fields,setFields]=useState(defaults.info);
-  const [status,setStatus]=useState("");
   const dutyChoices=useId();
   const blocks=signatureBlocks(fields);
   const set=(key,value)=>{
-    setStatus("");
     setFields(previous=>({...previous,[key]:value}));
   };
   function setDuty(value) {
     const known=defaults.duties.find(duty=>duty.title===value);
-    setStatus("");
     setFields(previous=>({...previous,dutyTitle:value,...(known ? {officeSymbol:known.code} : {})}));
   }
   async function copy(block,event) {
     const card=event.currentTarget.closest("section");
     try {
       await navigator.clipboard.writeText(block.text);
-      setStatus(block.label+" copied.");
+      notify(block.label+" copied.");
     } catch {
       const preview=card.querySelector("pre");
       preview.focus({preventScroll:true});
@@ -32,7 +29,7 @@ export default function SignatureBlock({workspace}) {
       const selection=window.getSelection();
       selection.removeAllRanges();
       selection.addRange(range);
-      setStatus("The block is selected. Use your device’s Copy command.");
+      notify("The block is selected. Use your device’s Copy command.","info");
     }
   }
   return <div className="signature-workspace">
@@ -55,7 +52,6 @@ export default function SignatureBlock({workspace}) {
         <Field label="Email address" type="email" value={fields.email} onChange={e=>set("email",e.target.value)} autoComplete="email"/>
       </div>
     </section>
-    <p role="status" className="signature-status">{status}</p>
     <div className="signature-outputs">
       {blocks.map(block=><section key={block.id} className="form-section signature-output" aria-labelledby={dutyChoices+block.id}>
         <div className="signature-heading">

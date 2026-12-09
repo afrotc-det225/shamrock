@@ -1545,6 +1545,9 @@ h1.page-title {position:absolute;width:1px;height:1px;margin:0;padding:0;overflo
 
 .profile-identity { display:flex; align-items:center; gap:1rem; margin-bottom:1.5rem; overflow-wrap:anywhere }
 .profile-identity h2,.profile-identity p { margin:0 0 .25rem }
+.profile-details,.flight-event-meta {display:flex;flex-wrap:wrap;align-items:baseline;gap:.15rem .65rem}
+.flight-event-meta time,.access-role {color:var(--muted)}
+.access-role {display:block}
 .profile-portrait { flex:none; width:5rem; height:5rem; border-radius:50%; overflow:hidden; display:grid; place-items:center; font-size:1.6rem; font-weight:650; background:#deece6; color:#234d3d }
 .profile-portrait img { width:100%; height:100%; object-fit:cover }
 .profile-section { padding:.8rem 0 1rem; border-top:1px solid #d4ded8 }
@@ -1590,6 +1593,7 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .excusal-code {text-align:center;font-weight:700}
 .excusal-queue .excusal-code {background-color:var(--mark-bg,#f0f1f2);color:var(--mark-ink,#424a51)}
 .excusal-reason {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
+.excusal-submitted-label,.personal-decision-label {display:none}
 .excusal-submitted time {display:block;color:#526479;font-size:.76rem;line-height:1.35;white-space:normal}
 .status[data-status="Withdrawn"] {background:#f4e5bc;color:#5b4115}
 .status[data-status="Superseded"] {background:#e6dff1;color:#493366}
@@ -1617,7 +1621,7 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
   .excusal-event {grid-area:event}
   .excusal-reason {grid-area:reason}
   .excusal-submitted {grid-area:submitted}
-  .excusal-submitted time::before {content:"Submitted · "}
+  .excusal-submitted-label {display:block;color:#526479;font-size:.76rem;font-weight:600}
   .excusal-status {grid-area:status;justify-self:end}
   .excusal-controls {grid-column:1/-1}
   .excusal-controls:empty {display:none}
@@ -1886,7 +1890,7 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
   .personal-excusals td:nth-child(3) {grid-area:reason}
   .personal-excusals td:nth-child(4) {grid-area:status;justify-self:start}
   .personal-excusals .personal-decision {grid-column:1/-1;color:var(--muted)}
-  .personal-excusals .personal-decision::before {content:"Decision · ";font-weight:600}
+  .personal-decision-label {display:block;font-size:.82rem;font-weight:600}
   .personal-excusals .empty-decision {display:none}
 }
 

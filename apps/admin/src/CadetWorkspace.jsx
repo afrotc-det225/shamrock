@@ -61,7 +61,11 @@ function ProfilePhoto({profile, showAccountSettings}) {
   return <div className="profile-identity">
     <DirectoryPhoto value={profile.photoLink} person={profile} personId={null} portrait/>
     <div><h2>{[profile.firstName,profile.lastName].filter(Boolean).join(" ")}</h2>
-      <p>{[profile.rank,profile.asYear,profile.university].filter(Boolean).join(" · ")}</p>
+      {(profile.rank || profile.asYear || profile.university) && <p className="profile-details">
+        {profile.rank && <span>{profile.rank}</span>}
+        {profile.asYear && <span>{profile.asYear}</span>}
+        {profile.university && <span>{profile.university}</span>}
+      </p>}
       {profile.email && <p>{profile.email}</p>}
       {showAccountSettings && <AccountSettingsButton/>}
     </div>
@@ -271,7 +275,7 @@ function AttendanceCorrectionFields({label, codes, canClear=false, singleLine=fa
   return <>
     <Field label={label}><select name="code" required defaultValue="">
       <option value="" disabled>Choose a code</option>
-      {codes.map(code=><option key={code} value={code}>{code} · {attendanceMeanings[code]}</option>)}
+      {codes.map(code=><option key={code} value={code}>{code} ({attendanceMeanings[code]})</option>)}
       {canClear && <option value="clear">Clear attendance</option>}
     </select></Field>
     <Field label="Reason">{singleLine ? <input name="reason" required maxLength={500}/> :
@@ -303,7 +307,7 @@ function PersonalAttendance({state, flags, save, disabled}) {
       <table className="personal-events" aria-label="Attendance"><thead><tr><th>Event</th><th>Attendance</th></tr></thead>
       <tbody>{events.map((event,i)=><tr key={event.eventId}><th scope="row">{event.label}</th><td className="personal-mark" data-mark={event.code || ""}>
         <button type="button" data-event={event.eventId} data-guide-target="attendance-mark" disabled={disabled} aria-pressed={selected.includes(event)}
-          aria-label={event.label+" · "+(event.code?event.code+" · ":"")+(attendanceMeanings[event.code] || "Unmarked")+", request correction"}
+          aria-label={event.label+", "+(event.code?event.code+", ":"")+(attendanceMeanings[event.code] || "Unmarked")+", request correction"}
           onKeyDown={key=>{
             if(!["ArrowDown","ArrowUp"].includes(key.key))return;
             const next=i+(key.key==="ArrowDown"?1:-1);
@@ -325,14 +329,18 @@ function PersonalAttendance({state, flags, save, disabled}) {
     }}><h2>{selected.map(event=>event.label).join(", ")}</h2>
       <AttendanceCorrectionFields label="Requested code" codes={ATTENDANCE_CODES.filter(code=>selected.some(event=>event.code!==code))}/>
       <button className="primary" disabled={disabled}>Send for Flight review</button></form></Drawer>}
-    {flags.length>0 && <section><h2>My correction requests</h2>{flags.map(a=><p key={a.actionId}><strong>{a.event}</strong> · {a.change && <span className="code-label" data-mark={a.change.code}>{a.change.code}</span>} {a.detail} · {a.resolution || "Awaiting review"}</p>)}</section>}
+    {flags.length>0 && <section><h2>My correction requests</h2>{flags.map(a=><article key={a.actionId} className="form-section">
+      <h3>{a.event} {a.change && <span className="code-label" data-mark={a.change.code}>{a.change.code}</span>}</h3>
+      <p>{a.detail}</p>
+      <p>{a.resolution || "Awaiting review"}</p>
+    </article>)}</section>}
   </section>;
 }
 
 function AttendanceReviews({state,save,disabled}) {
   const queue=state.actions.filter(a=>a.change && a.change.squadronId===state.squadronId && !a.resolution);
   return queue.length ? queue.map(a=><section className="form-section" key={a.actionId}><h2>{a.person}</h2>
-    <p data-guide-target="correction-detail">{a.event} · Requested code: <strong className="code-label" data-mark={a.change.code}>{a.change.code}</strong></p><p>{a.detail}</p>
+    <p data-guide-target="correction-detail"><strong>{a.event}</strong></p><p>Requested code: <strong className="code-label" data-mark={a.change.code}>{a.change.code}</strong></p><p>{a.detail}</p>
     {["Approved","Denied"].map(decision=><button key={decision} disabled={disabled} onClick={()=>save("reviewFlag",{parentId:a.actionId,decision})}>{decision==="Approved"?"Approve correction":"Deny request"}</button>)}</section>) : <Empty>No attendance corrections awaiting Squadron review.</Empty>;
 }
 function FlightReport({ state, save, disabled, previewId }) {
@@ -427,7 +435,7 @@ function FlightReport({ state, save, disabled, previewId }) {
       }, matches ? draft.id : undefined);
   }}>
     {draft && !savedHere && <div className="draft-banner">
-      <span title={savedEvent?.label}>Draft · {savedEvent?.label || "Unavailable event"}</span>
+      <span title={savedEvent?.label}>Draft for {savedEvent?.label || "an unavailable event"}</span>
       {savedEvent && <button type="button" aria-label="Resume draft" onClick={()=>{
         setType(savedEvent.eventType);choose(draft.eventId);
       }}>Resume</button>}
@@ -437,7 +445,7 @@ function FlightReport({ state, save, disabled, previewId }) {
     {event && !details && !error && <p role="status">Loading event roster…</p>}
     {error && <p role="alert">{error} <button type="button" onClick={()=>{setError("");retry(n=>n+1);}}>Retry</button></p>}
     {event && details && (cadets.length ? <>
-      <h2>{showAll ? "All active cadets" : type==="secondary"?"All Flights":type==="mando" && campus ? campus+" · All Flights" : flight+" Flight"}</h2>
+      <h2>{showAll ? "All active cadets" : type==="secondary"?"All Flights":type==="mando" && campus ? "All Flights at "+campus : flight+" Flight"}</h2>
       <Field label="Find a cadet"><input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></Field>
       {!groups.size && <Empty>No matching cadets.</Empty>}
       {Array.from(groups,([year,people])=><fieldset className="report-checklist" key={year}><legend style={cellStyle(yearColors(year))}>{year}</legend>{people.map(r=><label key={r.personId}>
@@ -484,10 +492,11 @@ function Flight({ state, save, disabled }) {
             }}
           >
             <strong>
-              {member ? <FlightContactName person={member} onSelect={setContact}>{a.person}</FlightContactName> : a.person} · {a.event}
+              {member ? <FlightContactName person={member} onSelect={setContact}>{a.person}</FlightContactName> : a.person}
             </strong>
+            <p>{a.event}</p>
             <p>{a.detail}</p>
-            {a.change ? <><p>Requested <span className="code-label" data-mark={a.change.code}>{a.change.code}</span></p>
+            {a.change ? <><p>Requested code: <span className="code-label" data-mark={a.change.code}>{a.change.code}</span></p>
               {member ? <div className="actions">
                 <button type="button" disabled={disabled} onClick={()=>save("reviewFlag",{parentId:a.actionId,decision:"Approved"})}>Approve correction</button>
                 <button type="button" disabled={disabled} onClick={()=>save("reviewFlag",{parentId:a.actionId,decision:"Denied"})}>Deny request</button>
@@ -512,7 +521,7 @@ function Flight({ state, save, disabled }) {
               setCorrection(null);refreshAttendance(n=>n+1);
             });
         }}>
-          <h2>{correction.member.lastName}, {correction.member.firstName} · {correction.event.label}</h2>
+          <h2>{correction.member.lastName}, {correction.member.firstName} for {correction.event.label}</h2>
           <AttendanceCorrectionFields label="Attendance code" codes={ATTENDANCE_CODES.filter(code=>code!==correction.member.code)}
             canClear={!!correction.member.code} singleLine/>
           <button className="primary" disabled={disabled}>Save correction</button>
@@ -713,7 +722,7 @@ export default function CadetWorkspace({ session, requireSignIn }) {
         birthdayCalendar={state.birthdayCalendar} birthdayFlights={state.birthdayFlights} birthdaySquadrons={state.birthdaySquadrons}/> : <p role="status">Loading Wing overview…</p>)}
       {page==="Leadership" && (state?.section==="leadership" ? <CadetDirectory rows={state.directory} contacts={state.leadership}/> : <p role="status">Loading Leadership…</p>)}
       {page==="Cadets" && (state?.section==="directory" ? <CadetDirectory rows={state.directory}/> : <p role="status">Loading Directory…</p>)}
-      {page==="Signature Block" && (state?.section==="signature" ? <SignatureBlock key={state.profile.personId} workspace={state}/>
+      {page==="Signature Block" && (state?.section==="signature" ? <SignatureBlock key={state.profile.personId} workspace={state} notify={setNotice}/>
         : <p role="status">Loading signature details…</p>)}
       {page==="Attendance reviews" && <AttendanceReviews state={state} save={save} disabled={disabled}/>}
       {page==="My attendance" && (state.section==="attendance" ? <PersonalAttendance state={state} flags={flags} save={save} disabled={disabled}/> : <p role="status">Loading attendance…</p>)}
@@ -748,7 +757,12 @@ export default function CadetWorkspace({ session, requireSignIn }) {
                     <td>
                       <Status>{r.status}</Status>
                     </td>
-                    <td className={r.decisionReason ? "personal-decision" : "empty-decision"}>{r.decisionReason || "—"}</td>
+                    <td className={r.decisionReason ? "personal-decision" : "empty-decision"}>
+                      {r.decisionReason ? <>
+                        <span className="personal-decision-label" aria-hidden="true">Decision reason</span>
+                        <span>{r.decisionReason}</span>
+                      </> : "—"}
+                    </td>
                   </tr>
                 ))}
               </Table>

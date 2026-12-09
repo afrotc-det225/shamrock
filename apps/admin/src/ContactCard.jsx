@@ -10,7 +10,10 @@ export default function ContactCard({contact, flight, dutyTitle, officeSymbol, o
     ["Office phone",contact.officePhone,"tel:"],["Office",contact.officeLocation],["Reports to",contact.reportsTo],
   ].filter(([,value])=>value);
   return <Drawer title={name(contact)} onClose={onClose}>
-      <div className="fields">{(contact.rank || contact.asYear) && <p>{[contact.rank,contact.asYear].filter(Boolean).join(" · ")}</p>}
+      <div className="fields">{(contact.rank || contact.asYear) && <p className="profile-details">
+        {contact.rank && <span>{contact.rank}</span>}
+        {contact.asYear && <span>{contact.asYear}</span>}
+      </p>}
         {!contact.email && !phone && !contact.officePhone && <p>No email or phone number on file.</p>}
         <dl className="org-contact">{contactFields.map(([label,value,protocol])=><div key={label}><dt>{label}</dt>
           <dd>{protocol ? <a href={protocol+value}>{value}</a> : value}</dd></div>)}</dl>

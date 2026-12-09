@@ -246,7 +246,7 @@ export default function LeadershipChart({roster,query="",onEdit,hosted}) {
   </section>
     {editing && <OrganizationEditor roster={roster} settings={settings} onClose={()=>setEditing(false)}
       onSave={result=>{setSettings(result);setEditing(false);}}/>}
-    {contact && <ContactCard contact={contact} dutyTitle={selectedJob?.title} officeSymbol={symbols.join(" · ") || (selectedJob ? "—" : "")} flight={roster.flights.find(f=>f.flightId===contact.flightId)?.label}
+    {contact && <ContactCard contact={contact} dutyTitle={selectedJob?.title} officeSymbol={symbols.join(", ") || (selectedJob ? "—" : "")} flight={roster.flights.find(f=>f.flightId===contact.flightId)?.label}
       onClose={()=>selectContact(null)} onEdit={onEdit}/>}
   </SelectContact.Provider>;
 }
