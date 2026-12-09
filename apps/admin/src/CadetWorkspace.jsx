@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useMemo, useId } from "react";
+import React, { useEffect, useLayoutEffect, useState, useRef, useMemo, useId } from "react";
 import { compareCadetsForDisplay } from "../../../packages/domain/src/cadet-display-order";
 import { api, logout, eventTypes } from "./api";
 import { Drawer, Empty, Field, Heading, Select, Status, Table } from "./components";
@@ -10,7 +10,7 @@ import WorkspaceShell from "./WorkspaceShell";
 import { ViewAsAccount } from "./ViewAs";
 import {schoolForEmail} from "../../../packages/domain/src/school-account";
 import {personalPages} from "./site-navigation";
-import { ChevronDown, ExternalLink, Plus, X } from "lucide-react";
+import { ChevronDown, ChevronRight, ExternalLink, Plus, X } from "lucide-react";
 import { attendanceMeanings } from "./AttendanceMatrix";
 import {loadReportDraft, restoreSelections, rosterSignature} from "./report-draft";
 import {Overview} from "./Secondary";
@@ -179,6 +179,87 @@ function EventPicker({events, label, choose, type, setType, eventId}) {
     </select></Field>}
   </>;
 }
+function ExcusalEventPicker({ id, label, groups, value, selected, onChoose, triggerRef }) {
+  const [step, setStep] = useState(null);
+  const picker = useRef(null);
+  const trigger = useRef(null);
+  const list = useRef(null);
+  const open = step !== null;
+  const group = groups.find(item => item.type === step);
+  const options = group ? group.events : groups;
+  const available = event => event.eventId === value?.eventId || !selected.has(event.eventId);
+
+  useLayoutEffect(() => {
+    if (step !== null) list.current.querySelector("button:not(:disabled)")?.focus();
+  }, [step]);
+
+  useEffect(() => {
+    if (!open) return;
+    function dismiss(event) {
+      if (!picker.current.contains(event.target)) setStep(null);
+    }
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [open]);
+
+  function close() {
+    setStep(null);
+    trigger.current.focus();
+  }
+
+  function handleKey(event) {
+    if (event.key === "Escape" && open) {
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    } else if (event.key === "ArrowDown" && !open) {
+      event.preventDefault();
+      setStep("");
+    } else if (open && ["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+      event.preventDefault();
+      const buttons = Array.from(list.current.querySelectorAll("button:not(:disabled)"));
+      if (!buttons.length) return;
+      const current = buttons.indexOf(document.activeElement);
+      const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1
+        : (current + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length;
+      buttons[next].focus();
+    }
+  }
+
+  return (
+    <div className="excusal-event-select" ref={picker} onKeyDown={handleKey}
+      onBlur={event => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setStep(null);
+      }}>
+      <button id={id} type="button" className="excusal-event-trigger" disabled={!groups.length}
+        aria-labelledby={`${id}-label ${id}-value`} aria-expanded={open} aria-controls={`${id}-options`}
+        ref={button => { trigger.current = button; triggerRef(button); }}
+        onClick={() => setStep(open ? null : "")}>
+        <span id={`${id}-value`}>{value?.label || (groups.length ? "Select an event" : "No events available")}</span>
+        <ChevronDown className="excusal-event-chevron" size={16} aria-hidden="true"/>
+      </button>
+      <div id={`${id}-options`} className="excusal-event-options" role="region"
+        aria-label={group ? `${group.label} events` : `${label} types`} hidden={!open} ref={list}>
+        {options.map(option => (
+          <button key={group ? option.eventId : option.type} type="button"
+            disabled={group ? !available(option) : !option.events.some(available)}
+            aria-current={group && option.eventId === value?.eventId ? "true" : undefined}
+            onClick={() => {
+              if (group) {
+                onChoose(option.eventId);
+                close();
+              } else {
+                setStep(option.type);
+              }
+            }}>
+            {option.label}
+            {!group && <ChevronRight size={16} aria-hidden="true"/>}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 function ExcusalSubmission({ events, save, disabled }) {
   const [rows, setRows] = useState([{ id: 0, eventId: "" }]);
   const fieldId = useId();
@@ -189,7 +270,8 @@ function ExcusalSubmission({ events, save, disabled }) {
     .map(([type, label]) => ({ type, label, events: events.filter(event => event.eventType === type) }))
     .filter(group => group.events.length);
   const selected = new Set(rows.map(row => row.eventId));
-  const canRemove = rows.length > 1;
+  const multiple = rows.length > 1;
+  const allSelected = rows.every(row => eventsById.has(row.eventId));
   const canAdd = rows.length < Math.min(events.length, 25);
 
   function addEvent() {
@@ -205,6 +287,7 @@ function ExcusalSubmission({ events, save, disabled }) {
 
   function submit(event) {
     event.preventDefault();
+    if (!allSelected) return;
     const form = new FormData(event.currentTarget);
     save("excusal", {
       events: rows.map(row => {
@@ -223,39 +306,23 @@ function ExcusalSubmission({ events, save, disabled }) {
         <fieldset disabled={disabled}>
           <div className="excusal-event-list">
             {rows.map((row, index) => {
-              const label = canRemove ? `Event ${index + 1}` : "Event";
+              const label = multiple ? `Event ${index + 1}` : "Event";
               const id = `${fieldId}-${row.id}`;
               return (
                 <div className="excusal-event-row" key={row.id}>
-                  <label htmlFor={id}>{label}</label>
+                  <label id={`${id}-label`} htmlFor={id}>{label}</label>
                   <div className="excusal-event-input">
-                    <div className="excusal-event-select">
-                      <select id={id} required value={eventsById.has(row.eventId) ? row.eventId : ""}
-                        ref={select => {
-                          if (select && focusRow.current === row.id) {
-                            select.focus();
-                            focusRow.current = null;
-                          }
-                        }}
-                        onChange={event => {
-                          const eventId = event.target.value;
-                          setRows(current => current.map(item => item.id === row.id ? { ...item, eventId } : item));
-                        }}>
-                        <option value="">{events.length ? "Select an event" : "No events available"}</option>
-                        {eventGroups.map(group => (
-                          <optgroup key={group.type} label={group.label}>
-                            {group.events.map(event => (
-                              <option key={event.eventId} value={event.eventId}
-                                disabled={event.eventId !== row.eventId && selected.has(event.eventId)}>
-                                {event.label}
-                              </option>
-                            ))}
-                          </optgroup>
-                        ))}
-                      </select>
-                      <ChevronDown className="excusal-event-chevron" size={16} aria-hidden="true"/>
-                    </div>
-                    {canRemove && (
+                    <ExcusalEventPicker id={id} label={label} groups={eventGroups}
+                      value={eventsById.get(row.eventId)} selected={selected}
+                      triggerRef={button => {
+                        if (button && focusRow.current === row.id) {
+                          button.focus();
+                          focusRow.current = null;
+                        }
+                      }}
+                      onChoose={eventId => setRows(current =>
+                        current.map(item => item.id === row.id ? { ...item, eventId } : item))}/>
+                    {index > 0 && (
                       <button type="button" className="remove-excusal-event" aria-label={`Remove event ${index + 1}`}
                         title={`Remove event ${index + 1}`} onClick={() => removeEvent(index)}>
                         <X size={18} aria-hidden="true"/>
@@ -280,7 +347,7 @@ function ExcusalSubmission({ events, save, disabled }) {
           <Field label="Reason">
             <textarea name="reason" required maxLength={500} />
           </Field>
-          <button className="primary" disabled={!events.length}>Submit</button>
+          <button className="primary" disabled={!allSelected}>Submit</button>
         </fieldset>
       </form>
     </section>

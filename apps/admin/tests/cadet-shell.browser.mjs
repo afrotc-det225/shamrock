@@ -206,12 +206,10 @@ try {
         const compose=page.locator(".cadet-compose");
         assert((await personal.boundingBox()).y < (await compose.boundingBox()).y);
         assert(await compose.getByRole("heading",{name:"Request an excusal"}).isVisible());
-        assert.equal(await compose.getByRole("button", {name:"Submit"}).isEnabled(), true);
+        assert(await compose.getByRole("button", {name:"Submit", exact:true}).isDisabled());
         if (role === "Cadet") {
-          const event = compose.getByLabel("Event", {exact:true});
+          const event = compose.getByRole("button", {name:/^Event Select an event$/});
           const add = compose.getByRole("button", {name:"Add event", exact:true});
-          assert.deepEqual(await event.locator("optgroup").evaluateAll(groups =>
-            groups.map(group => [group.label, group.children.length])), [["Mando PT", 1], ["LLAB", 2]]);
           const [eventBox, addBox, fieldBox, chevronBox] = await Promise.all([
             event.boundingBox(), add.boundingBox(),
             compose.locator(".excusal-event-input").boundingBox(),
@@ -222,29 +220,58 @@ try {
           assert(addBox.y > fieldBox.y && addBox.y + addBox.height < fieldBox.y + fieldBox.height);
           assert(chevronBox.x + chevronBox.width < addBox.x);
           assert.equal(addBox.height, 44);
-          await event.selectOption("lab");
           await event.focus();
+          await page.keyboard.press("ArrowDown");
+          const types = compose.getByRole("region", {name:"Event types", exact:true});
+          assert.deepEqual((await types.getByRole("button").allTextContents()).map(text => text.trim()), ["Mando PT", "LLAB"]);
+          await page.keyboard.press("ArrowDown");
+          await page.keyboard.press("Enter");
+          const llab = compose.getByRole("region", {name:"LLAB events", exact:true});
+          assert.deepEqual((await llab.getByRole("button").allTextContents()).map(text => text.trim()), ["TW-1 LLAB", "TW-2 LLAB"]);
+          assert.equal(await types.count(), 0);
+          if (process.env.SHAMROCK_SCREENSHOT_DIR) {
+            await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/my-excusals-picker-${width}.png`});
+          }
+          await page.keyboard.press("Enter");
+          const chosen = compose.getByRole("button", {name:"Event TW-1 LLAB", exact:true});
+          assert(await chosen.evaluate(button => button === document.activeElement));
+          await chosen.click();
+          await types.getByRole("button", {name:"Mando PT", exact:true}).click();
+          assert(await compose.getByRole("region", {name:"Mando PT events", exact:true}).isVisible());
+          await page.keyboard.press("Escape");
+          assert(await chosen.evaluate(button => button === document.activeElement));
+          await chosen.click();
+          assert(await types.isVisible());
+          await compose.getByRole("heading", {name:"Request an excusal"}).click();
+          assert.equal(await types.count(), 0);
+          await chosen.focus();
           await page.keyboard.press("Tab");
           assert(await add.evaluate(button => button === document.activeElement));
           await page.keyboard.press("Enter");
-          const second = compose.getByLabel("Event 2", {exact:true});
-          assert(await second.evaluate(select => select === document.activeElement));
+          const second = compose.getByRole("button", {name:/^Event 2 /});
+          assert(await second.evaluate(button => button === document.activeElement));
+          assert.equal(await compose.getByRole("button", {name:"Remove event 1", exact:true}).count(), 0);
           const remove = compose.getByRole("button", {name:"Remove event 2", exact:true});
           const [removeBox, nextAddBox] = await Promise.all([remove.boundingBox(), add.boundingBox()]);
           assert.equal(removeBox.y, nextAddBox.y);
           assert.equal(removeBox.height, 44);
           assert(removeBox.x + removeBox.width <= nextAddBox.x);
-          assert(await second.locator('option[value="lab"]').isDisabled());
-          await second.selectOption("pt");
+          await second.click();
+          const secondTypes = compose.getByRole("region", {name:"Event 2 types", exact:true});
+          await secondTypes.getByRole("button", {name:"LLAB", exact:true}).click();
+          assert(await llab.getByRole("button", {name:"TW-1 LLAB", exact:true}).isDisabled());
+          await llab.getByRole("button", {name:"TW-2 LLAB", exact:true}).click();
           await add.click();
-          await compose.getByLabel("Event 3", {exact:true}).selectOption("lab-next");
+          await compose.getByRole("button", {name:"Event 3 Select an event", exact:true}).click();
+          const thirdTypes = compose.getByRole("region", {name:"Event 3 types", exact:true});
+          assert(await thirdTypes.getByRole("button", {name:"LLAB", exact:true}).isDisabled());
+          await thirdTypes.getByRole("button", {name:"Mando PT", exact:true}).click();
+          await compose.getByRole("button", {name:"TW-1 Mando PT", exact:true}).click();
           assert.equal(await add.count(), 0);
-          await compose.getByRole("button", {name:"Remove event 1", exact:true}).click();
-          const first = compose.getByLabel("Event 1", {exact:true});
-          assert(await first.evaluate(select => select === document.activeElement));
-          assert.equal(await first.inputValue(), "pt");
-          assert.equal(await second.inputValue(), "lab-next");
-          assert(await second.locator('option[value="lab"]').isEnabled());
+          await remove.click();
+          assert(await compose.getByRole("button", {name:"Event 1 TW-1 LLAB", exact:true}).isVisible());
+          assert(await compose.getByRole("button", {name:"Event 2 TW-1 Mando PT", exact:true})
+            .evaluate(button => button === document.activeElement));
           await compose.getByLabel("Reason", {exact:true}).fill("Fixture conflict");
           if (process.env.SHAMROCK_SCREENSHOT_DIR) {
             await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/my-excusals-${width}.png`});
@@ -252,7 +279,7 @@ try {
           await compose.getByRole("button", {name:"Submit", exact:true}).click();
           await page.getByText("Saved.", {exact:true}).waitFor();
           assert.deepEqual(excusals, [{
-            events: [{eventId:"pt", version:3}, {eventId:"lab-next", version:4}],
+            events: [{eventId:"lab", version:2}, {eventId:"pt", version:3}],
             outcome:"E", reason:"Fixture conflict",
           }]);
         }
