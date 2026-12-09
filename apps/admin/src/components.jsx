@@ -80,6 +80,9 @@ export function Status({ children }) {
             "t",
             "retryable",
             "applying",
+            "save in progress",
+            "partly complete",
+            "needs retry",
             "needs review",
           ].includes(key)
         ? "pending"

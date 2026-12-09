@@ -270,6 +270,12 @@ The separate management workbook has one active tab for each operational squadro
 - Confirm denied pre-event requests show `D`, denied post-event absences show `U`, and approved medical requests show `MED`.
 - Confirm related audit rows are written.
 
+### System tools
+
+In the Wing administrator workspace, select **System tools**. **Check records** looks for missing cadet profiles, event details, event rosters, and Flights without a Squadron. Each finding shows a count and a link to the relevant workspace. **Edit organization** opens the Flight and Squadron editor, and **Open mail** shows the status of outgoing notices when your account has access.
+
+**Your change history** lists up to 100 recent changes you prepared for review in the web panel, newest first. Use it after editing a record to confirm the result. **Preview only** means you prepared the change. **Saved** means SHAMROCK applied it. If a save was interrupted, select **Retry save** to retry the original change. **Continue preparation** resumes a partially prepared semester. Select **Needs follow-up only** to find interrupted saves and changes that require a fresh review. If you see **Needs review**, reopen the affected record and prepare a fresh change.
+
 ### Wing admin Mail
 
 Open **Mail** in the Wing administrator workspace. Use **Find mail** to search

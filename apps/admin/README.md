@@ -63,9 +63,7 @@ establish hosted authentication, Google publication, or production readiness.
   the semester. **Check progress** shows the archive state; activation is available
   only after a verified archive. The local fixture has no Google archive consumer,
   so it intentionally stops at the archive gate. Never fabricate an archive receipt.
-- **System:** inspect saved changes. An interrupted request can retry its original
-  saved command without duplication. A conflict requires reloading the record and
-  reviewing a new change. A saved database change does not prove Google publication.
+- **System tools** provides an on-demand record check, access to the Flight and Squadron editor, and a shortcut to outgoing mail for authorized accounts. **Your change history** shows the changes you prepared in the web panel and whether they were saved. An interrupted save retries its original command. A conflict calls for a fresh review of the record. Verify Google publication separately when needed.
 - **Assistant:** optional procedure help. It can read a non-personal aggregate
   summary and allowlisted project procedures. It cannot change data, execute SQL,
   modify code, deploy, or repair bugs. Core administration works when it is disabled.
@@ -76,7 +74,7 @@ never guess a version, use zero, or increment it manually.
 
 ### Editor and preview loading
 
-Leadership editors open from the authorized Leadership list, including contact versions and office and cell phone fields. Cadet editing fetches the selected Directory record when needed. A single event edit loads only that event’s roster assignments. Bulk scheduling loads the current semester’s assignments. View as opens immediately and reuses the displayed Directory roster or fetches a compact name list. Selecting a person checks their current access. System counts the roster and event-editor requests separately from Record pages.
+Leadership editors open from the authorized Leadership list, including contact versions and office and cell phone fields. Cadet editing fetches the selected Directory record when needed. A single event edit loads only that event’s roster assignments. Bulk scheduling loads the current semester’s assignments. View as opens immediately and reuses the displayed Directory roster or fetches a compact name list. Selecting a person checks their current access.
 
 ## Hosted Assistant
 
@@ -242,8 +240,7 @@ cache or background prefetch was added.
 
 Hosted `/api/state` also defers saved-change receipts. It returns
 `receiptsDeferred:true` for the administrator's own full-access view and omits
-inline `history`; missing receipts never mean an empty change log. Overview,
-System and Semester load `GET /api/receipts` only while those screens are open,
+inline `history`. System tools and Semester planning load `GET /api/receipts` only while those screens are open,
 show loading/error/retry states, and refresh after the parent state reloads
 (including a saved apply). Leaving a screen cancels its receipt request. The
 local fixture still accepts its existing inline history.
@@ -375,7 +372,7 @@ Commissioning forecasts use the active AS400 cohort and compare archived AS-year
 
 Recognized standalone workflow or Wing summary questions reserve one slot. Other requests reserve three slots before routing through Decisions. The router receives bounded recent chat and the list of reviewed source areas. Focused patches use GPT-5.3-Codex with low reasoning (40,000 bytes and 2,200 output tokens). Architecture questions use GPT-5.4 with high reasoning (9,000 bytes and 2,000 output tokens), with excerpts from up to three reviewed files. Both modes share 200 slots per rolling 32 days, 32 submissions per rolling day, with immediate follow-ups allowed. Three five-cent slots reserve fifteen cents. The test button runs locally and spends no API credits. The model credential belongs to the credit sponsor. At handoff the successor can use the same authorized SHAMROCK account. Before retiring the sponsor credential, replace the staging secret with a restricted key with write access to Decisions and Responses from the successor's funded project, check current pricing, and verify the routing receipt on a fresh panel question. For immediate hosted test starts, renew the staging runner token before its GitHub expiration. Limit it to the staging runner repository with Actions read/write permission and update the STAGING_RUNNER_DISPATCH Worker secret. Scheduled pickup remains available during rotation.
 
-Wing Leadership and View as roster data share private server-side catalog entries across authorized Wing accounts at the same database bookmark. Individual Directory edits retrieve one cadet in the authorization transaction. Full snapshot consumers use the last returned person/event pair to continue attendance baseline pages, including explicitly selected semesters. Returned pages and manifests can be reused for the same signed request at the same bookmark. The System usage table measures this tab. Account-wide D1 totals also include native publication, imports and other clients.
+Wing Leadership and View as roster data share private server-side catalog entries across authorized Wing accounts at the same database bookmark. Individual Directory edits retrieve one cadet in the authorization transaction. Full snapshot consumers use the last returned person/event pair to continue attendance baseline pages, including explicitly selected semesters. Returned pages and manifests can be reused for the same signed request at the same bookmark. For a per-request read measurement, inspect the hosted API response header `X-Shamrock-D1-Rows-Read`. Account-wide D1 totals also include native publication, imports and other clients.
 
 Semester planning groups active cadets by current AS year. For Fall to Spring, AS100/150 default to AS100 and AS200/250 to AS200. For Spring to Fall those groups default to AS200 and AS300, and AS300 defaults to AS400. Active AS400s stay AS400 from Fall to Spring. From Spring to Fall their default outcome is Commissioned, retaining AS400 on their record. Use an individual exception for delayed commissioning or continued enrollment. Other AS years, AF Civ and unrecognized term directions initially retain their current classification. Review cohort destinations, then search for individual exceptions. Adding an exception holds the cadet's current AS year until a different one is chosen. Removing it restores the group rule. Flight and Flight Path status can also be changed individually. Only changed records enter the version-checked semester proposal. Operators review commissioning and Field Training outcomes before semester activation.
 

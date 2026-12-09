@@ -12,7 +12,8 @@ import Excusals from "./Excusals";
 import AttendancePage from "./AttendancePage";
 import Semester from "./Semester";
 import Mail from "./Mail";
-import { Overview, System } from "./Secondary";
+import { Overview } from "./Secondary";
+import SystemTools from "./SystemTools";
 import "@fontsource/libre-franklin/latin-400.css";
 import "@fontsource/libre-franklin/latin-500.css";
 import "@fontsource/libre-franklin/latin-600.css";
@@ -307,9 +308,10 @@ function App() {
     setNotice(saved.message);
     await reload(true);
   });
-  const apply = (id) =>
+  const apply = (entry, onConflict) =>
     run(async () => {
       try {
+        const {id} = entry;
         let result = await api(`/proposals/${id}/apply`, { approved: true, ...(preview?{viewEntry:preview.entryAuditId}:{}) });
         for (let step = 0; result.state === "continuing" && step < 40; step++) {
           setPreparingSemester(true);
@@ -317,12 +319,15 @@ function App() {
         }
         if (result.state==="permission-review") {
           setNotice("");
-          setProposal(current=>current?.id===id ? {...current,providerReview:result.command} : current);
+          setProposal({...entry, providerReview:result.command});
           return;
         }
         setNotice(result.message, result.state === "continuing" ? "info" : "success");
         setProposal(null);
         await reload(true);
+      } catch (error) {
+        if (error.status === 409 && onConflict) await onConflict();
+        throw error;
       } finally {
         setPreparingSemester(false);
       }
@@ -347,7 +352,8 @@ function App() {
     }
     // A tab switch can supersede an in-flight refresh.
     const needsRefresh = !data?.snapshot || pendingRead.current || pendingActions.current > 0;
-    if (needsRefresh && (!["History", "Assistant", "System", "Mail"].includes(value) || !data)) {
+    const needsSystemHistory = value === "System" && !data?.receiptsDeferred && !Array.isArray(data?.history);
+    if (needsRefresh && (!["History", "Assistant", "System", "Mail"].includes(value) || !data || needsSystemHistory)) {
       const next = {page:value};
       setDestination(next);
       setReadProgress(null);
@@ -545,7 +551,7 @@ function App() {
               <button
                 className="primary"
                 disabled={busy}
-                onClick={() => apply(proposal.id)}
+                onClick={() => apply(proposal)}
               >
                 {busy ? preparingSemester ? "Preparing semester…" : "Saving…" : proposal.providerReview ? "Check activation" : "Apply change"}
               </button>
@@ -599,7 +605,9 @@ function App() {
                 {page === "Mail" && !preview && !mailAvailable &&
                   <><h1 className="page-title">Mail</h1><p>Mail is available to Wing administrators.</p></>}
                 {!preview && !scoped && page === "System" && (
-                  <System {...common} retry={apply} />
+                  <SystemTools {...common} navigate={navigate} mailAvailable={mailAvailable}
+                    manageOrganization={data.meta.hosted && access?.capabilities.canViewAs === true}
+                    retry={apply} />
                 )}{" "}
                 {!preview && !scoped && data?.meta.assistantAvailable && page === "Assistant" && (
                   <Suspense fallback={<PageSkeleton page="Assistant"/>}><Assistant meta={data.meta} /></Suspense>

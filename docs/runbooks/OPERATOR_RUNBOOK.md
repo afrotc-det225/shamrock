@@ -6,7 +6,13 @@ This runbook describes how operators and developers deploy, operate, repair, and
 - Scope: operational procedures and safety checks.
 - Non-goal: implementation details.
 
-For production operations, use the [D1 and original Google files runbook](D1_PRODUCTION_CUTOVER.md). The procedures below describe the legacy installation retained for recovery. Coordinate a writer handoff before restoring legacy triggers or running legacy repair commands.
+For production operations, use the [D1 and original Google files runbook](D1_PRODUCTION_CUTOVER.md). The numbered sections below describe the legacy installation retained for recovery. Coordinate a writer handoff before restoring legacy triggers or running legacy repair commands.
+
+## Validate the web System tools tab
+
+1. In your own Wing administrator workspace, open **System tools** and select **Check records**. Verify that a completed check shows its findings and follow-up links or confirms that it found no issues.
+2. Open **Edit organization** and verify the Flight and Squadron editor opens. Use **Open mail** to inspect outgoing notices. Availability follows the account’s access.
+3. After a reviewed web edit, find it in **Your change history** by its target and preparation time. Confirm **Saved** for a successful change. Use **Retry save** only for an interrupted change, or **Continue preparation** for a partially prepared semester.
 
 ## 1. Roles
 - End users: interact via frontend sheets and forms; no direct table editing.
