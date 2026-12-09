@@ -346,8 +346,11 @@ try {
         assert.equal(await page.getByLabel("Entire Flight accounted for").count(),0);
         await page.getByRole("button",{name:"Show all cadets"}).click();
         await page.getByRole("heading",{name:"All active cadets"}).waitFor();
-        assert(await page.getByRole("checkbox",{name:"Outside, Cadet Bravo",exact:true}).isDisabled());
-        await page.getByRole("checkbox",{name:"Cross-Flight, Cadet Bravo",exact:true}).check();
+        const outside=page.locator(".report-checklist label").filter({hasText:"Outside, Cadet"});
+        const crossFlight=page.locator(".report-checklist label").filter({hasText:"Cross-Flight, Cadet"});
+        for(const row of [outside,crossFlight]) assert.deepEqual(await row.locator("small").allTextContents(),["Bravo"]);
+        assert(await outside.getByRole("checkbox").isDisabled());
+        await crossFlight.getByRole("checkbox").check();
         await page.getByRole("button",{name:"Show default roster"}).click();
         await page.getByText("Clear the extra selections before switching back.").waitFor();
         assert.equal(await page.locator(".report-checklist input:checked").count(),4);
