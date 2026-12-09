@@ -578,7 +578,7 @@ test('a verified Secondary Form can report present cadets across Flights within 
   await f.db.batch([
     f.db.prepare("INSERT INTO terms VALUES('active-term','Active Term',1,1)"),
     f.db.prepare("INSERT INTO event_details VALUES('event-one',1,'active-term','secondary',15,1,'Secondary','All Cadets','active',NULL,NULL,'','','2026-01-01','representative','2026-01-01')"),
-    ...[['person-a','alpha'],['person-c','bravo']].map(([id,flight])=>
+    ...[['person-a','alpha'],['person-b','alpha'],['person-c','bravo']].map(([id,flight])=>
       f.db.prepare("INSERT INTO directory_profiles VALUES(?,1,?,'Example','Cadet','AS200','','','','','','','','','','','','',NULL,'Active','','2026-01-01')").bind(id,flight)),
   ]);
   const report=command('attendance.report',{
@@ -596,6 +596,19 @@ test('a verified Secondary Form can report present cadets across Flights within 
   assert.equal(accepted.status,200,JSON.stringify(accepted.body));
   assert.equal((await f.send(report)).status,200);
   assert.equal(await f.count('attendance_observations'),1);
+  await f.db.prepare("UPDATE event_details SET event_type='llab'").run();
+  const ownFlight={...report,commandId:'own-flight-llab',source:{...report.source,submissionId:'child.'+'e'.repeat(64),revision:Date.now()+1},
+    payload:{...report.payload,reportId:'own-flight-llab',unitId:'alpha',coveredPersonIds:['person-b'],presentPersonIds:['person-b']}};
+  const llab=await f.send(ownFlight);
+  assert.equal(llab.status,200,JSON.stringify(llab.body));
+  await f.db.prepare("UPDATE event_details SET event_type='mando'").run();
+  const crosstown={...report,commandId:'crosstown-mando',source:{...report.source,submissionId:'child.'+'d'.repeat(64),revision:Date.now()+1},
+    payload:{...report.payload,reportId:'crosstown-mando'}};
+  assert.equal((await f.send(crosstown)).status,403);
+  await f.db.prepare("UPDATE directory_profiles SET university='Trine' WHERE person_id IN ('person-a','person-c')").run();
+  const mando=await f.send(crosstown);
+  assert.equal(mando.status,200,JSON.stringify(mando.body));
+  await f.db.prepare("UPDATE event_details SET event_type='secondary'").run();
   await f.db.prepare("UPDATE directory_profiles SET flight_path_status='Dropped' WHERE person_id='person-a'").run();
   assert.equal((await f.send(report)).status,403);
 });

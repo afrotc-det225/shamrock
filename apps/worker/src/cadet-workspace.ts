@@ -81,10 +81,10 @@ const reportMembers = (showAll:boolean, reporterByPrincipal = false) => `FROM di
   AND (NOT EXISTS(SELECT 1 FROM event_roster_versions v WHERE v.event_id=d.event_id AND v.version=d.version)
     OR ${capturedReportMember})`;
 
-export function secondaryFormReportPermission(principalId:string, eventId:string, flightId:string, presentPersonIds:string[]) {
+export function managedFormReportPermission(principalId:string, eventId:string, flightId:string, presentPersonIds:string[]) {
   return {
     sql: `(SELECT COUNT(*) ${reportMembers(false, true)}
-      AND d.event_type='secondary' AND m.unit_id=?
+      AND m.unit_id=?
       AND m.person_id IN (SELECT value FROM json_each(?)))=?`,
     values:[principalId,eventId,flightId,JSON.stringify(presentPersonIds),presentPersonIds.length],
   };
