@@ -13,6 +13,10 @@
 .command-office strong,.office-focus {display:block;font-size:.9rem;line-height:1.2;font-weight:700;color:var(--navy)}
 .command-primary,.command-deputy,.command-team {padding:.45rem .32rem}
 .command-primary > .office-symbol {display:block;margin-bottom:.24rem}
+.command-office:is([data-office="detachment"],[data-office="cadre-operations"]) .office-symbol {
+  line-height:1rem;
+  margin-bottom:4px;
+}
 .org-canvas .command-occupant {display:block;border:0;background:transparent;color:inherit;padding:.15rem .2rem;margin-inline:auto;min-height:0;max-width:100%;white-space:normal;text-align:inherit;font-family:inherit;font-weight:500;margin-top:.25rem;font-size:.82rem;line-height:1.32}
 .command-occupant > span {white-space:normal;color:#4b5f70}
 .command-occupant:hover,.command-occupant:focus-visible {text-decoration:underline;text-underline-offset:.16em}
@@ -71,10 +75,6 @@
 .focused-cadre {max-width:calc(2 * var(--office-width));margin-inline:auto}
 .flight-members {border-top:1px solid #ccd7df;padding:.2rem .4rem}
 .flight-members summary {padding:.3rem 0;font-size:.8rem}
-.org-contact {display:grid;gap:.75rem;margin:.8rem 0}
-.org-contact dt {font-size:.8rem;font-weight:600;color:#526479}
-.org-contact dd {margin:.15rem 0 0;overflow-wrap:anywhere}
-.org-contact a {color:var(--navy);text-underline-offset:.15em}
 @container (width > 42rem) {
   .org-canvas > .org-fork[data-tier="1"] {max-width:var(--ideal-fork-width);margin-inline:auto}
   .org-canvas .org-fork[data-tier="1"] {display:grid;grid-template-columns:var(--branches)}

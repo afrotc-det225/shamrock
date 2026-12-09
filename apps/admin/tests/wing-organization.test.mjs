@@ -13,6 +13,10 @@ test("chart uses the reference hierarchy with current occupants and catalog flig
   const {wing:root,root:detachment}=buildWingOrganization(roster);
   assert.equal(detachment.assigned[0].contactId,"office");
   assert.equal(detachment.children[0].title,"Operations Officer");
+  assert.equal(detachment.code,"AFROTC NER Det 225/CC");
+  assert.equal(detachment.children[0].code,"AFROTC NER Det 225/DO");
+  assert.equal(wingJobs(detachment).find(job=>job.id==="cadre-operations").code,"AFROTC NER Det 225/DO");
+  assert.equal(filterWingOrganization(detachment,"225/do").children[0].id,"cadre-operations");
   assert.equal(detachment.children[0].children[0],root);
   assert.deepEqual(root.assigned.map(p=>p.personId),["one"]);
   assert.deepEqual(root.children.map(n=>n.id),["gmc","mss","evaluations","operations","plans"]);
