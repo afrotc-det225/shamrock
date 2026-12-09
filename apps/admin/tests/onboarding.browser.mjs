@@ -63,6 +63,18 @@ try {
       assert(note.x >= anchor.x + anchor.width || anchor.x >= note.x + note.width ||
         note.y >= anchor.y + anchor.height || anchor.y >= note.y + note.height, "coach mark clears the highlighted control");
     };
+    const checkHeader = async (title, progress) => {
+      const header = guide.locator(".guide-header");
+      const [titleBox, progressBox, closeBox] = await Promise.all([
+        header.getByRole("heading", {name:title, exact:true}).boundingBox(),
+        header.getByText(progress, {exact:true}).boundingBox(),
+        header.getByRole("button", {name:"Close guide"}).boundingBox(),
+      ]);
+      assert(titleBox.x + titleBox.width <= progressBox.x && progressBox.x + progressBox.width <= closeBox.x,
+        "title, progress, and close share one row without overlap");
+      assert(Math.abs(titleBox.y + titleBox.height / 2 - (closeBox.y + closeBox.height / 2)) < 1);
+      if (width === 390) assert(closeBox.width >= 44 && closeBox.height >= 44, "phone close button has a 44px touch target");
+    };
     const followNavigation = async name => {
       if (width === 390) {
         await heading("Open Menu").waitFor();
@@ -74,8 +86,11 @@ try {
       await marked(link);
       assert.equal(await button("Close guide").evaluate(el => getComputedStyle(el).color),
         "rgb(12, 35, 64)", "the callout keeps its own button colors inside the phone menu");
-      if (width === 390 && name === "My excusals" && process.env.SHAMROCK_SCREENSHOT_DIR)
-        await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/shamrock-coach-mark-menu.png`,animations:"disabled"});
+      if (name === "My excusals") {
+        await checkHeader("Select My excusals", "3 of 5");
+        if (width === 390 && process.env.SHAMROCK_SCREENSHOT_DIR)
+          await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/shamrock-compact-menu.png`,animations:"disabled"});
+      }
       await link.click();
       await heading(name).first().waitFor();
     };
@@ -102,8 +117,10 @@ try {
     await button("Next").click();
     await heading("Request a correction").waitFor();
     await marked(attendanceMark);
+    await checkHeader("Request a correction", "2 of 5");
+    assert.equal(await guide.getByRole("button").count(), 3);
     if (process.env.SHAMROCK_SCREENSHOT_DIR)
-      await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/shamrock-coach-mark-${width}.png`,animations:"disabled"});
+      await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/shamrock-compact-guide-${width}.png`,animations:"disabled"});
     assert.deepEqual(await attendanceMark.boundingBox(), normalMark, "advancing a guide keeps the actual control in place");
 
     await attendanceMark.click();
@@ -144,8 +161,8 @@ try {
 
     for (const [role, title, lesson, destination] of [
       ["crosstown", "Crosstown attendance", "Check your school", "My profile"],
-      ["flight", "Flight Commander and Deputy Flight Commander", "Follow your Flight’s attendance", "My Flight"],
-      ["squadron", "Squadron Commander", "Decide attendance corrections", "Attendance corrections"],
+      ["flight", "Flight Commander and Deputy Flight Commander", "Check Flight attendance", "My Flight"],
+      ["squadron", "Squadron Commander", "Review corrections", "Attendance corrections"],
       ["administrator", "SHAMROCK administration", "Check Wing activity", null],
     ]) {
       persona = role;

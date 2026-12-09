@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from "react";
-import {X} from "lucide-react";
+import {ChevronLeft,X} from "lucide-react";
 import CoachMark from "./CoachMark";
 import {pageLabel} from "./site-navigation";
 import "./getting-started.css";
@@ -79,25 +79,27 @@ export default function GettingStarted({account, tours, open, onOpen, onClose, p
   // A user who opens the phone menu during a lesson can still use it normally.
   if (menuHost && !travel) return null;
 
+  const title = welcome ? "Getting started with SHAMROCK" : openMenu ? "Open Menu"
+    : travel ? `Select ${pageLabel(step.page)}` : step?.title ?? "Getting started";
   return <CoachMark root={root} host={menuHost} selector={selector} stepKey={`${active}/${index}/${page}`} scrollTarget={!!step}>
-    <button className="guide-close icon" type="button" aria-label="Close guide" onClick={close}><X size={18}/></button>
+    <div className="guide-header">
+      <h2 id="getting-started-title" tabIndex={open ? -1 : undefined} ref={heading}>{title}</h2>
+      {step && <span className="guide-progress">{index + 1} of {tour.steps.length}</span>}
+      <button className="guide-close" type="button" aria-label="Close guide" onClick={close}><X size={17} aria-hidden="true"/></button>
+    </div>
     {welcome ? <>
-      <h2 id="getting-started-title">Getting started with SHAMROCK</h2>
-      <p id="getting-started-instruction">Follow the controls you’ll use in this workspace.</p>
+      <p id="getting-started-instruction">Learn where to find the controls you’ll use most.</p>
       <div className="guide-actions">
-        <button className="primary" onClick={() => start(next)}>{progress[next.id] ? "Resume guide" : "Start guide"}</button>
         <button className="guide-secondary" onClick={close}>Do this later</button>
+        <button className="primary" onClick={() => start(next)}>{progress[next.id] ? "Resume guide" : "Start guide"}</button>
       </div>
     </> : step ? <>
-      <p className="guide-status">{tour.title} · {index + 1} of {tour.steps.length}</p>
-      <h2 id="getting-started-title" tabIndex={-1} ref={heading}>
-        {openMenu ? "Open Menu" : travel ? `Select ${pageLabel(step.page)}` : step.title}
-      </h2>
       <p id="getting-started-instruction">{openMenu ? `Find ${pageLabel(step.page)} in the navigation menu.`
         : travel ? `Open the highlighted page to continue.` : step.instruction}</p>
-      <div className="guide-actions">
-        <button className="guide-secondary" onClick={() => setActive(null)}>All guides</button>
-        {index > 0 && <button onClick={() => goToStep(index - 1)}>Back</button>}
+      {(!travel || index > 0) && <div className="guide-actions">
+        {index > 0 && <button className="guide-secondary guide-back" onClick={() => goToStep(index - 1)}>
+          <ChevronLeft size={16} aria-hidden="true"/>Back
+        </button>}
         {!travel && (index < tour.steps.length - 1
           ? <button className="primary" onClick={() => goToStep(index + 1)}>Next</button>
           : <button className="primary" onClick={() => {
@@ -105,16 +107,18 @@ export default function GettingStarted({account, tours, open, onOpen, onClose, p
             setActive(null);
             onClose();
           }}>Finish guide</button>)}
-      </div>
+      </div>}
     </> : <>
-      <h2 id="getting-started-title" tabIndex={-1} ref={heading}>Getting started</h2>
-      <p id="getting-started-instruction">{next ? "Your assigned guides are available here anytime." : "You’ve completed all guides for this workspace."}</p>
+      <p id="getting-started-instruction">{next ? "Choose a guide." : "You’ve completed all guides for this workspace."}</p>
       <ul className="guide-list">
-        {tours.map(item => <li key={item.id}>
-          <span>{item.title}<small>{progress[item.id]?.complete ? "Complete" : "Required"}</small></span>
-          <button aria-label={`${progress[item.id]?.complete ? "Replay" : progress[item.id] ? "Resume" : "Start"} ${item.title}`}
-            onClick={() => start(item)}>{progress[item.id]?.complete ? "Replay" : progress[item.id] ? "Resume" : "Start"}</button>
-        </li>)}
+        {tours.map(item => {
+          const status = progress[item.id];
+          const action = status?.complete ? "Replay" : status ? "Resume" : "Start";
+          return <li key={item.id}>
+            <span>{item.title}<small>{status?.complete ? "Complete" : "Required"}</small></span>
+            <button aria-label={`${action} ${item.title}`} onClick={() => start(item)}>{action}</button>
+          </li>;
+        })}
       </ul>
     </>}
   </CoachMark>;

@@ -5,35 +5,35 @@ const tour = (id, title, steps) => ({id, title, steps});
 const step = (page, target, title, instruction) => ({page, target, title, instruction});
 
 const cadet = tour("cadet", "Cadet essentials", [
-  step("My attendance", "attendance-credit", "Check your attendance", "Overall and LLAB show your attendance credit. Find an event below to see its recorded mark."),
-  step("My attendance", "attendance-mark", "Request a correction", "Select an event’s mark to open the correction form. Choose the requested code and enter a reason. You can close the form to practice without sending a request."),
-  step("My excusals", "excusal-event", "Request an excusal", "Choose an event type and event, then enter the requested outcome and your reason. Previous requests and decisions are above this form."),
-  step("My profile", "contact-email", "Update your profile", "Contact email is the address other cadets see in the Directory. Update your profile here and use Save changes when you’re ready."),
-  step("Submit attendance", "report-event", "Report who was present", "Choose an event type and event. Check the cadets who were present and select Submit attendance. Unchecked names keep their existing marks. Use Save for later to keep a draft in this browser."),
+  step("My attendance", "attendance-credit", "Check your attendance", "Check your Overall and LLAB percentages. Each event below shows its recorded mark."),
+  step("My attendance", "attendance-mark", "Request a correction", "Select a mark, choose the requested code, and enter a reason. You can close the form before sending."),
+  step("My excusals", "excusal-event", "Request an excusal", "Choose an event, then enter the outcome and reason. Check previous requests and decisions above."),
+  step("My profile", "contact-email", "Update your profile", "Other cadets see your Contact email in the Directory. Select Save changes after editing."),
+  step("Submit attendance", "report-event", "Report who was present", "Choose the event and check who was present. Unchecked marks stay as recorded. Use Save for later to keep a draft in this browser."),
 ]);
 
 const crosstown = tour("crosstown", "Crosstown attendance", [
-  step("My profile", "university", "Check your school", "Check that University shows your school. Use Contact email to share the address you check most often in the Cadet directory."),
-  step("Submit attendance", "report-event", "Find the right PT roster", "For Mando PT, Trine and Valparaiso each report their own school across Flights. Saint Mary’s and Holy Cross report with their Flights. Secondary PT can include eligible cadets across Flights. Check the event and roster before reporting."),
+  step("My profile", "university", "Check your school", "Verify your University. Your Contact email is the address cadets see in the Directory."),
+  step("Submit attendance", "report-event", "Find the right PT roster", "For Mando PT, Trine and Valparaiso each use their school roster. Saint Mary’s and Holy Cross use their Flight roster. Secondary PT can span Flights."),
 ]);
 
 const flight = tour("flight", "Flight Commander and Deputy Flight Commander", [
-  step("My Flight", "flight-event", "Follow your Flight’s attendance", "Open the Flight roster for the current or next scheduled event. Choose a different event from the event selector, or use Follow current event to switch back."),
-  step("My Flight", "flight-flags", "Review attendance flags", "Look below the roster for Flagged attendance. Resolve requests assigned to Flight review. Requests for a specific code go to the Squadron Commander for a decision."),
-  step("Excusals", "excusal-search", "Check the status of Flight excusals", "Use the Excusal queue to check the requests and decisions visible to your Flight. The Squadron Commander handles decisions."),
+  step("My Flight", "flight-event", "Check Flight attendance", "See the roster for the current or next event. To check another event, use the selector. Choose Follow current event to return."),
+  step("My Flight", "flight-flags", "Review attendance flags", "Review Flight flags below the roster. The Squadron Commander decides requests for a specific attendance code."),
+  step("Excusals", "excusal-search", "Check Flight excusals", "Search the queue for your Flight’s requests. The Squadron Commander makes the decisions."),
 ]);
 
 const squadron = tour("squadron", "Squadron Commander", [
-  step("Attendance reviews", "correction-detail", "Decide attendance corrections", "Use Attendance corrections to review the event, requested code, and cadet’s reason. Approve or deny the request. Approval updates the attendance record."),
-  step("Excusals", "excusal-search", "Decide excusal requests", "Open the Excusal queue and start with Needs a decision. Check the cadet, event, and reason before choosing a decision and confirming it."),
+  step("Attendance reviews", "correction-detail", "Review corrections", "Check the event, requested code, and reason. Approve or deny the request. Approval updates the attendance record."),
+  step("Excusals", "excusal-search", "Decide excusal requests", "Start with Needs a decision. Check the cadet, event, and reason before you confirm a decision."),
 ]);
 
 const administrator = tour("administrator", "SHAMROCK administration", [
-  step("Overview", "wing-roster", "Check Wing activity", "Wing overview summarizes Wing attendance, roster counts, and birthdays. Open Attendance records when you need to inspect individual marks or choose a past semester."),
-  step("Events", "change-schedule", "Manage the event schedule", "Use Events to add an event or open Change schedule. Check the semester, training week, and affected events before approving a schedule change."),
-  step("Cadets", "cadet-search", "Manage cadet records", "Search or filter the Cadet directory. Select a field or use the pencil to open the cadet’s profile. Review the selected record before saving."),
-  step("Excusals", "excusal-search", "Find pending excusals", "Open the Excusal queue to find pending requests. Use the Squadron and Flight filters when available. Decision buttons appear where your account has permission."),
-  step("System", "check-catalog", "Find system and semester tools", "Use Check catalog to look for configuration problems and Change history to find receipts. Open Semester planning for the next semester and review the proposed changes before applying them."),
+  step("Overview", "wing-roster", "Check Wing activity", "See Wing attendance, roster counts, and birthdays. Use Attendance records for individual marks and past semesters."),
+  step("Events", "change-schedule", "Manage the event schedule", "Use Change schedule to adjust events. Check the semester, training week, and affected events before approving."),
+  step("Cadets", "cadet-search", "Manage cadet records", "Find a cadet by search or filter. Select a field or the pencil to edit the profile."),
+  step("Excusals", "excusal-search", "Find pending excusals", "Search pending requests or filter by Squadron or Flight. Decision buttons appear where you have permission."),
+  step("System", "check-catalog", "Find system tools", "Check catalog finds configuration problems. Change history shows receipts. Use Semester planning to review and apply changes for the next semester."),
 ]);
 
 export function cadetTours(state) {
