@@ -73,6 +73,7 @@ summary:focus-visible {
   min-height: 100vh;
 }
 .sidebar {
+  --sidebar-header-gap: 1.25rem;
   width: var(--sidebar-width);
   background: var(--navy);
   color: #f5f8fc;
@@ -93,6 +94,9 @@ summary:focus-visible {
   font-weight: 750;
   font-size: 23px;
   letter-spacing: 0.3px;
+}
+.sidebar > .brand {
+  margin-bottom: var(--sidebar-header-gap);
 }
 .brand svg {
   color: #54994f;
@@ -1462,6 +1466,15 @@ h1.page-title {position:absolute;width:1px;height:1px;margin:0;padding:0;overflo
 .personal-excusals td:nth-child(3),.personal-excusals td:nth-child(5) {white-space:pre-wrap;overflow-wrap:anywhere}
 .cadet-requests {display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-items:start}
 .cadet-requests .form-section {min-width:0;margin:0}
+.cadet-requests .form-section:has(> .queue-empty) {padding-bottom:1rem}
+.cadet-requests .cadet-compose h3 {margin-top:0}
+.queue-empty {
+  margin: 0;
+  padding: .85rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: #f5f8fb;
+}
 .cadet-requests .cadet-form {margin-bottom:0}
 .cadet-compose {margin-bottom:1.5rem}
 .cadet-form,
@@ -1709,7 +1722,7 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
     border-bottom:2px solid var(--gold);pointer-events:none;
   }
   .mobile-menu-screen {height:100dvh;min-height:0}
-  .mobile-menu .menu-links {flex:1;min-height:0;overflow:auto;gap:1rem;padding:0 .75rem max(1rem,env(safe-area-inset-bottom))}
+  .mobile-menu .menu-links {flex:1;min-height:0;overflow:auto;gap:1rem;padding:var(--sidebar-header-gap) .75rem max(1rem,env(safe-area-inset-bottom))}
   .mobile-menu nav {gap:0;padding:0;overflow:visible}
   .mobile-menu nav a,.mobile-menu .sidebar-bottom :is(a,button) {min-height:44px;width:100%;padding:.65rem .75rem;font-size:.94rem}
   .mobile-menu nav a svg {width:19px}
