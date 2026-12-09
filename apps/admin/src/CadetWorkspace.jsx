@@ -463,7 +463,7 @@ function Flight({ state, save, disabled }) {
   const flight=state.flights.find(f=>f.flightId===state.profile.flightId)?.label;
   return (<>
       <FlightAttendance onSelect={setContact} onCorrect={state.flightCommander ? setCorrection : undefined}
-        disabled={disabled} attendanceRevision={attendanceRevision}/>
+        correction={correction} disabled={disabled} attendanceRevision={attendanceRevision}/>
       <section className="flight-flags"><h2>Flagged attendance</h2>
       {!state.actions.some(a=>a.kind==="flag" && a.flightId===state.profile.flightId && !a.resolution) && <Empty>No open Flight flags.</Empty>}
       {state.actions

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api, displayDate, name } from "./api";
-import { Empty, Table } from "./components";
+import { Empty } from "./components";
 import { attendanceMeanings } from "./AttendanceMatrix";
 import { compareCadetsForDisplay } from "../../../packages/domain/src/cadet-display-order";
 
@@ -9,7 +9,7 @@ export function FlightContactName({person, onSelect, children}) {
     onClick={()=>onSelect(person)}>{children}</button>;
 }
 
-export function FlightAttendance({onSelect, onCorrect, disabled, attendanceRevision}) {
+export function FlightAttendance({onSelect, onCorrect, correction, disabled, attendanceRevision}) {
   const [board, setBoard] = useState(null),
     [error, setError] = useState(""),
     [selected, select] = useState(""),
@@ -79,24 +79,28 @@ export function FlightAttendance({onSelect, onCorrect, disabled, attendanceRevis
             </time>
           </p>
           {board.members.length ? (
-            <Table headers={["Cadet", "Attendance"]}>
-              {[...board.members].sort(compareCadetsForDisplay).map((m) => (
-                <tr key={m.personId}>
-                  <td>
-                    <FlightContactName person={m} onSelect={onSelect}>{m.lastName}, {m.firstName}</FlightContactName>
+            <table className="personal-events" aria-label="Flight attendance">
+              <thead><tr><th scope="col">Cadet</th><th scope="col">Attendance</th></tr></thead>
+              <tbody>{[...board.members].sort(compareCadetsForDisplay).map(member => {
+                const {personId,code,eventVersion,baseVersion,needsReview}=member;
+                const event=board.flightEvent;
+                const meaning=attendanceMeanings[code] || "Unmarked";
+                const mark=<><span>{code && <strong>{code} </strong>}{meaning}</span>
+                  {needsReview && <small>Needs review</small>}</>;
+                const canCorrect=onCorrect && Number.isSafeInteger(eventVersion) && Number.isSafeInteger(baseVersion);
+                return <tr key={personId}>
+                  <th scope="row">
+                    <FlightContactName person={member} onSelect={onSelect}>{member.lastName}, {member.firstName}</FlightContactName>
+                  </th>
+                  <td className="personal-mark" data-mark={code || ""}>
+                    {canCorrect ? <button type="button" className="flight-mark" data-event={event.eventId} disabled={disabled}
+                      aria-pressed={correction?.event.eventId===event.eventId && correction?.member.personId===personId}
+                      aria-label={[name(member),code,meaning].filter(Boolean).join(" · ")+", correct attendance"}
+                      onClick={()=>onCorrect({member,event})}>{mark}</button> : <div className="flight-mark">{mark}</div>}
                   </td>
-                  <td>
-                    {onCorrect && Number.isSafeInteger(m.eventVersion) && Number.isSafeInteger(m.baseVersion) ?
-                      <button type="button" className="flight-mark code-label" data-mark={m.code || ""} disabled={disabled}
-                        aria-label={name(m)+" · "+(attendanceMeanings[m.code] || "Unmarked")+", correct attendance"}
-                        onClick={()=>onCorrect({member:m,event:board.flightEvent})}>
-                        {m.code && <strong>{m.code} </strong>}{attendanceMeanings[m.code] || "Unmarked"}
-                      </button> : <span className="flight-mark code-label" data-mark={m.code || ""}>{attendanceMeanings[m.code] || "Unmarked"}</span>}
-                    {m.needsReview && <small className="flight-review">Needs review</small>}
-                  </td>
-                </tr>
-              ))}
-            </Table>
+                </tr>;
+              })}</tbody>
+            </table>
           ) : (
             <Empty>No eligible Flight members for this event.</Empty>
           )}

@@ -1894,10 +1894,9 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .field-resource svg {flex:none}
 .profile-actions {display:flex;gap:.5rem;align-items:center}
 .member-name {overflow-wrap:anywhere}
-.flight-roll .flight-mark {border-radius:3px;padding:.16rem .45rem}
-.flight-roll button.flight-mark {min-height:2rem}
-.flight-roll button.flight-mark:hover:not(:disabled) {text-decoration:underline}
-.flight-review {display:inline-block;margin-inline-start:.45rem}
+.flight-roll .flight-mark {display:block;text-align:center;padding:.6rem .75rem;white-space:normal}
+.flight-roll .flight-mark small {color:inherit}
+.flight-roll .flight-contact-name {white-space:normal;overflow-wrap:anywhere}
 @media(max-width:640px) {
   .profile-form .cadet-fields {grid-template-columns:minmax(0,1fr)}
 }
