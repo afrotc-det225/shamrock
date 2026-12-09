@@ -42,6 +42,7 @@ export interface Env {
   GENERATION: string;
   BRIDGE_KEY_ID: string;
   BRIDGE_SECRET: string;
+  BRIDGE_NEXT_SECRET?: string;
   OWNER_MAIL_REHEARSAL_ENABLED?: string;
   OWNER_MAIL_REHEARSAL_EMAIL?: string;
   OWNER_MAIL_REHEARSAL_PRINCIPAL?: string;
@@ -99,10 +100,16 @@ async function authenticate(request: Request, env: Env, body: string): Promise<v
   }
   const url = new URL(request.url);
   const canonical = `${request.method}\n${url.pathname}${url.search}\n${timestamp}\n${await digest(body)}`;
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.BRIDGE_SECRET),
-    { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  const encoder = new TextEncoder();
+  const message = encoder.encode(canonical);
   const signatureBytes = Uint8Array.from(signature.match(/../g)!, x => parseInt(x, 16));
-  if (!await crypto.subtle.verify('HMAC', key, signatureBytes, new TextEncoder().encode(canonical))) {
+  const verify = async (secret: string) => {
+    const key = await crypto.subtle.importKey('raw', encoder.encode(secret),
+      { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+    return crypto.subtle.verify('HMAC', key, signatureBytes, message);
+  };
+  if (!await verify(env.BRIDGE_SECRET) &&
+      !(env.ENVIRONMENT === 'production' && env.BRIDGE_NEXT_SECRET && await verify(env.BRIDGE_NEXT_SECRET))) {
     throw new HttpError(401, 'UNAUTHENTICATED', 'Valid adapter authentication is required.');
   }
 }
