@@ -119,6 +119,7 @@ try {
       if (width === 390) await page.keyboard.press("Escape");
       if(role==="Cadet"){
         await page.context().grantPermissions(["clipboard-read","clipboard-write"]);
+        await page.clock.setFixedTime(new Date("2026-09-18T03:30:00Z"));
         await openNavigation(page);
         await nav.getByRole("link",{name:"Signature Block",exact:true}).click();
         await heading("Signature Block").waitFor();
@@ -127,8 +128,15 @@ try {
         assert.equal(await page.getByLabel("Last name",{exact:true}).inputValue(),"Cadet");
         const phone=page.getByLabel("Phone number",{exact:true});
         assert.equal(await phone.inputValue(),"+1 (202) 555-0100");
-        assert.equal(await page.getByRole("button",{name:"Copy Email",exact:true}).isDisabled(),true);
-        await page.getByLabel("Middle name or initial",{exact:true}).fill("Quinn");
+        const middle = page.getByLabel("Middle name or initial",{exact:true});
+        assert.equal(await middle.inputValue(),"");
+        assert.equal(await page.getByRole("button",{name:"Copy Email",exact:true}).isEnabled(),true);
+        assert.equal(await page.getByRole("checkbox",{name:/middle name/i}).count(),0);
+        assert.equal(await page.getByLabel("Paper date",{exact:true}).count(),0);
+        assert.equal(await page.getByLabel("Typist’s initials",{exact:true}).count(),0);
+        await page.getByRole("button",{name:"Copy Air Force Papers",exact:true}).click();
+        assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),"C/Capt Cadet/225 CW/XX/202-555-0100/sc/17 Sep 26");
+        await middle.fill("Quinn");
         await phone.fill("");
         await phone.pressSequentially("12025550100");
         assert.equal(await phone.inputValue(),"+1 (202) 555-0100");
@@ -153,14 +161,15 @@ try {
         await toast.getByRole("button",{name:"Dismiss notification"}).click();
         assert(Math.abs(await cardPosition()-beforeCopy)<1,"Dismissing copy feedback keeps the cards in place");
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-        await page.getByLabel("Paper date",{exact:true}).fill("2026-09-17");
         await page.getByRole("button",{name:"Copy Air Force Papers",exact:true}).click();
         assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),"C/Capt Cadet/225 CW/XX/202-555-0100/sqc/17 Sep 26");
         await toast.getByRole("button",{name:"Dismiss notification"}).click();
-        await page.getByLabel("Typist’s initials",{exact:true}).fill("R. T.");
+        await page.clock.setFixedTime(new Date("2026-09-18T04:30:00Z"));
         await page.getByRole("button",{name:"Copy Air Force Papers",exact:true}).click();
-        assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),"C/Capt Cadet/225 CW/XX/202-555-0100/rt/17 Sep 26");
+        assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),"C/Capt Cadet/225 CW/XX/202-555-0100/sqc/18 Sep 26");
+        await page.getByRole("region",{name:"Air Force Papers",exact:true}).getByText(/18 Sep 26$/).waitFor();
         await toast.getByRole("button",{name:"Dismiss notification"}).click();
+        await page.clock.setFixedTime(new Date());
         if (process.env.SHAMROCK_SCREENSHOT_DIR) {
           await page.evaluate(()=>document.querySelector(".workspace").scrollTo(0,0));
           await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/signature-${width}.png`});
