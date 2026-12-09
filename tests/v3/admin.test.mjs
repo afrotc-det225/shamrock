@@ -1,3 +1,5 @@
+import {reconciliationEffectCountsSql,reconciliationPairsFrom,reconciliationTargetsSql} from '../../scripts/lib/attendance-reconciliation.mjs';
+import {attendancePairRevision} from '../../.build/v3/apps/worker/src/corrections.js';
 import {splitMigrationSql} from '../../scripts/lib/v3-migrations.mjs';
 import assert from 'node:assert/strict';
 import {createHash,createHmac} from 'node:crypto';
@@ -84,6 +86,34 @@ test('roster pages stream the current-version index without rescanning the full 
     actual.push(...page.rows);offset=page.nextOffset;
   }while(offset!==null);
   assert.deepEqual(actual,expected);assert.equal(actual.length,808);
+});
+
+test('attendance reconciliation seeks only reviewed pairs and counts each matching effect once', async t=>{
+  const f=await fixture(t);
+  assert.equal((await f.send(command())).status,200);
+  const event=command('event.upsert');
+  event.payload.eligiblePersonIds=['person-a'];
+  assert.equal((await f.send(event)).status,200);
+  const person=await f.db.prepare("SELECT display_name FROM people WHERE person_id='person-a'").first();
+  const target=await f.db.prepare(reconciliationTargetsSql(attendancePairRevision)).bind(JSON.stringify([
+    {name:person.display_name,event:event.payload.label},
+    {name:person.display_name,event:'Missing Event'},
+  ])).all();
+  assert.deepEqual(target.results.map(({personId,eventId,eventVersion,baseVersion})=>({personId,eventId,eventVersion,baseVersion})),
+    [{personId:'person-a',eventId:'event-one',eventVersion:1,baseVersion:0}]);
+
+  await f.db.batch([
+    f.db.prepare("INSERT INTO legacy_import_runs VALUES('run',?,?,?,'fixture','staging',1,'complete',1,1,1,1,1,'{}','2026-01-01','2026-01-01')").bind(...Array(3).fill('a'.repeat(64))),
+    f.db.prepare("INSERT INTO legacy_source_occurrences VALUES('run','row',?,'matrix','evidence-only','{}','[]',NULL,'[]')").bind('a'.repeat(64)),
+    f.db.prepare("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<1000) INSERT INTO people SELECT printf('reconciliation-%04d',i),'Out of scope' FROM n"),
+    f.db.prepare("INSERT INTO legacy_attendance_baselines SELECT person_id,person_id,'event-one',NULL,'run','row',7 FROM people"),
+  ]);
+  const scope=JSON.stringify([...target.results,...target.results,{personId:'missing',eventId:'event-one'}]);
+  const baselines=await f.db.prepare(`SELECT f.person_id ${reconciliationPairsFrom('legacy_attendance_baselines')}`).bind(scope).all();
+  assert.deepEqual(baselines.results,[{person_id:'person-a'}]);
+  assert(baselines.meta.rows_read<25,`Pair lookup read ${baselines.meta.rows_read} rows`);
+  const effects=await f.db.prepare(reconciliationEffectCountsSql).bind(JSON.stringify([event.commandId,event.commandId])).all();
+  assert.deepEqual(effects.results,[{state:'pending',n:1}]);
 });
 
 // Contract tests cover unsafe or unsupported identity changes before any SQL runs.

@@ -377,6 +377,12 @@ input[type="checkbox"] {
   margin: 0 24px;
   padding: 22px 0;
 }
+.org-contact {display:grid;gap:.75rem;margin:.8rem 0}
+.org-contact dt {font-size:.8rem;font-weight:600;color:#526479}
+.org-contact dd {margin:.15rem 0 0;overflow-wrap:anywhere}
+.org-contact a {color:var(--navy);text-underline-offset:.15em}
+.contact-card .org-contact {margin:0}
+.contact-card-note {margin:.85rem 0 0;color:#526479;font-size:.85rem}
 .drawer footer {
   padding: 18px 24px 26px;
   border-top: 2px solid var(--gold);
@@ -1465,6 +1471,52 @@ h1.page-title {position:absolute;width:1px;height:1px;margin:0;padding:0;overflo
 .cadet-form fieldset {min-width:0;border:0;padding:0;display:grid;gap:.75rem}
 .cadet-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr));gap:.8rem}
 .cadet-form button {justify-self:start;margin:.5rem .5rem 0 0}
+.excusal-event-list {display:grid;gap:.75rem}
+.excusal-event-row {display:grid;gap:7px;min-width:0}
+.excusal-event-row > label {font-size:13px;font-weight:650;color:#263344}
+.excusal-event-input {
+  display:flex;
+  align-items:center;
+  min-width:0;
+  border:1px solid #b5bfca;
+  border-radius:5px;
+  background:white;
+}
+.excusal-event-input:focus-within {border-color:#658cbf}
+.excusal-event-select {position:relative;flex:1;min-width:0}
+.excusal-event-select select {
+  appearance:none;
+  display:block;
+  min-height:44px;
+  border:0;
+  background:transparent;
+  padding:9px 2.3rem 9px .85rem;
+  text-overflow:ellipsis;
+}
+.excusal-event-chevron {
+  position:absolute;
+  top:50%;
+  right:.75rem;
+  transform:translateY(-50%);
+  pointer-events:none;
+  color:#42556a;
+}
+.cadet-form .excusal-event-input > button {
+  flex:none;
+  width:44px;
+  height:44px;
+  margin:0;
+  padding:0;
+  border:0;
+  background:transparent;
+  color:#42556a;
+}
+.cadet-form .excusal-event-input :focus-visible {outline-offset:-3px}
+.cadet-form .excusal-event-input > button:first-of-type {border-left:1px solid var(--border);border-radius:0}
+.cadet-form .excusal-event-input > button svg {width:30px;height:30px;padding:6px;border-radius:6px}
+.cadet-form .excusal-event-input > .add-excusal-event svg {background:#edf4f8;color:var(--navy)}
+.cadet-form .excusal-event-input > button:enabled:is(:hover,:focus-visible) svg {background:#e3ebf2}
+.cadet-form .excusal-event-input > button:enabled:active svg {background:#d4e1ec}
 
 .page-transfer {
   position: fixed;

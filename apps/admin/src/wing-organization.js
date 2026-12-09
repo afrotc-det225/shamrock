@@ -6,6 +6,16 @@ export const normalizePositionTitle = value => String(value ?? "").toLowerCase()
 
 const normalize = normalizePositionTitle;
 
+// Match the detachment's published duty titles and common roster variants.
+const cadreOfficeSuffixes = new Map([
+  ["recruiting and education officer", "REO"],
+  ["officer accessions instructor", "OAI"],
+  ["ncoic admin management", "AM"],
+  ["ncoic administrative management", "AM"],
+  ["staff assistant aerospace studies", "SA"],
+  ["staff assistant", "SA"],
+]);
+
 function offices(roster) {
   function flightOffice(f,sq) {
     const letter={alpha:"A",bravo:"B",charlie:"C",delta:"D",echo:"E",foxtrot:"F"}[normalize(f.label)];
@@ -79,8 +89,8 @@ function splitTitles(title, roles) {
 
 export function buildWingOrganization(roster, positions = []) {
   const wing=offices(roster);
-  const ops=office("cadre-operations","Operations Officer",["Operations Officer","Ops Officer","Detachment Operations Officer"],"",{children:[wing]});
-  const root=office("detachment","Detachment Commander",["Commander","Detachment Commander"],"",{children:[ops]});
+  const ops=office("cadre-operations","Operations Officer",["Operations Officer","Ops Officer","Detachment Operations Officer"],"AFROTC NER Det 225/DO",{children:[wing]});
+  const root=office("detachment","Detachment Commander",["Commander","Detachment Commander"],"AFROTC NER Det 225/CC",{children:[ops]});
   const nodes=new Map();
   function index(node) {
     nodes.set(node.id,node);
@@ -189,7 +199,11 @@ export function buildWingOrganization(roster, positions = []) {
   const staffOffices=new Map();
   for(const person of staff) {
     const title=person.role || "Cadre contact", id=normalize(title);
-    if(!staffOffices.has(id)) staffOffices.set(id,{id:"cadre/"+id,title,assigned:[],team:[],children:[]});
+    if(!staffOffices.has(id)) {
+      const suffix=title.split(";").map(role=>cadreOfficeSuffixes.get(normalize(role))).find(Boolean);
+      const code=suffix ? "AFROTC NER Det 225/"+suffix : "";
+      staffOffices.set(id,{id:"cadre/"+id,title,code,assigned:[],team:[],children:[]});
+    }
     const node=staffOffices.get(id);
     node.assigned.push(person);
     officesByTitle.set(id,node);

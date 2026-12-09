@@ -343,9 +343,23 @@ test('panel correction commits and replays exactly, rejects changed payload and 
 
 test('panel scope is checked inside the mutation when a Flight assignment changes after preflight but broad core authority survives', async t => {
     const f = await fixture(t), command = f.command('flight', 'racing-panel-correct', 'attendance.correct', correctionPayload());
-    let batches = 0, queries = 0;
-    const DB = { prepare: sql => { queries++; return f.db.prepare(sql); }, batch: async statements => { if (++batches === 3) await transferFlightCommander(f); return f.db.batch(statements); } };
+    let queries = 0, writing = false, transferred = false;
+    const DB = {
+        prepare: sql => {
+            queries++;
+            if (sql.startsWith('INSERT INTO command_assertions')) writing = true;
+            return f.db.prepare(sql);
+        },
+        batch: async statements => {
+            if (writing && !transferred) {
+                await transferFlightCommander(f);
+                transferred = true;
+            }
+            return f.db.batch(statements);
+        },
+    };
     const result = await f.send(command, '/v1/admin/panel/commands', DB);
+    assert.equal(transferred, true);
     assert.equal(result.status, 409, JSON.stringify(result)); assert.equal(result.body.error.code, 'CORRECTION_CONFLICT');
     assert.equal((await f.db.prepare("SELECT COUNT(*) AS n FROM command_registry WHERE command_id='racing-panel-correct'").first()).n, 0);
     assert.equal((await f.db.prepare("SELECT COUNT(*) AS n FROM role_admin_grants WHERE principal_id='flight' AND capability='attendance.correct' AND scope_kind='wing'").first()).n, 1);

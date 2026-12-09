@@ -587,12 +587,12 @@ const worker = {
       if (url.pathname === '/v1/admin/panel/commands' && !url.search) {
         if (input && typeof input === 'object' && 'operation' in input && input.operation === 'attendance.correct') {
           const command = parseAttendanceCorrection(input), { personId, eventId } = command.payload;
-          const check = await preparePanelAuthorization(env, { environment: command.environment, generation: command.generation, principalId: command.actor.principalId, operation: command.operation, target: { personId, eventId } });
+          const check = await preparePanelAuthorization(env, { environment: command.environment, generation: command.generation, principalId: command.actor.principalId, operation: command.operation, target: { personId, eventId } }, { correctionCommit: true });
           return json(await acceptAttendanceCorrection(env, command, check.guard));
         }
         const command = parseCommand(input);
         if (command.operation !== 'excusal.decide') throw new HttpError(400, 'INVALID_PANEL_OPERATION', 'Use a supported panel operation.');
-        const check = await preparePanelAuthorization(env, { environment: command.environment, generation: command.generation, principalId: command.actor.principalId, operation: command.operation, target: { requestId: command.payload.requestId } }, command.source.kind === 'web');
+        const check = await preparePanelAuthorization(env, { environment: command.environment, generation: command.generation, principalId: command.actor.principalId, operation: command.operation, target: { requestId: command.payload.requestId } }, { allowWingDecision: command.source.kind === 'web' });
         const receipt = await acceptCommand(env, command, check.guard), result = receipt.result as ExcusalRequest;
         // A scoped decision receipt must not reveal the saved native source or other actors.
         return json({ ...receipt, result: { requestId: result.requestId, version: result.version, status: result.status, decision: result.decision } });

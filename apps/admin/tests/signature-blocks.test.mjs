@@ -7,12 +7,12 @@ const sample={firstName:"Sample",middleName:"Quinn",lastName:"Cadet",rank:"C/Cap
 const blocks=(values, now = new Date("2026-12-09T15:00:00Z")) =>
   Object.fromEntries(signatureBlocks({...sample,...values}, now).map(block=>[block.id,block]));
 
-test("signature blocks apply the detachment's handwritten and electronic formats",()=>{
+test("signature blocks apply the detachment's electronic formats",()=>{
   const {email,sss,memo,mfr,from,paper}=blocks();
   assert.equal(email.text,"//SIGNED//\nSAMPLE Q. CADET, C/Capt, AFROTC\nTraining Officer\n225th AFROTC Cadet Wing\nComm. 202-555-0100");
   assert.equal(sss.text,email.text+"\ncadet@example.invalid");
-  assert.equal(memo.text,"SAMPLE Q. CADET, C/Capt, AFROTC\nTraining Officer");
-  assert.equal(mfr.text,"SAMPLE Q. CADET\n225 CW/XX");
+  assert.equal(memo.text,"//SIGNED//\nSAMPLE Q. CADET, C/Capt, AFROTC\nTraining Officer");
+  assert.equal(mfr.text,"//SIGNED//\nSAMPLE Q. CADET\n225 CW/XX");
   assert.equal(from.text,"225 CW/XX\n225th AFROTC Cadet Wing\n211 Pasquerilla Center\nNotre Dame, IN 46556-5672");
   assert.equal(paper.text,"C/Capt Cadet/225 CW/XX/202-555-0100/sqc/09 Dec 26");
   for (const value of [email,sss,memo,mfr,from,paper]) assert.deepEqual(value.missing,[]);
@@ -22,7 +22,7 @@ test("phones and email are required only for the formats that use them",()=>{
   const {email,sss,memo,mfr}=blocks({phoneType:"dsn",phone:"5550100",dutyTitle:"",email:""});
   assert.match(email.text,/\nDSN 555-0100$/);
   assert.deepEqual(sss.missing,["email address"]);
-  assert.equal(memo.text,"SAMPLE Q. CADET, C/Capt, AFROTC");
+  assert.equal(memo.text,"//SIGNED//\nSAMPLE Q. CADET, C/Capt, AFROTC");
   assert.deepEqual(mfr.missing,[]);
   assert.deepEqual(blocks({phone:"5550100"}).email.missing,["a 10-digit commercial number"]);
   assert.deepEqual(blocks({officeSymbol:""}).mfr.missing,["office symbol"]);
@@ -64,6 +64,6 @@ test("middle names become initials when entered and can be left blank",()=>{
   assert.match(blocks({middleName:"Quinn R."}).email.text,/SAMPLE Q\. R\. CADET/);
   const without=blocks({middleName:""});
   assert.deepEqual(without.memo.missing,[]);
-  assert.equal(without.memo.text,"SAMPLE CADET, C/Capt, AFROTC\nTraining Officer");
+  assert.equal(without.memo.text,"//SIGNED//\nSAMPLE CADET, C/Capt, AFROTC\nTraining Officer");
   assert.match(without.paper.text,/\/sc\/09 Dec 26$/);
 });

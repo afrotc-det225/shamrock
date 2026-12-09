@@ -87,24 +87,23 @@ export function signatureBlocks(fields, now = new Date()) {
   const paperPhone=fields.phoneType==="dsn" && fullPhone ? "DSN "+fullPhone : fullPhone;
   const identification=[[rank,name.last].filter(Boolean).join(" "),office,paperPhone,name.initials,paperDate(now)].filter(Boolean).join("/");
   const rankedName=[name.full,rank,"AFROTC"].filter(Boolean).join(", ");
-  const memo=[rankedName,title].filter(Boolean);
-  const electronic=["//SIGNED//",...memo,wingName,phoneLine].filter(Boolean);
+  const memo=["//SIGNED//",rankedName,title].filter(Boolean);
+  const electronic=[...memo,wingName,phoneLine].filter(Boolean);
   const identity=[...name.missing,!rank && "cadet rank"];
   const contact=[...identity,!phone && (fields.phoneType==="dsn" ? "a 7- or 10-digit DSN number" : "a 10-digit commercial number")];
-  const output=(id,label,lines,missing,help)=>({
-    id,label,help,missing:missing.filter(Boolean),text:lines.join("\n"),
+  const output=(id,label,lines,missing)=>({
+    id,label,missing:missing.filter(Boolean),text:lines.join("\n"),
   });
   return [
     output("email","Email",electronic,contact),
     output("sss","Staff summary sheet",[...electronic,email].filter(Boolean),
       [...contact,!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && "email address"]),
-    output("memo","Memorandum",memo,identity,"Leave four lines below the last line of the memorandum for a handwritten signature."),
-    output("mfr","Memorandum for record",[name.full,office].filter(Boolean),[...name.missing,!office && "office symbol"],
-      "Leave four lines below the last line of the memorandum for a handwritten signature."),
+    output("memo","Memorandum",memo,identity),
+    output("mfr","Memorandum for record",["//SIGNED//",name.full,office].filter(Boolean),[...name.missing,!office && "office symbol"]),
     output("from","Memorandum FROM block",[office,wingName,"211 Pasquerilla Center","Notre Dame, IN 46556-5672"].filter(Boolean),
       [!office && "office symbol"]),
     output("paper","Air Force Papers",[identification],
       [...identity,!office && "office symbol",
-        !paperPhone && (fields.phoneType==="dsn" ? "a full 10-digit DSN number" : "a 10-digit commercial number")],"Identification line"),
+        !paperPhone && (fields.phoneType==="dsn" ? "a full 10-digit DSN number" : "a 10-digit commercial number")]),
   ];
 }

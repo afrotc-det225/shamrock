@@ -221,12 +221,13 @@ function scopeRevision(principal: string): CommandScopeGuard {
 }
 
 /** Targeted preview and an internal atomic commit/replay guard. No state is changed or grant inferred. */
-export async function preparePanelAuthorization(env: Env, input: unknown, allowWingDecision = true): Promise<{ authorization: PanelAuthorization; guard: CommandScopeGuard }> {
+export async function preparePanelAuthorization(env: Env, input: unknown, { allowWingDecision = true, correctionCommit = false } = {}): Promise<{ authorization: PanelAuthorization; guard: CommandScopeGuard }> {
     if (!input || typeof input !== 'object' || Array.isArray(input)) return fail(400, 'INVALID_PANEL_REQUEST');
     const req = input as Row, target = req.target as Row;
     if (Object.keys(req).sort().join(',') !== 'environment,generation,operation,principalId,target' || !identifier(req.principalId)
         || !['excusal.decide', 'attendance.correct'].includes(String(req.operation)) || !target || typeof target !== 'object' || Array.isArray(target)) return fail(400, 'INVALID_PANEL_REQUEST');
     const decision = req.operation === 'excusal.decide';
+    const commit = !decision && correctionCommit;
     if (Object.keys(target).sort().join(',') !== (decision ? 'requestId' : 'eventId,personId') || Object.values(target).some(v => !identifier(v))) return fail(400, 'INVALID_PANEL_REQUEST');
     if (req.environment !== env.ENVIRONMENT || req.generation !== Number(env.GENERATION)) return fail(409, 'WRONG_GENERATION');
     const principal = String(req.principalId), source = scopeRevision(principal);
@@ -259,14 +260,25 @@ export async function preparePanelAuthorization(env: Env, input: unknown, allowW
             AND p.flight_id IN(SELECT value FROM json_each(?)) AND m.flight_id IN(SELECT value FROM json_each(?))
             AND p.flight_path_status NOT IN('Inactive','Commissioned','Dropped')
             AND EXISTS(SELECT 1 FROM memberships current_member WHERE current_member.person_id=p.person_id AND current_member.unit_id=p.flight_id AND current_member.active=1)))`;
-        select = `d.version AS expectedEventVersion,m.flight_id AS flightId,(${pairRevisionSql}) AS expectedBaseVersion`;
+        select = 'd.version AS expectedEventVersion,m.flight_id AS flightId';
+        if (!commit) {
+            select += `,(${pairRevisionSql}) AS expectedBaseVersion`;
+            selectValues = [String(target.eventId), String(target.personId)];
+        }
         const flights = JSON.stringify(access.capabilities.attendanceCorrectionFlightIds);
         targetValues = [String(target.eventId), String(target.personId), principal, full, flights, flights];
-        selectValues = [String(target.eventId), String(target.personId)];
     }
-    const rows = await env.DB.batch<Row>([env.DB.prepare(source.sql).bind(...source.values), env.DB.prepare(`SELECT ${select} ${from}`).bind(...selectValues, ...targetValues)]);
-    if (rows[0].results[0]?.revision !== sourceValue) return fail(409, 'SNAPSHOT_CHANGED');
-    const current = rows[1].results[0];
+    const targetStatement = env.DB.prepare(`SELECT ${select} ${from}`).bind(...selectValues, ...targetValues);
+    // The correction write and receipt replay both fence the source revision.
+    // The write also checks the cell version; a standalone preview must read it here.
+    let current: Row | null;
+    if (commit) {
+        current = await targetStatement.first<Row>();
+    } else {
+        const rows = await env.DB.batch<Row>([env.DB.prepare(source.sql).bind(...source.values), targetStatement]);
+        if (rows[0].results[0]?.revision !== sourceValue) return fail(409, 'SNAPSHOT_CHANGED');
+        current = rows[1].results[0] ?? null;
+    }
     if (!current && decision)
         throw new HttpError(403, 'EXCUSAL_DECISION_NOT_AUTHORIZED', 'Your account cannot decide this excusal. The Squadron Commander or an authorized reviewer can help.');
     if (!current) return fail(403, 'NOT_AUTHORIZED');

@@ -13,6 +13,10 @@ test("chart uses the reference hierarchy with current occupants and catalog flig
   const {wing:root,root:detachment}=buildWingOrganization(roster);
   assert.equal(detachment.assigned[0].contactId,"office");
   assert.equal(detachment.children[0].title,"Operations Officer");
+  assert.equal(detachment.code,"AFROTC NER Det 225/CC");
+  assert.equal(detachment.children[0].code,"AFROTC NER Det 225/DO");
+  assert.equal(wingJobs(detachment).find(job=>job.id==="cadre-operations").code,"AFROTC NER Det 225/DO");
+  assert.equal(filterWingOrganization(detachment,"225/do").children[0].id,"cadre-operations");
   assert.equal(detachment.children[0].children[0],root);
   assert.deepEqual(root.assigned.map(p=>p.personId),["one"]);
   assert.deepEqual(root.children.map(n=>n.id),["gmc","mss","evaluations","operations","plans"]);
@@ -46,6 +50,19 @@ test("cadre supervisors can be populated after their staff, and vacancies retain
   assert.equal(ops.children.find(n=>n.title==="Recruiting").children[0].assigned[0].role,"Instructor");
   const circular=buildWingOrganization({...roster,leadership:[cadre("Office A","Office B"),cadre("Office B","Office A")]});
   assert.equal(circular.root.children.length,3);
+});
+
+test("staff office symbols follow the current duty title",()=>{
+  const titles=["Recruiting & Education Officer","Officer Accessions Instructor; AS300 Instructor",
+    "NCOIC, Admin Management","Staff Assistant, Aerospace Studies","Instructor"];
+  const roster={people:[],flights:[],squadrons:[],
+    leadership:titles.map((role,i)=>({role,contactId:"staff-"+i,reportsTo:"Commander"}))};
+  const {root}=buildWingOrganization(roster);
+  const jobs=wingJobs(root);
+  const codes=titles.map(title=>jobs.find(job=>job.title===title));
+  assert.deepEqual(codes.map(job=>job.code),
+    ["AFROTC NER Det 225/REO","AFROTC NER Det 225/OAI","AFROTC NER Det 225/AM","AFROTC NER Det 225/SA",""]);
+  assert.deepEqual(filterWingOrganization(root,"225/oai").children.map(node=>node.title),[titles[1]]);
 });
 
 test("linked cadets use Directory contact details even when an old appointment disagrees",()=>{
