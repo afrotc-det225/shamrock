@@ -642,7 +642,7 @@ test('campus enrollment, personal excusal, Flight review and duties use the veri
     assert.equal((await route()).status,403);
 });
 
-test('cadet cell requests preserve the mark until their Squadron Commander approves an exact version',async t=>{
+test('Flight leaders can review requested corrections only for eligible cadets in their Flight',async t=>{
   const f=await fixture(t);
   await f.db.batch([f.db.prepare("INSERT INTO adapter_sources VALUES('test','admin-staging-web',1)"),
     f.db.prepare("UPDATE permission_policy_control SET config_json=?").bind(JSON.stringify({operationalSquadronIds:['blue','gold']}))]);
@@ -663,17 +663,25 @@ test('cadet cell requests preserve the mark until their Squadron Commander appro
   assert.equal(await seesFlag('flight'),true);
   assert.equal(await seesFlag('gold'),false);
   const review=action('reviewFlag',{parentId:submit.body.commandId,decision:'Approved'});
-  for(const who of ['gold','cadet','flight'])assert.equal((await call(who,review)).status,403);
+  for(const who of ['gold','cadet','other'])assert.equal((await call(who,review)).status,403);
   const second=await call('cadet',{...flag,id:crypto.randomUUID()});
-  const ok=await call('blue',review);assert.equal(ok.status,200,JSON.stringify(ok));
-  assert.equal((await call('blue',review)).status,200);assert.equal((await cell()).code,'P');
+  const ok=await call('flight',review);assert.equal(ok.status,200,JSON.stringify(ok));
+  assert.equal((await call('flight',review)).status,200);assert.equal((await cell()).code,'P');
   assert.equal((await board()).body.members.find(r=>r.personId==='cadet').code,'P');
   await f.db.prepare("UPDATE event_details SET end_at=? WHERE event_id='event'").bind(near(-1)).run();
   assert.equal((await board()).body.flightEvent,null);
   await f.db.prepare("UPDATE event_details SET start_at=?,end_at=? WHERE event_id='event'").bind(near(5),near(20)).run();
   const upcoming=(await board()).body;assert.equal(upcoming.flightEvent.eventId,'event');assert.equal(upcoming.refreshAt,upcoming.flightEvent.startAt);
 
-  assert.equal((await call('blue',action('reviewFlag',{parentId:second.body.commandId,decision:'Approved'}))).status,409);
+  assert.equal((await call('flight',action('reviewFlag',{parentId:second.body.commandId,decision:'Approved'}))).status,409);
+  const current=await cell();
+  const transferred=await call('cadet',action('flag',{...flag.fields,baseVersion:current.baseVersion,code:'T'}));
+  assert.equal(transferred.status,200,JSON.stringify(transferred));
+  await f.db.batch([
+    f.db.prepare("UPDATE directory_profiles SET flight_id='bravo',version=version+1 WHERE person_id='cadet'"),
+    f.db.prepare("UPDATE memberships SET unit_id='bravo' WHERE person_id='cadet'"),
+  ]);
+  assert.equal((await call('flight',action('reviewFlag',{parentId:transferred.body.commandId,decision:'Denied'}))).status,409);
   assert.equal((await call('blue',action('reviewFlag',{parentId:second.body.commandId,decision:'Denied'}))).status,200);
   assert.equal((await cell()).code,'P');
 });

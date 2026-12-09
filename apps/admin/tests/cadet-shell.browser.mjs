@@ -70,7 +70,10 @@ try {
             {personId:"senior",rank:"C/Capt",firstName:"Senior",lastName:"Sample",asYear:"AS400",flight:"Delta",squadron:"Gold",afsc:"17S",flightPathStatus:"Ready 4/4"}],attendance:section==="attendance"?[{eventId:"llab",label:"TW-1 LLAB",eventType:"llab",version:1,baseVersion:0,code:"A"},{eventId:"lab2",label:"TW-2 LLAB",eventType:"llab",version:2,baseVersion:0,code:"A"}]:[],
           linked: true, writable: true, readOnly:false, registration: role === "Registration",
           profile: role === "Registration" ? null : {personId:"one", email:role==="Cadet"?"cadet@example.invalid":"cadet@"+"nd.edu", firstName:"Sample", lastName:"Cadet", flightId:"alpha",afsc:"13N – Nuclear and Missile Operations ".repeat(6).trim(),photoLink:"https://drive.google.com/file/d/fictional-photo/view"},
-          flights: [{ flightId:"alpha", label:"Alpha" }], events: [], actions: role==="Flight" && !section ? [{actionId:"flag-example",kind:"flag",personId:"member",person:"Test Cadet",flightId:"alpha",event:"Fictional event",detail:"Check attendance"}] : [], queue: (squadron || role==="Flight") ? [{requestId:"example",version:3,personId:"cadet",eventId:"llab",event:"TW-2 LLAB",eventStartAt:"2026-10-14T14:00:00Z",
+          flights: [{ flightId:"alpha", label:"Alpha" }], events: [], actions: role==="Flight" && !section ? [
+            {actionId:"flag-example",kind:"flag",personId:"member",person:"Test Cadet",flightId:"alpha",event:"Fictional event",detail:"Check attendance"},
+            {actionId:"cell-example",kind:"flag",personId:"member",person:"Test Cadet",flightId:"alpha",event:"Fixture roll call",detail:"I attended roll call",change:{code:"P",squadronId:"blue"}},
+          ] : [], queue: (squadron || role==="Flight") ? [{requestId:"example",version:3,personId:"cadet",eventId:"llab",event:"TW-2 LLAB",eventStartAt:"2026-10-14T14:00:00Z",
             personDisplayName:"Test Requester",requestedOutcome:"E",status:decision?.decision || "Submitted",
             submittedAt:"2026-10-10T13:20:00Z",reason:"Fixture scheduling conflict",flightId:"test-flight",capturedFlightLabel:flight,capturedSquadronLabel:squadron},
             ...[["earlier","2026-10-12T14:00:00Z"],["undated",null]].map(([id,eventStartAt])=>({
@@ -97,6 +100,8 @@ try {
       assert.equal(await page.getByRole("link",{name:"View as administrator"}).count(),0);
       if (width === 390) await page.keyboard.press("Escape");
       if(role==="Flight"){
+        await page.getByRole("button",{name:"Approve correction",exact:true}).waitFor();
+        assert.equal(await page.getByRole("button",{name:"Deny request",exact:true}).count(),1);
         await page.getByRole("cell",{name:"Excused",exact:true}).waitFor();
         await page.getByRole("cell",{name:"Present",exact:true}).waitFor();
         await page.getByText("No scheduled Flight events remain this semester.").waitFor();
@@ -118,7 +123,7 @@ try {
         await mark.hover();
         assert.equal(await fill(),initialFill);
         assert.equal(await page.getByRole("button",{name:"Flight roles"}).count(),0);
-        await page.locator(".flight-flags").getByRole("button",{name:"Contact details for Test Cadet"}).click();
+        await page.locator(".flight-flags form").filter({hasText:"Check attendance"}).getByRole("button",{name:"Contact details for Test Cadet"}).click();
         const flagged=page.getByRole("dialog",{name:"Test Cadet"});
         await flagged.getByText("No email or phone number on file.").waitFor();
         await page.keyboard.press("Escape");
@@ -142,7 +147,7 @@ try {
         const beforeSort=calls.length;
         await page.getByLabel("Decision status").selectOption("");
         const names=page.locator(".excusal-cadet button");
-        assert.deepEqual(await names.allTextContents(),["Test Requester","earlier","undated"]);
+        assert.deepEqual(await names.allTextContents(),["earlier","undated","Test Requester"]);
         await sort.selectOption("event-asc");
         assert.deepEqual(await names.allTextContents(),["earlier","Test Requester","undated"]);
         await sort.selectOption("event-desc");
@@ -289,7 +294,7 @@ try {
         assert.equal(await page.getByRole("group",{name:"Attendance selection"}).count(),0);
         await page.getByLabel("Requested code").selectOption("P");
         await page.getByLabel("Reason",{exact:true}).fill("Fixture review");
-        await page.getByRole("button",{name:"Send for Squadron review"}).click();
+        await page.getByRole("button",{name:"Send for Flight review"}).click();
         await page.getByText("Saved.",{exact:true}).waitFor();
         assert.deepEqual(flags,["llab","lab2"]);
         await openNavigation(page);

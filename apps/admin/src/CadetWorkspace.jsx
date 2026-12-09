@@ -308,8 +308,8 @@ function PersonalAttendance({state, flags, save, disabled}) {
       save("flag",requests,dismiss);
     }}><h2>{selected.map(event=>event.label).join(", ")}</h2>
       <Field label="Requested code"><select name="code" required defaultValue=""><option value="" disabled>Choose a code</option>{ATTENDANCE_CODES.filter(code=>selected.some(event=>event.code!==code)).map(c=><option key={c}>{c}</option>)}</select></Field>
-      <Field label="Reason"><textarea name="reason" required maxLength={500}/></Field><button className="primary" disabled={disabled}>Send for Squadron review</button></form></Drawer>}
-    {flags.length>0 && <section><h2>My correction requests</h2>{flags.map(a=><p key={a.actionId}><strong>{a.event}</strong> · {a.change && <span className="code-label" data-mark={a.change.code}>{a.change.code}</span>} {a.detail} · {a.resolution || (a.change?"Awaiting Squadron review":"Awaiting Flight review")}</p>)}</section>}
+      <Field label="Reason"><textarea name="reason" required maxLength={500}/></Field><button className="primary" disabled={disabled}>Send for Flight review</button></form></Drawer>}
+    {flags.length>0 && <section><h2>My correction requests</h2>{flags.map(a=><p key={a.actionId}><strong>{a.event}</strong> · {a.change && <span className="code-label" data-mark={a.change.code}>{a.change.code}</span>} {a.detail} · {a.resolution || "Awaiting review"}</p>)}</section>}
   </section>;
 }
 
@@ -450,7 +450,11 @@ function Flight({ state, save, disabled }) {
               {member ? <FlightContactName person={member} onSelect={setContact}>{a.person}</FlightContactName> : a.person} · {a.event}
             </strong>
             <p>{a.detail}</p>
-            {a.change ? <p>Requested <span className="code-label" data-mark={a.change.code}>{a.change.code}</span> · Awaiting Squadron review</p> : <>
+            {a.change ? <><p>Requested <span className="code-label" data-mark={a.change.code}>{a.change.code}</span></p>
+              {member ? <div className="actions">
+                <button type="button" disabled={disabled} onClick={()=>save("reviewFlag",{parentId:a.actionId,decision:"Approved"})}>Approve correction</button>
+                <button type="button" disabled={disabled} onClick={()=>save("reviewFlag",{parentId:a.actionId,decision:"Denied"})}>Deny request</button>
+              </div> : <p>Awaiting Squadron review</p>}</> : <>
             <Field label="Resolution">
               <input name="resolution" required maxLength={500} />
             </Field>

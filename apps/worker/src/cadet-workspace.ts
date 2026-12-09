@@ -10,6 +10,7 @@ import { assignFlightRole } from "./flight-role-assignment.js";
 import { currentFlightEvent, flightAttendance, flightContactColumns, scheduledFlightEvents, type ScheduledFlightEvent } from "./flight-attendance.js";
 import { HttpError } from "./http-error.js";
 import { acceptAttendanceCorrection, pairRevisionSql } from "./corrections.js";
+import { effectiveAdminGrants } from "./permission-grants.js";
 import { ATTENDANCE_CODES, type AttendanceCode } from "../../../packages/domain/src/index.js";
 import {personalAttendance,personalAttendanceQueries} from "./cadet-personal-attendance.js";
 import { directoryCatalogQuery, leadershipCatalogQuery } from "./frontend-transport.js";
@@ -645,9 +646,24 @@ export async function cadetRoute(
   const pending=state.actions?.find(r=>r.kind==="flag" && r.actionId===f.parentId);
   if(a.kind==="reviewFlag"){
     const change=pending?.change as Row|undefined;
-    if(!state.squadronId || !change || state.squadronId!==change.squadronId || !["Approved","Denied"].includes(String(f.decision))) throw denied();
+    if(!pending || !change || !["Approved","Denied"].includes(String(f.decision))) throw denied();
+    const squadronReview=Boolean(state.squadronId && state.squadronId===change.squadronId);
+    const flightReview=state.flightCommander && p.flightId===pending.flightId;
+    if(!squadronReview && !flightReview) throw denied();
     const resolution=env.DB.prepare("INSERT INTO cadet_workspace_actions VALUES(?,'resolve',?,?,?,?,?,?,?)").bind(commandId,p!.personId,pending!.personId,pending!.flightId,pending!.eventId,pending!.actionId,f.decision,new Date().toISOString());
-    const guard={sql:permissionGuard.sql+" AND EXISTS(SELECT 1 FROM flight_hierarchy WHERE unit_id=? AND squadron_id=?)",values:[...permissionGuard.values,String(pending!.flightId),String(state.squadronId)]};
+    const scope = squadronReview
+      ? {sql:"EXISTS(SELECT 1 FROM flight_hierarchy WHERE unit_id=? AND squadron_id=?)",values:[String(pending.flightId),String(state.squadronId)]}
+      : {sql:`EXISTS(SELECT 1 FROM ${effectiveAdminGrants} g WHERE g.principal_id=? AND g.capability='attendance.correct'
+          AND ((g.scope_kind='wing' AND g.scope_key='*') OR (g.scope_kind='flight' AND g.scope_key=?)))
+          AND EXISTS(SELECT 1 FROM directory_profiles d JOIN memberships current_member
+          ON current_member.person_id=d.person_id AND current_member.unit_id=d.flight_id AND current_member.active=1
+          JOIN event_roster_members roster ON roster.person_id=d.person_id AND roster.flight_id=d.flight_id
+          JOIN event_details e ON e.event_id=roster.event_id AND e.version=roster.version AND e.status='active'
+          JOIN terms t ON t.term_id=e.term_id AND t.is_current=1
+          WHERE d.person_id=? AND d.flight_id=? AND e.event_id=?
+          AND d.flight_path_status NOT IN ('Inactive','Commissioned','Dropped'))`,
+        values:[String(input.principalId),String(pending.flightId),String(pending.personId),String(pending.flightId),String(pending.eventId)]};
+    const guard={sql:`(${permissionGuard.sql}) AND ${scope.sql}`,values:[...permissionGuard.values,...scope.values]};
     if(f.decision==="Approved")return acceptAttendanceCorrection(env,{...envelope,operation:"attendance.correct",payload:{
       personId:pending!.personId,eventId:pending!.eventId,code:change.code,reason:change.reason,expectedBaseVersion:change.baseVersion,expectedEventVersion:change.eventVersion}},guard,{flightId:String(pending!.flightId),resolution});
     const result=await env.DB.batch<Row>([
