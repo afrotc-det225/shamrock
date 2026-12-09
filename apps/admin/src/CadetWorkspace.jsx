@@ -374,7 +374,7 @@ function FlightReport({ state, save, disabled, previewId }) {
   const signature=useMemo(()=>details ? rosterSignature(details) : "",[details]);
   const eligible=new Map(roster.map(cadet=>[cadet.personId,cadet]));
   const cadets=showAll ? [...(details?.reportDirectory || [])].sort(compareCadetsForDisplay) : roster;
-  const flightLabels=new Map(state.flights.map(f=>[f.flightId,f.label]));
+  const flightLabels=new Map((details?.flights || state.flights).map(f=>[f.flightId,f.label]));
   const groups=new Map();
   const words=search.trim().toLowerCase().split(/[\s,]+/);
   for(const cadet of cadets){
