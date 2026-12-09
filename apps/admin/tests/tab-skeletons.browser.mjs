@@ -34,7 +34,7 @@ try {
     await assistantCode.promise;
     await route.continue();
   });
-  await desktop.route("**/api/mail", async route => {
+  await desktop.route("**/api/mail/search", async route => {
     await mail.promise;
     await route.fulfill({json:{messages:[],production:true,deliveryEnabled:true}});
   });
@@ -96,7 +96,7 @@ try {
   await tab(desktop,"Mail");
   await desktop.getByRole("status",{name:"Loading mail",exact:true}).locator(".skeleton-table").waitFor();
   mail.resolve();
-  await desktop.getByText("No recent outgoing notices.").waitFor();
+  await desktop.getByText("No matching mail.").waitFor();
 
   const wingTabs = ["Wing overview","Events","Attendance records","Excusal queue","Cadet directory","Leadership",
     "Assistant","Semester planning","Mail","System tools"];
