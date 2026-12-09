@@ -1,5 +1,6 @@
 export {productionFormsIntake} from '../src/forms-native.js';
 
+import {observePublication, reportWorkbookRun} from '../src/publication-monitor.js';
 import {createNativePermissionRuntime} from '../src/permissions-host.js';
 import {createNativeFrontendRuntime} from '../src/frontend-runtime.js';
 import {createNativeFrontendInput, INPUT_HANDLERS, INPUT_PROPERTIES, type NativeInputServices, type OriginalInputPin} from '../src/frontend-input-native.js';
@@ -31,7 +32,7 @@ export function productionWorkbookAdapter(services:NativeInputServices, pin:Orig
   const frontend=createNativeFrontendRuntime(services, undefined, pin, () => retireExcusalEditEvents(services, pin.excusals.id));
   const inputs=createNativeFrontendInput(services, frontend, pin);
   const permissions=createNativePermissionRuntime(services,frontend,pin);
-  return {refreshPermissions:permissions.refresh, permissionControl:permissions.applyControl, publish:frontend.refresh, edit:inputs.onEdit, confirm:inputs.confirm, setup:inputs.setup.bind(inputs),
+  return {refreshPermissions:permissions.refresh, permissionControl:permissions.applyControl, publish:() => observePublication(frontend.refresh, (state,reason) => reportWorkbookRun(services,pin,state,reason)), edit:inputs.onEdit, confirm:inputs.confirm, setup:inputs.setup.bind(inputs),
     resume:inputs.resume.bind(inputs), flush:inputs.flush.bind(inputs), replayConfirmation:inputs.replayConfirmation.bind(inputs)};
 }
 
