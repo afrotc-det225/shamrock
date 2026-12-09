@@ -64,11 +64,10 @@ function RollCall() {
       ) : (
         <>
           {!board.eventsForFlight && <h3>{board.flightEvent.label}</h3>}
-          <p>
-            {Date.parse(board.flightEvent.startAt) > Date.parse(board.asOf)
+          <p className="flight-event-meta">
+            <strong>{Date.parse(board.flightEvent.startAt) > Date.parse(board.asOf)
               ? "Up next"
-              : Date.parse(board.flightEvent.endAt ?? board.flightEvent.startAt) <= Date.parse(board.asOf) ? "Completed" : "In progress"}{" "}
-            ·{" "}
+              : Date.parse(board.flightEvent.endAt ?? board.flightEvent.startAt) <= Date.parse(board.asOf) ? "Completed" : "In progress"}</strong>
             <time dateTime={board.flightEvent.startAt}>
               {displayDate(board.flightEvent.startAt)}
             </time>

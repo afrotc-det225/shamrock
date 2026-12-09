@@ -59,7 +59,7 @@ function ReadUsage() {
     <Table headers={["Period","API requests","Receipt requests","D1 rows read"]}>
       {[["Last 60 seconds",usage.minute],["Since opening",usage.tab]].map(([period,c])=>
         <tr key={period}><td>{period}</td><td>{c.requests}</td><td>{c.receipts}</td>
-        <td>{c.unknown ? `${c.rows} measured · ${c.unknown} unmeasured` : c.rows}</td></tr>)}
+        <td>{c.unknown ? `${c.rows} measured, ${c.unknown} unmeasured` : c.rows}</td></tr>)}
     </Table>
     <details><summary>Usage by request since opening</summary>
       <Table headers={["Request","Calls","D1 rows read","Unmeasured"]}>
@@ -119,10 +119,10 @@ function AdministratorList({lookup,cohort}){
   return <div>
     <strong>Operational workbook</strong>
     {checked ? <><p>{recent ? "Drive access checked" : "Last known access, checked"} {displayDate(checked)}.</p>
-      <ul>{workbook.admins.map(a=><li key={a.account}>{a.label}{a.account!==a.label ? " ("+a.account+")" : ""} · {a.role}</li>)}</ul></> :
+      <ul>{workbook.admins.map(a=><li key={a.account}>{a.label}{a.account!==a.label ? " ("+a.account+")" : ""} <small className="access-role">{a.role}</small></li>)}</ul></> :
       <p>The workbook access list has not been verified.</p>}
     <strong>SHAMROCK panel</strong>
-  <ul>{rows.administrators.map((r,i)=><li key={i}>{r.name} · {r.managesAccess ? "Manages permissions" : "Wing panel access"}</li>)}</ul></div>;
+  <ul>{rows.administrators.map((r,i)=><li key={i}>{r.name} <small className="access-role">{r.managesAccess ? "Manages permissions" : "Wing panel access"}</small></li>)}</ul></div>;
 }
 function WingGrantApproval({action}){
   const [status,setStatus]=useState("ready"),[error,setError]=useState("");

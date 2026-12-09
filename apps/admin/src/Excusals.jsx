@@ -22,10 +22,13 @@ const submissionTime = new Intl.DateTimeFormat("en-US", {
   timeZone:eventZone, month:"short", day:"numeric", year:"numeric",
   hour:"2-digit", hourCycle:"h23", minute:"2-digit", timeZoneName:"short",
 });
-function SubmittedAt({value}) {
+function SubmittedAt({value, showLabel = false}) {
   if (!value || !Number.isFinite(Date.parse(value))) return null;
   const label = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : submissionTime.format(new Date(value));
-  return <time dateTime={value} aria-label={"Submitted " + label} title={"Submitted " + label}>{label}</time>;
+  return <>
+    {showLabel && <span className="excusal-submitted-label" aria-hidden="true">Submitted</span>}
+    <time dateTime={value} aria-label={"Submitted " + label} title={"Submitted " + label}>{label}</time>
+  </>;
 }
 
 function DecisionButtons({request, busy, onPick}) {
@@ -80,13 +83,16 @@ export default function Excusals({
     setReason("");
     setEdit({requestId:request.requestId,version:request.version});
   }
+  const byEventDate = sort === "event-asc" || sort === "event-desc";
+  const newestFirst = sort === "submission-desc";
   function submissionOrder(a, b) {
-    return Number(b.status === "Submitted") - Number(a.status === "Submitted") ||
-      (a.status === "Submitted" ? 1 : -1) * ((a.submittedAt || "").localeCompare(b.submittedAt || "")) ||
-      who(a).localeCompare(who(b)) || a.requestId.localeCompare(b.requestId);
+    const left = Date.parse(a.submittedAt), right = Date.parse(b.submittedAt);
+    if (Number.isFinite(left) !== Number.isFinite(right)) return Number.isFinite(left) ? -1 : 1;
+    if (Number.isFinite(left) && left !== right) return newestFirst ? right - left : left - right;
+    return who(a).localeCompare(who(b)) || a.requestId.localeCompare(b.requestId);
   }
   visible.sort((a, b) => {
-    if (sort === "submission") return submissionOrder(a, b);
+    if (!byEventDate) return submissionOrder(a, b);
     const left = starts.get(a.eventId), right = starts.get(b.eventId);
     if (Number.isFinite(left) && Number.isFinite(right) && left !== right)
       return sort === "event-asc" ? left - right : right - left;
@@ -139,9 +145,10 @@ export default function Excusals({
               ]}
             />
             <Select label="Sort by" value={sort} onChange={setSort} options={[
-              {value:"submission",label:"Submission time"},
-              {value:"event-asc",label:"Event date · earliest first"},
-              {value:"event-desc",label:"Event date · latest first"},
+              {value:"submission",label:"Oldest submission time"},
+              {value:"submission-desc",label:"Newest submission time"},
+              {value:"event-asc",label:"Earliest event date"},
+              {value:"event-desc",label:"Latest event date"},
             ]}/>
           </ToolbarFilters>
         </div>
@@ -157,17 +164,17 @@ export default function Excusals({
         }}>
           <td className="excusal-cadet" style={cellStyle(flightColors(flightName(r), r.capturedSquadronLabel))}><button
             title={flightName(r)} className="text-button"
-            aria-label={`Request details for ${who(r)} · ${flightName(r)} · ${events.get(r.eventId)}`}
+            aria-label={`Request details for ${who(r)}, ${flightName(r)}, ${events.get(r.eventId)}`}
             onClick={() => openRequest(r)}>
             {who(r)}
           </button></td>
           <td className="excusal-code" data-mark={r.requestedOutcome}>{r.requestedOutcome}</td>
           <td className="excusal-event">{events.get(r.eventId)}
-            {sort !== "submission" && <small>{Number.isFinite(starts.get(r.eventId))
+            {byEventDate && <small>{Number.isFinite(starts.get(r.eventId))
               ? <time dateTime={new Date(starts.get(r.eventId)).toISOString()}>{submissionTime.format(starts.get(r.eventId))}</time> : "Date to be determined"}</small>}
           </td>
           <td className="excusal-reason">{r.reason || "—"}</td>
-          <td className="excusal-submitted"><SubmittedAt value={r.submittedAt}/></td>
+          <td className="excusal-submitted"><SubmittedAt value={r.submittedAt} showLabel/></td>
           <td className="excusal-status" data-status={r.status}><Status>{r.status}</Status></td>
           {showActions && <td className="excusal-controls">{canDecide(r) &&
             <DecisionButtons request={r} busy={busy} onPick={d => pick(r,d)} />}
@@ -208,6 +215,6 @@ function RequestDetails({request, cadet, flight, event}) {
     <div className="excusal-event-line"><b data-mark={request.requestedOutcome}>{request.requestedOutcome}</b>{event}</div>
     <div className="excusal-meta"><Status>{request.status}</Status><SubmittedAt value={request.submittedAt}/></div>
     <div className="excusal-request-reason"><h3>Reason</h3><p>{request.reason}</p></div>
-    {request.decisionReason && <p>Decision reason · {request.decisionReason}</p>}
+    {request.decisionReason && <div className="excusal-request-reason"><h3>Decision reason</h3><p>{request.decisionReason}</p></div>}
   </section>;
 }

@@ -187,7 +187,10 @@ export default function LeadershipChart({roster,query="",onEdit}) {
     </div> : <p role="status">No matching people or offices.</p>}
   </section>
     {contact && <Drawer title={name(contact)} onClose={()=>selectContact(null)}>
-      <div className="fields">{(contact.rank || contact.asYear) && <p>{[contact.rank,contact.asYear].filter(Boolean).join(" · ")}</p>}
+      <div className="fields">{(contact.rank || contact.asYear) && <p className="profile-details">
+        {contact.rank && <span>{contact.rank}</span>}
+        {contact.asYear && <span>{contact.asYear}</span>}
+      </p>}
         <dl className="org-contact">{contactFields.map(([label,value,protocol])=><div key={label}><dt>{label}</dt>
           <dd>{protocol ? <a href={protocol+value}>{value}</a> : value}</dd></div>)}</dl>
       </div>

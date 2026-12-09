@@ -341,7 +341,7 @@ function App() {
   const common = { ...data, propose, busy, readOnly: !!preview && !data?.meta.delegatedEdits, notify: setNotice, refresh: reload, run };
   useEffect(() => {
     if (!signIn) return;
-    document.title = "Sign in · SHAMROCK";
+    document.title = "Sign in | SHAMROCK";
 
   }, [signIn]);
   if (signIn) {
@@ -556,7 +556,7 @@ function displayTarget(target, s) {
         .filter((p) => p.personId === request.personId)
         .map((p) => `${p.firstName} ${p.lastName}`)
         .join("")
-    } · ${s.events.find((e) => e.eventId === request.eventId)?.label || "Excusal"}`;
+    } for ${s.events.find((e) => e.eventId === request.eventId)?.label || "Excusal"}`;
   return s.events?.find((e) => e.eventId === target)?.label || target;
 }
 function displayValue(value, s, key) {
