@@ -8,7 +8,7 @@ import {api} from "./api";
 import {leadershipPages, personalPages} from "./site-navigation";
 import {pageHref,writePageUrl} from "./page-url";
 
-const navigationOrder = ["Overview","My Flight","My excusals","My attendance","Submit attendance","Events","Attendance","Excusals","Attendance reviews","Cadets","Leadership","My profile","Semester planning","System"];
+const navigationOrder = ["Overview","My Flight","My excusals","My attendance","Submit attendance","Events","Attendance","Excusals","Attendance reviews","Cadets","Leadership","Signature Block","My profile","Semester planning","System"];
 
 export function PageLink({workspace, title, navigate, children, className="", ...props}) {
   return <a {...props} className={`workspace-page-link ${className}`} href={pageHref(workspace,title)} onClick={event => {
@@ -60,7 +60,7 @@ export default function WorkspaceShell({ workspace="leadership", pages, page, fu
   const showWingSwitch = workspace === "cadet" && (other ? other.leadership?.full : !preview && session?.schoolWingAccess);
   const personal = workspace === "cadet" ? pages : fullWing !== false ? [] : other?.personal?.registration
     ? [["My profile",UserRound]] : personalPages(other?.personal);
-  const leadership = workspace === "leadership" ? pages : other?.leadership && !showWingSwitch ? leadershipPages(false,preview) : [];
+  const leadership = workspace === "leadership" ? pages : other?.leadership && !showWingSwitch ? leadershipPages(false,preview).filter(([title])=>title!=="Signature Block") : [];
   const openPage = (source,title) => {
     writePageUrl(source,title);
     window.dispatchEvent(new PopStateEvent("popstate"));

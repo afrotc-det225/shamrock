@@ -10,7 +10,7 @@ export function prepareJobImport(text, tsv, existing, current, rootId, newId) {
   const codeColumn=find("officesymbol","symbol","officecode");
   const parentColumn=find("reportsto","supervisor","parentposition");
   if (titleColumn<0 || codeColumn<0 || !rows.length || rows.length>160)
-    throw Error("Include Position and Office symbol columns, with up to 160 positions.");
+    throw Error("Include Duty title and Office symbol columns, with up to 160 positions.");
   const known=new Map();
   for (const job of existing.filter(job=>job.editable)) {
     const key=titleKey(job.title);

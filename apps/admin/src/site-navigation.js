@@ -1,13 +1,13 @@
-import {CalendarDays, ChevronsUp, ClipboardList, FileCheck2, Home, Layers, Settings, UserRound, Users} from "lucide-react";
+import {CalendarDays, ChevronsUp, ClipboardList, FileCheck2, Home, Layers, Settings, Signature, UserRound, Users} from "lucide-react";
 
 const wingPages = [
   ["Overview", Home], ["Events", CalendarDays], ["Attendance", ClipboardList],
   ["Excusals", FileCheck2], ["Cadets", Users], ["Leadership", ChevronsUp],
-  ["Semester planning", Layers], ["System", Settings],
+  ["Semester planning", Layers], ["Signature Block", Signature], ["System", Settings],
 ];
 export function leadershipPages(full, preview) {
-  if (!full) return wingPages.filter(([page]) => page === "Attendance" || page === "Excusals");
-  return preview ? wingPages.filter(([page]) => page !== "Semester planning" && page !== "System") : wingPages;
+  if (!full) return wingPages.filter(([page]) => page === "Attendance" || page === "Excusals" || (!preview && page === "Signature Block"));
+  return preview ? wingPages.filter(([page]) => page !== "Semester planning" && page !== "System" && page !== "Signature Block") : wingPages;
 }
 
 export function personalPages(state) {
@@ -18,6 +18,6 @@ export function personalPages(state) {
     ...(state.squadron || state.flightCommander ? [["Excusals", FileCheck2]] : []),
     ["Cadets", Users], ["Leadership", ChevronsUp], ["Overview", Home],
     ...(state.squadron ? [["Attendance reviews", FileCheck2]] : []),
-    ["My profile", UserRound],
+    ["Signature Block", Signature], ["My profile", UserRound],
   ];
 }

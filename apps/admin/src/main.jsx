@@ -1,10 +1,11 @@
+import {WingSignatureBlock} from "./SignatureBlock";
 import {downloadJson} from "./download-json";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {Sparkles} from "lucide-react";
 import {leadershipPages} from "./site-navigation";
 import { api, startSession, label, logout } from "./api";
-import { Drawer, EditorError, EditorSuspended } from "./components";
+import { Drawer, EditorError, EditorSuspended, Heading } from "./components";
 import Events from "./Events";
 import People, {cadetBrowseProfile} from "./People";
 import CadetWorkspace from "./CadetWorkspace";
@@ -27,7 +28,7 @@ import "./style.css";
 const profileFor = page => page === "Cadets" ? cadetBrowseProfile() : ({
   Leadership:"leadership", Attendance:"attendance", Excusals:"excusals",
   "Semester planning":"semester", Overview:"overview", Events:"events",
-  History:"access", Assistant:"access", System:"access",
+  History:"access", Assistant:"access", System:"access", "Signature Block":"access",
 }[page] || "full");
 function App() {
   const [page, setPage] = useState(() => pageFromUrl("leadership") || "Events"),
@@ -118,7 +119,8 @@ function App() {
         (value.snapshot?.access || value.manifest?.access) &&
         !(value.snapshot?.access || value.manifest.access).capabilities.fullSnapshot
       ) {
-        const allowed = profile === "excusals" ? "Excusals" : "Attendance";
+        const allowed = (nextPage || live.current.page)==="Signature Block" && !value.viewAs ? "Signature Block"
+          : profile === "excusals" ? "Excusals" : "Attendance";
         setPage(allowed);
         writePageUrl("leadership", allowed, true);
       } else {
@@ -287,7 +289,7 @@ function App() {
     setNotice("");
     // Navigation can supersede the post-save refresh while the old snapshot is still visible.
     const needsRefresh = !data?.snapshot || pendingRead.current || pendingActions.current > 0;
-    if (needsRefresh && (!["History", "Assistant", "System"].includes(value) || !data)) {
+    if (needsRefresh && (!["History", "Assistant", "System", "Signature Block"].includes(value) || !data)) {
       const next = {page:value};
       setDestination(next);
       if (!data) setPage(value);
@@ -330,7 +332,7 @@ function App() {
       throw error;
     }
     if(result.directoryWorkspace && result.viewAs?.status==="ready"){location.replace("/me");return;}
-    if(person && result.viewAs?.status==="ready" && ["Assistant","System","Semester planning"].includes(page)){
+    if(person && result.viewAs?.status==="ready" && ["Assistant","System","Semester planning","Signature Block"].includes(page)){
       location.assign("/attendance");return;
     }
     setPreview(result.viewAs);
@@ -500,7 +502,7 @@ function App() {
             {destination && data && <span role="status" className="page-transfer">Opening {destination.page}…</span>}
             <div inert={destination && data ? true : undefined} aria-busy={!!destination}>
             {blockedPreview ? <div><p>{viewAsStatus[preview.status] || "This account cannot be previewed."}</p>
-              {preview.status === "starting" && <button disabled={busy} onClick={()=>viewAs({personId:preview.personId})}>Retry view</button>}</div> : !data || (!data.snapshot && !browseReady && !["History", "Assistant", "System"].includes(page) && !(page === "Events" && data.eventsList)) ? (
+              {preview.status === "starting" && <button disabled={busy} onClick={()=>viewAs({personId:preview.personId})}>Retry view</button>}</div> : !data || (!data.snapshot && !browseReady && !["History", "Assistant", "System", "Signature Block"].includes(page) && !(page === "Events" && data.eventsList)) ? (
               <section className="loading-panel" aria-busy={!error}>
                 {error ? (
                   <button
@@ -539,13 +541,14 @@ function App() {
                 {!scoped && page === "Overview" && (
                   <Overview key={JSON.stringify([data.captureKey,data.viewAsRevision])} {...common} />
                 )}{" "}
+                {!preview && page === "Signature Block" && <><Heading title="Signature Block"/><WingSignatureBlock canPrefill={!!sessionInfo?.cadetWorkspace}/></>}
                 {!preview && !scoped && page === "System" && (
                   <System {...common} retry={apply} />
                 )}{" "}
                 {!preview && !scoped && data?.meta.assistantAvailable && page === "Assistant" && (
                   <Assistant meta={data.meta} />
                 )}
-                {preview && ["Semester planning", "System", "Assistant"].includes(page) && <p>Exit View as to use this page.</p>}
+                {preview && ["Semester planning", "System", "Assistant", "Signature Block"].includes(page) && <p>Exit View as to use this page.</p>}
               </React.Fragment>
             )}
             </div>

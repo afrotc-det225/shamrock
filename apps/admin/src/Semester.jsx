@@ -307,7 +307,7 @@ export default function Semester({
             setSearch(""); setDirty(true);
           }}>Add {name(p)} · {p.asYear} · {s.flights.find(f => f.flightId === p.flightId)?.label || "Unassigned"}</button>)}
           {Object.keys(changes).length > 0 && (
-          <Table headers={["Cadet", "AS year", "Flight Path", "Flight", "Appointment", ""]}>
+          <Table headers={["Cadet", "AS year", "Flight Path", "Flight", "Duty title", ""]}>
             {s.people.filter(p => changes[p.personId]).map((p) => {
               const draft = {...p, ...changes[p.personId]};
               return (
@@ -344,7 +344,7 @@ export default function Semester({
                     />
                   </td>
                   <td>
-                    <Field label={`Appointment for ${name(p)}`} value={draft.role ?? ""} maxLength={240}
+                    <Field label={`Duty title for ${name(p)}`} value={draft.role ?? ""} maxLength={240}
                       onChange={e=>change(p,"role",e.target.value)}/>
                   </td>
                   <td>

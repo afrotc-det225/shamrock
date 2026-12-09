@@ -213,9 +213,9 @@ export function wingJobs(root) {
   const jobs=[];
   function visit(node,parentId="",depth=0) {
     jobs.push({id:node.id,title:node.roles?.[0] || node.title,code:node.code || "",
-      people:node.assigned,parentId,depth,editable:!!node.roles});
+      people:node.assigned,aliases:node.roles,parentId,depth,editable:!!node.roles});
     if(node.deputy) jobs.push({id:node.id+":deputy",title:node.deputy.roles[0],code:node.deputy.code || "",
-      people:node.deputy.assigned,parentId:node.id,depth:depth+1,editable:true});
+      people:node.deputy.assigned,aliases:node.deputy.roles,parentId:node.id,depth:depth+1,editable:true});
     node.children?.forEach(child=>visit(child,node.id,depth+1));
   }
   visit(root);

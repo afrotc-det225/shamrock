@@ -195,3 +195,11 @@ roster, and chart after a reload. After activating the placement, verify the
 current cadet Flight and role in Directory, the derived Leadership view, the
 Forms choices, and the protected Google Sheets readback. Verify the previous
 semester archive retains its original records.
+
+The **Signature Block** page follows Detachment 225’s *Adapting the T&Q for
+AFROTC Cadets*. It uses the current published chart for office-symbol
+suggestions and the cadet’s Flight symbol as a fallback. Confirm that a changed
+symbol appears on the signature page after reload. Generate each format with
+a fictional cadet, verify that the staff summary sheet includes an email
+address and the memorandum for record uses the office symbol, and verify
+that copying leaves Directory and Leadership records intact.

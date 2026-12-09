@@ -182,7 +182,7 @@ export default function LeadershipChart({roster,query="",onEdit,hosted}) {
   const ops=focusOps ? tree : tree?.children?.find(n=>n.id==="cadre-operations");
   const wingTree=selected && !focusOps ? tree : ops?.children?.find(n=>n.id==="wing");
   const contactFields=contact && [
-    ["Appointment",contact.role || selectedJob?.title],["Office symbol",symbols.join(" · ") || (selectedJob ? "—" : "")],["Flight",roster.flights.find(f=>f.flightId===contact.flightId)?.label],
+    ["Duty title",selectedJob?.title || contact.role],["Office symbol",symbols.join(" · ") || (selectedJob ? "—" : "")],["Flight",roster.flights.find(f=>f.flightId===contact.flightId)?.label],
     ["Email",contact.email,"mailto:"],["Cell phone",contact.personId ? contact.phone : contact.cellPhone,"tel:"],
     ["Office phone",contact.officePhone,"tel:"],["Office",contact.officeLocation],["Reports to",contact.reportsTo],
   ].filter(([,value])=>value);
@@ -202,7 +202,7 @@ export default function LeadershipChart({roster,query="",onEdit,hosted}) {
       </div>
     </header>
     {settingsError && <p role="status">Saved organization details are unavailable. <button onClick={()=>retry(n=>n+1)}>Retry</button></p>}
-    {view==="jobs" ? <Table headers={["Position","Office symbol","Assigned to"]}>
+    {view==="jobs" ? <Table headers={["Duty title","Office symbol","Assigned to"]}>
       {jobs.filter(job=>[job.title,job.code,...job.people.map(name)].some(value=>value.toLowerCase().includes(needle)))
         .map(job=><tr key={job.id}><td>{job.title}</td><td>{job.code || "—"}</td>
           <td>{job.people.length ? <Occupants people={job.people} position={job.id}/> : "Vacant"}</td></tr>)}

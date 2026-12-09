@@ -256,10 +256,10 @@ export async function previewCadetWorkspace<E extends Env>(env:E, input:unknown,
   const req=identity(env,input);
   const action = Object.hasOwn(req,'action');
   const keys = 'entryAuditId,environment,generation,principalId,'+(Object.hasOwn(req,'section')?'section,':'')+'targetPersonId';
-  if(req.section!==undefined && !reportSection(req.section) && !flightSection(req.section) && !['overview','overview-charts','profile','report','attendance','flight','excusals','directory','leadership'].includes(String(req.section)))return fail(400,'INVALID_VIEW_AS_REQUEST');
+  if(req.section!==undefined && !reportSection(req.section) && !flightSection(req.section) && !['overview','overview-charts','profile','signature','report','attendance','flight','excusals','directory','leadership'].includes(String(req.section)))return fail(400,'INVALID_VIEW_AS_REQUEST');
   if(Object.keys(req).sort().join(',')!==(action?'action,'+keys:keys)
     || !id(req.entryAuditId) || !id(req.targetPersonId)) return fail(400,'INVALID_VIEW_AS_REQUEST');
-  if (!action && (req.section==='profile' || req.section==='attendance')) {
+  if (!action && (req.section==='profile' || req.section==='attendance' || req.section==='signature')) {
     // Hints only identify candidate rows. Validate the open audit and the actor's
     // live grants in the same transaction as those rows before decoding any data.
     const [hint]=await env.DB.batch<Row>([env.DB.prepare(`SELECT lower(d.email) AS email,a.target_principal_id AS principal

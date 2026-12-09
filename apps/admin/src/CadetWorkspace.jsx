@@ -1,3 +1,4 @@
+import SignatureBlock from "./SignatureBlock";
 import React, { useEffect, useState, useRef, useMemo } from "react";
 import { compareCadetsForDisplay } from "../../../packages/domain/src/cadet-display-order";
 import { api, logout, eventTypes } from "./api";
@@ -456,7 +457,7 @@ export default function CadetWorkspace({ session }) {
   const pending = useRef(null),
     active = useRef(false),
     preview = !!session.viewAs;
-  const section = tab==="Overview" ? "overview" : tab==="Cadets" ? "directory" : tab==="Leadership" ? "leadership" : tab==="Excusals" ? "excusals" : tab==="My profile" ? "profile" : tab==="Submit attendance" ? "report" : tab==="My attendance" ? "attendance" : "";
+  const section = tab==="Overview" ? "overview" : tab==="Cadets" ? "directory" : tab==="Leadership" ? "leadership" : tab==="Excusals" ? "excusals" : tab==="My profile" ? "profile" : tab==="Signature Block" ? "signature" : tab==="Submit attendance" ? "report" : tab==="My attendance" ? "attendance" : "";
   const currentSection=useRef(section);
   currentSection.current=section;
   const [readError,setReadError] = useState(null);
@@ -612,6 +613,8 @@ export default function CadetWorkspace({ session }) {
         birthdayCalendar={state.birthdayCalendar} birthdayFlights={state.birthdayFlights} birthdaySquadrons={state.birthdaySquadrons}/> : <p role="status">Loading Overview…</p>)}
       {page==="Leadership" && (state?.section==="leadership" ? <CadetDirectory rows={state.directory} contacts={state.leadership}/> : <p role="status">Loading Leadership…</p>)}
       {page==="Cadets" && (state?.section==="directory" ? <CadetDirectory rows={state.directory}/> : <p role="status">Loading Directory…</p>)}
+      {page==="Signature Block" && (state?.section==="signature" ? <SignatureBlock key={state.profile.personId} workspace={state}/>
+        : <p role="status">Loading signature details…</p>)}
       {page==="Attendance reviews" && <AttendanceReviews state={state} save={save} disabled={disabled}/>}
       {page==="My attendance" && (state.section==="attendance" ? <PersonalAttendance state={state} flags={flags} save={save} disabled={disabled}/> : <p role="status">Loading attendance…</p>)}
       {page==="Submit attendance" && (state.section==="report" ? <FlightReport key={(session.viewAs?.entryAuditId || "self")+state.profile.personId} previewId={session.viewAs?.entryAuditId} state={state} save={save} disabled={disabled}/> : <p role="status">Loading Flight roster…</p>)}
