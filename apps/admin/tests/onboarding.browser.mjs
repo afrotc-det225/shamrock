@@ -89,7 +89,7 @@ try {
       if (name === "My excusals") {
         await checkHeader("Select My excusals", "3 of 5");
         if (width === 390 && process.env.SHAMROCK_SCREENSHOT_DIR)
-          await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/shamrock-compact-menu.png`,animations:"disabled"});
+          await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/shamrock-guide-buttons-menu.png`,animations:"disabled"});
       }
       await link.click();
       await heading(name).first().waitFor();
@@ -119,8 +119,17 @@ try {
     await marked(attendanceMark);
     await checkHeader("Request a correction", "2 of 5");
     assert.equal(await guide.getByRole("button").count(), 3);
+    const [back, next, close] = await Promise.all(["Back", "Next", "Close guide"].map(name =>
+      button(name).evaluate(el => {
+        const {width, height} = el.getBoundingClientRect();
+        return {width, height, radius:getComputedStyle(el).borderRadius};
+      })));
+    assert.deepEqual(back, next, "Back and Next use the same button dimensions and corners");
+    assert(back.width >= back.height * 1.5, "text actions have a rectangular shape");
+    assert.equal(close.width, close.height, "icon-only Close has a square target");
+    assert.equal(close.radius, next.radius, "Close uses the same corner radius as the text actions");
     if (process.env.SHAMROCK_SCREENSHOT_DIR)
-      await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/shamrock-compact-guide-${width}.png`,animations:"disabled"});
+      await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/shamrock-guide-buttons-${width}.png`,animations:"disabled"});
     assert.deepEqual(await attendanceMark.boundingBox(), normalMark, "advancing a guide keeps the actual control in place");
 
     await attendanceMark.click();

@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from "react";
-import {ChevronLeft,X} from "lucide-react";
+import {X} from "lucide-react";
 import CoachMark from "./CoachMark";
 import {pageLabel} from "./site-navigation";
 import "./getting-started.css";
@@ -90,16 +90,14 @@ export default function GettingStarted({account, tours, open, onOpen, onClose, p
     {welcome ? <>
       <p id="getting-started-instruction">Learn where to find the controls you’ll use most.</p>
       <div className="guide-actions">
-        <button className="guide-secondary" onClick={close}>Do this later</button>
+        <button onClick={close}>Do this later</button>
         <button className="primary" onClick={() => start(next)}>{progress[next.id] ? "Resume guide" : "Start guide"}</button>
       </div>
     </> : step ? <>
       <p id="getting-started-instruction">{openMenu ? `Find ${pageLabel(step.page)} in the navigation menu.`
         : travel ? `Open the highlighted page to continue.` : step.instruction}</p>
       {(!travel || index > 0) && <div className="guide-actions">
-        {index > 0 && <button className="guide-secondary guide-back" onClick={() => goToStep(index - 1)}>
-          <ChevronLeft size={16} aria-hidden="true"/>Back
-        </button>}
+        {index > 0 && <button className="guide-back" onClick={() => goToStep(index - 1)}>Back</button>}
         {!travel && (index < tour.steps.length - 1
           ? <button className="primary" onClick={() => goToStep(index + 1)}>Next</button>
           : <button className="primary" onClick={() => {
