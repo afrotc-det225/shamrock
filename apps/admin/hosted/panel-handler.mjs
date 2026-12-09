@@ -284,6 +284,8 @@ export default {
         const view=await backend.send("/v1/admin/panel/browse",{...backend.identity(),profile:"diagnostics"});
         return secure(json({diagnostics:Object.entries(view.tables).filter(([,count])=>count>0).map(([code,count])=>({code,count}))}));
       }
+      if (request.method === "GET" && url.pathname === "/api/mail" && !url.search)
+        return secure(json(await backend.send("/v1/admin/notifications/recent", backend.identity())));
       if (request.method === "GET" && url.pathname === "/api/receipts") {
         const before = await backend.panelAuthority();
         if (!before.access.capabilities.fullSnapshot)

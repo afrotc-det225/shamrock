@@ -268,6 +268,14 @@ The separate management workbook has one active tab for each operational squadro
 - Confirm denied pre-event requests show `D`, denied post-event absences show `U`, and approved medical requests show `MED`.
 - Confirm related audit rows are written.
 
+### Wing admin Mail
+
+Open **Mail** in the Wing administrator workspace to check recent outgoing
+SHAMROCK notices. The latest 50 show the subject, recipients, status, and time
+the status last changed. Select **Needs attention** for blocked or uncertain
+notices, and **Refresh** for current status. **Accepted by mail service** means
+the sender handed off the message. Inbox receipt is a separate check.
+
 ### Flight leadership notifications
 
 - Starting at 5:00 a.m. local time, SHAMROCK queues an event-day summary for each Flight in scope when an active Mando PT or LLAB is scheduled. The Flight Commander receives the email and the deputy is copied. If the commander’s address is missing, the deputy receives it directly.

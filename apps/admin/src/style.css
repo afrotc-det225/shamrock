@@ -1985,3 +1985,26 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .existing-profile {margin-top:0;color:var(--muted);font-size:13px;}
 
 .account-dialog h3 {overflow-wrap:anywhere;}
+
+.mail-toolbar label {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+.mail-toolbar select { width: auto; }
+.mail-table td:first-child {
+  min-width: 12rem;
+  white-space: normal;
+}
+.mail-table td:nth-child(3) { overflow-wrap: anywhere; }
+.mail-table .status { text-transform: none; white-space: normal; }
+.mail-table td small { white-space: normal; }
+.mail-mobile-details { display: none; }
+@media (max-width: 640px) {
+  .mail-table th:nth-child(n+3),
+  .mail-table td:nth-child(n+3) { display: none; }
+  .mail-table td:first-child { min-width: 0; }
+  .mail-table td:nth-child(2) { width: 40%; }
+  .mail-mobile-details { display: block; margin-top: .25rem; }
+  .mail-mobile-recipients { color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; }
+}

@@ -559,6 +559,28 @@ test('notification HTTP planning persists terminal suppressed intents with trust
   assert.deepEqual(status.body.states,[{state:'suppressed',count:2}]);assert.equal(JSON.stringify(status.body).includes('@'),false);
 });
 
+test('recent mail exposes bounded delivery metadata only to current Wing administrators', async t => {
+  const f = await notificationFixture(t);
+  const path = '/v1/admin/notifications/recent';
+  assert.equal((await f.send(f.plan, noticePath)).status, 200);
+  await f.db.prepare("UPDATE notification_intents SET state='sent',body='Private message text' WHERE recipient_count>0").run();
+  const sent = await f.db.prepare("SELECT notice_id FROM notification_intents WHERE state='sent'").first();
+  await f.db.prepare("UPDATE notification_intents SET generation=2 WHERE notice_id<>?").bind(sent.notice_id).run();
+
+  const view = await f.send(read(), path);
+  assert.equal(view.status, 200, JSON.stringify(view.body));
+  assert.equal(view.body.messages.length, 1);
+  assert.equal(view.body.messages[0].noticeId, sent.notice_id);
+  assert.equal(view.body.messages[0].state, 'sent');
+  assert.deepEqual(view.body.messages[0].to, ['cadet@example.invalid']);
+  assert.equal(view.body.more, false);
+  assert.doesNotMatch(JSON.stringify(view.body), /Private message text|payloadHash|replyTo/);
+
+  assert.equal((await f.send(read({principalId:'flight-admin'}), path)).status, 403);
+  await f.db.prepare("DELETE FROM admin_grants WHERE principal_id='admin' AND capability='attendance.correct'").run();
+  assert.equal((await f.send(read(), path)).status, 403);
+});
+
 test('notification plan is atomic under backlog limits and revocation and uses fewer than 50 prepared queries',async t=>{
   const f=await notificationFixture(t);let prepared=0;
   const DB={prepare(sql){prepared++;return f.db.prepare(sql);},batch:statements=>f.db.batch(statements)};

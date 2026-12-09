@@ -30,7 +30,7 @@ export function dailyD1LimitResponse(error: unknown, now = Date.now()): Response
 // of URLs. Unknown routes conservatively retain the mutation receipt guidance.
 const readPaths = new Set([
   '/v1/admin/catalog', '/v1/admin/closeout/status', '/v1/admin/transitions/status',
-  '/v1/admin/transitions/archive/page', '/v1/admin/notifications/status',
+  '/v1/admin/transitions/archive/page', '/v1/admin/notifications/status', '/v1/admin/notifications/recent',
   '/v1/admin/notifications/rehearsal/status', '/v1/admin/permissions/status',
   '/v1/admin/event-rosters/preview', '/v1/admin/directory/review-authorize',
   '/v1/admin/panel/browse', '/v1/admin/history/list', '/v1/admin/history/requests', '/v1/admin/history/summary',
