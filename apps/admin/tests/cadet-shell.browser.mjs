@@ -31,7 +31,7 @@ try {
       const schoolEmail="fixture@example.invalid", phone="202-555-0110";
       let accountState={email:schoolEmail,emails:[schoolEmail],hasPassword:false,canSetPassword:false};
       const page = await browser.newPage({ viewport: { width, height: 850 }, hasTouch:width===390 });
-      const calls = [], errors = [], flags = [], submissions=[];
+      const calls = [], errors = [], flags = [], submissions=[], excusals=[];
       page.on("pageerror", err => errors.push(err.message));
       await page.route("**/api/**", async route => {
         const path = new URL(route.request().url()).pathname;
@@ -48,6 +48,7 @@ try {
             if (preview) assert.equal(body.entryAuditId,"entry");
             decision = action.fields;
           } else if(action.kind==="report") submissions.push(action.fields);
+          else if (action.kind === "excusal") excusals.push(action.fields);
           else if(action.kind==="correctAttendance") correction=action.fields;
           else flags.push(action.fields.eventId);
           return route.fulfill({json:{ok:true}});
@@ -84,7 +85,11 @@ try {
             {personId:"senior",rank:"C/Capt",firstName:"Senior",lastName:"Sample",asYear:"AS400",flight:"Delta",squadron:"Gold",afsc:"17S",flightPathStatus:"Ready 4/4"}],attendance:section==="attendance"?[{eventId:"llab",label:"TW-1 LLAB",eventType:"llab",version:1,baseVersion:0,code:"A"},{eventId:"lab2",label:"TW-2 LLAB",eventType:"llab",version:2,baseVersion:0,code:"A"}]:[],
           linked: true, writable: true, readOnly:false, registration: role === "Registration",
           profile: role === "Registration" ? null : {personId:"one", email:role==="Cadet"?"cadet@example.invalid":"cadet@"+"nd.edu", firstName:"Sample", lastName:"Cadet", flightId:"alpha",afsc:"13N – Nuclear and Missile Operations ".repeat(6).trim(),photoLink:"https://drive.google.com/file/d/fictional-photo/view"},
-          flights: [{ flightId:"alpha", label:"Alpha" },...(section==="report-all:lab16" ? [{flightId:"bravo",label:"Bravo"}] : [])], events: [], actions: role==="Flight" && !section ? [
+          flights: [{ flightId:"alpha", label:"Alpha" },...(section==="report-all:lab16" ? [{flightId:"bravo",label:"Bravo"}] : [])], events: [
+            {eventId:"lab", eventType:"llab", label:"TW-1 LLAB", version:2},
+            {eventId:"pt", eventType:"mando", label:"TW-1 Mando PT", version:3},
+            {eventId:"lab-next", eventType:"llab", label:"TW-2 LLAB", version:4},
+          ], actions: role==="Flight" && !section ? [
             {actionId:"flag-example",kind:"flag",personId:"member",person:"Test Cadet",flightId:"alpha",event:"Fictional event",detail:"Check attendance"},
             {actionId:"cell-example",kind:"flag",personId:"member",person:"Test Cadet",flightId:"alpha",event:"Fixture roll call",detail:"I attended roll call",change:{code:"P",squadronId:"blue"}},
           ] : [], queue: (squadron || role==="Flight") ? [{requestId:"example",version:3,personId:"cadet",eventId:"llab",event:"TW-2 LLAB",eventStartAt:"2026-10-14T14:00:00Z",
@@ -323,7 +328,73 @@ try {
         const compose=page.locator(".cadet-compose");
         assert((await personal.boundingBox()).y < (await compose.boundingBox()).y);
         assert(await compose.getByRole("heading",{name:"Request an excusal"}).isVisible());
-        assert.equal(await compose.getByRole("button", {name:"Submit"}).isEnabled(), true);
+        assert(await compose.getByRole("button", {name:"Submit", exact:true}).isDisabled());
+        if (role === "Cadet") {
+          const event = compose.getByRole("combobox", {name:"Event", exact:true});
+          const add = compose.getByRole("button", {name:"Add event", exact:true});
+          const [eventBox, addBox, fieldBox, chevronBox] = await Promise.all([
+            event.boundingBox(), add.boundingBox(),
+            compose.locator(".excusal-event-input").boundingBox(),
+            compose.locator(".excusal-event-chevron").boundingBox(),
+          ]);
+          assert(addBox.x >= eventBox.x + eventBox.width);
+          assert(addBox.x + addBox.width < fieldBox.x + fieldBox.width);
+          assert(addBox.y > fieldBox.y && addBox.y + addBox.height < fieldBox.y + fieldBox.height);
+          assert(chevronBox.x + chevronBox.width < addBox.x);
+          assert.equal(addBox.height, 44);
+          assert.deepEqual(await event.locator('option:not([hidden])').allTextContents(), ["Mando PT", "LLAB"]);
+          await event.selectOption("type:llab");
+          const llab = event.locator('optgroup[label="LLAB events"]');
+          assert.deepEqual(await llab.locator("option").allTextContents(), ["TW-1 LLAB", "TW-2 LLAB"]);
+          assert.deepEqual(await event.locator('option[value^="event:"]').allTextContents(), ["TW-1 LLAB", "TW-2 LLAB"]);
+          assert.equal(await event.inputValue(), "");
+          assert(await compose.getByRole("button", {name:"Submit", exact:true}).isDisabled());
+          if (process.env.SHAMROCK_SCREENSHOT_DIR) {
+            await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/my-excusals-picker-${width}.png`});
+          }
+          await event.selectOption("type:mando");
+          assert.deepEqual(await event.locator('option[value^="event:"]').allTextContents(), ["TW-1 Mando PT"]);
+          await event.selectOption("type:llab");
+          await event.selectOption("event:lab");
+          assert.equal(await event.inputValue(), "event:lab");
+          assert.deepEqual(await event.locator('option:not([hidden])').allTextContents(), ["Mando PT", "LLAB"]);
+          await event.focus();
+          await page.keyboard.press("Tab");
+          assert(await add.evaluate(button => button === document.activeElement));
+          await page.keyboard.press("Enter");
+          const second = compose.getByRole("combobox", {name:"Event 2", exact:true});
+          assert(await second.evaluate(select => select === document.activeElement));
+          assert.equal(await compose.getByRole("button", {name:"Remove event 1", exact:true}).count(), 0);
+          const remove = compose.getByRole("button", {name:"Remove event 2", exact:true});
+          const [removeBox, nextAddBox] = await Promise.all([remove.boundingBox(), add.boundingBox()]);
+          assert.equal(removeBox.y, nextAddBox.y);
+          assert.equal(removeBox.height, 44);
+          assert(removeBox.x + removeBox.width <= nextAddBox.x);
+          await second.selectOption("type:llab");
+          assert(await second.locator('option[value="event:lab"]').isDisabled());
+          await second.selectOption("event:lab-next");
+          await add.click();
+          const third = compose.getByRole("combobox", {name:"Event 3", exact:true});
+          assert(await third.locator('option[value="type:llab"]').isDisabled());
+          await third.selectOption("type:mando");
+          await third.selectOption("event:pt");
+          assert.equal(await add.count(), 0);
+          await remove.click();
+          const first = compose.getByRole("combobox", {name:"Event 1", exact:true});
+          assert.equal(await first.inputValue(), "event:lab");
+          assert.equal(await second.inputValue(), "event:pt");
+          assert(await second.evaluate(select => select === document.activeElement));
+          await compose.getByLabel("Reason", {exact:true}).fill("Fixture conflict");
+          if (process.env.SHAMROCK_SCREENSHOT_DIR) {
+            await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/my-excusals-${width}.png`});
+          }
+          await compose.getByRole("button", {name:"Submit", exact:true}).click();
+          await page.getByText("Saved.", {exact:true}).waitFor();
+          assert.deepEqual(excusals, [{
+            events: [{eventId:"lab", version:2}, {eventId:"pt", version:3}],
+            outcome:"E", reason:"Fixture conflict",
+          }]);
+        }
         await openNavigation(page);
         await nav.getByRole("link", {name:"My profile"}).click();
         assert.equal(await page.locator('nav [aria-current="page"]').textContent(), "My profile");
@@ -557,7 +628,7 @@ try {
       );
       if (squadron) expectedCalls.push("GET /api/cadet?section=excusals", "POST /api/cadet", "GET /api/cadet?section=excusals");
       if (tabs.length) expectedCalls.push(
-        "GET /api/cadet", "GET /api/cadet?section=profile", ...(role === "Cadet" ? Array(3).fill("GET /api/account") : []), "GET /api/cadet", "GET /api/cadet?section=profile",
+        "GET /api/cadet", ...(role === "Cadet" ? ["POST /api/cadet", "GET /api/cadet"] : []), "GET /api/cadet?section=profile", ...(role === "Cadet" ? Array(3).fill("GET /api/account") : []), "GET /api/cadet", "GET /api/cadet?section=profile",
         "GET /api/cadet?section=attendance", "POST /api/cadet", "POST /api/cadet", "GET /api/cadet?section=attendance",
         "GET /api/cadet?section=report", "GET /api/cadet?section=report:lab16", "GET /api/cadet?section=report-all:lab16",
         "GET /api/cadet?section=directory", "GET /api/cadet?section=leadership",
