@@ -642,7 +642,7 @@ try {
     await page.goto(origin+"/me/requests");
     await page.getByRole("heading",{name:"My excusals",level:1}).waitFor();
     assert.equal(entries,2,"an interrupted entry resumes using the existing audit");
-    assert.equal(await page.title(),"My excusals · SHAMROCK");
+    assert.equal(await page.title(),"My excusals | SHAMROCK");
     await openNavigation(page);
     await switcher.waitFor();
     const exit = page.locator(".sidebar-bottom").getByRole("button",{name:"Exit view",exact:true});
