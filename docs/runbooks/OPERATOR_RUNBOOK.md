@@ -303,7 +303,7 @@ For any operational change:
 
 ## Hosted School Login
 
-Share `https://shamrock.det225.workers.dev/?join=1` for new-cadet onboarding.
+Share `https://shamrock.afrotc.org/?join=1` for new-cadet onboarding.
 Google and email/password share the same verified-email account. Existing profiles
 connect automatically through audited self-enrollment; cadets do not click a
 Directory-link action. Email codes verify initial setup, alternate addresses and

@@ -1,6 +1,6 @@
 # SHAMROCK web application
 
-Use **https://shamrock.det225.workers.dev/** for cadets and staff. Google returns to `/auth/callback`; configured Microsoft sign-in returns to `/auth/microsoft/callback`. The same Worker serves the panel, static files and the signed `/v1/` API. Internal panel reads call the records handler in-process. Only the hourly panel cleanup is scheduled. The live Google Sheets installation remains independently operated until cutover.
+Use **https://shamrock.afrotc.org/** for cadets and staff. Existing bookmarks to **https://shamrock.det225.workers.dev/** also work. Google returns to `/auth/callback`; configured Microsoft sign-in returns to `/auth/microsoft/callback`. The same Worker serves the panel, static files and the signed `/v1/` API. Internal panel reads call the records handler in-process. Only the hourly panel cleanup is scheduled. The live Google Sheets installation remains independently operated until cutover.
 
 Use `wrangler.canonical.jsonc` as the template for the named Worker. Supply the existing private binding IDs, secrets and key IDs from the installation. Preserve the authentication Durable Object namespace, its original installation origin, and the original receipt-binding origin on upgrades. Those values identify existing sessions and receipts. The persisted command environment and generation must still match D1.
 
@@ -10,7 +10,7 @@ The instructions below record the earlier separate-Worker installation for maint
 
 ## Public hostname on the domain owner's account
 
-The optional `https://shamrock.afrotc.org/` entrance uses the [hostname Worker](../../hostname-proxy/wrangler.jsonc)
+The public `https://shamrock.afrotc.org/` address uses the [hostname Worker](../../hostname-proxy/wrangler.jsonc)
 in the account that owns `afrotc.org`. The two HTTPS hosts have independent
 browser cookies and use their own callbacks. They share the existing directory,
 accounts, sessions store and receipt bindings. Keep the `workers.dev` hostname,
@@ -164,7 +164,7 @@ and [JWT validation](https://developers.cloudflare.com/cloudflare-one/access-con
 
 ### Password accounts, alternate emails and onboarding
 
-Share `https://shamrock.det225.workers.dev/?join=1` with new cadets. They can use
+Share `https://shamrock.afrotc.org/?join=1` with new cadets. They can use
 Google immediately, or choose email/password: verify their school inbox once,
 choose a password, and complete the existing two-step Directory profile questions.
 Returning password users do not need an email code on each sign-in. The normal

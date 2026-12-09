@@ -1,6 +1,6 @@
 # SHAMROCK
 
-The cadet and leadership site is [SHAMROCK](https://shamrock.det225.workers.dev/). Google sign-in, the web panel and the signed spreadsheet API share this address. D1 became the production system of record on December 2, 2026. The original Google Forms and Sheets use the same records and retain their bookmarks.
+Open [SHAMROCK](https://shamrock.afrotc.org/) for the cadet and leadership site. The existing `shamrock.det225.workers.dev` address also serves the site and remains the endpoint for the signed spreadsheet API. D1 became the production system of record on December 2, 2026. The original Google Forms and Sheets use the same records and retain their bookmarks.
 
 **System for Headcount & Accountability of Manpower, Readiness, Oversight, and Cadet Keeping**
 

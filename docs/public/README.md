@@ -16,7 +16,7 @@ Either method opens the same SHAMROCK account for the same verified address.
 While SHAMROCK checks your session, it shows placeholders for the two sign-in
 choices. If you already have a session, your workspace opens automatically.
 
-New cadets can open `https://shamrock.det225.workers.dev/?join=1`, create an account
+New cadets can open `https://shamrock.afrotc.org/?join=1`, create an account
 and complete their Directory profile. Email/password users verify their inbox once
 at setup, then use their password on later visits. Existing cadets using a new
 school email can choose **Use my existing profile** and verify their original
