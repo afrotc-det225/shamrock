@@ -186,6 +186,10 @@ try {
       if (role === "administrator")
         assert.equal(new URL(page.url()).pathname, "/overview");
       await button("Do this later").click();
+      if (role === "administrator") {
+        await openNavigation(page);
+        await page.getByRole("navigation").getByRole("link", {name:"Mail", exact:true}).waitFor();
+      }
       await showGuides();
       await button("Start " + title).waitFor();
       assert.equal(await guide.getByText("Required", {exact:true}).count(), role === "administrator" ? 1 : 2);

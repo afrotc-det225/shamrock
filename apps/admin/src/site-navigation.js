@@ -1,4 +1,4 @@
-import {CalendarDays, ChevronsUp, ClipboardCheck, ClipboardList, FileCheck2, Home, Layers, Send, Settings, Signature, Sparkles, UserRound, Users} from "lucide-react";
+import {CalendarDays, ChevronsUp, ClipboardCheck, ClipboardList, FileCheck2, Home, Layers, Mail, Send, Settings, Signature, Sparkles, UserRound, Users} from "lucide-react";
 
 const labels = {
   Overview: "Wing overview",
@@ -17,14 +17,15 @@ const wingGroups = [
     ["Overview", Home], ["Events", CalendarDays], ["Attendance", ClipboardList],
     ["Excusals", FileCheck2], ["Cadets", Users], ["Leadership", ChevronsUp], ["Assistant", Sparkles],
   ]],
-  ["Administration", [["Semester planning", Layers], ["Signature Block", Signature], ["System", Settings]]],
+  ["Administration", [["Semester planning", Layers], ["Signature Block", Signature], ["Mail", Mail], ["System", Settings]]],
 ];
 const wingPages = wingGroups.flatMap(([, pages]) => pages);
 
-export function leadershipPages(full, preview, assistantAvailable = false) {
+export function leadershipPages(full, preview, assistantAvailable = false, mailAvailable = false) {
   if (!full) return wingPages.filter(([page]) => page === "Attendance" || page === "Excusals" || (!preview && page === "Signature Block"));
   return wingPages.filter(([page]) => {
     if (page === "Assistant") return !preview && assistantAvailable;
+    if (page === "Mail") return !preview && mailAvailable;
     return !preview || !["Semester planning", "Signature Block", "System"].includes(page);
   });
 }
