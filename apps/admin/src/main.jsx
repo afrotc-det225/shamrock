@@ -16,7 +16,7 @@ import "@fontsource/libre-franklin/latin-600.css";
 import "@fontsource/libre-franklin/latin-700.css";
 import "@fontsource/barlow-condensed/latin-600.css";
 import Brand from "./Brand";
-import LoginScreen from "./LoginScreen";
+import LoginScreen, {SignInSkeleton} from "./LoginScreen";
 import AccountSettings from "./AccountSettings";
 import {workspaceFromUrl, pageFromUrl, writePageUrl, rememberSignInPage, restoreSignInPage} from "./page-url";
 import WorkspaceShell from "./WorkspaceShell";
@@ -345,6 +345,7 @@ function App() {
     document.title = "Sign in · SHAMROCK";
 
   }, [signIn]);
+  if (!sessionInfo && !signIn && !error && !readOutage) return <SignInSkeleton/>;
   if (signIn) {
     const code = new URLSearchParams(location.search).get("signin");
     const message =

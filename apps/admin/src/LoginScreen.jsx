@@ -2,10 +2,31 @@ import React,{useEffect,useState} from "react";
 import Brand from "./Brand";
 import {rememberSignInPage} from "./page-url";
 
+export function SignInSkeleton() {
+  return <div className="login sign-in-startup">
+    <section className="login-brand" aria-hidden="true"><div className="brand"><img className="brand-mark" src="/shamrock.svg" alt="" /><div>SHAMROCK<small>Detachment 225</small></div></div></section>
+    <main className="login-form">
+      <span className="sign-in-loading-status" role="status">Checking access to SHAMROCK</span>
+      <h1 className="sign-in-title-placeholder" aria-hidden="true"><span>Sign in</span></h1>
+      <div className="google-sign-in sign-in-placeholder" aria-hidden="true">Sign in with Google</div>
+      <div className="google-sign-in email-sign-in sign-in-placeholder" aria-hidden="true">Sign in with Email</div>
+      <small aria-hidden="true"><span className="sign-in-placeholder">Sign in with the school email listed in SHAMROCK.</span></small>
+    </main>
+  </div>;
+}
+
 export default function LoginScreen({message}) {
-  const [providers,setProviders]=useState({}),[mode,setMode]=useState(()=>new URL(location.href).searchParams.has("join")?"join":"login");
+  const [providerOptions,setProviders]=useState(null),[mode,setMode]=useState(()=>new URL(location.href).searchParams.has("join")?"join":"login");
+  const providers=providerOptions??{};
   const [error,setError]=useState(""),[busy,setBusy]=useState(false),[initialMessage,setInitialMessage]=useState(message);
-  useEffect(()=>{let active=true;fetch("/auth/providers",{cache:"no-store"}).then(r=>r.json()).then(p=>{if(active)setProviders(p);}).catch(()=>{});return()=>{active=false;};},[]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    fetch("/auth/providers",{cache:"no-store",signal:controller.signal})
+      .then(response=>response.ok?response.json():{})
+      .then(options=>{if(!controller.signal.aborted)setProviders(options??{});})
+      .catch(()=>{if(!controller.signal.aborted)setProviders({});});
+    return ()=>controller.abort();
+  },[]);
   const login=async event=>{
     event.preventDefault();if(busy)return;setError("");setBusy(true);
     const form=new FormData(event.currentTarget);
@@ -23,6 +44,10 @@ export default function LoginScreen({message}) {
     <h1>{creating?"Create account":mode==="reset"?"Reset password":mode==="email"?"Sign in with Email":"Sign in"}</h1>
     {(error||initialMessage)&&<div className="error" role="alert">{error||initialMessage}</div>}
     {(mode==="login"||creating)&&<a className="google-sign-in" onClick={rememberSignInPage} href="/auth/login">{creating?"Continue with Google":"Sign in with Google"}</a>}
+    {mode==="login"&&providerOptions===null&&<>
+      <span className="sign-in-loading-status" role="status">Checking email sign-in availability</span>
+      <div className="google-sign-in email-sign-in sign-in-placeholder" aria-hidden="true">Sign in with Email</div>
+    </>}
     {mode==="login"&&(providers.password||providers.email)&&
       <button className="google-sign-in email-sign-in" type="button" onClick={()=>change("email")}>Sign in with Email</button>}
     {mode==="email"&&providers.password&&
