@@ -9,7 +9,7 @@ export function FlightContactName({person, onSelect, children}) {
     onClick={()=>onSelect(person)}>{children}</button>;
 }
 
-export function FlightAttendance({onSelect}) {
+export function FlightAttendance({onSelect, onCorrect, disabled, attendanceRevision}) {
   const [board, setBoard] = useState(null),
     [error, setError] = useState(""),
     [selected, select] = useState(""),
@@ -47,7 +47,7 @@ export function FlightAttendance({onSelect}) {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [revision, selected]);
+  }, [revision, selected, attendanceRevision]);
   return (
     <section className="flight-roll">
       <header>
@@ -86,7 +86,12 @@ export function FlightAttendance({onSelect}) {
                     <FlightContactName person={m} onSelect={onSelect}>{m.lastName}, {m.firstName}</FlightContactName>
                   </td>
                   <td>
-                    <span className="flight-mark code-label" data-mark={m.code || ""}>{attendanceMeanings[m.code] || "Unmarked"}</span>
+                    {onCorrect && Number.isSafeInteger(m.eventVersion) && Number.isSafeInteger(m.baseVersion) ?
+                      <button type="button" className="flight-mark code-label" data-mark={m.code || ""} disabled={disabled}
+                        aria-label={name(m)+" · "+(attendanceMeanings[m.code] || "Unmarked")+", correct attendance"}
+                        onClick={()=>onCorrect({member:m,event:board.flightEvent})}>
+                        {m.code && <strong>{m.code} </strong>}{attendanceMeanings[m.code] || "Unmarked"}
+                      </button> : <span className="flight-mark code-label" data-mark={m.code || ""}>{attendanceMeanings[m.code] || "Unmarked"}</span>}
                     {m.needsReview && <small className="flight-review">Needs review</small>}
                   </td>
                 </tr>

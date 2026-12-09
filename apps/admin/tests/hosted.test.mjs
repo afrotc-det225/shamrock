@@ -978,7 +978,7 @@ test('campus sign-in binds a verified school subject once, outside operational D
 
 
 test('matching cadet profiles connect through audited enrollment without a browser link action',async t=>{
- const script=`let linked=false,enrollments=0;export default {async fetch(request){const b=await request.json();if(b.action){if(b.action.kind!=="link"||Object.keys(b.action.fields).length)throw Error("Unexpected enrollment");linked=true;enrollments++;return Response.json({status:"committed"});}return Response.json({registration:false,profile:{personId:"fictional-person",firstName:"Cadet",lastName:"Example",photoLink:""},linked,writable:true,enrollments});}}`;
+ const script=`let linked=false,enrollments=0;export default {async fetch(request){const b=await request.json();if(b.action){if(b.action.kind!=="link"||Object.keys(b.action.fields).length)throw Error("Unexpected enrollment");linked=true;enrollments++;return Response.json({status:"committed"});}return Response.json({registration:false,profile:{personId:"fictional-person",firstName:"Cadet",lastName:"Example",photoLink:""},linked,writable:true,enrollments,section:b.section});}}`;
  const f=await fixture(t,script),email='fictional-cadet@my.trine.edu',suffix=await sha(email),token=random(),tokenHash=await sha(token);
  await f.run('INSERT INTO identity_bindings VALUES(?,?,1)','existing-subject','school.'+suffix);
  await f.run('INSERT INTO sessions VALUES(?,?,?,?)',tokenHash,'existing-subject',random(),Date.now()+60000);
@@ -987,4 +987,7 @@ test('matching cadet profiles connect through audited enrollment without a brows
  const first=await f.mf.dispatchFetch(origin+'/api/cadet?section=profile',{headers});assert.equal(first.status,200);
  const state=await first.json();assert.equal(state.linked,true);assert.equal(state.enrollments,1);
  const again=await(await f.mf.dispatchFetch(origin+'/api/cadet?section=profile',{headers})).json();assert.equal(again.enrollments,1);
+ const expanded=await f.mf.dispatchFetch(origin+'/api/cadet?section=report-all%3Aevent',{headers});
+ assert.equal(expanded.status,200);
+ assert.equal((await expanded.json()).section,'report-all:event');
 });

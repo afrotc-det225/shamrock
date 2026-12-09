@@ -20,15 +20,18 @@ function pairBaselineRevision(event: string, person: string) {
 export const receiptBaselineRevisionSql = pairBaselineRevision('operation_commands.event_id', 'operation_commands.target_person_id');
 
 /** The reviewed baseline revision plus the newest independent operational audit for this pair. */
-export const pairRevisionSql = `SELECT ${pairBaselineRevision('t.eventId','t.personId')} + COALESCE((SELECT MAX(revision) FROM (
+export function attendancePairRevision(event: string, person: string) {
+  return `${pairBaselineRevision(event,person)} + COALESCE((SELECT MAX(revision) FROM (
   SELECT MAX(a.audit_id) AS revision FROM attendance_observations o
     JOIN attendance_reports r ON r.report_id=o.report_id JOIN audit_events a ON a.command_id=r.command_id
-    WHERE o.event_id=t.eventId AND o.person_id=t.personId
+    WHERE o.event_id=${event} AND o.person_id=${person}
   UNION ALL SELECT MAX(a.audit_id) FROM excusal_records r JOIN audit_events a ON a.command_id=r.last_command_id
-    WHERE r.event_id=t.eventId AND r.person_id=t.personId
+    WHERE r.event_id=${event} AND r.person_id=${person}
   UNION ALL SELECT MAX(a.audit_id) FROM attendance_corrections c JOIN audit_events a ON a.command_id=c.command_id
-    WHERE c.event_id=t.eventId AND c.person_id=t.personId
-)),0) FROM (SELECT ? AS eventId,? AS personId) t`;
+    WHERE c.event_id=${event} AND c.person_id=${person}
+)),0)`;
+}
+export const pairRevisionSql = `SELECT ${attendancePairRevision('t.eventId','t.personId')} FROM (SELECT ? AS eventId,? AS personId) t`;
 export const attendanceVersionsSql = `SELECT personId,eventId,MAX(operationalRevision)+MAX(baselineRevision) AS version FROM (
   SELECT o.person_id AS personId,o.event_id AS eventId,a.audit_id AS operationalRevision,0 AS baselineRevision FROM attendance_observations o
     JOIN attendance_reports r ON r.report_id=o.report_id JOIN audit_events a ON a.command_id=r.command_id

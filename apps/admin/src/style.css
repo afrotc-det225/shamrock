@@ -1816,6 +1816,8 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .report-checklist label + label {border-top:1px solid var(--border)}
 .report-checklist input[type=checkbox] {flex:0 0 auto;width:1.2rem;height:1.2rem;min-height:0;margin:0}
 .report-checklist label:has(:checked) {background:#edf3f8}
+.report-checklist label:has(:disabled) {cursor:default}
+.report-cadet-scope {display:block;color:var(--muted)}
 
 .flight-flags {margin-block-start:2rem}
 .flight-event-select {width:auto;max-width:100%;font-weight:650}
@@ -1890,6 +1892,8 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .profile-actions {display:flex;gap:.5rem;align-items:center}
 .member-name {overflow-wrap:anywhere}
 .flight-roll .flight-mark {border-radius:3px;padding:.16rem .45rem}
+.flight-roll button.flight-mark {min-height:2rem}
+.flight-roll button.flight-mark:hover:not(:disabled) {text-decoration:underline}
 .flight-review {display:inline-block;margin-inline-start:.45rem}
 @media(max-width:640px) {
   .profile-form .cadet-fields {grid-template-columns:minmax(0,1fr)}

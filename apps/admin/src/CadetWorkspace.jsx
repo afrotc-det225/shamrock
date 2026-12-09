@@ -263,6 +263,18 @@ function Submission({ state, mode, save, disabled }) {
     </section>
   );
 }
+function AttendanceCorrectionFields({label, codes, canClear=false, singleLine=false}) {
+  return <>
+    <Field label={label}><select name="code" required defaultValue="">
+      <option value="" disabled>Choose a code</option>
+      {codes.map(code=><option key={code} value={code}>{code} · {attendanceMeanings[code]}</option>)}
+      {canClear && <option value="clear">Clear attendance</option>}
+    </select></Field>
+    <Field label="Reason">{singleLine ? <input name="reason" required maxLength={500}/> :
+      <textarea name="reason" required maxLength={500}/>}</Field>
+  </>;
+}
+
 function PersonalAttendance({state, flags, save, disabled}) {
   const [selected,setSelected]=useState([]);
   const anchor=useRef(null);
@@ -307,8 +319,8 @@ function PersonalAttendance({state, flags, save, disabled}) {
       }));
       save("flag",requests,dismiss);
     }}><h2>{selected.map(event=>event.label).join(", ")}</h2>
-      <Field label="Requested code"><select name="code" required defaultValue=""><option value="" disabled>Choose a code</option>{ATTENDANCE_CODES.filter(code=>selected.some(event=>event.code!==code)).map(c=><option key={c}>{c}</option>)}</select></Field>
-      <Field label="Reason"><textarea name="reason" required maxLength={500}/></Field><button className="primary" disabled={disabled}>Send for Flight review</button></form></Drawer>}
+      <AttendanceCorrectionFields label="Requested code" codes={ATTENDANCE_CODES.filter(code=>selected.some(event=>event.code!==code))}/>
+      <button className="primary" disabled={disabled}>Send for Flight review</button></form></Drawer>}
     {flags.length>0 && <section><h2>My correction requests</h2>{flags.map(a=><p key={a.actionId}><strong>{a.event}</strong> · {a.change && <span className="code-label" data-mark={a.change.code}>{a.change.code}</span>} {a.detail} · {a.resolution || "Awaiting review"}</p>)}</section>}
   </section>;
 }
@@ -327,6 +339,7 @@ function FlightReport({ state, save, disabled, previewId }) {
   const initialEvent=events.find(event=>event.eventId===draft?.eventId);
   const [type,setType]=useState(initialEvent?.eventType || ""), [eventId,setEvent]=useState(initialEvent?.eventId || "");
   const [draftNotice,setDraftNotice]=useState("");
+  const [showAll,setShowAll]=useState(!!initialEvent && draft?.showAll===true);
   const restore=useRef(draft);
   const [details,setDetails]=useState(null), [error,setError]=useState(""), [attempt,retry]=useState(0);
   const [present,setPresent]=useState([]);
@@ -334,12 +347,13 @@ function FlightReport({ state, save, disabled, previewId }) {
   const event=events.find(e=>e.eventId===eventId);
   function choose(id){
     restore.current=id===draft?.eventId ? draft : null;setDraftNotice("");
-    setEvent(id);setDetails(null);setError("");setPresent([]);setSearch("");
+    setEvent(id);setShowAll(id===draft?.eventId && draft?.showAll===true);
+    setDetails(null);setError("");setPresent([]);setSearch("");
   }
   useEffect(()=>{
     if(!eventId)return;
     const controller=new AbortController();
-    api("/cadet?section="+encodeURIComponent("report:"+eventId),undefined,{signal:controller.signal})
+    api("/cadet?section="+encodeURIComponent((showAll ? "report-all:" : "report:")+eventId),undefined,{signal:controller.signal})
       .then(v=>{
         if(controller.signal.aborted)return;
         const saved=restore.current;
@@ -349,16 +363,21 @@ function FlightReport({ state, save, disabled, previewId }) {
           if(selection.changed)setDraftNotice("The event roster changed. Review your selections before submitting.");
           restore.current=null;
         }
+        const eligible=new Set(v.reportRoster.map(cadet=>cadet.personId));
+        setPresent(ids=>ids.filter(id=>eligible.has(id)));
         setDetails(v);
       })
       .catch(e=>{if(!controller.signal.aborted)setError(e.message);});
     return ()=>controller.abort();
-  },[eventId,attempt]);
+  },[eventId,attempt,showAll]);
   const roster=useMemo(()=>[...(details?.reportRoster || [])].sort(compareCadetsForDisplay),[details]);
   const signature=useMemo(()=>details ? rosterSignature(details) : "",[details]);
+  const eligible=new Map(roster.map(cadet=>[cadet.personId,cadet]));
+  const cadets=showAll ? [...(details?.reportDirectory || [])].sort(compareCadetsForDisplay) : roster;
+  const flightLabels=new Map(state.flights.map(f=>[f.flightId,f.label]));
   const groups=new Map();
   const words=search.trim().toLowerCase().split(/[\s,]+/);
-  for(const cadet of roster){
+  for(const cadet of cadets){
     const name=(cadet.firstName+" "+cadet.lastName).toLowerCase();
     if(!words.every(word=>name.includes(word)))continue;
     const year=cadet.asYear || "Unassigned AS year";
@@ -366,9 +385,16 @@ function FlightReport({ state, save, disabled, previewId }) {
     groups.get(year).push(cadet);
   }
   const campus=roster[0]?.campus;
-  const flight=state.flights.find(f=>f.flightId===state.profile.flightId)?.label;
+  const flight=flightLabels.get(state.profile.flightId);
+  function toggleRoster(){
+    if(showAll && present.some(id=>eligible.get(id)?.automatic===0)){
+      setDraftNotice("Clear the selections marked “Outside the filtered roster” before returning to the filtered roster.");
+      return;
+    }
+    setDraftNotice("");setDetails(null);setError("");setShowAll(value=>!value);
+  }
   function currentDraft(){
-    return {eventId,present:[...present].sort(),roster:signature};
+    return {eventId,present:[...present].sort(),roster:signature,...(showAll ? {showAll:true} : {})};
   }
   function storeDraft(){
     const next={...currentDraft(),id:crypto.randomUUID()};
@@ -385,13 +411,13 @@ function FlightReport({ state, save, disabled, previewId }) {
   }
   const savedEvent=events.find(e=>e.eventId===draft?.eventId);
   const savedHere=draft && draft.eventId===eventId;
-  const matches=savedHere && details && draft.roster===signature && !draft.complete
+  const matches=savedHere && details && draft.roster===signature && !draft.complete && (draft.showAll===true)===showAll
     && JSON.stringify(draft.present)===JSON.stringify([...present].sort());
   return <section><form className="cadet-form" onSubmit={e=>{
     e.preventDefault();
     if(!event || !roster.length)return;
     save("report",{eventId,version:roster[0].version,rosterVersions:Object.fromEntries(details.flights.map(f=>[f.flightId,f.rosterVersion])),
-      present:[...present].sort(),completeness:"partial"},()=>{
+      present:[...present].sort(),completeness:"partial",...(showAll ? {showAll:true} : {})},()=>{
         if(savedHere)forgetDraft(draft);
         choose(""); setType("");
       }, matches ? draft.id : undefined);
@@ -406,29 +432,38 @@ function FlightReport({ state, save, disabled, previewId }) {
     <EventPicker label="Attendance event" {...{events,type,setType,eventId,choose}}/>
     {event && !details && !error && <p role="status">Loading event roster…</p>}
     {error && <p role="alert">{error} <button type="button" onClick={()=>{setError("");retry(n=>n+1);}}>Retry</button></p>}
-    {event && details && (roster.length ? <>
-      <h2>{type==="secondary"?"All Flights":type==="mando" && campus ? campus+" · All Flights" : flight+" Flight"}</h2>
+    {event && details && (cadets.length ? <>
+      <h2>{showAll ? "All active cadets" : type==="secondary"?"All Flights":type==="mando" && campus ? campus+" · All Flights" : flight+" Flight"}</h2>
       <Field label="Find a cadet"><input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></Field>
       {!groups.size && <Empty>No matching cadets.</Empty>}
       {Array.from(groups,([year,people])=><fieldset className="report-checklist" key={year}><legend style={cellStyle(yearColors(year))}>{year}</legend>{people.map(r=><label key={r.personId}>
-        <input type="checkbox" checked={present.includes(r.personId)} onChange={e=>{
+        <input type="checkbox" disabled={!eligible.has(r.personId)} checked={present.includes(r.personId)} onChange={e=>{
           const checked=e.currentTarget.checked;
           setPresent(ids=>checked ? [...new Set([...ids,r.personId])] : ids.filter(id=>id!==r.personId));
         }}/>
-        {r.lastName}, {r.firstName}</label>)}</fieldset>)}
-      <div className="cadet-inline-actions">
-        <button className="primary" disabled={disabled || !present.length}>Submit attendance</button>
-        <button type="button" disabled={disabled || matches} onClick={storeDraft}>{matches ? "Saved" : savedHere ? "Save changes" : draft ? "Replace saved draft" : "Save for later"}</button>
-      </div>
+        <span>{r.lastName}, {r.firstName}{showAll && <small className="report-cadet-scope">
+          {[flightLabels.get(r.flightId),!eligible.has(r.personId) ? "Unavailable for this report" :
+            eligible.get(r.personId).automatic===0 ? "Outside the filtered roster" : null].filter(Boolean).join(" · ")}
+        </small>}</span></label>)}</fieldset>)}
     </> : <Empty>No eligible cadets for this event.</Empty>)}
+    {event && <div className="cadet-inline-actions">
+      <button className="primary" disabled={disabled || !details || !present.length}>Submit attendance</button>
+      <button type="button" disabled={disabled || !roster.length || matches} onClick={storeDraft}>{matches ? "Saved" : savedHere ? "Save changes" : draft ? "Replace saved draft" : "Save for later"}</button>
+      <button type="button" aria-pressed={showAll} disabled={disabled || (!details && !error)} onClick={toggleRoster}>
+        {showAll ? "Show filtered roster" : "Show all cadets"}
+      </button>
+    </div>}
     {draftNotice && <p role="status">{draftNotice}</p>}
   </form></section>;
 }
 function Flight({ state, save, disabled }) {
   const [contact,setContact]=useState(null);
+  const [correction,setCorrection]=useState(null);
+  const [attendanceRevision,refreshAttendance]=useState(0);
   const flight=state.flights.find(f=>f.flightId===state.profile.flightId)?.label;
   return (<>
-      <FlightAttendance onSelect={setContact}/>
+      <FlightAttendance onSelect={setContact} onCorrect={state.flightCommander ? setCorrection : undefined}
+        disabled={disabled} attendanceRevision={attendanceRevision}/>
       <section className="flight-flags"><h2>Flagged attendance</h2>
       {!state.actions.some(a=>a.kind==="flag" && a.flightId===state.profile.flightId && !a.resolution) && <Empty>No open Flight flags.</Empty>}
       {state.actions
@@ -464,6 +499,23 @@ function Flight({ state, save, disabled }) {
 
       </section>
       {contact && <ContactCard contact={contact} flight={flight} onClose={()=>setContact(null)}/>}
+      {correction && <Drawer title="Correct attendance" bottomSheet onClose={()=>setCorrection(null)}>
+        <form className="cadet-form" onSubmit={e=>{
+          e.preventDefault();
+          const fields=new FormData(e.currentTarget);
+          const {member,event}=correction;
+          save("correctAttendance",{personId:member.personId,eventId:event.eventId,
+            expectedBaseVersion:member.baseVersion,expectedEventVersion:member.eventVersion,
+            code:fields.get("code")==="clear" ? null : fields.get("code"),reason:fields.get("reason").trim()},()=>{
+              setCorrection(null);refreshAttendance(n=>n+1);
+            });
+        }}>
+          <h2>{correction.member.lastName}, {correction.member.firstName} · {correction.event.label}</h2>
+          <AttendanceCorrectionFields label="Attendance code" codes={ATTENDANCE_CODES.filter(code=>code!==correction.member.code)}
+            canClear={!!correction.member.code} singleLine/>
+          <button className="primary" disabled={disabled}>Save correction</button>
+        </form>
+      </Drawer>}
     </>
   );
 }

@@ -686,6 +686,38 @@ test('Flight leaders can review requested corrections only for eligible cadets i
   assert.equal((await cell()).code,'P');
 });
 
+test('Flight attendance marks support audited corrections for current members of the leader’s Flight',async t=>{
+  const f=await fixture(t);
+  await f.db.batch([f.db.prepare("INSERT INTO adapter_sources VALUES('test','admin-staging-web',1)"),
+    f.db.prepare("UPDATE permission_policy_control SET config_json=?").bind(JSON.stringify({operationalSquadronIds:['blue','gold']}))]);
+  const near=minutes=>new Date(Date.now()+minutes*60000).toISOString();
+  await f.db.prepare("UPDATE event_details SET start_at=?,end_at=? WHERE event_id='event'").bind(near(-10),near(20)).run();
+  const call=(principalId,extra)=>f.send({environment:'local',generation:1,principalId,email:principalId+'@example.invalid',...extra},'/v1/cadet/workspace');
+  const member=async()=>{
+    const board=await call('flight',{section:'flight:event'});
+    assert.equal(board.status,200,JSON.stringify(board));
+    return board.body.members.find(r=>r.personId==='cadet');
+  };
+  const mark=await member();
+  assert.equal(mark.eventVersion,2);
+  assert.equal(mark.baseVersion,0);
+  const action={id:crypto.randomUUID(),kind:'correctAttendance',fields:{personId:'cadet',eventId:'event',
+    expectedBaseVersion:mark.baseVersion,expectedEventVersion:mark.eventVersion,code:'T',reason:'Verified roll call'}};
+  for (const who of ['cadet','gold','other']) assert.equal((await call(who,{action})).status,403);
+  assert.equal((await call('flight',{action:{...action,fields:{...action.fields,personId:'other'}}})).status,403);
+  const accepted=await call('flight',{action});
+  assert.equal(accepted.status,200,JSON.stringify(accepted));
+  assert.deepEqual((await call('flight',{action})).body,accepted.body);
+  const updated=await member();
+  assert.equal(updated.code,'T');
+  assert(updated.baseVersion>mark.baseVersion);
+  assert.equal((await call('flight',{action:{...action,id:crypto.randomUUID()}})).status,409);
+  const clear={...action,id:crypto.randomUUID(),fields:{...action.fields,expectedBaseVersion:updated.baseVersion,code:null}};
+  const cleared=await call('deputy',{action:clear});
+  assert.equal(cleared.status,200,JSON.stringify(cleared));
+  assert.equal((await member()).code,null);
+});
+
 test('report picker scopes LLAB and other by Flight, Mando by campus, and Secondary by event eligibility across Flights',async t=>{
   const f=await fixture(t);
   await f.db.batch([
@@ -720,4 +752,41 @@ test('report picker scopes LLAB and other by Flight, Mando by campus, and Second
   for(let i=0;i<2;i++){const result=await call('cadet',{action});assert.equal(result.status,200,JSON.stringify(result));}
   assert.equal(await f.db.prepare('SELECT COUNT(*) AS n FROM attendance_reports').first('n'),2);
   assert.equal(await f.db.prepare('SELECT COUNT(*) AS n FROM attendance_observations').first('n'),2);
+});
+
+test('the expanded report roster gives Flight leaders a scoped exception for filtered Mando cadets',async t=>{
+  const f=await fixture(t);
+  await f.db.batch([
+    f.db.prepare("INSERT INTO adapter_sources VALUES('test','admin-staging-web',1)"),
+    f.db.prepare("UPDATE permission_policy_control SET config_json=?").bind(JSON.stringify({operationalSquadronIds:['blue','gold']})),
+    f.db.prepare("UPDATE event_details SET event_type='mando' WHERE event_id='event'"),
+    f.db.prepare("UPDATE directory_profiles SET university='Trine University' WHERE person_id IN ('cadet','gold')"),
+    f.db.prepare("UPDATE directory_profiles SET university='Valpo' WHERE person_id='other'"),
+  ]);
+  const call=(principalId,extra)=>f.send({environment:'local',generation:1,principalId,email:principalId+'@example.invalid',...extra},'/v1/cadet/workspace');
+  const normal=await call('flight',{section:'report:event'});
+  assert.equal(normal.status,200,JSON.stringify(normal));
+  assert(!normal.body.reportRoster.some(r=>r.personId==='cadet'));
+  assert(!normal.body.reportDirectory);
+  const expanded=await call('flight',{section:'report-all:event'});
+  assert.equal(expanded.status,200,JSON.stringify(expanded));
+  assert(expanded.body.reportDirectory.some(r=>r.personId==='other'));
+  assert(!expanded.body.reportRoster.some(r=>r.personId==='other'));
+  assert.equal(expanded.body.reportRoster.find(r=>r.personId==='cadet').automatic,0);
+  const ordinary=await call('cadet',{section:'report-all:event'});
+  assert.equal(ordinary.status,200,JSON.stringify(ordinary));
+  assert(ordinary.body.reportDirectory.some(r=>r.personId==='flight'));
+  assert(!ordinary.body.reportRoster.some(r=>r.personId==='flight'));
+  const report=(personId,showAll=true)=>({id:crypto.randomUUID(),kind:'report',fields:{
+    eventId:'event',version:2,rosterVersions:{alpha:1,bravo:1},present:[personId],completeness:'partial',showAll}});
+  assert.equal((await call('cadet',{action:report('flight')})).status,400);
+  assert.equal((await call('flight',{action:report('other')})).status,400);
+  assert.equal((await call('flight',{action:report('cadet',false)})).status,400);
+  const action=report('cadet');
+  for (let i=0;i<2;i++) {
+    const result=await call('flight',{action});
+    assert.equal(result.status,200,JSON.stringify(result));
+  }
+  const observations=await f.db.prepare("SELECT person_id FROM attendance_observations").all();
+  assert.deepEqual(observations.results,[{person_id:'cadet'}]);
 });

@@ -11,6 +11,7 @@ import { currentFlightEvent, flightAttendance, flightContactColumns, scheduledFl
 import { HttpError } from "./http-error.js";
 import { acceptAttendanceCorrection, pairRevisionSql } from "./corrections.js";
 import { effectiveAdminGrants } from "./permission-grants.js";
+import { preparePanelAuthorization } from "./panel-read.js";
 import { ATTENDANCE_CODES, type AttendanceCode } from "../../../packages/domain/src/index.js";
 import {personalAttendance,personalAttendanceQueries} from "./cadet-personal-attendance.js";
 import { directoryCatalogQuery, leadershipCatalogQuery } from "./frontend-transport.js";
@@ -56,11 +57,19 @@ export const eligibleSchoolSql =
   ")";
 
 export const flightSection = (section: unknown): section is string => typeof section === "string" && /^flight(?::[A-Za-z0-9][A-Za-z0-9_.:-]{0,127})?$/.test(section);
-export const reportSection = (value:unknown) => typeof value==="string" && /^report:[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
+export const reportSection = (value:unknown): value is string => typeof value==="string" && /^report(?:-all)?:[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
 // Match the Directory school aliases used by the operational attendance Form.
 const campus = (alias:string) => `CASE WHEN lower(${alias}.university) LIKE '%trine%' THEN 'Trine'
   WHEN lower(${alias}.university) LIKE '%valpo%' OR lower(${alias}.university) LIKE '%valpar%' THEN 'Valparaiso' ELSE '' END`;
-const reportMembers = `FROM directory_profiles reporter CROSS JOIN event_details d
+const automaticReportRoster = `(d.event_type='secondary' OR CASE WHEN d.event_type='mando' THEN
+  ${campus("reporter")}=${campus("candidate")} AND (${campus("reporter")}<>'' OR m.unit_id=reporter.flight_id)
+  ELSE m.unit_id=reporter.flight_id END)`;
+const capturedReportMember = `EXISTS(SELECT 1 FROM event_roster_members rm WHERE rm.event_id=d.event_id
+  AND rm.version=d.version AND rm.person_id=m.person_id AND rm.flight_id=m.unit_id)`;
+const flightReportException = `(m.unit_id=reporter.flight_id AND ${capturedReportMember}
+  AND EXISTS(SELECT 1 FROM flight_hierarchy h JOIN permission_policy_control pc ON pc.enabled=1,
+    json_each(pc.config_json,'$.operationalSquadronIds') op WHERE h.unit_id=reporter.flight_id AND op.value=h.squadron_id))`;
+const reportMembers = (canIncludeFlight:boolean) => `FROM directory_profiles reporter CROSS JOIN event_details d
   JOIN event_units eu ON eu.event_id=d.event_id JOIN memberships m ON m.unit_id=eu.unit_id AND m.active=1
   JOIN directory_profiles candidate ON candidate.person_id=m.person_id AND candidate.flight_id=m.unit_id
   WHERE reporter.person_id=? AND reporter.flight_path_status NOT IN ('Inactive','Dropped','Commissioned')
@@ -68,11 +77,9 @@ const reportMembers = `FROM directory_profiles reporter CROSS JOIN event_details
   AND d.event_id=? AND ${current}
   AND EXISTS(SELECT 1 FROM events e WHERE e.event_id=d.event_id AND e.active=1)
   AND candidate.flight_path_status NOT IN ('Inactive','Dropped','Commissioned')
-  AND (d.event_type='secondary' OR CASE WHEN d.event_type='mando' THEN
-    ${campus("reporter")}=${campus("candidate")} AND (${campus("reporter")}<>'' OR m.unit_id=reporter.flight_id)
-    ELSE m.unit_id=reporter.flight_id END)
+  AND (${automaticReportRoster}${canIncludeFlight ? ` OR ${flightReportException}` : ""})
   AND (NOT EXISTS(SELECT 1 FROM event_roster_versions v WHERE v.event_id=d.event_id AND v.version=d.version)
-    OR EXISTS(SELECT 1 FROM event_roster_members rm WHERE rm.event_id=d.event_id AND rm.version=d.version AND rm.person_id=m.person_id AND rm.flight_id=m.unit_id))`;
+    OR ${capturedReportMember})`;
 
 function workspaceAction(a:Row){
       let change=null;
@@ -256,6 +263,7 @@ export async function readCadetWorkspace(
       section,...overviewData,...rosterData,...flightHome,attendance:personalData.attendance,actions:personalData.flags.map(workspaceAction),reportEvents:[],reportRoster:[],ownFlightCount:null,roster:[],requests:[],events:[],queue};
   }
   const reporting=section==="report" || reportSection(section);
+  const allCadets=reportSection(section) && section.startsWith("report-all:");
   const data = reporting ? [] : [
     db.prepare(requests("r.person_id=?")).bind(profile.personId),
     db
@@ -304,8 +312,14 @@ export async function readCadetWorkspace(
     ORDER BY d.display_order,d.event_id`).bind(profile.personId));
   if(reportSection(section))data.push(db.prepare(`SELECT m.person_id AS personId,m.unit_id AS flightId,
     candidate.first_name AS firstName,candidate.last_name AS lastName,candidate.as_year AS asYear,
-    d.event_id AS eventId,d.event_type AS eventType,d.version,${campus("reporter")} AS campus ${reportMembers}`)
-    .bind(profile.personId,String(section).slice(7)));
+    d.event_id AS eventId,d.event_type AS eventType,d.version,${campus("reporter")} AS campus,
+    ${automaticReportRoster} AS automatic ${reportMembers(allCadets && !!flightCommander)}`)
+    .bind(profile.personId, section.slice(section.indexOf(":")+1)));
+  const directoryIndex=data.length;
+  if(allCadets)data.push(db.prepare(`SELECT d.person_id AS personId,d.flight_id AS flightId,
+    d.first_name AS firstName,d.last_name AS lastName,d.as_year AS asYear
+    FROM directory_profiles d JOIN memberships m ON m.person_id=d.person_id AND m.unit_id=d.flight_id AND m.active=1
+    WHERE d.flight_path_status NOT IN ('Inactive','Dropped','Commissioned')`));
   const all = (await db.batch<Row>([...data, ...fence])).map((r) => r.results);
   if (JSON.stringify(first) !== JSON.stringify(all.slice(data.length)))
     throw new HttpError(
@@ -328,6 +342,7 @@ export async function readCadetWorkspace(
     attendance:[],
     reportEvents:section==="report" ? all[reportIndex] : [],
     reportRoster:reportSection(section) ? all[reportIndex] : [],
+    ...(allCadets ? {reportDirectory:all[directoryIndex]} : {}),
     actions: reporting ? [] : all[actionsIndex].map(workspaceAction),
     roster: !reporting && flightCommander ? all[ownIndex] : [],
     ownFlightCount:reportSection(section) ? Number(all[ownIndex][0].n) : null,
@@ -395,11 +410,12 @@ export async function cadetRoute(
         "revision",
       )
     : null;
-  const section=object(a) ? (a.kind==="report" && object(a.fields) ? "report:"+a.fields.eventId : undefined) : input.section;
+  const section=object(a) ? (a.kind==="report" && object(a.fields) ? (a.fields.showAll===true ? "report-all:" : "report:")+a.fields.eventId
+    : a.kind==="correctAttendance" ? "profile" : undefined) : input.section;
   if(section!=null && !reportSection(section) && !flightSection(section) && !["overview","overview-charts","profile","attendance","report","flight","excusals","directory","leadership"].includes(String(section))) throw bad();
   const state = await readCadetWorkspace(env, input.email, input.principalId, section);
   if (
-    !state.linked &&
+    (!("linked" in state) || !state.linked) &&
     input.principalId !== (await canonicalPrincipal(input.email))
   )
     throw denied();
@@ -506,6 +522,23 @@ export async function cadetRoute(
     permissionGuard.sql=`(${permissionSourceRevisionSql})=? AND EXISTS(SELECT 1 FROM principals p
       JOIN directory_profiles d USING(person_id) WHERE p.principal_id=? AND p.active=1 AND lower(d.email)=? AND p.person_id=?)`;
   }
+  if(a.kind==="correctAttendance"){
+    if(!state.flightCommander || !p.flightId)throw denied();
+    const {guard,authorization}=await preparePanelAuthorization(env,{
+      environment:env.ENVIRONMENT,generation:Number(env.GENERATION),principalId:input.principalId,
+      operation:"attendance.correct",target:{personId:f.personId,eventId:f.eventId},
+    });
+    if(authorization.operation!=="attendance.correct" || authorization.current.flightId!==p.flightId)throw denied();
+    return acceptAttendanceCorrection(env,{...envelope,operation:"attendance.correct",payload:f},{
+      sql:`(${permissionGuard.sql}) AND (${guard.sql})
+        AND EXISTS(SELECT 1 FROM directory_profiles target JOIN memberships m
+          ON m.person_id=target.person_id AND m.unit_id=target.flight_id AND m.active=1
+          CROSS JOIN event_details d JOIN events e USING(event_id)
+          WHERE target.person_id=? AND target.flight_id=? AND target.flight_path_status NOT IN ('Inactive','Dropped','Commissioned')
+          AND d.event_id=? AND e.active=1 AND ${current})`,
+      values:[...permissionGuard.values,...guard.values,String(f.personId),p.flightId,String(f.eventId)],
+    });
+  }
   if(a.kind==="flightRole"){
     const target=state.roster?.find(r=>r.personId===f.personId);
     const flight=state.flights.find(r=>r.flightId===p.flightId);
@@ -516,9 +549,12 @@ export async function cadetRoute(
   if (a.kind === "report") {
     if (
       !Array.isArray(f.present) ||
-      !["complete", "partial"].includes(String(f.completeness))
+      !["complete", "partial"].includes(String(f.completeness)) ||
+      (f.showAll!==undefined && typeof f.showAll!=="boolean") ||
+      (f.showAll===true && f.completeness!=="partial")
     )
       throw denied();
+    const canIncludeFlight=f.showAll===true && state.flightCommander;
     const roster=state.reportRoster.filter(r=>r.version===f.version);
     const present=f.present as unknown[];
     const selected=roster.filter(r=>present.includes(r.personId));
@@ -533,7 +569,7 @@ export async function cadetRoute(
     const supplied=object(f.rosterVersions) ? f.rosterVersions : {};
     // Bind retries to the complete selection, even when it spans Flight ledgers.
     const signature=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(
-      JSON.stringify([f.eventId,f.version,f.completeness,[...present].sort()])))),n=>n.toString(16).padStart(2,"0")).join("");
+      JSON.stringify([f.eventId,f.version,f.completeness,[...present].sort(),...(f.showAll===true ? [true] : [])])))),n=>n.toString(16).padStart(2,"0")).join("");
     const statements:D1PreparedStatement[]=[];
     const receipts=[];
     for(const [i,flightId] of flightIds.entries()){
@@ -543,7 +579,7 @@ export async function cadetRoute(
       const ids=covered.filter(r=>r.flightId===flightId).map(r=>String(r.personId)).sort();
       const childId=i===0 ? commandId : commandId+"."+i;
       const guard={memberReport:true as const,reportBatch:statements,
-        sql:permissionGuard.sql+` AND (SELECT COUNT(*) ${reportMembers} AND m.unit_id=? AND m.person_id IN (SELECT value FROM json_each(?)))=?`,
+        sql:permissionGuard.sql+` AND (SELECT COUNT(*) ${reportMembers(canIncludeFlight)} AND m.unit_id=? AND m.person_id IN (SELECT value FROM json_each(?)))=?`,
         values:[...permissionGuard.values,p.personId,String(f.eventId),flightId,JSON.stringify(ids),ids.length]};
       receipts.push(await submit(parseCommand({...envelope, commandId:childId,
         source:{...envelope.source,submissionId:!f.rosterVersions && flightIds.length===1 ? childId : childId+"."+signature.slice(0,24)},operation:"attendance.report",

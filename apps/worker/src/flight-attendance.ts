@@ -6,6 +6,7 @@ import {
   type ReportingLegacyBaseline,
 } from "../../../packages/domain/src/frontend-reporting.js";
 import { cadetAttendanceFacts } from "./frontend-transport.js";
+import { attendancePairRevision } from "./corrections.js";
 
 export type ScheduledFlightEvent = {
   eventId: string;
@@ -53,10 +54,13 @@ export async function flightAttendance(
 ) {
   const members = db
     .prepare(
-      `SELECT d.person_id AS personId,${flightContactColumns}
+      `SELECT d.person_id AS personId,${flightContactColumns},e.version AS eventVersion,
+      CASE WHEN v.event_id IS NOT NULL THEN ${attendancePairRevision('e.event_id','m.person_id')} END AS baseVersion
     FROM memberships m JOIN directory_profiles d ON d.person_id=m.person_id AND d.flight_id=m.unit_id
-    JOIN event_details e ON e.event_id=? WHERE m.unit_id=? AND m.active=1 AND d.flight_path_status NOT IN ('Inactive','Dropped','Commissioned')
-    AND (NOT EXISTS(SELECT 1 FROM event_roster_versions v WHERE v.event_id=e.event_id AND v.version=e.version)
+    JOIN event_details e ON e.event_id=?
+    LEFT JOIN event_roster_versions v ON v.event_id=e.event_id AND v.version=e.version
+    WHERE m.unit_id=? AND m.active=1 AND d.flight_path_status NOT IN ('Inactive','Dropped','Commissioned')
+    AND (v.event_id IS NULL
       OR EXISTS(SELECT 1 FROM event_roster_members r WHERE r.event_id=e.event_id AND r.version=e.version AND r.person_id=m.person_id AND r.flight_id=m.unit_id))
     ORDER BY d.last_name,d.first_name,d.person_id`,
     )

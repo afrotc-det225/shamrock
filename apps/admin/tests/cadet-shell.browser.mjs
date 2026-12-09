@@ -25,7 +25,7 @@ try {
       const preview = role.startsWith("View as");
       const squadron = role === "Squadron" ? "Blue" : role === "View as Squadron" ? "Gold" : null;
       const flight = squadron === "Gold" ? "Delta" : "Alpha";
-      let decision, interrupted=false;
+      let decision, correction, interrupted=false;
       const schoolEmail="fixture@example.invalid", phone="202-555-0110";
       let accountState={email:schoolEmail,emails:[schoolEmail],hasPassword:false,canSetPassword:false};
       const page = await browser.newPage({ viewport: { width, height: 850 }, hasTouch:width===390 });
@@ -46,6 +46,7 @@ try {
             if (preview) assert.equal(body.entryAuditId,"entry");
             decision = action.fields;
           } else if(action.kind==="report") submissions.push(action.fields);
+          else if(action.kind==="correctAttendance") correction=action.fields;
           else flags.push(action.fields.eventId);
           return route.fulfill({json:{ok:true}});
         }
@@ -56,7 +57,7 @@ try {
           return route.fulfill({status:409,json:{error:{code:"VIEW_AS_CHANGED",message:"Records changed."}}});
         }
         const section=new URL(route.request().url()).searchParams.get("section");
-        if(section==="flight:other") return route.fulfill({json:{eventsForFlight:[{eventId:"other",label:"Earlier Mando"}],asOf:new Date().toISOString(),flightEvent:{eventId:"other",label:"Earlier Mando",startAt:"2026-01-01T14:00:00Z"},members:[{personId:"one",firstName:"Fixture",lastName:"Example",email:schoolEmail,phone,code:"P"}]}});
+        if(section==="flight:other") return route.fulfill({json:{eventsForFlight:[{eventId:"other",label:"Earlier Mando"}],asOf:new Date().toISOString(),flightEvent:{eventId:"other",label:"Earlier Mando",startAt:"2026-01-01T14:00:00Z"},members:[{personId:"one",firstName:"Fixture",lastName:"Example",email:schoolEmail,phone,code:correction?.code || "P",eventVersion:2,baseVersion:correction ? 1 : 0}]}});
         if(section==="flight" && calls.filter(c=>c.endsWith("section=flight")).length===1){
           const now=Date.now();
           return route.fulfill({json:{asOf:new Date(now).toISOString(),refreshAt:new Date(now+1200).toISOString(),
@@ -65,6 +66,8 @@ try {
               {personId:"second",asYear:"AS100",lastName:"Sample",firstName:"Test",code:"P"}
             ]}});
         }
+        const reportRoster=[["AS100","Able","Tom"],["AS400","Zed","Ron"],["AS400","Able","Zoe"],["AS400","Able","Amy"]]
+          .map(([asYear,lastName,firstName],i)=>({asYear,lastName,firstName,personId:"fixture"+i,flightId:"alpha",version:1,automatic:1}));
         return route.fulfill({ json: {
           section,leadership:[{contactId:"linked-peer",personId:"peer",firstName:"Stale",lastName:"Contact",cellPhone:"obsolete"}],eventsForFlight:[{eventId:"other",label:"Earlier Mando"}],directory:[{personId:"peer",rank:"C/AB",phone:"202-555-0199",role:"Alpha Flight Commander",photoLink:"https://example.org/fictional-photo",firstName:"Directory",lastName:"Peer",asYear:"AS100",flight:"Alpha",squadron:"Blue",flightPathStatus:"Active 3/4",afsc:"13N",university:"Notre Dame"},
             {personId:"senior",rank:"C/Capt",firstName:"Senior",lastName:"Sample",asYear:"AS400",flight:"Delta",squadron:"Gold",afsc:"17S",flightPathStatus:"Ready 4/4"}],attendance:section==="attendance"?[{eventId:"llab",label:"TW-1 LLAB",eventType:"llab",version:1,baseVersion:0,code:"A"},{eventId:"lab2",label:"TW-2 LLAB",eventType:"llab",version:2,baseVersion:0,code:"A"}]:[],
@@ -81,7 +84,10 @@ try {
               requestedOutcome:"E",status:"Approved",submittedAt:"2026-10-11T12:00:00Z",flightId:"test-flight",capturedFlightLabel:flight,capturedSquadronLabel:squadron
             }))] : [],
           requests: [{requestId:"own",event:"TW-3 LLAB",requestedOutcome:"E",reason:"Conflicting lab",status:"Approved",decisionReason:"Reviewed schedule"}], roster: [{name:"Test Cadet",personId:"member",firstName:"Test",lastName:"Cadet",version:1,role:""}], ownFlightCount:4, reportEvents:[{eventId:"lab16",eventType:"llab",label:"TW-16 LLAB"},{eventId:"sec16",eventType:"secondary",label:"TW-16 Secondary"}],
-          reportRoster:section==="report:lab16"?[["AS100","Able","Tom"],["AS400","Zed","Ron"],["AS400","Able","Zoe"],["AS400","Able","Amy"]].map(([asYear,lastName,firstName],i)=>({asYear,lastName,firstName,personId:"fixture"+i,flightId:"alpha",version:1})):[], flightCommander:role === "Flight",
+          reportRoster:["report:lab16","report-all:lab16"].includes(section) ? reportRoster : [],
+          ...(section==="report-all:lab16" ? {reportDirectory:[...reportRoster,{personId:"outside",
+            lastName:"Outside",firstName:"Cadet",asYear:"AS100",flightId:"bravo"}]} : {}),
+          flightCommander:role === "Flight",
           squadron,
         } });
       });
@@ -107,7 +113,8 @@ try {
         await page.getByText("No scheduled Flight events remain this semester.").waitFor();
         assert.equal(await page.getByRole("button",{name:"Refresh",exact:true}).count(),0);
         await page.getByLabel("Flight attendance event").selectOption("other");
-        await page.getByRole("cell",{name:"Present",exact:true}).waitFor();
+        const repair=page.getByRole("button",{name:/Fixture Example · Present, correct attendance/});
+        await repair.waitFor();
         const contact=page.getByRole("button",{name:"Contact details for Fixture Example"});
         await contact.focus();await contact.press("Enter");
         const card=page.getByRole("dialog",{name:"Fixture Example"});
@@ -122,6 +129,14 @@ try {
         assert.equal(initialFill,"rgb(193, 225, 205)");
         await mark.hover();
         assert.equal(await fill(),initialFill);
+        await repair.click();
+        const correct=page.getByRole("dialog",{name:"Correct attendance"});
+        await correct.getByRole("heading",{name:"Example, Fixture · Earlier Mando"}).waitFor();
+        await correct.getByLabel("Attendance code").selectOption("T");
+        await correct.getByLabel("Reason").fill("Verified roll call");
+        await correct.getByRole("button",{name:"Save correction"}).click();
+        await page.locator('.flight-roll button[data-mark="T"]').waitFor();
+        assert.deepEqual(correction,{eventId:"other",personId:"one",expectedEventVersion:2,expectedBaseVersion:0,code:"T",reason:"Verified roll call"});
         assert.equal(await page.getByRole("button",{name:"Flight roles"}).count(),0);
         await page.locator(".flight-flags form").filter({hasText:"Check attendance"}).getByRole("button",{name:"Contact details for Test Cadet"}).click();
         const flagged=page.getByRole("dialog",{name:"Test Cadet"});
@@ -325,6 +340,10 @@ try {
         assert.equal(await page.getByLabel("Report coverage").count(),0);
         assert.equal(await page.getByRole("button",{name:"Submission options"}).count(),0);
         assert.equal(await page.getByLabel("Entire Flight accounted for").count(),0);
+        await page.getByRole("button",{name:"Show all cadets"}).click();
+        await page.getByRole("heading",{name:"All active cadets"}).waitFor();
+        assert(await page.getByRole("checkbox",{name:/Outside, Cadet/}).isDisabled());
+        assert.equal(await page.locator(".report-checklist input:checked").count(),3);
         await page.getByRole("button",{name:"Save for later"}).click();
         await page.getByRole("button",{name:"Saved",exact:true}).waitFor();
         await openNavigation(page);
@@ -400,6 +419,7 @@ try {
         await page.waitForFunction(()=>!document.querySelector('[name="event"]')?.value);
         assert.deepEqual(submissions[0].present.sort(),["fixture1","fixture2","fixture3"]);
         assert.equal(submissions[0].completeness,"partial");
+        assert.equal(submissions[0].showAll,true);
         assert(await page.evaluate(()=>[localStorage,sessionStorage].every(store=>Object.keys(store).every(k=>!k.startsWith("shamrock.reportDraft.")))));
         await page.getByLabel("Event type",{exact:true}).selectOption("secondary");
         assert.equal(await picker.inputValue(),"");
@@ -418,7 +438,7 @@ try {
       });
       assert(layout.fits && (width === 390 ? layout.stacked : layout.alongside), JSON.stringify(layout));
       assert.deepEqual(errors, []);
-      assert.deepEqual(calls, ["POST /api/session", "GET /api/cadet",...(preview?["GET /api/cadet"]:[]),...(role==="Flight"?["GET /api/cadet?section=flight","GET /api/cadet?section=flight","GET /api/cadet?section=flight:other","GET /api/cadet?section=excusals","GET /api/cadet"]:[]),...(squadron?["GET /api/cadet?section=excusals","POST /api/cadet","GET /api/cadet?section=excusals","GET /api/cadet"]:[]),...(tabs.length?["GET /api/cadet?section=profile",...(role==="Cadet"?Array(3).fill("GET /api/account"):[]),"GET /api/cadet","GET /api/cadet?section=profile","GET /api/cadet?section=attendance","POST /api/cadet","POST /api/cadet","GET /api/cadet?section=attendance","GET /api/cadet?section=report","GET /api/cadet?section=report:lab16","GET /api/cadet?section=directory","GET /api/cadet?section=leadership","GET /api/cadet?section=report","GET /api/cadet?section=report:lab16","GET /api/cadet?section=report:lab16","POST /api/cadet","GET /api/cadet?section=report"]:[])]);
+      assert.deepEqual(calls, ["POST /api/session", "GET /api/cadet",...(preview?["GET /api/cadet"]:[]),...(role==="Flight"?["GET /api/cadet?section=flight","GET /api/cadet?section=flight","GET /api/cadet?section=flight:other","POST /api/cadet","GET /api/cadet","GET /api/cadet?section=flight:other","GET /api/cadet?section=excusals","GET /api/cadet"]:[]),...(squadron?["GET /api/cadet?section=excusals","POST /api/cadet","GET /api/cadet?section=excusals","GET /api/cadet"]:[]),...(tabs.length?["GET /api/cadet?section=profile",...(role==="Cadet"?Array(3).fill("GET /api/account"):[]),"GET /api/cadet","GET /api/cadet?section=profile","GET /api/cadet?section=attendance","POST /api/cadet","POST /api/cadet","GET /api/cadet?section=attendance","GET /api/cadet?section=report","GET /api/cadet?section=report:lab16","GET /api/cadet?section=report-all:lab16","GET /api/cadet?section=directory","GET /api/cadet?section=leadership","GET /api/cadet?section=report","GET /api/cadet?section=report-all:lab16","GET /api/cadet?section=report-all:lab16","POST /api/cadet","GET /api/cadet?section=report"]:[])]);
       await page.close();
     }
   }
