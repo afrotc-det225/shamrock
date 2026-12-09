@@ -3,7 +3,7 @@
 .org-heading h2 {margin:.15rem 0 0;font-size:1.45rem}
 .org-heading small,.office-symbol {font-size:.71rem;font-weight:650;letter-spacing:.055em;color:#52697c}
 .org-heading small {text-transform:uppercase;letter-spacing:.12em}
-.org-navigation {display:flex;align-items:center;gap:.4rem;min-width:0;max-width:55%}
+.org-navigation {display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:.4rem;min-width:0;max-width:60%}
 .org-heading select {scroll-margin-top:8rem;width:auto;min-width:0;max-width:100%}
 .org-navigation .office-parent {flex:none;background:transparent;border:0;color:var(--navy);padding:.35rem}
 .org-root .command-primary .office-focus {color:inherit}
@@ -112,7 +112,8 @@
   .cadre-main > .cadre-reports > .org-rail {width:auto;margin-left:.5rem}
   .cadre-main .cadre-reports::before {left:0}
   .org-canvas .command-occupant {margin-inline:0;min-height:32px;text-align:left}
-  .org-heading {align-items:end}
+  .org-heading {align-items:start;flex-direction:column}
+  .org-navigation {justify-content:flex-start;max-width:100%}
   .org-heading h2 {font-size:1.15rem}
   .org-heading select {font-size:1rem;width:100%}
   .org-canvas .org-fork {display:block;padding:.65rem 0 0 1.3rem}
@@ -130,4 +131,37 @@
   .org-canvas .org-rail {max-width:none;width:calc(100% - .4rem);margin-left:.4rem}
   .command-occupant {font-size:.95rem}
   .org-fork > li:has(> .org-rail) > .org-post > .command-office::after {left:.4rem}
+}
+
+.drawer:has(.organization-editor) { width: 40rem; }
+.organization-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 1rem;
+  padding: 1rem clamp(.8rem, 3vw, 1.5rem);
+  border: 0;
+  min-width: 0;
+  margin: 0;
+}
+.organization-map {
+  display: grid;
+  align-content: start;
+  gap: .3rem;
+  max-height: 57vh;
+  overflow: auto;
+  padding: .25rem;
+}
+.organization-map button {
+  margin-inline-start: calc(var(--job-depth) * .65rem);
+  border-inline-start: 3px solid #8197aa;
+  display: grid;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.organization-map button[aria-pressed="true"] { outline: 2px solid currentColor; }
+.organization-fields { display: grid; align-content: start; gap: .55rem; }
+.organization-fields h3, .organization-fields p { margin: .25rem 0; }
+@media(max-width: 620px) {
+  .organization-editor { grid-template-columns: minmax(0, 1fr); }
+  .organization-map { max-height: 34vh; }
 }

@@ -2,10 +2,10 @@ import React from "react";
 import {Drawer} from "./components";
 import {name} from "./api";
 
-export default function ContactCard({contact, flight, onClose, onEdit}) {
+export default function ContactCard({contact, flight, dutyTitle, officeSymbol, onClose, onEdit}) {
   const phone=contact.personId ? contact.phone : contact.cellPhone;
   const contactFields=[
-    ["Appointment",contact.role],["Flight",flight],
+    ["Duty title",dutyTitle || contact.role],["Office symbol",officeSymbol],["Flight",flight],
     ["Email",contact.email,"mailto:"],["Cell phone",phone,"tel:"],
     ["Office phone",contact.officePhone,"tel:"],["Office",contact.officeLocation],["Reports to",contact.reportsTo],
   ].filter(([,value])=>value);

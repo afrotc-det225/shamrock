@@ -1,4 +1,5 @@
 import { isEnvironment } from '../../../packages/domain/src/environment.js';
+import { wingOrganization } from './wing-organization.js';
 import { cadetRoute, knownDirectoryEmail } from './cadet-workspace.js';
 import { delegatePanel, previewCadetWorkspace } from './panel-view-as.js';
 import {attendanceDelta} from './panel-delta.js';
@@ -530,6 +531,8 @@ const worker = {
       if (url.pathname === '/v1/admin/notifications/plan' && !url.search) return json(await planNotifications(env, input));
       if (url.pathname === '/v1/admin/notifications/process' && !url.search) return json(await processNotificationTask(env, input));
       if (url.pathname === '/v1/admin/notifications/status' && !url.search) return json(await notificationStatus(env, input));
+      if (!url.search && ['/v1/admin/wing-organization', '/v1/admin/wing-organization/save'].includes(url.pathname))
+        return json(await wingOrganization(env, input, url.pathname.endsWith('/save')));
       if (url.pathname === '/v1/admin/catalog' && !url.search) return json(await readOrganizationalCatalog(env,input));
       if (url.pathname === '/v1/admin/commands' && !url.search) {
         if(input&&typeof input==='object'&&'operation' in input&&input.operation==='event.roster.apply')return json(await applyEventRoster(env,input));

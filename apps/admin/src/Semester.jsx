@@ -1,3 +1,5 @@
+import SemesterImport from "./SemesterImport";
+import OrganizationCatalog from "./OrganizationCatalog";
 import { zoneLabel } from "./time";
 import React, { useState } from "react";
 import { Heading, Field, Select, Table } from "./components";
@@ -11,6 +13,7 @@ export default function Semester({
   propose,
   busy,
   notify,
+  refresh,
   meta,
   history,
   receiptsDeferred,
@@ -25,6 +28,7 @@ export default function Semester({
     [weeks, setWeeks] = useState(defaults.weeks),
     [changes, setChanges] = useState({}),
     [schedule, setSchedule] = useState(defaults.schedule);
+  const [importing,setImporting]=useState(false), [catalogOpen,setCatalogOpen]=useState(false);
   const [transition, setTransition] = useState(null),
     [statusError, setStatusError] = useState(""),
     [dirty, setDirty] = useState(false);
@@ -60,7 +64,7 @@ export default function Semester({
     const commissioning = next === "Commissioned";
     const entry = {personId:p.personId, expectedVersion:p.version, asYear:commissioning ? p.asYear : next,
       rank:p.rank, role:p.role, flightId:p.flightId, flightPathStatus:commissioning ? "Commissioned" : p.flightPathStatus, ...changes[p.personId]};
-    if (["asYear","flightId","flightPathStatus"].some(key => entry[key] !== p[key])) planned.push(entry);
+    if (["asYear","flightId","flightPathStatus","role"].some(key => entry[key] !== p[key])) planned.push(entry);
   }
   const matches = search.trim() ? s.people.filter(p => !changes[p.personId] &&
     name(p).toLowerCase().includes(search.trim().toLowerCase())).slice(0, 12) : [];
@@ -96,6 +100,26 @@ export default function Semester({
       <Heading
         title="Semester planning"
       />
+      <section className="form-section">
+        <h2>Wing organization</h2>
+        <div className="actions">
+          {meta.hosted && <button type="button" onClick={()=>setCatalogOpen(true)}>Manage Flights and Squadrons</button>}
+          <button type="button" onClick={()=>setImporting(true)}>Import assignments</button>
+        </div>
+      </section>
+      {catalogOpen && <OrganizationCatalog onClose={()=>setCatalogOpen(false)} onSaved={()=>{
+        notify("Catalog changes saved.");
+        void refresh?.(true);
+      }}/>}
+      {importing && <SemesterImport snapshot={s} onClose={()=>setImporting(false)} onApply={assignments=>{
+        setChanges(previous=>{
+          const next={...previous};
+          for (const [id,assignment] of Object.entries(assignments)) next[id]={...next[id],...assignment};
+          return next;
+        });
+        setDirty(true);
+        setImporting(false);
+      }}/>}
       <ReceiptStatus receipt={receipt} />
       {plans.length > 0 && (
         <section className="form-section">
@@ -275,7 +299,7 @@ export default function Semester({
         </section>
         <section className="form-section">
           <h2>Individual exceptions</h2>
-          <p>Add a cadet to keep their current AS year or assign a different outcome.</p>
+          <p>Add a cadet to change their AS year, Flight or appointment.</p>
           <Field label="Find a cadet" type="search" value={search} onChange={e => setSearch(e.target.value)} />
           {search.trim() && !matches.length && <p>No matching cadets to add.</p>}
           {matches.map(p => <button key={p.personId} type="button" onClick={() => {
@@ -283,7 +307,7 @@ export default function Semester({
             setSearch(""); setDirty(true);
           }}>Add {name(p)} · {p.asYear} · {s.flights.find(f => f.flightId === p.flightId)?.label || "Unassigned"}</button>)}
           {Object.keys(changes).length > 0 && (
-          <Table headers={["Cadet", "AS year", "Flight Path", "Flight", ""]}>
+          <Table headers={["Cadet", "AS year", "Flight Path", "Flight", "Appointment", ""]}>
             {s.people.filter(p => changes[p.personId]).map((p) => {
               const draft = {...p, ...changes[p.personId]};
               return (
@@ -318,6 +342,10 @@ export default function Semester({
                         })),
                       ]}
                     />
+                  </td>
+                  <td>
+                    <Field label={`Appointment for ${name(p)}`} value={draft.role ?? ""} maxLength={240}
+                      onChange={e=>change(p,"role",e.target.value)}/>
                   </td>
                   <td>
                     {changes[p.personId] && (

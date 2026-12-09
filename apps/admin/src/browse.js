@@ -21,7 +21,8 @@ export async function decodeBrowse(data) {
     terms:columns('terms','termId label sortOrder isCurrent').map(t=>({...t,isCurrent:!!t.isCurrent})),
     people:columns('people','personId version firstName lastName rank asYear role flightId flightPathStatus'),
     events:columns('events','termId eventType trainingWeek status startAt endAt'),
-    flights:columns('flights','flightId label'),
+    flights:columns('flights','flightId label squadronId'),
+    squadrons:t.squadrons ? columns('squadrons','squadronId label') : [],
   }};
   const flights=columns("flights","flightId label squadronId");
   if(profile==="cadets" || profile==="cadet-details" || profile==="leadership"){

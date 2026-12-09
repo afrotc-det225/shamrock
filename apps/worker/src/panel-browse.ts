@@ -104,7 +104,8 @@ export async function browsePanel(env:Env, identity:{environment:string;generati
   } else if(profile==='semester') {
     table('people',directoryCatalogQuery,'personId,version,firstName,lastName,rank,asYear,role,flightId,flightPathStatus');
     table('terms',q.terms,'termId,label,sortOrder,isCurrent');
-    table('flights',q.flights,'flightId,label');
+    table('flights',q.flights,'flightId,label,squadronId');
+    table('squadrons',q.squadrons,'squadronId,label');
     table('events',q.events,'termId,eventType,trainingWeek,status,startAt,endAt');
   } else if(profile==='overview') {
     const count=(name:string, query:Query, where:string)=>{

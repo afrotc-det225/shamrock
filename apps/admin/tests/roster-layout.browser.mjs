@@ -22,7 +22,7 @@ try {
   assert.equal(row.at(-1), photoUrl);
   const people = Array.from({length:55}, (_, i) => ({
     ...snapshot.people[0], personId:"test-"+i, firstName:"Sample", lastName:i===49 ? "Cadet-With-A-Long-Hyphenated-Family-Name" : "Cadet "+i,
-    role:i>=40 ? "MSS - "+(i===49 ? "ExtendedOperationalCoordinationAssignment" : "Support office "+i) : snapshot.people[0].role,
+    role:i===0 ? "Chief, Operations Group Evaluations" : i>=40 ? "MSS - "+(i===49 ? "ExtendedOperationalCoordinationAssignment" : "Support office "+i) : snapshot.people[0].role,
     afsc:i === 0 ? "14N, Intelligence" : "13N",
     flightPathStatus:"Active 3/4", photoLink:i < 2 ? "https://drive.google.com/open?id=fixture"+i+"&resourcekey=test" : "",
   }));
@@ -33,6 +33,15 @@ try {
       flights:[{flightId:"blue-flight",label:"Alpha",squadronId:"blue"},{flightId:"gold-flight",label:"Delta",squadronId:"gold"}],
       squadrons:[{squadronId:"blue",label:"Blue"},{squadronId:"gold",label:"Gold"}]}, reporting:{}, history:[], meta:{hosted:true},
   }}));
+  let organization={canEdit:true,version:0,termId:"fixture-term",positions:[]};
+  await page.route("**/api/wing-organization",route=>{
+    if (route.request().method()==="POST") {
+      const payload=route.request().postDataJSON();
+      assert.equal(payload.expectedVersion,organization.version);
+      organization={...organization,version:organization.version+1,positions:payload.positions};
+    }
+    return route.fulfill({json:organization});
+  });
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><circle cx="24" cy="24" r="18"/></svg>';
   await page.route("https://drive.google.com/thumbnail?*", route => {
     const params = new URL(route.request().url()).searchParams;
@@ -167,9 +176,33 @@ try {
         await page.getByLabel("Find a person or office").fill("Sample Cadet 0");
         const person=page.getByRole("button",{name:"Contact details for Sample Cadet 0",exact:true}).first();
         await person.click();
-        await page.getByRole("dialog",{name:"Sample Cadet 0"}).waitFor();
+        const contact=page.getByRole("dialog",{name:"Sample Cadet 0"});
+        await contact.getByText("Office symbol",{exact:true}).waitFor();
+        await contact.getByText("225 OG/OGV",{exact:true}).waitFor();
         await page.keyboard.press("Escape");
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      }
+      await page.getByLabel("Find a person or office").fill("");
+      await region.getByRole("button",{name:"Job roster",exact:true}).click();
+      const evaluation=region.getByRole("row").filter({hasText:"Chief, Operations Group Evaluations"});
+      await evaluation.getByText("225 OG/OGV",{exact:true}).waitFor();
+      await evaluation.getByRole("button",{name:"Contact details for Sample Cadet 0",exact:true}).waitFor();
+      await region.getByRole("button",{name:"Edit organization",exact:true}).click();
+      const editor=page.getByRole("dialog",{name:"Edit Wing organization",exact:true});
+      await editor.getByRole("button",{name:"Add position",exact:true}).click();
+      await editor.getByLabel("Position title").fill("Sample Planning Officer");
+      await editor.getByLabel("Office symbol",{exact:true}).fill("225 XX/X");
+      if (process.env.SHAMROCK_ORG_SCREENSHOT)
+        await page.screenshot({path:process.env.SHAMROCK_ORG_SCREENSHOT.replace(".png","-editor.png")});
+      await editor.getByRole("button",{name:"Save organization",exact:true}).click();
+      const vacant=region.getByRole("row").filter({hasText:"Sample Planning Officer"});
+      await vacant.getByText("225 XX/X",{exact:true}).waitFor();
+      await vacant.getByText("Vacant",{exact:true}).waitFor();
+      assert.equal(organization.positions[0].parentId,"wing");
+      if (process.env.SHAMROCK_ORG_SCREENSHOT) {
+        await page.getByLabel("Find a person or office").fill("evaluations");
+        await evaluation.getByText("225 OG/OGV",{exact:true}).waitFor();
+        await page.screenshot({path:process.env.SHAMROCK_ORG_SCREENSHOT});
       }
       continue;
     }
@@ -350,6 +383,39 @@ try {
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     }
   }
+  await page.setViewportSize({width:1280,height:850});
+  const catalog={
+    flights:[{flightId:"blue-flight",label:"Alpha",squadronId:"blue",active:true,version:1}],
+    squadrons:[{squadronId:"blue",label:"Blue",version:1},{squadronId:"gold",label:"Gold",version:1}],
+  };
+  await page.route("**/api/organization-catalog",route=>{
+    if (route.request().method()==="GET") return route.fulfill({json:catalog});
+    const change=route.request().postDataJSON();
+    assert.equal(change.payload.expectedVersion,1);
+    assert.equal(change.payload.squadronId,"gold");
+    return route.fulfill({json:{providerReview:change}});
+  });
+  await page.goto(`http://127.0.0.1:${server.address().port}/semester`);
+  await page.getByRole("button",{name:"Manage Flights and Squadrons"}).click();
+  const hierarchy=page.getByRole("dialog",{name:"Flights and Squadrons"});
+  await hierarchy.getByRole("button",{name:"Alpha Flight",exact:true}).click();
+  await hierarchy.getByLabel("Squadron",{exact:true}).selectOption("gold");
+  await hierarchy.getByLabel("Reason for change").fill("Fictional semester rollover");
+  await hierarchy.getByRole("button",{name:"Review change",exact:true}).click();
+  await hierarchy.getByText("Blue → Gold",{exact:true}).waitFor();
+  await hierarchy.getByRole("button",{name:"Apply catalog change",exact:true}).click();
+  await hierarchy.getByRole("button",{name:"Download reviewed command",exact:true}).waitFor();
+  await hierarchy.getByRole("button",{name:"Done",exact:true}).click();
+  await page.getByRole("button",{name:"Import assignments",exact:true}).click();
+  const assignments=page.getByRole("dialog",{name:"Import semester assignments"});
+  await assignments.getByLabel("Assignment file").setInputFiles({
+    name:"assignments.csv",mimeType:"text/csv",buffer:Buffer.from("Name,Flight,Squadron,Appointment\nSample Cadet 0,Alpha,Blue,Sample Planning Officer"),
+  });
+  await assignments.getByRole("button",{name:"Preview 1 row",exact:true}).click();
+  await assignments.getByText("Ready",{exact:true}).waitFor();
+  await assignments.getByRole("button",{name:"Add assignments to plan",exact:true}).click();
+  assert.equal(await page.getByLabel("Appointment for Sample Cadet 0",{exact:true}).inputValue(),"Sample Planning Officer");
+  assert.equal(await page.getByLabel("Flight for Sample Cadet 0",{exact:true}).inputValue(),"blue-flight");
   await page.setViewportSize({width:390,height:844});
   await page.route("**/api/state*", async route => {
     const request = snapshot.requests[0];
@@ -387,7 +453,7 @@ try {
     }
     assert.equal(await page.locator("td.excusal-reason").innerText(),"Gold request");
   }
-  console.log("Desktop header positions, roster widths, mobile overflow, image loading and private-photo fallback passed.");
+  console.log("Desktop header positions, roster widths, mobile overflow, Leadership organization, semester planning and private-photo fallback passed.");
 } finally {
   await browser.close();
   await new Promise(resolve => server.close(resolve));

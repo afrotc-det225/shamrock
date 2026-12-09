@@ -57,7 +57,7 @@ function DirectoryValue({ field, value, person, member }) {
 }
 
 export default function People({
-  snapshot, list, browse, run, captureKey, manifest, viewAsRevision,
+  snapshot, list, browse, run, captureKey, manifest, viewAsRevision, meta,
   propose, notify,
   busy,
   leadership = false,
@@ -332,7 +332,7 @@ export default function People({
       {waitingForField && (fieldError
         ? <p role="alert">{fieldError} <button onClick={()=>setRetry(retry+1)}>Retry</button></p>
         : <span className="page-transfer" role="status">Loading directory fields…</span>)}
-      {leadership ? <LeadershipChart roster={s} query={query} onEdit={readOnly ? undefined : open}/> : <Table zoom={zoom.scale}
+      {leadership ? <LeadershipChart hosted={meta?.hosted && !viewAsRevision && !readOnly} roster={s} query={query} onEdit={readOnly ? undefined : open}/> : <Table zoom={zoom.scale}
         className={hasCadet ? "cadet-roster with-cadet" : "cadet-roster"}
         headers={[...columns.map(k=>header(k,columnLabel(k))), ...(hasCadet && !member ? [""] : [])]}>
         {rows.map((p) => {

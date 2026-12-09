@@ -112,3 +112,25 @@ test('catalog changes rebuild derived role members against the same advanced pro
  const member=await f.db.prepare(`SELECT source_version,source_role,source_flight_id FROM ${effectivePermissionMembers} WHERE principal_id='cadet-leader'`).first();assert.deepEqual(member,{source_version:3,source_role:'Falcon Flight Commander',source_flight_id:'alpha'});assert.equal((await f.db.prepare("SELECT version FROM directory_profiles WHERE person_id='cadet'").first()).version,3);
  const move=flight('role-reparent',{label:'Falcon',squadronId:'gold',expectedVersion:2});await f.fence(move,3);await f.ok(move);assert.equal((await f.db.prepare(`SELECT source_version FROM ${effectivePermissionMembers} WHERE principal_id='cadet-leader'`).first()).source_version,4);
 });
+
+test('Wing organization revisions require current access, retain audit history and reject stale saves', async t => {
+    const f = await fixture(t);
+    const path = '/v1/admin/wing-organization', savePath = path + '/save';
+    const initial = await f.ok(read, path);
+    assert.deepEqual(initial, { termId:'current', canEdit:true, version:0, positions:[] });
+    assert.equal((await f.send({...read, principalId:'flight-manager'},path)).status,403);
+    const position = {id:'job:sample',title:'Training Liaison',code:'225 CW/XX',parentId:'wing'};
+    const save = {...read, termId:'current', expectedVersion:0, requestId:'sample-save', positions:[position]};
+    const updated = await f.ok(save,savePath);
+    assert.equal(updated.version,1);
+    assert.deepEqual(updated.positions,[position]);
+    assert.deepEqual(await f.ok(save,savePath),updated);
+    assert.equal((await f.send({...save, requestId:'stale-save'},savePath)).status,409);
+    assert.equal((await f.send({...save, requestId:'cycle', expectedVersion:1, positions:[{...position,parentId:position.id}]},savePath)).status,400);
+    await f.db.prepare("DELETE FROM admin_grants WHERE principal_id='manager' AND capability='directory.manage'").run();
+    assert.equal((await f.send({...save, requestId:'revoked', expectedVersion:1},savePath)).status,403);
+    const readOnly=await f.ok(read,path);
+    assert.equal(readOnly.canEdit,false);
+    assert.equal(readOnly.version,1);
+    assert.equal((await f.db.prepare('SELECT COUNT(*) AS n FROM wing_organization_revisions').first()).n,1);
+});

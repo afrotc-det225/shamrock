@@ -1,15 +1,17 @@
-import React, {createContext, useContext, useLayoutEffect, useMemo, useRef, useState} from "react";
-import {buildWingOrganization, filterWingOrganization} from "./wing-organization";
-import {name} from "./api";
+import React, {createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
+import {buildWingOrganization, filterWingOrganization, wingJobs} from "./wing-organization";
+import {api, name} from "./api";
+import {Table} from "./components";
 import ContactCard from "./ContactCard";
 import "./leadership-chart.css";
+import OrganizationEditor from "./OrganizationEditor";
 
 const SelectContact=createContext(null);
 
-function Occupants({people}) {
+function Occupants({people,position}) {
   const select=useContext(SelectContact);
   return people.map(p=><button type="button" className="command-occupant" key={p.personId || p.contactId}
-    onClick={()=>select(p.personId || p.contactId)} aria-label={"Contact details for "+name(p)}>
+    onClick={()=>select(p.personId || p.contactId,position)} aria-label={"Contact details for "+name(p)}>
     {p.rank && <span>{p.rank} </span>}{name(p)}
   </button>);
 }
@@ -22,11 +24,11 @@ function Office({node,onFocus,focused=false}) {
       {onFocus ? <button className="office-focus" onClick={onFocus} aria-label={"Focus on "+node.title}>
         {node.title}
       </button> : <strong>{node.title}</strong>}
-      <Occupants people={node.assigned}/>
+      <Occupants people={node.assigned} position={node.id}/>
       {!node.assigned.length && !node.contextOnly && <span className="office-unassigned">No assignment recorded</span>}
     </div>
     {deputy && (deputy.assigned.length>0 || (deputy.code && !node.filtered)) && <div className="command-deputy">
-      <b>Deputy</b> <Occupants people={deputy.assigned}/>
+      <b>Deputy</b> <Occupants people={deputy.assigned} position={node.id+":deputy"}/>
       {!deputy.assigned.length && <span className="office-unassigned">No assignment recorded</span>}
       {deputy.code && <small className="office-symbol">{deputy.code}</small>}
     </div>}
@@ -165,8 +167,23 @@ function CadreCommand({commander,ops,hasWing,onFocus}) {
   </>;
 }
 
-export default function LeadershipChart({roster,query="",onEdit}) {
-  const {root,records}=useMemo(()=>buildWingOrganization(roster),[roster]);
+export default function LeadershipChart({roster,query="",onEdit,hosted}) {
+  const [settings,setSettings]=useState(null), [settingsError,setSettingsError]=useState("");
+  const [editing,setEditing]=useState(false), [view,setView]=useState("chart");
+  const [attempt,retry]=useState(0);
+  useEffect(()=>{
+    if (!hosted) return;
+    const controller=new AbortController();
+    api("/wing-organization",undefined,{signal:controller.signal}).then(result=>{
+      setSettings(result);
+      setSettingsError("");
+    }).catch(error=>{
+      if(!controller.signal.aborted) setSettingsError(error.message);
+    });
+    return ()=>controller.abort();
+  },[hosted,attempt]);
+  const {root,records}=useMemo(()=>buildWingOrganization(roster,settings?.positions),[roster,settings]);
+  const jobs=useMemo(()=>wingJobs(root),[root]);
   const branches=useMemo(()=>{
     const index=new Map();
     function visit(node,parent) {
@@ -178,8 +195,12 @@ export default function LeadershipChart({roster,query="",onEdit}) {
     visit(root,null);
     return index;
   },[root]);
-  const [branch,setBranch]=useState(""), [contactKey,selectContact]=useState(null);
-  const contact=records.get(contactKey);
+  const [branch,setBranch]=useState(""), [selection,setSelection]=useState(null);
+  const contact=records.get(selection?.key);
+  const contactJobs=contact ? jobs.filter(job=>job.people.includes(contact)) : [];
+  const selectedJob=contactJobs.find(job=>job.id===selection.pos);
+  const symbols=[...new Set((selectedJob ? [selectedJob] : contactJobs).map(job=>job.code).filter(Boolean))];
+  const selectContact=(key,pos)=>setSelection(key ? {key,pos} : null);
   const branchPicker=useRef(null);
   function focusBranch(id) {
     setBranch(id);
@@ -198,14 +219,23 @@ export default function LeadershipChart({roster,query="",onEdit}) {
     <header className="org-heading">
       <div><small>Detachment 225</small><h2>Cadet Wing Organization</h2></div>
       <div className="org-navigation">
-      {parent && <button type="button" className="office-parent" onClick={()=>focusBranch(parent===root ? "" : parent.id)} aria-label={"Back to "+(parent===root ? "Entire Wing" : parent.title)}>← Back</button>}
+      <button type="button" aria-pressed={view==="jobs"} onClick={()=>setView(view==="chart" ? "jobs" : "chart")}>
+        {view==="chart" ? "Job roster" : "Organization chart"}
+      </button>
+      {settings?.canEdit && <button type="button" onClick={()=>setEditing(true)}>Edit organization</button>}
+      {view==="chart" && <>{parent && <button type="button" className="office-parent" onClick={()=>focusBranch(parent===root ? "" : parent.id)} aria-label={"Back to "+(parent===root ? "Entire Wing" : parent.title)}>← Back</button>}
       <select ref={branchPicker} aria-label="Organization branch" value={selected?.id || ""} onChange={e=>setBranch(e.target.value)}>
         <option value="">Entire Wing</option>
         {Array.from(branches.values(),({node,parent})=>parent && <option key={node.id} value={node.id}>{node.title}</option>)}
-      </select>
+      </select></>}
       </div>
     </header>
-    {tree ? <div key={JSON.stringify([selected?.id,!!needle])} className="org-canvas" data-full={!selected && !needle}
+    {settingsError && <p role="status">Saved organization details are unavailable. <button onClick={()=>retry(n=>n+1)}>Retry</button></p>}
+    {view==="jobs" ? <Table headers={["Position","Office symbol","Assigned to"]}>
+      {jobs.filter(job=>[job.title,job.code,...job.people.map(name)].some(value=>value.toLowerCase().includes(needle)))
+        .map(job=><tr key={job.id}><td>{job.title}</td><td>{job.code || "—"}</td>
+          <td>{job.people.length ? <Occupants people={job.people} position={job.id}/> : "Vacant"}</td></tr>)}
+    </Table> : tree ? <div key={JSON.stringify([selected?.id,!!needle])} className="org-canvas" data-full={!selected && !needle}
       data-focus={selected && !needle ? (focusOps ? "operations-officer" : selected.id==="wing" ? "wing" : "branch") : undefined} aria-label={selected?.title || "Wing chain of command"}>
       {!selected && <CadreCommand commander={tree} ops={ops} hasWing={!!wingTree} onFocus={onFocus}/>}
       {focusOps && <><div className="org-root"><Office node={tree}/></div>
@@ -214,7 +244,9 @@ export default function LeadershipChart({roster,query="",onEdit}) {
         <Branches nodes={wingTree.children} onFocus={onFocus} flightRoster={selected?.flight ? wingTree.team : undefined}/></>}
     </div> : <p role="status">No matching people or offices.</p>}
   </section>
-    {contact && <ContactCard contact={contact} flight={roster.flights.find(f=>f.flightId===contact.flightId)?.label}
+    {editing && <OrganizationEditor roster={roster} settings={settings} onClose={()=>setEditing(false)}
+      onSave={result=>{setSettings(result);setEditing(false);}}/>}
+    {contact && <ContactCard contact={contact} dutyTitle={selectedJob?.title} officeSymbol={symbols.join(" · ") || (selectedJob ? "—" : "")} flight={roster.flights.find(f=>f.flightId===contact.flightId)?.label}
       onClose={()=>selectContact(null)} onEdit={onEdit}/>}
   </SelectContact.Provider>;
 }
