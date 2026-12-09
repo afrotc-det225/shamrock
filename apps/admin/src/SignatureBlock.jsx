@@ -98,7 +98,7 @@ export default function SignatureBlock({workspace,notify,onMiddleNameSaved}) {
         <Field label="First name" value={fields.firstName} maxLength={80}
           onChange={e=>set("firstName",e.target.value)} autoComplete="given-name"/>
         <Field label="Middle name or initial" value={middleName} maxLength={80}
-          placeholder={savedMiddleName===undefined ? "Optional" : "Optional · saves automatically"}
+          placeholder="Optional"
           onChange={e=>changeMiddleName(e.target.value)} onBlur={e=>saveMiddleName(e.target.value)}
           autoComplete="additional-name"/>
         <Field label="Last name" value={fields.lastName} maxLength={80}
