@@ -378,14 +378,6 @@ input[type="checkbox"] {
 .org-contact dd {margin:.15rem 0 0;overflow-wrap:anywhere}
 .org-contact a {color:var(--navy);text-underline-offset:.15em}
 .contact-card .org-contact {margin:0}
-.contact-card .contact-card-identity {
-  grid-template-columns:repeat(auto-fit,minmax(min(7rem,100%),1fr));
-  padding:.7rem .85rem;
-  background:#f2f5f8;
-  border-radius:.5rem;
-  margin-bottom:1rem;
-}
-.contact-card-identity dd {font-weight:600}
 .contact-card-note {margin:.85rem 0 0;color:#526479;font-size:.85rem}
 .drawer footer {
   padding: 18px 24px 26px;
