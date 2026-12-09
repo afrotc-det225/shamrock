@@ -1,0 +1,105 @@
+.system-tools {
+  max-width: 76rem;
+}
+.system-tool-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.system-tool {
+  flex: 1 1 14rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.system-tool > svg {
+  color: var(--navy);
+  width: 23px;
+  height: 23px;
+  margin-bottom: .85rem;
+}
+.system-tools h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+.system-tools p, .system-tools small {
+  color: var(--muted);
+  line-height: 1.5;
+}
+.system-tool p {
+  margin: .45rem 0 1.2rem;
+}
+.system-tool button, .system-tool a {
+  margin-top: auto;
+}
+.system-tool a {
+  padding: 9px 14px;
+  border: 1px solid #bfc8d1;
+  border-radius: 5px;
+  color: #263547;
+  font-weight: 600;
+  text-decoration: none;
+}
+.system-tool a:hover {background: #edf2f4}
+.system-check-result {
+  flex: 1 0 100%;
+  order: 1;
+  padding: .85rem 1.2rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  margin: 0;
+}
+.system-tools .system-check-result.error {color: #8a2d24}
+.system-check-result p {margin: 0; color: var(--navy); font-weight: 600}
+.system-check-result ul, .system-history-list {list-style: none; padding: 0; margin: 0}
+.system-check-result li {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .3rem 1rem;
+  margin-top: .65rem;
+}
+.system-check-result a {color: var(--navy); text-underline-offset: .15em}
+.system-history {margin-top: 2rem}
+.system-history h2 {display: flex; gap: .5rem; align-items: center}
+.system-history > p {margin: .45rem 0 1.2rem}
+.system-follow-up {display: inline-flex; align-items: center; gap: .45rem; margin: 0 0 .75rem; cursor: pointer}
+.system-follow-up input {margin: 0; accent-color: var(--navy)}
+.system-history-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 10rem;
+  gap: 1rem;
+  align-items: start;
+  padding: .95rem 0;
+  border-top: 1px solid var(--border);
+}
+.system-history-list button {justify-self: end}
+.system-entry-outcome .status {text-transform: none}
+.system-entry-record, .system-entry-outcome {
+  display: grid;
+  justify-items: start;
+  gap: .25rem;
+  overflow-wrap: anywhere;
+}
+.system-history .system-empty {
+  padding: 1rem 0;
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 640px) {
+  .system-tool-grid {display: grid; gap: .65rem}
+  .system-check-result {order: 0}
+  .system-tool {
+    display: grid;
+    grid-template-columns: 1.5rem minmax(0, 1fr);
+    gap: .4rem .75rem;
+    padding: 1rem;
+  }
+  .system-tool > svg {grid-column: 1; width: 20px; height: 20px; margin: 0}
+  .system-tool > :not(svg) {grid-column: 2}
+  .system-tool p {margin: 0 0 .3rem}
+  .system-tool button, .system-tool a, .system-history-list button {justify-self: start}
+  .system-history-list li {grid-template-columns: 1fr; gap: .6rem}
+}

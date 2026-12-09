@@ -2,7 +2,6 @@ import { eventZone } from "./time";
 import { decodeBrowse } from "./browse";
 import { hydrateReporting } from "./reporting";
 import { loadSnapshot, loadEventsList } from "../snapshot-client";
-import {beginApiRead} from "./read-usage";
 let csrf;
 let workspaceEntry;
 let retainedCapture;
@@ -37,7 +36,6 @@ export async function api(path, body, options = {}) {
   const matchingProfile = previous?.browse ? (previous.browse.profile === profile || (profile === "events" && previous.browse.profile === "event-list")) : !wantsBrowse;
   const conditional = previous?.transport === "paged-v1" && matchingProfile &&
     (profile !== "events" || previous.eventsList || previous.snapshot);
-  const measured=beginApiRead(path,profile);
   const response = await fetch(`/api${path}${path === "/state" ? `?profile=${encodeURIComponent(profile)}` : ""}`, {
     method: body === undefined ? "GET" : "POST",
     headers: {
@@ -52,7 +50,6 @@ export async function api(path, body, options = {}) {
     signal: options.signal,
     keepalive: options.keepalive,
   });
-  measured(response);
   let data = await response.json();
   options.signal?.throwIfAborted();
   if (!response.ok) {
