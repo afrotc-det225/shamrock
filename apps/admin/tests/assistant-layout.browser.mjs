@@ -47,6 +47,20 @@ try {
     }
     const box=await input.boundingBox();
     const form=page.locator(".chat-form");
+    const send=page.getByRole("button",{name:"Send question",exact:true});
+    const sendBox=await send.boundingBox();
+    const textCenter=await input.evaluate(field=>{
+      const style=getComputedStyle(field);
+      return field.getBoundingClientRect().top+parseFloat(style.paddingTop)+parseFloat(style.lineHeight)/2;
+    });
+    assert(Math.abs(textCenter-sendBox.y-sendBox.height/2)<1,"Single-line input should align with the send arrow");
+    assert(await send.isDisabled());
+    if(width===390){
+      assert.equal(sendBox.width,44);
+      assert.equal(sendBox.height,44);
+      const face=await send.evaluate(button=>({width:button.clientWidth,clip:getComputedStyle(button).backgroundClip}));
+      assert.deepEqual(face,{width:36,clip:"padding-box"});
+    }
     const workspace=await page.locator(".workspace").boundingBox();
     const centered=await form.boundingBox();
     assert(Math.abs(centered.x+centered.width/2-workspace.x-workspace.width/2)<2);
