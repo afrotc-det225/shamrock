@@ -577,6 +577,7 @@ test('explicit lease reconciliation recovers a failed pre-write checkpoint and u
 test('explicit recovery verifies a partial two-workbook publication and never replays its completed Main batch',()=>{
   const {fx,runtime,claim}=fullFixture();fx.mode='excusal-before';
   assert.throws(()=>consumeFrontendRefresh(runtime));assert.equal(fx.writes,1);assert.ok(fx.state.pending);
+  fx.state.completedClaim={effectId:'previous-effect',claimToken:'previous-token'};
   fx.enabled=true;fx.mode='normal';reviewedRecovery(runtime,fx,claim);
   assert.equal(consumeFrontendRefresh(runtime).status,'published');assert.equal(fx.writes,1);assert.equal(fx.excusalWrites,2);
 });

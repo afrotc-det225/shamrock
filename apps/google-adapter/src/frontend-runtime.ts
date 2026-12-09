@@ -419,8 +419,10 @@ export function consumeFrontendRefresh(runtime: FrontendRefreshPorts): { status:
         || runtime.signer.sha256(canonical(state)) !== recovery.checkpointSha256) fail('frontend_lease_expired', 'Review the retained checkpoint and submit an explicit lease recovery request.');
       if (state.pending && (state.pending.claim.effectId !== claim.effectId || state.pending.claim.claimToken !== claim.claimToken)) fail('frontend_claim', 'Recovery cannot replace another publication claim.');
       fenced = true; fencePublication(); runtime.refreshReads?.();
-      let providerState: 'before' | 'after' | 'partial' | 'completed' = state.completedClaim ? 'completed' : 'before';
-      if (state.completedClaim && (state.completedClaim.effectId !== claim.effectId || state.completedClaim.claimToken !== claim.claimToken)) fail('frontend_claim', 'Completed publication belongs to another claim.');
+      const completedThisClaim = state.completedClaim?.effectId === claim.effectId;
+      if (completedThisClaim && state.completedClaim!.claimToken !== claim.claimToken)
+        fail('frontend_claim', 'The completed publication token does not match this claim.');
+      let providerState: 'before' | 'after' | 'partial' | 'completed' = completedThisClaim ? 'completed' : 'before';
       if (state.pending) {
         const { plans, supplemental } = state.pending;
         const catalog = state.pending.catalog;

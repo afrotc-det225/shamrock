@@ -314,7 +314,7 @@ function productionForwardReference_(key, ref, intake, props) {
   return result.status;
 }
 
-function retryProductionIntake() {
+function retryProductionIntake(deadline = Date.now() + 90000) {
   const props = PropertiesService.getScriptProperties(), raw=props.getProperty('production.dispatch');
   if (!raw) return;
   const settings=JSON.parse(raw), intake=JSON.parse(props.getProperty('production.formIntake'));
@@ -324,7 +324,7 @@ function retryProductionIntake() {
   const cursor=props.getProperty('production.retryCursor');
   const start=(entries.findIndex(e=>e.key===cursor)+1)%Math.max(1,entries.length);
   let errors=0;
-  for(let n=0;n<Math.min(entries.length,3);n++){
+  for(let n=0;n<Math.min(entries.length,3) && Date.now()<deadline;n++){
     const e=entries[(start+n)%entries.length];
     try{productionForwardReference_(e.key,e.ref,intake,props);}catch{errors++;}
     props.setProperty('production.retryCursor',e.key);
@@ -867,23 +867,56 @@ function runProductionPublication(event) {
   if (!scheduled.availability('service:google-projection').acceptingCommands) return {status:'paused'};
   const books = productionWorkbooks_(scheduled);
   if (!books) throw Error('The production workbook publisher is unbound.');
-  let intakeDeferred = false;
-  try { retryProductionIntake(); }
-  catch { intakeDeferred = true; }
-  books.refreshPermissions();
-  if (props.getProperty('SHAMROCK_V3_PERMISSION_FENCED') !== null) return {status:'permissions-fenced'};
-  const frontend = books.publish();
-  books.flush({force:frontend?.status === 'published-with-drafts'});
-  let confirmationsDeferred = false;
-  try { retryProductionSheetConfirmations_(props,books); }
-  catch { confirmationsDeferred = true; }
   const forms = productionFormsRuntime_(pin, scheduled);
-  if (pin.publicationEnabled) forms.refresh();
-  forms.flush();
-  if (scheduled.reconcile) props.setProperty('production.publicationHour', hour);
+  return runProductionPublicationStages_(props, books, forms, pin, scheduled, hour);
+}
+
+// Do not start another provider stage after the soft budget. A provider request
+// already in progress can still run until Google's hard timeout.
+function runProductionPublicationStages_(props, books, forms, pin, scheduled, hour) {
+  const started = Date.now();
+  const mayStart = () => Date.now() - started < 120000;
+  const deferred = [], failures = [];
+  function stage(name, work) {
+    if (!mayStart()) { deferred.push(name); return; }
+    try { return work(); }
+    catch (error) {
+      const code = error?.code;
+      const safeCode = typeof code === 'string' && /^[a-z_]{1,64}$/.test(code) ? ' (' + code + ')' : '';
+      failures.push(name + safeCode);
+    }
+  }
+
+  stage('original Form intake', () => retryProductionIntake(started + 45000));
+  stage('queued Form deliveries', () => forms.flush());
+  stage('spreadsheet permissions', () => books.refreshPermissions());
+
+  function workbookStages() {
+    if (props.getProperty('SHAMROCK_V3_PERMISSION_FENCED') !== null) {
+      deferred.push('workbook publication');
+      return;
+    }
+    const frontend = stage('workbook publication', () => books.publish());
+    stage('spreadsheet edits', () => books.flush({force:frontend?.status === 'published-with-drafts'}));
+    stage('spreadsheet confirmations', () => retryProductionSheetConfirmations_(props,books));
+  }
+
+  const formsFirst = props.getProperty('production.formsRefreshDeferred') === 'true';
+  const formRefresh = () => {
+    if (!pin.publicationEnabled) return;
+    if (!mayStart()) { deferred.push('Form choices'); props.setProperty('production.formsRefreshDeferred','true'); return; }
+    props.deleteProperty('production.formsRefreshDeferred');
+    stage('Form choices', () => forms.refresh());
+  };
+  if (formsFirst) formRefresh();
+  workbookStages();
+  if (!formsFirst) formRefresh();
+
   const mainId = JSON.parse(props.getProperty('production.workbooks')).main.id;
-  if (props.getProperty('production.embeddedDashboardMark') !== mainId) embedProductionDashboardMark_(mainId);
-  if (confirmationsDeferred) throw Error('Publication finished. Original Sheet confirmations remain queued for retry.');
-  if (intakeDeferred) throw Error('Publication finished. Original Form responses remain queued for retry.');
+  if (props.getProperty('production.embeddedDashboardMark') !== mainId)
+    stage('Dashboard mark', () => embedProductionDashboardMark_(mainId));
+  if (failures.length) throw Error('Production automation needs attention: ' + failures.join(', ') + '.');
+  if (deferred.length) return {status:'deferred', stages:deferred};
+  if (scheduled.reconcile) props.setProperty('production.publicationHour', hour);
   return {status:'complete'};
 }
