@@ -33,19 +33,25 @@ try {
     if (failReceipt) return route.fulfill({ status: 503, json: { error: { message: "Saved changes are temporarily unavailable." } } });
     return route.fulfill({ json: { contractVersion: "admin-receipts-v1", receipts: await service.history() } });
   });
-  let checkCalls = 0;
-  await page.route("**/api/system/diagnostics", route => {
-    checkCalls++;
-    if (checkCalls === 1) return route.fulfill({status:503, json:{error:{message:"Check unavailable."}}});
-    return route.fulfill({json:{diagnostics:checkCalls === 2 ? [{code:"EVENTS_MISSING_ROSTER", count:2}] : []}});
+  const now=Date.now();
+  const dates=Array.from({length:7},(_,i)=>new Date(now-(6-i)*86400000).toISOString().slice(0,10));
+  const queue={waiting:0,working:0,expired:0,oldestWaiting:null,confirmedAt:new Date(now-3600000).toISOString()};
+  const failure={at:now-3*60000,state:"failed",reason:"readback"};
+  const monitor={checkedAt:now,accepting:true,sheets:{...queue,waiting:2,oldestWaiting:new Date(now-9*60000).toISOString()},forms:queue,
+    mailAttention:1,publisher:{latest:failure,lastFailure:failure,publishedAt:now-3600000},
+    activity:dates.map((date,i)=>({date,requests:[4,9,6,15,8,11,2][i],notices:[7,2,12,4,21,9,1][i]}))};
+  let statusReads=0, statusError=false, usageConnected=true;
+  await page.route("**/api/system/status",route=>{
+    statusReads++;
+    return statusError ? route.fulfill({status:503,json:{error:{message:"Unavailable"}}}) : route.fulfill({json:monitor});
   });
-  await page.route("**/api/organization-catalog", async route => route.fulfill({
-    json:await local.backend.post("/v1/admin/catalog", local.backend.identity()),
-  }));
+  await page.route("**/api/system/usage",route=>route.fulfill({json:!usageConnected ? {state:"unconfigured"} : {state:"ready",days:dates.map((date,i)=>
+    ({date,rowsRead:[null,32021,28009,55024,33092,22019,15042][i],rowsWritten:[null,41,36,53,42,32,19][i]}))}}));
   const navigate = title => page.getByRole("navigation").getByRole("link", { name: title, exact: true }).click();
   await page.goto(`http://127.0.0.1:${server.address().port}/events`);
   await page.getByRole("button", { name: "Edit Veterans Day", exact: true }).waitFor();
   assert.equal(receiptCalls, 0, "Events does not fetch saved changes");
+  assert.equal(statusReads,0,"monitor reads are scoped to System tools");
   await navigate("System tools");
   await page.getByRole("status", { name:"Loading saved changes", exact:true }).waitFor();
   const emptyHistory = page.getByText("When you prepare a change for review, it will appear here.");
@@ -62,7 +68,9 @@ try {
   assert.equal(await page.title(), "System tools | SHAMROCK");
   assert.equal(await page.locator(".system-tools summary").count(), 0);
   assert.equal(await page.getByText("Database usage in this tab").count(), 0);
-  assert.equal(checkCalls, 0, "opening System tools does not run a record check");
+  await page.getByText("Spreadsheet sync failed",{exact:true}).waitFor();
+  await page.getByText("Database rows read",{exact:true}).waitFor();
+  assert.equal(statusReads,1,"status loads automatically");
   const filter = history.getByRole("checkbox", {name:/Needs follow-up only/});
   await history.getByText("Preview only", {exact:true}).waitFor();
   await filter.check();
@@ -70,20 +78,30 @@ try {
   assert.equal(await record.count(), 1);
   await filter.uncheck();
 
-  const check = page.getByRole("button", {name:"Check records", exact:true});
-  await check.click();
-  await page.getByRole("alert").filter({hasText:"The record check could not finish"}).waitFor();
-  await check.click();
-  const results = page.getByRole("region", {name:"Record check results"});
-  await results.getByText("Events missing a roster (2)", {exact:true}).waitFor();
-  assert.equal(await results.getByRole("link", {name:"Review event rosters"}).getAttribute("href"), "/events");
-  await check.click();
-  await results.getByText("Record check complete. No issues found.").waitFor();
-  await page.getByRole("button", {name:"Edit organization"}).click();
-  const editor = page.getByRole("dialog", {name:"Flights and Squadrons"});
-  await editor.getByRole("button", {name:"Add Squadron"}).waitFor();
-  await editor.getByRole("button", {name:"Done", exact:true}).click();
-
+  const overall=page.getByRole("region",{name:"Current system status"});
+  assert.equal(await overall.getByRole("link",{name:"Review outgoing mail"}).getAttribute("href"),"/mail");
+  assert.equal(await page.getByRole("list",{name:"Database rows read by day"}).getByRole("listitem").count(),7);
+  const refresh=page.getByRole("button", {name:"Refresh status"});
+  monitor.publisher.latest={state:"idle",at:now-20*60000,reason:null};
+  await refresh.click();
+  await overall.getByText("Workbook publisher overdue",{exact:true}).waitFor();
+  statusError=true;
+  await refresh.click();
+  await page.getByRole("alert").filter({hasText:"System status is unavailable"}).waitFor();
+  assert.equal(await overall.count(),0);
+  statusError=false;
+  const publisher=monitor.publisher;
+  monitor.publisher=null;
+  monitor.mailAttention=0;
+  usageConnected=false;
+  await refresh.click();
+  await overall.getByText("Publisher status unconfirmed",{exact:true}).waitFor();
+  await page.getByText("Database usage monitoring is not connected.").waitFor();
+  monitor.publisher={...publisher,latest:{state:"published",at:now,reason:null}};
+  await refresh.click();
+  await overall.getByText("No current alerts",{exact:true}).waitFor();
+  await page.getByText("Published ·",{exact:false}).first().waitFor();
+  assert.equal(await overall.getByText("Spreadsheet sync failed",{exact:true}).count(),0);
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   await record.getByRole("button", {name:"Retry save", exact:true}).click();
@@ -97,7 +115,9 @@ try {
   assert.equal((await service.history()).find(row => row.id === proposal.id).state, "complete");
   assert.equal((await service.snapshot()).events.find(value => value.eventId === event.eventId).label, "Fictional receipt rehearsal");
   const afterApply = receiptCalls;
-  await page.getByRole("link", {name:"Open mail", exact:true}).click();
+  monitor.mailAttention=1;
+  await refresh.click();
+  await page.getByRole("link", {name:"Review outgoing mail", exact:true}).click();
   await page.getByPlaceholder("Find mail").waitFor();
   await navigate("Events");
   await page.getByRole("button", { name: "Edit Fictional receipt rehearsal", exact: true }).waitFor();
@@ -120,7 +140,7 @@ try {
   await emptyHistory.waitFor();
   assert.equal(await history.getByRole("listitem").count(), 0);
   assert.deepEqual(errors, []);
-  console.log("PASS: on-demand record checks, manager tools, personal change history, follow-up filtering, mobile retry, stale-change review, and Semester receipts.");
+  console.log("PASS: automatic failure monitoring, usage graphs, status recovery, personal change history, follow-up filtering, mobile retry, stale-change review, and Semester receipts.");
 } finally {
   await browser.close(); await new Promise(resolve => server.close(resolve)); service.close(); await local.dispose();
 }

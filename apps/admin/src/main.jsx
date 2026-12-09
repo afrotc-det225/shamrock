@@ -599,8 +599,7 @@ function App() {
                 {page === "Mail" && !preview && !mailAvailable &&
                   <><h1 className="page-title">Mail</h1><p>Mail is available to Wing administrators.</p></>}
                 {!preview && !scoped && page === "System" && (
-                  <SystemTools {...common} navigate={navigate} mailAvailable={mailAvailable}
-                    manageOrganization={data.meta.hosted && access?.capabilities.canViewAs === true}
+                  <SystemTools {...common} navigate={navigate} canMonitor={mailAvailable}
                     retry={apply} />
                 )}{" "}
                 {!preview && !scoped && data?.meta.assistantAvailable && page === "Assistant" && (

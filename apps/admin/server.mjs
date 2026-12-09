@@ -163,6 +163,9 @@ export function createPanelServer(service, { assistantKey, port = 4173 } = {}) {
             meta,
           });
         }
+        if (req.method === "GET" && url.pathname === "/api/system/status")
+          return json(200,{...await service.backend.post("/v1/admin/system/status",service.backend.identity()),publisher:null});
+        if (req.method === "GET" && url.pathname === "/api/system/usage") return json(200,{state:"unconfigured"});
         if (req.method === "POST" && url.pathname === "/api/proposals")
           return json(200, await service.propose(body.operation, body.payload));
         const action = url.pathname.match(

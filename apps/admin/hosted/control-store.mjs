@@ -27,6 +27,8 @@ export function panelControlStore(env) {
     first: async () => (await call("execute", [{sql, values}]))[0].results[0] ?? null,
   });
   return {
+    publisherStatus: () => call("publisherStatus"),
+    recordPublisherReport: report => call("recordPublisherReport",report),
     account: async input => {
       const result=await call("account",input);
       if(!result.ok)throw new PanelError(result.code,result.message,result.status);

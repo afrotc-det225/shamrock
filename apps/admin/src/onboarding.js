@@ -33,7 +33,7 @@ const administrator = tour("administrator", "SHAMROCK administration", [
   step("Events", "change-schedule", "Manage the event schedule", "Use Change schedule to adjust events. Check the semester, training week, and affected events before approving."),
   step("Cadets", "cadet-search", "Manage cadet records", "Find a cadet by search or filter. Select a field or the pencil to edit the profile."),
   step("Excusals", "excusal-search", "Find pending excusals", "Search pending requests or filter by Squadron or Flight. Decision buttons appear where you have permission."),
-  step("System", "check-catalog", "Find system tools", "Run a record check to find missing profiles, event information, or Flight assignments. Your change history shows which edits you prepared and whether they were saved."),
+  step("System", "system-health", "Monitor SHAMROCK", "Open System tools to see spreadsheet sync failures, delayed updates, and usage over the past week. Your change history shows the outcome of your own edits."),
 ]);
 
 export function cadetTours(state) {

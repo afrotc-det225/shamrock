@@ -1,0 +1,69 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createLocalBackend } from "../backend.mjs";
+import { databaseUsage } from "../hosted/database-usage.mjs";
+
+test("manager monitor reads the real publication queues, bounded activity and current write control", async (t) => {
+  const { db, backend, dispose } = await createLocalBackend();
+  t.after(dispose);
+  const read = (overrides = {}) =>
+    backend.post("/v1/admin/system/status", { ...backend.identity(), ...overrides });
+  const initial = await read();
+  assert.equal(initial.activity.length, 7);
+  assert(initial.sheets.waiting > 0);
+  assert.equal(initial.sheets.expired, 0);
+  assert(initial.activity.at(-1).requests > 0);
+  assert.equal(initial.activity.at(-1).notices, 0);
+  await db
+    .prepare("UPDATE admin_effects SET state='leased',lease_expires_at=? WHERE kind='frontend.refresh'")
+    .bind(new Date(Date.now() - 60000).toISOString())
+    .run();
+  await db.prepare("UPDATE system_control SET accepting_commands=0").run();
+  const paused = await read();
+  assert.equal(paused.accepting, false);
+  assert.equal(paused.sheets.expired, initial.sheets.waiting);
+  assert.equal(paused.sheets.waiting, 0);
+  const confirmedAt = new Date().toISOString();
+  await db
+    .prepare("UPDATE admin_effects SET state='done',completed_at=? WHERE kind='frontend.refresh'")
+    .bind(confirmedAt)
+    .run();
+  assert.equal((await read()).sheets.confirmedAt, confirmedAt);
+  await assert.rejects(read({ principalId: "missing-manager" }), (e) => e.status === 403);
+  await assert.rejects(read({ generation: 2 }), (e) => e.status === 400);
+});
+
+test("analytics use only the selected database and distinguish missing days, zero and provider errors", async () => {
+  const env = {
+    CF_ANALYTICS_TOKEN: "fixture",
+    CF_ANALYTICS_ACCOUNT_ID: "account",
+    CF_ANALYTICS_DATABASE_ID: "database",
+  };
+  const now = Date.UTC(2026, 11, 9, 12);
+  const data = await databaseUsage(env, now, async (url, options) => {
+    assert.equal(new URL(url).hostname, "api.cloudflare.com");
+    assert.deepEqual(JSON.parse(options.body).variables, {
+      account: "account",
+      database: "database",
+      start: "2026-12-03",
+      end: "2026-12-09",
+    });
+    return Response.json({
+      data: {
+        viewer: {
+          accounts: [
+            { days: [{ dimensions: { date: "2026-12-08" }, sum: { rowsRead: 123, rowsWritten: 0 } }] },
+          ],
+        },
+      },
+    });
+  });
+  assert.equal(data.days.length, 7);
+  assert.deepEqual(data.days[5], { date: "2026-12-08", rowsRead: 123, rowsWritten: 0 });
+  assert.equal(data.days[6].rowsRead, null);
+  assert.equal((await databaseUsage({}, now)).state, "unconfigured");
+  assert.equal(
+    (await databaseUsage(env, now, async () => Response.json({ errors: [{}] }))).state,
+    "unavailable",
+  );
+});

@@ -720,6 +720,27 @@ test("hosted state defers receipts; receipt reads retain the authenticated princ
   assert.equal((await f.mf.dispatchFetch(origin+'/api/receipts',{headers})).status,401);
 });
 
+test("System tools reads signed manager status through the hosted bridge", async t => {
+  const script = `export default {async fetch(request) {
+    const {principalId} = await request.json();
+    if (principalId !== 'operator' || !request.headers.get('x-shamrock-signature')) return new Response(null,{status:403});
+    if (new URL(request.url).pathname === '/v1/admin/system/status') return Response.json({sheets:{waiting:2}});
+    if (new URL(request.url).pathname === '/v1/admin/panel/access') return Response.json({
+      contractVersion:'panel-access-v1',revision:{operations:1},access:{capabilities:{fullSnapshot:true,canViewAs:true}}});
+    return new Response(null,{status:404});
+  }};`;
+  const f = await fixture(t,script), token = random();
+  await f.run("INSERT INTO identity_bindings VALUES('monitor-sub','operator',1)");
+  await f.run("INSERT INTO sessions VALUES(?,?,?,?)",await sha(token),'monitor-sub',random(),Date.now()+60000);
+  const headers = {cookie:'__Host-shamrock-v2='+token};
+  const status = await f.mf.dispatchFetch(origin+'/api/system/status',{headers});
+  assert.equal(status.status,200);
+  assert.deepEqual(await status.json(),{sheets:{waiting:2},publisher:null});
+  const usage = await f.mf.dispatchFetch(origin+'/api/system/usage',{headers});
+  assert.equal(usage.status,200);
+  assert.deepEqual(await usage.json(),{state:'unconfigured'});
+});
+
 test("Mail uses the signed session identity and returns a private read-only response", async t => {
   const script = `export default {async fetch(request) {
     const input = await request.json();
@@ -816,6 +837,8 @@ test('View as keeps the verified actor, wraps reads, and blocks every mutation e
   }
   assert.equal((await f.mf.dispatchFetch(origin+'/api/transition?id=saved',{headers})).status,403);
   assert.equal((await f.mf.dispatchFetch(origin+'/api/receipts',{headers})).status,403);
+  for (const path of ['/api/system/status','/api/system/usage'])
+    assert.equal((await f.mf.dispatchFetch(origin+path,{headers})).status,403);
   assert.equal((await post('/api/page',{surface:'full',section:'people',offset:0})).status,409,'missing revision cannot bypass preview');
   const exited=await post('/api/view-as',{personId:null});assert.equal(exited.status,200,'exit succeeds despite revoked audit authority');assert.equal((await exited.json()).viewAs,null);
   assert.equal((await f.run('SELECT count(*) AS n FROM session_previews')).results[0].n,0);

@@ -10,9 +10,14 @@ For production operations, use the [D1 and original Google files runbook](D1_PRO
 
 ## Validate the web System tools tab
 
-1. In your own Wing administrator workspace, open **System tools** and select **Check records**. Verify that a completed check shows its findings and follow-up links or confirms that it found no issues.
-2. Open **Edit organization** and verify the Flight and Squadron editor opens. Use **Open mail** to inspect outgoing notices. Availability follows the account’s access.
-3. After a reviewed web edit, find it in **Your change history** by its target and preparation time. Confirm **Saved** for a successful change. Use **Retry save** only for an interrupted change, or **Continue preparation** for a partially prepared semester.
+1. Open **System tools** in your own Wing administrator workspace. Compare the workbook publisher time with its five-minute Apps Script trigger. If a spreadsheet sync fails, match the displayed time and failure category to the production Apps Script execution. If the publisher is overdue, check that the trigger is enabled and inspect its recent executions. Reports can also stop when the connection to SHAMROCK fails.
+2. In **Google sync**, review the spreadsheet and Forms queues. An update waiting 15 minutes or a claimed update whose confirmation deadline expired raises an alert. Inspect the corresponding execution and its saved checkpoint using the [production recovery procedure](D1_PRODUCTION_CUTOVER.md). After the next successful publication, use **Refresh status** and check the confirmation time. Earlier reported failures remain visible. For blocked or uncertain notices, use **Review outgoing mail**.
+3. Review **Usage over the last 7 days**. Counts of sync requests and new outgoing notices are bounded at 1,000+ per day. Database totals come from Cloudflare for the configured D1 database. A missing day has a dash. A disconnected or unavailable analytics source has a status message.
+4. After a reviewed web edit, find the record in **Your change history**. **Saved** confirms the change reached SHAMROCK. Check the Google confirmation separately. Use **Retry save** for an interrupted change, or **Continue preparation** for a partially prepared semester.
+
+For rollout, release the unified Worker and panel before updating the production Google publisher. Build the monitoring change with the current production Google adapter sources and preserve existing triggers and private bindings. Once the installed publisher checks in, the tab shows its outcome and time. Until then the publisher is unconfirmed and the D1 queues and existing acknowledgments are available.
+
+For the optional database graphs, configure Worker variables `CF_ANALYTICS_ACCOUNT_ID` and `CF_ANALYTICS_DATABASE_ID` for the account and database backing this installation. Store `CF_ANALYTICS_TOKEN` as a Worker secret with **Account Analytics Read** scoped to that account. Compare a completed UTC day against the same database in Cloudflare. [Cloudflare D1 analytics](https://developers.cloudflare.com/d1/observability/metrics-analytics/)
 
 ## 1. Roles
 - End users: interact via frontend sheets and forms; no direct table editing.

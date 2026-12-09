@@ -141,6 +141,19 @@ export class StagingPanelStore extends DurableObject {
     return progress;
   }
 
+  publisherStatus() {
+    return this.ctx.storage.kv.get("workbook-publisher:v1") ?? {latest:null, publishedAt:null, lastFailure:null};
+  }
+
+  recordPublisherReport(report) {
+    const status = this.publisherStatus();
+    // Keep the last actual publication and failure even after later idle checks or out-of-order deliveries.
+    if (!status.latest || report.at >= status.latest.at) status.latest = report;
+    if (["published","drafts-retained"].includes(report.state)) status.publishedAt = Math.max(status.publishedAt ?? 0,report.at);
+    if (report.state === "failed" && (!status.lastFailure || report.at >= status.lastFailure.at)) status.lastFailure = report;
+    this.ctx.storage.kv.put("workbook-publisher:v1",status);
+  }
+
   repositoryJob(input) { return repositoryJob(this.ctx.storage,input,Date.now()); }
   reserveAssistant(weight) { return reserve(this.ctx.storage, Date.now(), weight, true); }
 

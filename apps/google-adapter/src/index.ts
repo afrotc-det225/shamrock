@@ -87,6 +87,11 @@ function signBody(body: string, config: AdapterConfig, signer: Signer, nowSecond
   };
 }
 
+export function buildPublisherReport(config:AdapterConfig, signer:Signer, at:number, state:string, reason:string|null) {
+  const body={environment:config.environment,generation:config.generation,principalId:'service:google-projection',at,state,reason};
+  return signBody(JSON.stringify(body),config,signer,Math.floor(at/1000),'/v1/admin/system/publisher');
+}
+
 export function buildSignedJobRequest(
   path: '/v1/jobs/claim' | '/v1/jobs/project' | '/v1/jobs/ack',
   input: { workerId: string; jobId?: string; claimToken?: string },
