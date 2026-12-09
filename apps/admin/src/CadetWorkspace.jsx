@@ -689,7 +689,7 @@ export default function CadetWorkspace({ session }) {
         birthdayCalendar={state.birthdayCalendar} birthdayFlights={state.birthdayFlights} birthdaySquadrons={state.birthdaySquadrons}/> : <p role="status">Loading Wing overview…</p>)}
       {page==="Leadership" && (state?.section==="leadership" ? <CadetDirectory rows={state.directory} contacts={state.leadership}/> : <p role="status">Loading Leadership…</p>)}
       {page==="Cadets" && (state?.section==="directory" ? <CadetDirectory rows={state.directory}/> : <p role="status">Loading Directory…</p>)}
-      {page==="Signature Block" && (state?.section==="signature" ? <SignatureBlock key={state.profile.personId} workspace={state}/>
+      {page==="Signature Block" && (state?.section==="signature" ? <SignatureBlock key={state.profile.personId} workspace={state} notify={setNotice}/>
         : <p role="status">Loading signature details…</p>)}
       {page==="Attendance reviews" && <AttendanceReviews state={state} save={save} disabled={disabled}/>}
       {page==="My attendance" && (state.section==="attendance" ? <PersonalAttendance state={state} flags={flags} save={save} disabled={disabled}/> : <p role="status">Loading attendance…</p>)}

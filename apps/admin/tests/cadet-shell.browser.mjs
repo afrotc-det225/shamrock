@@ -125,11 +125,21 @@ try {
         assert.equal(new URL(page.url()).pathname,"/me/signature-block");
         await page.getByLabel("Full name, including middle initial").fill("Sample Q. Cadet");
         assert.equal(await page.getByLabel("Office symbol",{exact:true}).inputValue(),"225 CW/XX");
+        const cards=page.locator(".signature-outputs");
+        const cardPosition=()=>cards.evaluate(el=>el.getBoundingClientRect().top-el.closest(".signature-workspace").getBoundingClientRect().top);
+        const beforeCopy=await cardPosition();
         await page.getByRole("button",{name:"Copy Email",exact:true}).click();
+        const toast=page.locator(".workspace-toast");
+        await toast.getByRole("status").filter({hasText:"Email copied."}).waitFor();
+        assert(Math.abs(await cardPosition()-beforeCopy)<1,"Email copy feedback keeps the cards in place");
         assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),
           "//SIGNED//\nSAMPLE Q. CADET, C/Capt, AFROTC\nTraining Officer\n225th AFROTC Cadet Wing\nComm. 202-555-0100");
         await page.getByRole("button",{name:"Copy Memorandum for record",exact:true}).click();
         assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),"SAMPLE Q. CADET\n225 CW/XX");
+        await toast.getByRole("status").filter({hasText:"Memorandum for record copied."}).waitFor();
+        assert(Math.abs(await cardPosition()-beforeCopy)<1,"Memorandum copy feedback keeps the cards in place");
+        await toast.getByRole("button",{name:"Dismiss notification"}).click();
+        assert(Math.abs(await cardPosition()-beforeCopy)<1,"Dismissing copy feedback keeps the cards in place");
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         if (process.env.SHAMROCK_SCREENSHOT_DIR) {
           await page.evaluate(()=>document.querySelector(".workspace").scrollTo(0,0));
@@ -278,6 +288,7 @@ try {
         assert.equal(await page.locator('nav [aria-current="page"]').textContent(), "My profile");
         await page.getByLabel("First name", {exact:true}).waitFor();
         assert(await page.getByText("Shown in the cadet Directory. Manage sign-in emails in Account settings.").isVisible());
+        assert.equal(await page.getByText(/Have your school email/).count(),0,"Sign-in email management no longer uses a profile banner");
         if(role==="Cadet"){
           const settings=page.getByRole("dialog",{name:"Account settings"});
           const openSettings=()=>page.getByRole("button",{name:"Account settings",exact:true}).click();

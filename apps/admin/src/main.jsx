@@ -540,7 +540,7 @@ function App() {
                 {!scoped && page === "Overview" && (
                   <Overview key={JSON.stringify([data.captureKey,data.viewAsRevision])} {...common} />
                 )}{" "}
-                {!preview && page === "Signature Block" && <><Heading title="Signature Block"/><WingSignatureBlock canPrefill={!!sessionInfo?.cadetWorkspace}/></>}
+                {!preview && page === "Signature Block" && <><Heading title="Signature Block"/><WingSignatureBlock canPrefill={!!sessionInfo?.cadetWorkspace} notify={setNotice}/></>}
                 {page === "Mail" && !preview && (mailAvailable
                   ? <Mail />
                   : <><h1 className="page-title">Mail</h1><p>Mail is available to Wing administrators.</p></>)}
