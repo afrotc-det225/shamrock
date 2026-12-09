@@ -13,6 +13,10 @@ export default {
       const input = await request.json();
       const db = panelControlStore(env);
       if (input.reserve) return Response.json(await db.reserveAssistant());
+      if (input.publisherReport) {
+        await db.recordPublisherReport(input.publisherReport);
+        return Response.json(await db.publisherStatus());
+      }
       if (input.account) return Response.json(await db.account(input.account));
       if (input.status) return Response.json(await db.status());
       if (input.callback) {

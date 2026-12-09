@@ -18,7 +18,13 @@ export default {
           return Response.redirect(siteOrigin + "/", 302);
         return new Response("Unknown SHAMROCK address.", {status:403});
       }
-      const local = {fetch: upstream => records.fetch(upstream, recordsEnvironment(upstream, env))};
+      const local = {fetch: upstream => {
+        const bindings = recordsEnvironment(upstream, env);
+        if (bindings.ENVIRONMENT === "production" && bindings.BRIDGE_KEY_ID === env.BRIDGE_KEY_ID &&
+            new URL(upstream.url).pathname === "/v1/admin/system/publisher")
+          bindings.recordPublisherReport = report => panelControlStore(env).recordPublisherReport(report);
+        return records.fetch(upstream, bindings);
+      }};
       if (url.pathname.startsWith("/v1/")) return local.fetch(request);
       const publicRequest = publicHostnameRequest(request, env);
       if (publicRequest) {

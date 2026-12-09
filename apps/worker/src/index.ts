@@ -10,6 +10,7 @@ import { captureExcusalScopes, excusalDecisionPermission } from './excusal-scope
 import { beginTransitionPreparation,stepTransitionPreparation,readTransitionArchivePage,abandonTransitionPreparation } from './transition-transport.js';
 import { ownerMailRehearsal } from './mail-rehearsal.js';
 import { previewEventRoster,applyEventRoster,refreshEventRoster } from './event-rosters.js';
+import {receivePublisherReport,systemMonitor,type PublisherReport} from './system-monitor.js';
 import { adminEffectAvailability } from './effect-availability.js';
 import { permissionCommand, permissionRefresh, attestPermissionFence, recoverPermissionRefresh } from './permissions.js';
 import { effectiveAccessGrants } from './permission-grants.js';
@@ -36,6 +37,7 @@ import {
 } from '../../../packages/domain/src/index.js';
 
 export interface Env {
+  recordPublisherReport?: (report:PublisherReport)=>Promise<void>;
   WING_MATRICES?: KVNamespace;
   DB: D1Database;
   ENVIRONMENT: string;
@@ -539,6 +541,8 @@ const worker = {
       }
       if (url.pathname === '/v1/admin/notifications/plan' && !url.search) return json(await planNotifications(env, input));
       if (url.pathname === '/v1/admin/notifications/process' && !url.search) return json(await processNotificationTask(env, input));
+      if (url.pathname === '/v1/admin/system/status' && !url.search) return json(await systemMonitor(env,input));
+      if (url.pathname === '/v1/admin/system/publisher' && !url.search) return json(await receivePublisherReport(env,input));
       if (url.pathname === '/v1/admin/notifications/recent' && !url.search) return json(await recentMail(env, input));
       if (url.pathname === '/v1/admin/notifications/status' && !url.search) return json(await notificationStatus(env, input));
       if (!url.search && ['/v1/admin/wing-organization', '/v1/admin/wing-organization/save'].includes(url.pathname))

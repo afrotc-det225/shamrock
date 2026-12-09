@@ -29,6 +29,20 @@ await build({
   }}],
 });
 
+test("newer idle reports preserve confirmed publication and failure times",async t=>{
+  const f=await fixture(t);
+  const report=async (at,state,reason=null)=>{
+    const response=await f.request({publisherReport:{at,state,reason}});
+    assert.equal(response.status,200);
+    return response.json();
+  };
+  await report(50,"failed","permissions");
+  await report(80,"published");
+  await report(90,"idle");
+  const status=await report(30,"failed","provider");
+  assert.deepEqual(status,{latest:{at:90,state:"idle",reason:null},publishedAt:80,lastFailure:{at:50,state:"failed",reason:"permissions"}});
+});
+
 function seed(change = () => {}) {
   const payload = {
     contractVersion:1, environment:"staging", origin, generation:1,

@@ -1,3 +1,4 @@
+import {databaseUsage} from "./database-usage.mjs";
 import { browserOrigin } from "./public-hostname.mjs";
 import { directoryPortrait,profileWithPortrait } from "./directory-photo.mjs";
 import {workspaceDocument} from "../src/page-url.js";
@@ -295,6 +296,21 @@ export default {
           });
         if (browse) state.headers.set("Server-Timing", `browse;desc="${backend.browseSource}"`);
         return secure(state);
+      }
+      if (request.method === "GET" && url.pathname === "/api/system/status" && !url.search) {
+        const status = await backend.send("/v1/admin/system/status",backend.identity());
+        const publisher = env.ENVIRONMENT === "production" && env.PANEL_DB.publisherStatus
+          ? await env.PANEL_DB.publisherStatus().catch(() => null) : null;
+        return secure(json({...status,publisher}));
+      }
+      if (request.method === "GET" && url.pathname === "/api/system/usage" && !url.search) {
+        const before = await backend.panelAuthority();
+        if (!before.access.capabilities.canViewAs) throw new PanelError("FORBIDDEN","System monitoring requires Wing administrator access.",403);
+        const usage = await databaseUsage(env);
+        const after = await backend.panelAuthority();
+        if (!after.access.capabilities.canViewAs || JSON.stringify(before.revision) !== JSON.stringify(after.revision))
+          throw new PanelError("FORBIDDEN","Reload with current account access.",403);
+        return secure(json(usage));
       }
       if (request.method === "GET" && url.pathname === "/api/system/diagnostics") {
         const view=await backend.send("/v1/admin/panel/browse",{...backend.identity(),profile:"diagnostics"});

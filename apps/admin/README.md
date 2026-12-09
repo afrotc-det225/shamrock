@@ -63,7 +63,7 @@ establish hosted authentication, Google publication, or production readiness.
   the semester. **Check progress** shows the archive state; activation is available
   only after a verified archive. The local fixture has no Google archive consumer,
   so it intentionally stops at the archive gate. Never fabricate an archive receipt.
-- **System tools** provides an on-demand record check, access to the Flight and Squadron editor, and a shortcut to outgoing mail for authorized accounts. **Your change history** shows the changes you prepared in the web panel and whether they were saved. An interrupted save retries its original command. A conflict calls for a fresh review of the record. Verify Google publication separately when needed.
+- **System tools** opens with alerts for failed or delayed spreadsheet publication, overdue Forms updates, paused record changes and blocked or uncertain mail. **Google sync** shows queue status, recent confirmations and the time of the last reported spreadsheet failure. Seven-day graphs show sync requests, notices created and, when connected, database rows read and written. The tab refreshes every five minutes while visible. **Your change history** shows whether your reviewed web edits were saved to SHAMROCK and lets you retry an interrupted save. Check Google sync for publication to the original spreadsheets.
 - **Assistant:** optional procedure help. It can read a non-personal aggregate
   summary and allowlisted project procedures. It cannot change data, execute SQL,
   modify code, deploy, or repair bugs. Core administration works when it is disabled.

@@ -1,18 +1,10 @@
 import React, {useState} from "react";
-import {ClipboardCheck, History, Mail, Network} from "lucide-react";
-import {api, displayDate} from "./api";
+import {History} from "lucide-react";
+import {displayDate} from "./api";
 import {Heading, Status} from "./components";
 import {ReceiptStatus, useReceipts} from "./receipts";
-import OrganizationCatalog from "./OrganizationCatalog";
-import {PageLink} from "./WorkspaceShell";
+import SystemHealth from "./SystemHealth";
 import "./system-tools.css";
-
-const findings = {
-  PEOPLE_MISSING_PROFILES: {label:"Cadets missing a directory profile", page:"Cadets", action:"Open cadet directory"},
-  EVENTS_MISSING_DETAILS: {label:"Events missing details", page:"Events", action:"Review events"},
-  EVENTS_MISSING_ROSTER: {label:"Events missing a roster", page:"Events", action:"Review event rosters"},
-  FLIGHTS_MISSING_SQUADRON: {label:"Flights without a Squadron", page:"Semester planning", action:"Review Wing organization"},
-};
 
 const outcomes = {
   proposed: {label:"Preview only", hint:"Prepared for review. No changes applied."},
@@ -68,61 +60,11 @@ function ChangeHistory({receipt, retry, busy}) {
   </section>;
 }
 
-export default function SystemTools({snapshot, meta, history, receiptsDeferred, reportingTime, captureKey,
-  retry, busy, navigate, mailAvailable, manageOrganization, notify, refresh, run}) {
+export default function SystemTools({history, receiptsDeferred, reportingTime, captureKey, retry, busy, navigate, canMonitor, refresh}) {
   const receipt = useReceipts({history, receiptsDeferred, reportingTime, captureKey});
-  const [check, setCheck] = useState(null);
-  const [editingOrganization, setEditingOrganization] = useState(false);
-
-  async function checkRecords() {
-    setCheck({status:"loading"});
-    try {
-      const rows = meta.hosted ? (await api("/system/diagnostics")).diagnostics : snapshot?.diagnostics;
-      if (!Array.isArray(rows)) throw new Error("Record checks unavailable");
-      setCheck({status:"ready", rows});
-    } catch {
-      setCheck({status:"error"});
-    }
-  }
-
   return <div className="system-tools">
     <Heading title="System tools"/>
-    <div className="system-tool-grid">
-      <section className="system-tool">
-        <ClipboardCheck aria-hidden="true"/>
-        <h2>Record checks</h2>
-        <p>Find missing cadet profiles, event details or rosters, and Flights without a Squadron.</p>
-        <button type="button" data-guide-target="check-catalog" className="primary" disabled={check?.status === "loading"}
-          onClick={checkRecords}>{check?.status === "loading" ? "Checking records…" : "Check records"}</button>
-      </section>
-      {check?.status === "error" && <p className="error system-check-result" role="alert">The record check could not finish. Select Check records to try again.</p>}
-      {check?.status === "ready" && <section className="system-check-result" aria-label="Record check results">
-        <p role="status">{check.rows.length ? "These records need attention." : "Record check complete. No issues found."}</p>
-        {check.rows.length > 0 && <ul>{check.rows.map(({code, count}) => {
-          const finding = findings[code];
-          return <li key={code}><span>{finding?.label || "Other record issues"} <strong>({count})</strong></span>
-            {finding && <PageLink workspace="leadership" title={finding.page} navigate={navigate}>{finding.action}</PageLink>}
-          </li>;
-        })}</ul>}
-      </section>}
-      {manageOrganization && <section className="system-tool">
-        <Network aria-hidden="true"/>
-        <h2>Flights and Squadrons</h2>
-        <p>Add or rename Flights and Squadrons, assign a Flight to a Squadron, or retire a Flight.</p>
-        <button type="button" onClick={() => setEditingOrganization(true)}>Edit organization</button>
-      </section>}
-      {mailAvailable && <section className="system-tool">
-        <Mail aria-hidden="true"/>
-        <h2>Outgoing mail</h2>
-        <p>Check which notices the mail service accepted and which still need attention.</p>
-        <PageLink workspace="leadership" title="Mail" navigate={navigate}>Open mail</PageLink>
-      </section>}
-    </div>
+    {canMonitor && <SystemHealth key={captureKey} navigate={navigate}/>}
     <ChangeHistory receipt={receipt} retry={row => retry(row, receiptsDeferred ? receipt.retry : () => refresh(true))} busy={busy}/>
-    {editingOrganization && <OrganizationCatalog onClose={() => setEditingOrganization(false)} onSaved={() => {
-      setCheck(null);
-      notify("Wing organization saved.");
-      void run(() => refresh(true));
-    }}/>}
   </div>;
 }
