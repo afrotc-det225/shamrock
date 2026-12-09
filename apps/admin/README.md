@@ -138,7 +138,7 @@ git diff --check
 `SHAMROCK_CHROMIUM_PATH` may select an existing test Chromium binary. Browser tests
 create a disposable fictional D1 fixture and an ephemeral loopback server. They
 exercise event/cadet updates, excusal decisions, attendance correction, semester
-preparation, navigation and mobile layout. They do not contact Google or CRC.
+preparation, navigation and mobile layout. They do not contact Google or CRC. The local Excusals page loads the same actor-specific queue as the hosted panel. The browser check cancels a decision preview and then saves a denial against fictional records.
 
 ## Hosted staging and remaining work
 
