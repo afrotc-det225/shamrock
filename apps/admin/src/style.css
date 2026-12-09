@@ -15,6 +15,10 @@
   --gold: #baa45c;
   --border: #d6dce3;
   --muted: #637080;
+  --skeleton-fill: #e8e8e8;
+  --skeleton-surface: #f4f4f4;
+  --skeleton-border: #e5e5e5;
+  --skeleton-divider: #ededed;
 }
 * {
   box-sizing: border-box;
@@ -862,8 +866,8 @@ button.email-sign-in {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.sign-in-placeholder, .sign-in-title-placeholder span {
-  background: #e9eef3;
+.google-sign-in.sign-in-placeholder, small .sign-in-placeholder, .sign-in-title-placeholder span {
+  background: var(--skeleton-fill);
   color: transparent;
   border-radius: 4px;
 }
