@@ -137,7 +137,7 @@ function Profile({ state, save, disabled }) {
         {groups.map(([title, keys]) => {
           const members = visible.filter(([key]) => keys.includes(key));
           return members.length > 0 && <section key={title} className="profile-section"><h3>{title}</h3><div className="cadet-fields">
-          {members.map(([key,label]) => <div className="profile-input" data-field={key} key={key}>
+          {members.map(([key,label]) => <div className="profile-input" data-field={key} data-guide-target={{university:"university",contactEmail:"contact-email"}[key]} key={key}>
             {key === "asYear" ? <Select label={label} value={form.asYear} required onChange={v=>pick(key,v)} options={[{value:"",label:"Choose AS year"}, ...AS_YEARS]}/> : key === "role" ? <Select label={label} value={form.role || ""} disabled={managerRole || !flight} onChange={v=>pick(key,v)}
               options={[{value:"",label:"No Flight position"}, ...roles.filter(Boolean), ...(managerRole ? [state.profile.role] : [])]}/> : <ProfileField field={key === "contactEmail" ? "email" : key} label={key === "afsc" ? "Air Force Specialty Code (AFSC)" : label}
               broadArea={key === "cipCode" ? form.cipBroadArea : undefined} originalBroadArea={key === "cipCode" ? state.profile?.cipBroadArea : undefined}
@@ -170,9 +170,9 @@ function Profile({ state, save, disabled }) {
     </form>
   );
 }
-function EventPicker({events, label, choose, type, setType, eventId, typeLabel="Event type"}) {
+function EventPicker({events, label, choose, type, setType, eventId, typeLabel="Event type", guideTarget}) {
   return <>
-    <Select label={typeLabel} value={type} onChange={value=>{setType(value);choose("");}} required
+    <Select label={typeLabel} data-guide-target={guideTarget} value={type} onChange={value=>{setType(value);choose("");}} required
       options={[{value:"",label:"Select an event type"},...Object.entries(eventTypes).filter(([key])=>events.some(e=>e.eventType===key)).map(([value,label])=>({value,label}))]}/>
     {type && <Field label={label}><select name="event" value={eventId} onChange={e=>choose(e.target.value)} required disabled={!type}>
       <option value="">Select an event</option>
@@ -182,7 +182,7 @@ function EventPicker({events, label, choose, type, setType, eventId, typeLabel="
 }
 function ExcusalEvent({events,number}) {
   const [type,setType]=useState(""), [eventId,choose]=useState("");
-  return <EventPicker events={events} label={number?"Event "+number:"Event"} typeLabel={number?"Event type "+number:"Event type"} {...{type,setType,eventId,choose}}/>;
+  return <EventPicker events={events} guideTarget="excusal-event" label={number?"Event "+number:"Event"} typeLabel={number?"Event type "+number:"Event type"} {...{type,setType,eventId,choose}}/>;
 }
 function Submission({ state, mode, save, disabled }) {
   const [count, setCount] = useState(1);
@@ -271,11 +271,11 @@ function PersonalAttendance({state, flags, save, disabled}) {
   }
   return <section>
     {events.length ? <>
-      <dl className="personal-credit"><div><dt>Overall</dt>{credit(cells)}</div>
+      <dl className="personal-credit" data-guide-target="attendance-credit"><div><dt>Overall</dt>{credit(cells)}</div>
         <div><dt>LLAB</dt>{credit(cells.filter((_,i)=>events[i].eventType==="llab"))}</div></dl>
       <table className="personal-events" aria-label="Attendance"><thead><tr><th>Event</th><th>Attendance</th></tr></thead>
       <tbody>{events.map((event,i)=><tr key={event.eventId}><th scope="row">{event.label}</th><td className="personal-mark" data-mark={event.code || ""}>
-        <button type="button" data-event={event.eventId} disabled={disabled} aria-pressed={selected.includes(event)}
+        <button type="button" data-event={event.eventId} data-guide-target="attendance-mark" disabled={disabled} aria-pressed={selected.includes(event)}
           aria-label={event.label+" · "+(event.code?event.code+" · ":"")+(attendanceMeanings[event.code] || "Unmarked")+", request correction"}
           onKeyDown={key=>{
             if(!["ArrowDown","ArrowUp"].includes(key.key))return;
@@ -305,7 +305,7 @@ function PersonalAttendance({state, flags, save, disabled}) {
 function AttendanceReviews({state,save,disabled}) {
   const queue=state.actions.filter(a=>a.change && a.change.squadronId===state.squadronId && !a.resolution);
   return queue.length ? queue.map(a=><section className="form-section" key={a.actionId}><h2>{a.person}</h2>
-    <p>{a.event} · Requested code: <strong className="code-label" data-mark={a.change.code}>{a.change.code}</strong></p><p>{a.detail}</p>
+    <p data-guide-target="correction-detail">{a.event} · Requested code: <strong className="code-label" data-mark={a.change.code}>{a.change.code}</strong></p><p>{a.detail}</p>
     {["Approved","Denied"].map(decision=><button key={decision} disabled={disabled} onClick={()=>save("reviewFlag",{parentId:a.actionId,decision})}>{decision==="Approved"?"Approve correction":"Deny request"}</button>)}</section>) : <Empty>No attendance corrections awaiting Squadron review.</Empty>;
 }
 function FlightReport({ state, save, disabled, previewId }) {
@@ -392,7 +392,7 @@ function FlightReport({ state, save, disabled, previewId }) {
       }}>Resume</button>}
       <button type="button" aria-label="Discard draft" onClick={()=>forgetDraft(draft)}>Discard</button>
     </div>}
-    <EventPicker label="Attendance event" {...{events,type,setType,eventId,choose}}/>
+    <EventPicker guideTarget="report-event" label="Attendance event" {...{events,type,setType,eventId,choose}}/>
     {event && !details && !error && <p role="status">Loading event roster…</p>}
     {error && <p role="alert">{error} <button type="button" onClick={()=>{setError("");retry(n=>n+1);}}>Retry</button></p>}
     {event && details && (roster.length ? <>
@@ -416,7 +416,7 @@ function FlightReport({ state, save, disabled, previewId }) {
 function Flight({ state, save, disabled }) {
   return (
     <FlightHome>
-      <section className="flight-flags"><h2>Flagged attendance</h2>
+      <section className="flight-flags"><h2 data-guide-target="flight-flags">Flagged attendance</h2>
       {!state.actions.some(a=>a.kind==="flag" && a.flightId===state.profile.flightId && !a.resolution) && <Empty>No open Flight flags.</Empty>}
       {state.actions
         .filter((a) => a.kind === "flag" && a.flightId===state.profile.flightId && !a.resolution)

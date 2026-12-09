@@ -43,7 +43,7 @@ try {
           personId:preview ? "cadet" : persona, firstName:"Sample", lastName:"Cadet",
           university:persona === "crosstown" ? "Valparaiso" : "Notre Dame",
         },
-        flights:[], events:[], queue:[], actions:[], requests:[],
+        flights:[], events:[], queue:[], actions:[], requests:[], reportEvents:[],
         attendance:[{eventId:"llab",label:"Fixture LLAB",eventType:"llab",code:"P"}],
         flightCommander:persona === "flight", squadron:persona === "squadron" ? "Blue" : null,
       }});
@@ -53,6 +53,32 @@ try {
     const heading = name => page.getByRole("heading", {name, exact:true});
     const guide = page.locator(".guide-panel");
     const button = name => page.getByRole("button", {name,exact:true});
+    const spotlight = page.locator(".coach-spotlight:visible");
+    const target = key => page.locator(`[data-guide-target="${key}"]`).first();
+    const marked = async locator => {
+      await spotlight.waitFor();
+      assert.deepEqual(await spotlight.boundingBox(), await locator.boundingBox());
+      const [note, anchor] = await Promise.all([guide.boundingBox(), locator.boundingBox()]);
+      assert(note.x >= 0 && note.y >= 0 && note.x + note.width <= width && note.y + note.height <= 850);
+      assert(note.x >= anchor.x + anchor.width || anchor.x >= note.x + note.width ||
+        note.y >= anchor.y + anchor.height || anchor.y >= note.y + note.height, "coach mark clears the highlighted control");
+    };
+    const followNavigation = async name => {
+      if (width === 390) {
+        await heading("Open Menu").waitFor();
+        await marked(button("Open navigation"));
+        await button("Open navigation").click();
+      }
+      await heading("Select " + name).waitFor();
+      const link = page.getByRole("navigation").getByRole("link", {name, exact:true});
+      await marked(link);
+      assert.equal(await button("Close guide").evaluate(el => getComputedStyle(el).color),
+        "rgb(12, 35, 64)", "the callout keeps its own button colors inside the phone menu");
+      if (width === 390 && name === "My excusals" && process.env.SHAMROCK_SCREENSHOT_DIR)
+        await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/shamrock-coach-mark-menu.png`,animations:"disabled"});
+      await link.click();
+      await heading(name).first().waitFor();
+    };
     const showGuides = async () => {
       await openNavigation(page);
       await button("Getting started").click();
@@ -64,24 +90,38 @@ try {
     await page.getByRole("button", {name:/Fixture LLAB.*request correction/}).waitFor();
     assert.equal(await page.title(), "My attendance · SHAMROCK");
     assert.equal(new URL(page.url()).pathname, "/me/attendance");
+    const attendanceMark = page.getByRole("button", {name:/Fixture LLAB.*request correction/});
+    const attendanceTable = page.getByRole("table", {name:"Attendance"});
+    const normalTable = await attendanceTable.boundingBox();
+    const normalMark = await attendanceMark.boundingBox();
     await button("Start guide").click();
     await heading("Check your attendance").waitFor();
+    await marked(target("attendance-credit"));
+    assert.deepEqual(await attendanceTable.boundingBox(), normalTable, "starting a guide keeps the attendance table in place");
     assert.equal(await page.locator("vite-error-overlay").count(), 0);
-    if (process.env.SHAMROCK_SCREENSHOT_DIR)
-      await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/shamrock-guide-${width}.png`,animations:"disabled"});
     await button("Next").click();
     await heading("Request a correction").waitFor();
-    // The tour leaves the actual page usable and does not mutate records.
-    await page.getByRole("button", {name:/Fixture LLAB.*request correction/}).click();
+    await marked(attendanceMark);
+    if (process.env.SHAMROCK_SCREENSHOT_DIR)
+      await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/shamrock-coach-mark-${width}.png`,animations:"disabled"});
+    assert.deepEqual(await attendanceMark.boundingBox(), normalMark, "advancing a guide keeps the actual control in place");
+
+    await attendanceMark.click();
     await page.getByRole("dialog", {name:"Request correction"}).waitFor();
+    await guide.waitFor({state:"hidden"});
     await page.keyboard.press("Escape");
-    await button("Next").click();
-    await button("Open My excusals").click();
-    await heading("My excusals").first().waitFor();
-    assert.equal(new URL(page.url()).pathname, "/me/requests");
-    await button("Close guide").click();
+    await guide.waitFor();
+    await page.keyboard.press("Escape");
+    await guide.waitFor({state:"hidden"});
+    assert.deepEqual(await attendanceMark.boundingBox(), normalMark, "closing the guide keeps the actual control in place");
     const trigger = width === 390 ? "Open navigation" : "Getting started";
     assert.equal(await button(trigger).evaluate(el => document.activeElement === el), true);
+    await showGuides();
+    await button("Resume Cadet essentials").click();
+    await button("Next").click();
+    await followNavigation("My excusals");
+    await heading("Request an excusal").first().waitFor();
+    await button("Close guide").click();
     await page.reload();
     await heading("My excusals").first().waitFor();
     assert.equal(await button("Start guide").count(),0);
@@ -89,12 +129,16 @@ try {
     await button("Resume Cadet essentials").click();
     await heading("Request an excusal").first().waitFor();
     await button("Next").click();
-    await button("Open My profile").click();
-    await heading("My profile").waitFor();
+    await followNavigation("My profile");
+    await heading("Update your profile").waitFor();
     await button("Next").click();
+    await followNavigation("Submit attendance");
     await button("Finish guide").click();
+    await guide.waitFor({state:"hidden"});
+    await showGuides();
     await guide.getByText("You’ve completed all guides for this workspace.").waitFor();
     await button("Replay Cadet essentials").click();
+    await followNavigation("My attendance");
     await heading("Check your attendance").waitFor();
     await button("Close guide").click();
 
@@ -115,11 +159,8 @@ try {
       assert.equal(await guide.getByText("Required", {exact:true}).count(), role === "administrator" ? 1 : 2);
       assert.equal(await guide.getByText("Complete", {exact:true}).count(),0);
       await button("Start " + title).click();
+      if (destination) await followNavigation(destination);
       await heading(lesson).waitFor();
-      if (destination) {
-        await button("Open " + destination).click();
-        await heading(destination).waitFor();
-      }
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     }
 

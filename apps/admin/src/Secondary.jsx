@@ -15,7 +15,7 @@ export function Overview({ snapshot: s, overview, reporting, reportingTime, capt
   return (
     <>
       <Heading title={pageLabel("Overview")} />
-      <dl className="overview-roster" aria-label="Active Wing roster">
+      <dl className="overview-roster" data-guide-target="wing-roster" aria-label="Active Wing roster">
         {Object.entries({activeCadets:"Active cadets",gmcCadets:"GMC",pocCadets:"POC",crosstowns:"Crosstowns",farCrosstowns:"Far crosstowns"}).map(([key,label]) =>
           <div key={key}><dt>{label}</dt><dd>{roster[key] ?? "—"}</dd></div>)}
       </dl>
@@ -84,7 +84,7 @@ export function System({ snapshot, meta, history, receiptsDeferred, reportingTim
       {meta?.hosted && <ReadUsage />}
       <section className="form-section">
         <h2>Catalog checks</h2>
-        <button disabled={checking} onClick={checkCatalog}>{checking ? "Checking…" : "Check catalog"}</button>
+        <button data-guide-target="check-catalog" disabled={checking} onClick={checkCatalog}>{checking ? "Checking…" : "Check catalog"}</button>
         {failed && <p role="alert">Catalog checks could not be loaded. Try again.</p>}
         {checks && (checks.length ? <Table headers={["Finding","Count"]}>{checks.map(d=><tr key={d.code}><td>{findings[d.code] || d.code}</td><td>{d.count}</td></tr>)}</Table> : <p role="status">No catalog issues were reported.</p>)}
       </section>

@@ -1,21 +1,86 @@
-.getting-started {
-  margin: 0 0 1.25rem;
-  padding: clamp(.85rem, 3vw, 1.25rem);
-  border: 1px solid var(--border);
-  border-inline-start: 3px solid var(--gold);
-  border-radius: 6px;
-  background: #f6f9fc;
-  color: var(--navy);
+.coach-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  pointer-events: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
 }
-.getting-started h2 { margin: 0; font-size: 1.15rem; }
-.getting-started p { max-width: 68ch; margin: .4rem 0 0; line-height: 1.55; }
-.getting-started.invitation { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem 1.25rem; }
-.getting-started .guide-status { margin: 0 0 .4rem; font-size: .82rem; font-weight: 600; }
-.guide-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-.guide-panel .guide-actions { margin-top: .85rem; }
-.getting-started button { min-height: 44px; margin: 0; }
-.getting-started button.guide-secondary { background: transparent; border-color: transparent; text-decoration: underline; text-underline-offset: .18em; }
-.guide-list { list-style: none; max-width: 38rem; padding: 0; margin: .75rem 0 0; }
+.coach-layer[data-paused] { visibility: hidden; }
+.coach-spotlight {
+  position: absolute;
+  border-radius: 5px;
+  outline: 3px solid #2e78d7;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 8px #4a8ef444;
+}
+.getting-started {
+  position: absolute;
+  box-sizing: border-box;
+  width: min(22rem, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 1rem;
+  border: 1px solid #9ab4d1;
+  border-radius: 10px;
+  overflow: auto;
+  pointer-events: auto;
+  background: white;
+  color: var(--navy);
+  box-shadow: 0 10px 36px #0c234035;
+}
+.getting-started[data-side]:not(:has(.guide-list)) { overflow: visible; }
+.getting-started[data-side]::before {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  background: white;
+  transform: rotate(45deg);
+  content: "";
+}
+.getting-started[data-side="right"]::before { left: -6px; top: calc(var(--coach-pointer) - 5px); border-bottom: 1px solid #9ab4d1; border-left: 1px solid #9ab4d1; }
+.getting-started[data-side="left"]::before { right: -6px; top: calc(var(--coach-pointer) - 5px); border-top: 1px solid #9ab4d1; border-right: 1px solid #9ab4d1; }
+.getting-started[data-side="bottom"]::before { top: -6px; left: calc(var(--coach-pointer) - 5px); border-top: 1px solid #9ab4d1; border-left: 1px solid #9ab4d1; }
+.getting-started[data-side="top"]::before { bottom: -6px; left: calc(var(--coach-pointer) - 5px); border-bottom: 1px solid #9ab4d1; border-right: 1px solid #9ab4d1; }
+
+.getting-started h2 { margin: 0; padding-right: 1.6rem; font-size: 1.1rem; }
+.getting-started p { margin: .45rem 0 0; font-size: .88rem; line-height: 1.5; }
+.getting-started .guide-status { margin: 0 0 .35rem; padding-right: 1.55rem; font-size: .72rem; font-weight: 650; color: #385777; }
+.coach-layer .getting-started.guide-panel button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: 44px;
+  padding: .45rem .75rem;
+  margin: 0;
+  border: 1px solid #aebdd0;
+  border-radius: 5px;
+  background: white;
+  color: var(--navy);
+  font-size: .875rem;
+  font-weight: 600;
+}
+.coach-layer .getting-started.guide-panel button:hover { background: #edf4fc; }
+.coach-layer .getting-started.guide-panel button.primary { background: var(--navy); color: white; border-color: var(--navy); }
+.coach-layer .getting-started.guide-panel button.primary:hover { background: #1b3b61; }
+.coach-layer .getting-started.guide-panel button.guide-close,
+.coach-layer .getting-started.guide-panel button.guide-secondary { border-color: transparent; }
+.coach-layer .getting-started.guide-panel button.guide-close {
+  position: absolute;
+  right: .3rem;
+  top: .3rem;
+  min-width: 44px;
+  padding: 0;
+  background: transparent;
+}
+.coach-layer .getting-started.guide-panel button.guide-close:hover { background: #edf4fc; }
+.guide-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .35rem; margin-top: .8rem; }
+.guide-list { list-style: none; padding: 0; margin: .75rem 0 0; }
 .guide-list li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; border-top: 1px solid var(--border); padding: .5rem 0; }
 .guide-list small { display: block; margin-top: .25rem; }
 

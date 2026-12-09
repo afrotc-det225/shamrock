@@ -395,12 +395,15 @@ Getting started assigns the base cadet guide and the applicable school or comman
 guides from the existing personal workspace permissions. The administration
 guide uses full Wing administrator authority. Registration and View as omit
 guide controls. The browser stores only guide progress against a stable
-account-specific identifier. Guide actions open normal pages with their usual
-authorization and never submit records.
+account-specific identifier. Guide tips float over the workspace and point to the real navigation links and
+controls. Users select the highlighted Menu and destination on a phone. An open
+editor temporarily hides the tip so its own controls and Escape behavior take
+priority. Guide progress never submits records.
 
 After building the web panel, run `node apps/admin/tests/onboarding.browser.mjs`
 for desktop and phone coverage of default and bookmarked pages, guide assignment,
-deferral, resuming, completion, replay, and account isolation. Use
+deferral, resuming, completion, replay, and account isolation. The test also
+compares the position of attendance controls before, during, and after the tour. Use
 `node apps/admin/tests/cadet-shell.browser.mjs` for the personal and combined
 navigation and underlying attendance workflows.
 

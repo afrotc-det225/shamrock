@@ -293,6 +293,7 @@ export default function People({
         <Heading title={pageLabel(leadership ? "Leadership" : "Cadets")} />
         <div className="toolbar">
           <SearchBox
+            guideTarget={leadership ? undefined : "cadet-search"}
             placeholder={leadership ? "Find a person or office" : "Find a cadet"}
             value={query}
             onChange={setQuery}

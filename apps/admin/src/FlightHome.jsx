@@ -48,7 +48,7 @@ function RollCall() {
       <header>
         <h2>Flight attendance</h2>
       </header>
-      {!!board?.eventsForFlight?.length && <select className="flight-event-select" aria-label="Flight attendance event"
+      {!!board?.eventsForFlight?.length && <select className="flight-event-select" data-guide-target="flight-event" aria-label="Flight attendance event"
         value={selected} onChange={e=>select(e.target.value)}>
         <option value="">{!selected && board.flightEvent ? board.flightEvent.label+" (automatic)" : "Follow current event"}</option>
         {board.eventsForFlight.map(e=><option key={e.eventId} value={e.eventId}>{e.label}</option>)}

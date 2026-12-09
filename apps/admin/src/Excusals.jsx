@@ -112,6 +112,7 @@ export default function Excusals({
         <Heading title={pageLabel("Excusals")} />
         <div className="toolbar">
           <SearchBox
+            guideTarget="excusal-search"
             placeholder="Find cadet or event"
             value={query}
             onChange={setQuery}

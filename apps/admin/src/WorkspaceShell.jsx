@@ -23,6 +23,7 @@ export default function WorkspaceShell({ workspace="leadership", pages, page, fu
     return () => { document.title = "SHAMROCK"; };
   }, [tabTitle]);
   const mobile = usePhone();
+  const [shell, setShell] = useState(null);
   const menu = useRef(null);
   const content = useRef(null);
   useLayoutEffect(() => {
@@ -95,7 +96,7 @@ export default function WorkspaceShell({ workspace="leadership", pages, page, fu
           <div className="nav-group-label" aria-hidden="true">{group}</div>
           {links.map(([title, Icon, source]) => (
             <PageLink workspace={source} title={title} navigate={source===workspace ? navigate : name=>openPage(source,name)}
-              key={title} className={page === title && source === workspace ? "selected" : ""}
+              key={title} data-guide-page={source === workspace ? title : undefined} className={page === title && source === workspace ? "selected" : ""}
               aria-current={page === title && source === workspace ? "page" : undefined}>
               <Icon size={19} aria-hidden="true"/>
               {pageLabel(title)}
@@ -106,7 +107,7 @@ export default function WorkspaceShell({ workspace="leadership", pages, page, fu
     </nav>
     <div className="sidebar-bottom">
       {key && navigation?.key === key && navigation.failed && <button type="button" data-keep-menu-open onClick={()=>setMenuAttempt(n=>n+1)}>Retry loading menu</button>}
-      {guides && !suspended && <button className="getting-started-link" ref={guideTrigger} type="button"
+      {guides && !suspended && <button className="getting-started-link" ref={guideTrigger} data-guide-target="guides" type="button"
         onClick={() => setGuideOpenFor(guides.account)}><BookOpen size={18} aria-hidden="true"/>Getting started</button>}
       {wingSwitch || personalSwitch}
       {!preview && session?.hosted && <button className="account-settings-button" type="button" onClick={()=>window.dispatchEvent(new Event("shamrock-account"))}>Account settings</button>}
@@ -114,11 +115,11 @@ export default function WorkspaceShell({ workspace="leadership", pages, page, fu
     </div>
   </>;
   return (
-    <div className="app">
+    <div className="app" ref={setShell}>
       {mobile ? <>
         <header className="mobile-bar">
           {brand}<div className="mobile-page"><strong>{pageLabel(page)}</strong></div>
-          <button ref={mobileTrigger} aria-label="Open navigation" aria-expanded={open} aria-controls="mobile-navigation"
+          <button ref={mobileTrigger} data-guide-target="menu" aria-label="Open navigation" aria-expanded={open} aria-controls="mobile-navigation"
             onClick={() => {menu.current.showModal(); setOpen(true);}}><Menu size={19}/> Menu</button>
         </header>
         <dialog ref={menu} id="mobile-navigation" className="sidebar mobile-menu" aria-label="Navigation"
@@ -137,17 +138,17 @@ export default function WorkspaceShell({ workspace="leadership", pages, page, fu
           </div>
         </dialog>
       </> : <aside className="sidebar">{brand}{links}</aside>}
-      <div className="workspace" ref={content}><main>
-        {guides && <GettingStarted key={guides.account} {...guides} page={page} navigate={navigate}
-          open={guideOpenFor === guides.account && !suspended}
-          onOpen={() => setGuideOpenFor(guides.account)}
-          onClose={() => {
-            setGuideOpenFor(null);
-            (mobile ? mobileTrigger : guideTrigger).current?.focus();
-          }}/>}
-        {children}
-      </main></div>
+      <div className="workspace" ref={content}><main>{children}</main></div>
       {drawer}
+      {guides && !suspended && shell && <GettingStarted key={guides.account} {...guides} page={page}
+        root={shell} menuHost={mobile && open ? menu.current : null} mobile={mobile}
+        open={guideOpenFor === guides.account}
+        onOpen={() => setGuideOpenFor(guides.account)}
+        onClose={() => {
+          menu.current?.close();
+          setGuideOpenFor(null);
+          (mobile ? mobileTrigger : guideTrigger).current?.focus({preventScroll:true});
+        }}/>}
     </div>
   );
 }
