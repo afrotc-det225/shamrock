@@ -372,7 +372,7 @@ When a feature changes, update only the sections that help an operator use, vali
 
 ### Navigation and getting started on the SHAMROCK site
 
-In **Leadership**, select a person in the organization chart or **Job roster** to open their contact card. Rank and AS year appear when recorded. The Detachment Commander and Operations Officer office symbols appear in both Leadership views and their contact cards.
+In **Leadership**, select a person in the organization chart or **Job roster** to open their contact card. The contact card spells out cadet ranks and shows the AS year when recorded. The Detachment Commander and Operations Officer office symbols appear in both Leadership views and their contact cards.
 
 In **Events → Edit event → Attendance roster & schedule details**, Expected cadets lists the active Directory roster. Select a Flight, AS year, graduation class, GMC, or POC to add its members. Select a fully checked group again to remove its members. Individual checkboxes allow exceptions. Editing an event preserves previously recorded eligibility for cadets who have since left the roster.
 
