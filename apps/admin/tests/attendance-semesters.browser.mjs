@@ -133,6 +133,16 @@ try {
     if (previous) assert(Math.abs(sidebar.width-previous)<1);
     previous = sidebar.width;
   }
+  await page.setViewportSize({width:1320,height:850});
+  await filters.waitFor();
+  await filters.click();
+  await page.getByLabel("Table zoom").waitFor();
+  await filters.click();
+  await page.setViewportSize({width:1600,height:850});
+  await filters.waitFor({state:"hidden"});
+  const zoomBox = await page.getByLabel("Table zoom").boundingBox();
+  const searchBox = await search.boundingBox();
+  assert(zoomBox.y < searchBox.y + searchBox.height && zoomBox.y + zoomBox.height > searchBox.y);
   restricted = true;
   const allowedReads = reads.length;
   await page.goto(origin+"/attendance?semester=fall");

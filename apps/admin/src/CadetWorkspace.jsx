@@ -408,7 +408,9 @@ function AttendanceReviews({state,save,disabled}) {
   const queue=state.actions.filter(a=>a.change && a.change.squadronId===state.squadronId && !a.resolution);
   return queue.length ? queue.map(a=><section className="form-section" key={a.actionId}><h2>{a.person}</h2>
     <p data-guide-target="correction-detail"><strong>{a.event}</strong></p><p>Requested code: <strong className="code-label" data-mark={a.change.code}>{a.change.code}</strong></p><p>{a.detail}</p>
-    {["Approved","Denied"].map(decision=><button key={decision} disabled={disabled} onClick={()=>save("reviewFlag",{parentId:a.actionId,decision})}>{decision==="Approved"?"Approve correction":"Deny request"}</button>)}</section>) : <Empty className="queue-empty">No attendance corrections awaiting Squadron review.</Empty>;
+    <div className="section-actions">
+      {["Approved","Denied"].map(decision=><button key={decision} disabled={disabled} onClick={()=>save("reviewFlag",{parentId:a.actionId,decision})}>{decision==="Approved"?"Approve correction":"Deny request"}</button>)}
+    </div></section>) : <Empty className="queue-empty">No attendance corrections awaiting Squadron review.</Empty>;
 }
 function FlightReport({ state, save, disabled, previewId }) {
   const key = "shamrock.reportDraft.v1." + (previewId ? "preview."+previewId+"." : "") + state.profile.personId;
@@ -566,7 +568,7 @@ function Flight({ state, save, disabled }) {
             <p>{a.event}</p>
             <p>{a.detail}</p>
             {a.change ? <><p>Requested code: <span className="code-label" data-mark={a.change.code}>{a.change.code}</span></p>
-              {member ? <div className="actions">
+              {member ? <div className="section-actions">
                 <button type="button" disabled={disabled} onClick={()=>save("reviewFlag",{parentId:a.actionId,decision:"Approved"})}>Approve correction</button>
                 <button type="button" disabled={disabled} onClick={()=>save("reviewFlag",{parentId:a.actionId,decision:"Denied"})}>Deny request</button>
               </div> : <p>Awaiting Squadron review</p>}</> : <>

@@ -1,9 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { CalendarDays, RefreshCw } from "lucide-react";
 import { Empty, Field, Heading, SearchBox, Select, Table } from "./components";
-import { ToolbarFilters } from "./ToolbarFilters";
+import { ToolbarFilters, useCompactFilters } from "./ToolbarFilters";
 import { ToolbarPopover } from "./ToolbarPopover";
-import { useMediaQuery } from "./use-phone";
 import { SkeletonStatus } from "./LoadingSkeleton";
 import { api, displayDate } from "./api";
 
@@ -68,7 +67,7 @@ export default function Mail({visible = true}) {
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
   const { query, pages } = active;
-  const compact = useMediaQuery("(max-width: 1199px)");
+  const compact = useCompactFilters();
 
   useEffect(() => {
     if (!visible) return;

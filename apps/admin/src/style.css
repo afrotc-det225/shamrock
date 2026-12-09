@@ -405,6 +405,13 @@ input[type="checkbox"] {
   justify-content: flex-end;
   gap: 12px;
 }
+.section-actions {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:.6rem;
+}
+.cadet-form .section-actions > button {margin:0}
 .drawer footer.actions {
   flex-wrap: wrap;
 }
@@ -534,6 +541,14 @@ summary {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 22px;
+}
+.semester-schedule { container: semester-schedule / inline-size; }
+.semester-schedule .form-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr)); gap:1rem; }
+.semester-schedule .form-grid > .field { min-width:0; margin:0; }
+.semester-schedule .form-grid + .form-grid { margin-top:1rem; }
+.semester-schedule fieldset { min-width:0; margin:0; }
+@container semester-schedule (width < 65rem) {
+  .semester-schedule .form-grid > .field:first-child {grid-column:1 / -1}
 }
 .task-row {
   width: 100%;
@@ -1942,7 +1957,7 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .report-cadet-scope {display:block;color:var(--muted)}
 
 .flight-flags {margin-block-start:2rem}
-.flight-event-select {width:min(100%,24rem);max-width:100%;font-weight:650}
+.flight-event-select {width:auto;min-width:min(100%,24rem);max-width:100%;font-weight:650}
 .profile-section:last-child {padding-bottom:.25rem}
 .excusal-summary {display:grid;gap:.65rem;min-width:0}
 .excusal-person,.excusal-event-line,.excusal-meta {display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
@@ -1962,7 +1977,8 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .roster-shortcuts button[aria-pressed="mixed"] {border-style:dashed;border-color:var(--navy)}
 .report-checklist legend {padding:.15rem .4rem;border-radius:.2rem}
 .code-label {display:inline-block;border-radius:.2rem;padding:.05rem .3rem;font-weight:650}
-@media (max-width:640px) {
+.personal-excusals {container: personal-excusals / inline-size}
+@container personal-excusals (max-width:54rem) {
   .personal-excusals thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .personal-excusals :is(table,tbody) {display:block}
   .personal-excusals tbody tr {
@@ -2066,7 +2082,8 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .mail-loading-row .mail-status-placeholder { width: 80%; max-width: 7rem; height: 1.25rem; border-radius: .8rem; }
 .mail-loading-row .mail-mobile-details .skeleton-block { width: 59%; height: .55rem; margin-top: .45rem; }
 .mail-loading-row .mail-mobile-details .skeleton-block + .skeleton-block { width: 44%; }
-@media (max-width: 640px) {
+.mail-table {container: mail-table / inline-size}
+@container mail-table (max-width:54rem) {
   .mail-table th:nth-child(n+3),
   .mail-table td:nth-child(n+3) { display: none; }
   .mail-table th:nth-child(2) { width: 40%; }

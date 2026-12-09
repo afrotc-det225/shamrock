@@ -102,7 +102,7 @@ export default function Semester({
       />
       <section className="form-section">
         <h2>Wing organization</h2>
-        <div className="actions">
+        <div className="section-actions">
           {meta.hosted && <button type="button" onClick={()=>setCatalogOpen(true)}>Manage Flights and Squadrons</button>}
           <button type="button" onClick={()=>setImporting(true)}>Import assignments</button>
         </div>
@@ -148,7 +148,7 @@ export default function Semester({
                 Activation requires a verified archive. Publication must finish
                 before the semester can be marked complete.
               </p>
-              <div className="actions">
+              <div className="section-actions">
                 <button onClick={() => loadStatus(transition.transitionId)}>
                   Refresh progress
                 </button>
@@ -198,7 +198,7 @@ export default function Semester({
         </section>
       )}
       <form onSubmit={submit} data-dirty={dirty} onChangeCapture={() => setDirty(true)}>
-        <section className="form-section">
+        <section className="form-section semester-schedule">
           <h2>Schedule</h2>
           <div className="form-grid">
             <Field
@@ -303,10 +303,12 @@ export default function Semester({
           <p>Add a cadet to change their AS year, Flight or appointment.</p>
           <Field label="Find a cadet" type="search" value={search} onChange={e => setSearch(e.target.value)} />
           {search.trim() && !matches.length && <p>No matching cadets to add.</p>}
-          {matches.map(p => <button key={p.personId} type="button" onClick={() => {
-            setChanges(previous => ({...previous, [p.personId]:{asYear:p.asYear, flightPathStatus:p.flightPathStatus}}));
-            setSearch(""); setDirty(true);
-          }}>Add {name(p)} ({p.asYear}, {s.flights.find(f => f.flightId === p.flightId)?.label || "Unassigned"})</button>)}
+          {matches.length > 0 && <div className="section-actions">
+            {matches.map(p => <button key={p.personId} type="button" onClick={() => {
+              setChanges(previous => ({...previous, [p.personId]:{asYear:p.asYear, flightPathStatus:p.flightPathStatus}}));
+              setSearch(""); setDirty(true);
+            }}>Add {name(p)} ({p.asYear}, {s.flights.find(f => f.flightId === p.flightId)?.label || "Unassigned"})</button>)}
+          </div>}
           {Object.keys(changes).length > 0 && (
           <Table headers={["Cadet", "AS year", "Flight Path", "Flight", "Duty title", ""]}>
             {s.people.filter(p => changes[p.personId]).map((p) => {

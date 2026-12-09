@@ -2,12 +2,16 @@
 .signature-workspace .form-section {margin: 0; padding-bottom: .45rem; min-width: 0;}
 .signature-workspace h2 {margin: 0; font-size: 1.1rem;}
 .signature-details > .signature-heading {margin-bottom: .55rem; flex-wrap: wrap; gap: .35rem .65rem;}
+.signature-details .form-grid,
+.page-skeleton[data-page="Signature Block"] .skeleton-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+}
 .signature-details .form-grid {gap: .65rem 1rem; align-items: start;}
 .signature-details .form-grid > .field {gap: .4rem; margin-bottom: 0;}
 .signature-save-status {color: var(--muted); font-size: .8rem;}
 .signature-outputs {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
   gap: .5rem;
   align-items: start;
   margin-top: .5rem;

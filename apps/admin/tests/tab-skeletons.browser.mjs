@@ -140,6 +140,10 @@ try {
   await mailLoading.waitFor();
   await mailRow.waitFor();
   assert.equal(await mailRow.locator("td:visible").count(), 4);
+  await desktop.setViewportSize({width:768,height:850});
+  assert.equal(await mailRow.locator("td:visible").count(), 2);
+  assert(await mailRow.locator(".mail-mobile-details").isVisible());
+  await desktop.setViewportSize({width:1440,height:950});
   assert(await search.isEnabled());
   const dates = desktop.getByRole("button",{name:"Dates",exact:true});
   const dateBox = await dates.boundingBox();
@@ -205,7 +209,7 @@ try {
     await desktop.setViewportSize({width,height:850});
     await desktop.locator(".mobile-bar").waitFor({state:width === 390 ? "visible" : "hidden"});
     const intermediate = width === 768 || width === 1024;
-    for (const title of intermediate ? listTabs : wingTabs) {
+    for (const title of wingTabs) {
       await tab(desktop,title);
       await desktop.getByRole("heading",{name:title,level:1,exact:true}).waitFor();
       assert.equal(await desktop.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, title);
@@ -213,7 +217,12 @@ try {
         await overviewRoster.waitFor();
         assert.equal((await overviewRoster.boundingBox()).y, overviewTop, "Visiting Mail preserves the Wing roster inset");
       }
-      if (intermediate) {
+      if (title === "Semester planning") {
+        const columns = await desktop.locator(".semester-schedule .form-grid").last().evaluate(grid =>
+          getComputedStyle(grid).gridTemplateColumns.split(" ").filter(track => parseFloat(track) > 0).length);
+        assert.equal(columns, width >= 1024 ? 2 : 1, "Schedule sections at "+width+"px");
+      }
+      if (intermediate && listTabs.includes(title)) {
         const toolbar = desktop.locator(".page-controls:visible .toolbar");
         await toolbar.getByRole("button",{name:"Filters"}).waitFor();
         assert(await toolbar.evaluate(el => {
@@ -315,7 +324,7 @@ try {
   assert.equal(await phone.locator(".page-skeleton, .page-transfer, vite-error-overlay").count(), 0);
   const memberTabs = ["My excusals","My attendance","My profile","Submit attendance",
     "Excusal queue","Wing overview","Cadet directory","Leadership","Signature Block"];
-  for (const width of [1440,390]) {
+  for (const width of [1440,1024,768,390]) {
     await phone.setViewportSize({width,height:850});
     role = "Flight";
     await phone.goto(origin + "/me/attendance");
@@ -324,6 +333,12 @@ try {
       await tab(phone,title);
       await phone.getByRole("heading",{name:title,level:1,exact:true}).waitFor();
       assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, title);
+      if (title === "Signature Block") {
+        const cards = phone.locator(".signature-outputs");
+        await cards.waitFor();
+        assert.equal(await cards.evaluate(grid => getComputedStyle(grid).gridTemplateColumns.split(" ").length),
+          width === 1440 ? 2 : 1, "Signature previews at "+width+"px");
+      }
     }
     role = "Squadron";
     await phone.goto(origin + "/me/attendance");

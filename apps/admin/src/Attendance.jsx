@@ -95,7 +95,7 @@ export default function Attendance({
             value={query}
             onChange={value=>{setQuery(value);if(edit)dismiss();}}
           />
-          <ToolbarFilters active={Boolean(eventType || week || filters.flight || filters.year || filters.sort !== "seniority")}>
+          <ToolbarFilters collapseAt={semesterPicker ? 1439 : undefined} active={Boolean(eventType || week || filters.flight || filters.year || filters.sort !== "seniority")}>
             <Select
               label="Event type"
               value={eventType}
