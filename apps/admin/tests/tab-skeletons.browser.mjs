@@ -68,7 +68,7 @@ try {
   await events.waitFor();
   await tab(desktop,"Wing overview");
   await desktop.locator(".page-skeleton[data-layout=dashboard] .skeleton-plot").first().waitFor();
-  assert.equal(await desktop.title(), "Wing overview · SHAMROCK");
+  assert.equal(await desktop.title(), "Wing overview | SHAMROCK");
   assert.equal(await desktop.getByRole("link",{name:"Wing overview",exact:true}).getAttribute("aria-current"), "page");
   assert.equal(await events.count(), 0);
   assert.equal(await desktop.locator("main .page-transfer").count(), 0);
@@ -84,7 +84,7 @@ try {
   await tab(desktop,"Leadership");
   await desktop.getByRole("button",{name:"Add contact",exact:true}).waitFor();
   attendance.resolve();
-  await desktop.waitForFunction(() => document.title === "Leadership · SHAMROCK");
+  await desktop.waitForFunction(() => document.title === "Leadership | SHAMROCK");
   assert.equal(await desktop.locator(".page-skeleton, vite-error-overlay").count(), 0);
 
   assert.equal(assistantLoads, 0, "non-Assistant tabs do not load the Assistant bundle");
