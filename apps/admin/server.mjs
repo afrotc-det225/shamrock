@@ -126,6 +126,24 @@ export function createPanelServer(service, { assistantKey, port = 4173 } = {}) {
             403,
           );
         if (req.method === "GET" && url.pathname === "/api/state") {
+          const backend = service.backend;
+          const meta = {
+            environment: backend.environment,
+            fictional: backend.environment === "local",
+            assistantAvailable: !!assistantKey,
+            model: DEFAULT_MODEL,
+            transitionPolicy: TRANSITION_POLICY,
+          };
+          if (url.searchParams.get("profile") === "excusals") {
+            const identity = backend.identity();
+            const [manifest,browse] = await Promise.all([
+              backend.post("/v1/admin/panel/access",identity),
+              backend.post("/v1/admin/panel/browse",{...identity,profile:"excusals"}),
+            ]);
+            if (JSON.stringify(manifest.revision) !== JSON.stringify(browse.revision))
+              throw new PanelError("SNAPSHOT_CHANGED","Records or access changed. Reload SHAMROCK.",409);
+            return json(200,{manifest,browse,transport:"paged-v1",captureKey:backend.binding,reportingTime:Date.now(),meta});
+          }
           const snapshot = await service.snapshot();
           const current = snapshot.terms.find((t) => t.isCurrent);
           const reporting = current
@@ -142,13 +160,7 @@ export function createPanelServer(service, { assistantKey, port = 4173 } = {}) {
             snapshot,
             reporting,
             history: await service.history(),
-            meta: {
-              environment: service.backend.environment,
-              fictional: service.backend.environment === "local",
-              assistantAvailable: !!assistantKey,
-              model: DEFAULT_MODEL,
-              transitionPolicy: TRANSITION_POLICY,
-            },
+            meta,
           });
         }
         if (req.method === "POST" && url.pathname === "/api/proposals")

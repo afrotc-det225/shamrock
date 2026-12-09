@@ -32,6 +32,8 @@ try {
   host.post = (path, body) => local.backend.post(path, body);
   await page.route("**/api/state*", async (route) => {
     stateReads++;
+    const profile = new URL(route.request().url()).searchParams.get("profile");
+    if (profile === "excusals") return route.continue();
     const response = await route.fetch(),
       data = await response.json();
     fixtureDashboard = data.reporting?.dashboard ?? fixtureDashboard;
@@ -45,7 +47,6 @@ try {
       transport: "paged-v1",
       reportingTime: Date.now(),
     });
-    const profile = new URL(route.request().url()).searchParams.get("profile");
     if (profile==="leadership") {
       data.browse=await host.post("/v1/admin/panel/browse",{...host.identity(),profile});
       data.captureKey="fictional-leadership"; data.meta.viewAsEnabled=true;
