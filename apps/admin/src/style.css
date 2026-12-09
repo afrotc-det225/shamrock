@@ -816,6 +816,9 @@ h1 {
 .email-sign-in {
   margin-top: 12px;
 }
+button.email-sign-in {
+  width: 100%;
+}
 .google-sign-in:hover {
   background: #143865;
 }
@@ -1904,7 +1907,6 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .password-login label {display:grid;gap:7px;font-weight:600;}
 .password-login input {width:100%;min-width:0;padding:12px;border:1px solid var(--border);border-radius:4px;background:#fff;color:#172333;}
 .password-login button {width:100%;}
-.login-divider {text-align:center;color:var(--muted);margin:20px 0 0;}
 .login-account-links {display:flex;justify-content:space-between;gap:12px;margin:12px 0;}
 .login-account-links button,.account-text-button,.existing-profile button {border:0;background:none;padding:4px 0;color:var(--navy);text-decoration:underline;font-size:13px;}
 .email-code-link {display:block;text-align:center;margin:20px 0;color:var(--navy);font-size:13px;}
