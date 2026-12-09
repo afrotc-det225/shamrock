@@ -270,11 +270,12 @@ The separate management workbook has one active tab for each operational squadro
 
 ### Wing admin Mail
 
-Open **Mail** in the Wing administrator workspace. Search outgoing notices by
-subject or To/CC address. Filter by delivery status, notice type, or the dates
-when the status was last updated. Sort by update time or subject and use
-**Previous** and **Next** to browse matching notices. **Accepted by mail
-service** records handoff to the provider. Inbox receipt is a separate check.
+Open **Mail** in the Wing administrator workspace. Use **Find mail** to search
+by subject or To/CC address. Filter by delivery status, notice type, or the dates
+when the status was last updated. On smaller screens, open **Filters** beside
+the search field. Sort by update time or subject and use **Previous** and
+**Next** to browse matching notices. **Accepted by mail service** records
+handoff to the provider. Inbox receipt is a separate check.
 
 ### Flight leadership notifications
 
