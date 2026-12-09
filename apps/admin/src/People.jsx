@@ -59,7 +59,7 @@ function DirectoryValue({ field, value, person, member }) {
 
 export default function People({
   snapshot, list, browse, run, captureKey, manifest, viewAsRevision,
-  propose,
+  propose, notify,
   busy,
   leadership = false,
   readOnly = false, member = false,
@@ -179,7 +179,6 @@ export default function People({
   }
   const zoom = useTableZoom("cadets");
   const [columns,setColumns]=useState(()=>initialColumns(member)), [descending,setDescending]=useState(false);
-  const [transferMessage,setTransferMessage]=useState("");
   const hasCadet = columns.includes("cadet");
   function valueOf(person, key) {
     if (key === "cadet") return [person.rank, name(person)].filter(Boolean).join(" ");
@@ -191,7 +190,6 @@ export default function People({
     const shown=columns.includes(key);
     const next=columnKeys.filter(k=>k===key ? !shown : columns.includes(k));
     if (!next.length) return;
-    setTransferMessage("");
     setColumns(next);
     try{localStorage.setItem(member ? memberPreference : preferenceKey,JSON.stringify(next));}catch{}
     if (shown && field === key) selectField("");
@@ -244,8 +242,8 @@ export default function People({
     if (copy) {
       try {
         await navigator.clipboard.writeText(text);
-        setTransferMessage("Copied to clipboard.");
-      } catch { setTransferMessage("Clipboard access is unavailable. Use Download CSV."); }
+        notify("Copied to clipboard.");
+      } catch { notify("Clipboard access is unavailable. Use Download CSV.", "info"); }
       return;
     }
     const url=URL.createObjectURL(new Blob([text], {type:"text/csv;charset=utf-8"}));
@@ -322,7 +320,6 @@ export default function People({
                     <button disabled={waitingForField} onClick={()=>transferRoster("clipboard")}>Copy table</button>
                     <button disabled={waitingForField} onClick={()=>transferRoster("csv")}>Download CSV</button>
                   </div>}
-                  {transferMessage && <small role="status">{transferMessage}</small>}
                 </div>
               </ToolbarPopover>
             )}

@@ -228,8 +228,10 @@ try {
       assert.equal(await editor.count(),0);
       await columns.click();
       await page.context().grantPermissions(["clipboard-read","clipboard-write"]);
+      const pickerBounds = await picker.boundingBox();
       await picker.getByRole("button",{name:"Copy table"}).click();
-      await picker.getByText("Copied to clipboard.").waitFor();
+      await page.locator(".workspace-toast").getByRole("status").getByText("Copied to clipboard.").waitFor();
+      assert.deepEqual(await picker.boundingBox(), pickerBounds, "copy feedback keeps the Columns popover in place");
       assert.equal((await page.evaluate(()=>navigator.clipboard.readText())).replaceAll("\r\n","\n"),"Last name\tAFSC\nCadet 0\t14N, Intelligence");
       const download=page.waitForEvent("download");
       await picker.getByRole("button",{name:"Download CSV"}).click();

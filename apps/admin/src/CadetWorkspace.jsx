@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef, useMemo } from "react";
+import WorkspaceNotice, { useWorkspaceNotice } from "./WorkspaceNotice";
 import { compareCadetsForDisplay } from "../../../packages/domain/src/cadet-display-order";
 import { api, logout, eventTypes } from "./api";
 import { Drawer, Empty, Field, Heading, Select, Status, Table } from "./components";
@@ -451,7 +452,7 @@ export default function CadetWorkspace({ session }) {
   const [state, setState] = useState(null),
     [tab, setTab] = useState(() => pageFromUrl("cadet")),
     [error, setError] = useState(""),
-    [notice, setNotice] = useState(""),
+    [notice, setNotice] = useWorkspaceNotice(),
     [busy, setBusy] = useState(false);
   const pending = useRef(null),
     active = useRef(false),
@@ -586,7 +587,7 @@ export default function CadetWorkspace({ session }) {
             <button onClick={()=>load().catch(e=>{if(currentSection.current===section)setReadError(e);})}>Reload</button>}
         </p>
       )}
-      {notice && <div className="success" role="status">{notice}</div>}
+      <WorkspaceNotice notice={notice} onClear={setNotice}/>
       {!state && !error && !readError && <p role="status">Loading your workspace…</p>}
       {page === "Excusals" && (
         <Excusals
