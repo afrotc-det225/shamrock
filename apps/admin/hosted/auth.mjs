@@ -1,3 +1,4 @@
+import { normalizeGuideProgress } from "../guide-progress.mjs";
 import { browserOrigin } from "./public-hostname.mjs";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { verifyMicrosoftIdentity } from "./microsoft-identity.mjs";
@@ -167,6 +168,8 @@ export async function session(request, env) {
   }
   return row;
 }
+const guideAccountFor = current => sha("shamrock-onboarding:" + current.bindingPrincipal);
+
 export async function csrfCheck(request, env, bodySession) {
   originCheck(request, browserOrigin(env));
   const value = request.headers.get("x-shamrock-csrf") || "";
@@ -507,7 +510,29 @@ export async function authRoute(
   if (url.pathname === "/api/session" && request.method === "POST") {
     originCheck(request, browserOrigin(env));
     const current = await session(request, env);
-    return json({ authenticated: true, hosted: true, cadetWorkspace:!!current.schoolEmail, schoolWingAccess:current.wingAccess===true, schoolLogin:current.principal_id.startsWith("school.") && !current.wingAccess, csrf: current.csrf, guideAccount: await sha("shamrock-onboarding:" + current.principal_id), viewAs: previewResponse(previewFromSession(current)) });
+    const preview = previewFromSession(current);
+    const guideAccount = await guideAccountFor(current);
+    const guideProgress = !preview && env.PANEL_DB.guideProgress
+      ? await env.PANEL_DB.guideProgress(guideAccount).catch(() => null) : null;
+    const legacyGuideAccount = current.principal_id === current.bindingPrincipal ? guideAccount
+      : await sha("shamrock-onboarding:" + current.principal_id);
+    return json({ authenticated: true, hosted: true, cadetWorkspace:!!current.schoolEmail, schoolWingAccess:current.wingAccess===true, schoolLogin:current.principal_id.startsWith("school.") && !current.wingAccess, csrf: current.csrf, guideAccount, legacyGuideAccount, guideProgress, viewAs: previewResponse(preview) });
+  }
+  if (url.pathname === "/api/guide-progress" && request.method === "POST") {
+    const current = await session(request, env);
+    await csrfCheck(request, env, current);
+    if (previewFromSession(current))
+      throw new PanelError("FORBIDDEN", "Return to your own workspace to save guide progress.", 403);
+    const input = await boundedJson(request, 2048);
+    const account = await guideAccountFor(current);
+    if (input?.account !== account)
+      throw new PanelError("GUIDE_ACCOUNT_CHANGED", "Sign in again to save guide progress.", 409);
+    const changes = normalizeGuideProgress(input.changes);
+    if (!Object.keys(changes).length)
+      throw new PanelError("INVALID_REQUEST", "Choose a guide action.");
+    if (!env.PANEL_DB.guideProgress)
+      throw new PanelError("AUTH_STORE_UNAVAILABLE", "Guide progress is temporarily unavailable.", 503);
+    return json({guideProgress:await env.PANEL_DB.guideProgress(account, changes)});
   }
   if (url.pathname === "/auth/logout" && request.method === "POST") {
     const current = await session(request, env);

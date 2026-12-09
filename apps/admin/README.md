@@ -348,7 +348,9 @@ are unchanged. The third-hour attendance policy is unchanged until a versioned
 configuration workflow and its parity tests are implemented.
 
 The page heading supplies context without a duplicate breadcrumb bar. Desktop
-list controls stay at the top when scrolling. The document owns vertical scrolling, avoiding nested scroll regions on trackpads.
+list controls stay at the top when scrolling. On narrower laptops and tablets,
+**Filters** groups the list options so search and page actions fit on one row.
+The document owns vertical scrolling, avoiding nested scroll regions on trackpads.
 Tables scroll horizontally only when needed, retaining the first identifying
 column. Column headings stick on tables that fit horizontally. On small screens,
 filters scroll normally so they do not consume most of the viewport.
@@ -395,15 +397,18 @@ remain stable.
 Getting started assigns the base cadet guide and the applicable school or command
 guides from the existing personal workspace permissions. The administration
 guide uses full Wing administrator authority. Registration and View as omit
-guide controls. The browser stores only guide progress against a stable
-account-specific identifier. Guide tips float over the workspace and point to the real navigation links and
+guide controls. The hosted account store saves welcome dismissal, the furthest
+step reached in each guide, and completion against a stable account identifier.
+The welcome prompt is offered once per account. Starting or dismissing it closes the welcome prompt.
+The browser keeps recent progress for retries and imports existing browser
+progress when that account returns. Guide tips point to the real navigation links and
 controls. Users select the highlighted Menu and destination on a phone. An open
 editor temporarily hides the tip so its own controls and Escape behavior take
 priority. Guide progress never submits records.
 
 After building the web panel, run `node apps/admin/tests/onboarding.browser.mjs`
 for desktop and phone coverage of default and bookmarked pages, guide assignment,
-deferral, resuming, completion, replay, and account isolation. The test also
+dismissal across browser contexts, resuming, completion, replay, and account isolation. The test also
 compares the position of attendance controls before, during, and after the tour. Use
 `node apps/admin/tests/cadet-shell.browser.mjs` for the personal and combined
 navigation and underlying attendance workflows.

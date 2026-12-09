@@ -94,7 +94,10 @@ try {
   assert.equal(await desktop.locator("main .page-transfer").count(), 0);
   await desktop.screenshot({path:"/tmp/shamrock-tab-overview.png",animations:"disabled"});
   overview.resolve();
-  await desktop.locator(".overview-roster").waitFor();
+  const overviewRoster = desktop.locator(".overview-roster");
+  await overviewRoster.waitFor();
+  const overviewTop = (await overviewRoster.boundingBox()).y;
+  assert(overviewTop >= 24, "The desktop Wing roster has a top inset");
   assert.equal(await desktop.locator(".page-skeleton").count(), 0);
   await desktop.locator(".attendance-rates").waitFor();
   eventRevisit = Promise.withResolvers();
@@ -138,6 +141,14 @@ try {
   await mailRow.waitFor();
   assert.equal(await mailRow.locator("td:visible").count(), 4);
   assert(await search.isEnabled());
+  const dates = desktop.getByRole("button",{name:"Dates",exact:true});
+  const dateBox = await dates.boundingBox();
+  const refreshBox = await desktop.getByRole("button",{name:"Refresh",exact:true}).boundingBox();
+  assert.equal(dateBox.y, refreshBox.y);
+  assert.equal(dateBox.height, refreshBox.height);
+  await dates.click();
+  await desktop.getByLabel("Updated from").waitFor();
+  await desktop.keyboard.press("Escape");
   mail.resolve({messages:[message],nextCursor:"fixture-next"});
   await desktop.getByText(message.subject,{exact:true}).waitFor();
 
@@ -189,13 +200,30 @@ try {
 
   const wingTabs = ["Wing overview","Events","Attendance records","Excusal queue","Cadet directory","Leadership",
     "Assistant","Semester planning","Mail","System tools"];
-  for (const width of [1440,390]) {
+  const listTabs = ["Events","Cadet directory","Attendance records","Excusal queue","Mail"];
+  for (const width of [1440,768,1024,390]) {
     await desktop.setViewportSize({width,height:850});
     await desktop.locator(".mobile-bar").waitFor({state:width === 390 ? "visible" : "hidden"});
-    for (const title of wingTabs) {
+    const intermediate = width === 768 || width === 1024;
+    for (const title of intermediate ? listTabs : wingTabs) {
       await tab(desktop,title);
       await desktop.getByRole("heading",{name:title,level:1,exact:true}).waitFor();
       assert.equal(await desktop.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, title);
+      if (width === 1440 && title === "Wing overview") {
+        await overviewRoster.waitFor();
+        assert.equal((await overviewRoster.boundingBox()).y, overviewTop, "Visiting Mail preserves the Wing roster inset");
+      }
+      if (intermediate) {
+        const toolbar = desktop.locator(".page-controls:visible .toolbar");
+        await toolbar.getByRole("button",{name:"Filters"}).waitFor();
+        assert(await toolbar.evaluate(el => {
+          const search = el.querySelector(".search").getBoundingClientRect();
+          return [...el.querySelectorAll(":scope > button, .toolbar-actions > button")].every(button => {
+            const box = button.getBoundingClientRect();
+            return box.left >= search.right && box.top < search.bottom && box.bottom > search.top;
+          });
+        }), title + " keeps search and buttons on one row at " + width + "px");
+      }
     }
   }
 

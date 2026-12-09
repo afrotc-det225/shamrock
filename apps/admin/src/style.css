@@ -607,10 +607,6 @@ blockquote {
   .toolbar {
     flex-wrap: wrap;
   }
-  .toolbar .search {
-    flex-basis: 100%;
-    max-width: none;
-  }
   h1 {
     font-size: 27px;
   }
@@ -1406,9 +1402,16 @@ h1.page-title {position:absolute;width:1px;height:1px;margin:0;padding:0;overflo
 .page-controls .toolbar > .field {min-width:0}
 .toolbar-actions {display:flex;align-items:center;justify-content:flex-end;gap:.5rem;margin-left:auto;max-width:100%;flex-wrap:wrap}
 .toolbar-actions > button {white-space:nowrap}
+.toolbar:has(> .toolbar-tool) > .toolbar-actions {margin-left:0}
+.toolbar:has(> .toolbar-actions) > .toolbar-tool {margin-left:auto}
+.toolbar > .toolbar-tool,.toolbar-actions > button {min-height:39px}
+.toolbar .toolbar-tool {
+  position:relative;padding:9px 14px;border-color:#bfc8d1;border-radius:5px;color:#263547;
+}
+.toolbar .toolbar-tool[data-active=true]::after {position:absolute;top:4px;right:4px}
 @media(min-width:951px){
   .page-controls .toolbar .search {min-width:10rem}
-  .page-controls .toolbar > .field select {width:auto;max-width:14rem}
+  .page-controls .toolbar > .field select {width:auto;max-width:min(100%,14rem)}
 }
 .toolbar-tool,.tabs .toolbar-tool,.chart-panel header .toolbar-tool {
   display:inline-flex;align-items:center;justify-content:center;gap:.35rem;width:auto;
@@ -1553,7 +1556,7 @@ h1.page-title {position:absolute;width:1px;height:1px;margin:0;padding:0;overflo
 
 /* The sticky box starts at its pinned position; the inset belongs inside it. */
 @media (min-width: 641px) {
-  .workspace main:has(.page-controls):not(:has(> .page-skeleton)) {padding-top:0}
+  .workspace main:has(.page-controls:not([hidden] *)):not(:has(> .page-skeleton)) {padding-top:0}
   .workspace main:has(.cadet-roster[data-horizontal="true"]) {padding-bottom:0}
   .workspace {--page-top-inset:clamp(23px,2.1vw,36px)}
   .workspace main:has(.overview-roster) {padding-top:var(--page-top-inset)}
@@ -1792,18 +1795,21 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .filter-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
 .filter-fields .field {min-width:0;margin:0}
 .phone-action-icon {display:none}
-@media(max-width:640px) {
+@media(max-width:860px) {
   .page-controls .toolbar {align-items:center;flex-wrap:nowrap;gap:.35rem}
   .page-controls .toolbar > .search {flex:1 1 0;min-width:0;height:44px;padding-inline:.5rem;gap:.35rem;container-type:inline-size}
-  .page-controls .toolbar > .semester-picker {flex:0 1 auto;max-width:100%}
   .page-controls .toolbar-actions {flex:none;flex-wrap:nowrap;gap:.25rem}
   .page-controls .toolbar > .toolbar-tool,.page-controls .toolbar-actions > button {
     flex:none;position:relative;width:44px;height:44px;min-height:44px;padding:0;
   }
-  .page-controls .toolbar > .toolbar-tool {border:1px solid var(--border)}
   .page-controls .toolbar > .toolbar-tool > span,.page-controls .toolbar-actions > button > span {display:none}
-  .page-controls .toolbar-tool[data-active=true]::after {position:absolute;top:5px;right:5px}
   .phone-action-icon {display:block}
+}
+@media(min-width:700px) and (max-width:860px) {
+  .page-controls .toolbar-actions > .primary {width:auto;padding-inline:.75rem}
+  .page-controls .toolbar-actions > .primary > span {display:inline}
+}
+@media(max-width:640px) {
   .field > input:is([type=date],[type=time],[type=datetime-local]) {
     align-self:flex-start;min-inline-size:0;max-inline-size:100%;text-align:start;
   }
@@ -1844,16 +1850,18 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
   .event-toolbar .filter-fields {grid-template-columns:minmax(0,1fr)}
 }
 
-@media (max-width:640px) {
+@media (max-width:860px) {
   .page-controls .attendance-toolbar {margin-bottom:.65rem}
   .attendance-toolbar > .semester-picker > span {display:none}
-  .page-controls .attendance-toolbar > .semester-picker {min-width:0;max-width:45%}
+  .page-controls .attendance-toolbar > .semester-picker {flex:0 1 auto;min-width:0;max-width:45%}
   .attendance-toolbar .semester-picker {position:relative}
   .semester-picker select {appearance:none;min-width:0;height:44px;padding:.3rem 1.65rem .3rem .55rem}
   .attendance-toolbar .semester-picker::after {
     content:"";position:absolute;right:.65rem;top:calc(50% - 4px);width:6px;height:6px;
     border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);pointer-events:none;
   }
+}
+@media (max-width:640px) {
   .attendance-matrix {--name-width:clamp(128px,36vw,152px);--rate-width:49px;--event-width:49px}
   .attendance-matrix th:first-child {min-width:0;white-space:normal;overflow-wrap:anywhere}
   .attendance-matrix :is(.matrix-percent,.formation) {font-size:.85rem;padding-inline:1px}
@@ -1901,7 +1909,6 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
   }
 }
 
-.toolbar-actions .toolbar-tool[aria-label="Columns"] {border:1px solid var(--border);background:white;border-radius:5px;min-height:2.5rem}
 .cadet-form .cadet-inline-actions {display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
 .draft-banner {display:flex;align-items:center;gap:.35rem;min-width:0;max-width:100%;margin-bottom:.5rem;border-bottom:1px solid var(--border)}
 .draft-banner span {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.9rem;font-weight:600}

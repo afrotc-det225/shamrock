@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
 import {createPanelServer} from "../server.mjs";
+import {mergeGuideProgress} from "../guide-progress.mjs";
 import {openNavigation} from "./navigation.mjs";
 
 const server = createPanelServer();
@@ -16,11 +17,15 @@ try {
     const unexpected = [];
     page.on("pageerror", error => errors.push(error.message));
     page.on("console", message => {
-      if (["warn", "error"].includes(message.type())) errors.push(message.text());
+      if (["warn", "error"].includes(message.type()) &&
+          message.text() !== "Failed to load resource: the server responded with a status of 503 (Service Unavailable)") errors.push(message.text());
     });
     let persona = "cadet";
-    await page.route("**/api/**", route => {
+    const saved = new Map();
+    let rejectGuideWrites = false;
+    const installRoutes = browserPage => browserPage.route("**/api/**", route => {
       const {pathname, searchParams} = new URL(route.request().url());
+      const account = "fictional-" + persona;
       const administrator = persona === "administrator";
       const wingReader = persona === "wing-reader";
       const preview = persona === "preview";
@@ -28,9 +33,19 @@ try {
         csrf:"fixture",
         hosted:administrator || wingReader,
         schoolLogin:!administrator && !wingReader && !preview,
-        guideAccount:"fictional-guide-account",
+        guideAccount:account,
+        guideProgress:saved.get(account) || {},
         viewAs:preview ? {status:"ready",personId:"cadet",entryAuditId:"entry"} : null,
       }});
+      if (pathname === "/api/guide-progress") {
+        assert.equal(route.request().headers()["x-shamrock-csrf"], "fixture");
+        const input = route.request().postDataJSON();
+        assert.equal(input.account, account);
+        if (rejectGuideWrites) return route.fulfill({status:503,json:{error:{message:"Guide progress is temporarily unavailable."}}});
+        const guideProgress = mergeGuideProgress(saved.get(account),input.changes);
+        saved.set(account,guideProgress);
+        return route.fulfill({json:{guideProgress}});
+      }
       if (pathname === "/api/state") return route.fulfill({json:{
         meta:{hosted:true,viewAsEnabled:administrator}, manifest:{access:{capabilities:{fullSnapshot:true,canViewAs:administrator}}},
         browse:{profile:"overview"}, overview:{activeCadets:1},
@@ -50,6 +65,7 @@ try {
       unexpected.push(route.request().method() + " " + pathname);
       return route.abort();
     });
+    await installRoutes(page);
     const heading = name => page.getByRole("heading", {name, exact:true});
     const guide = page.locator(".guide-panel");
     const button = name => page.getByRole("button", {name,exact:true});
@@ -137,6 +153,7 @@ try {
       await button("Next").click();
     }
     await heading("Request a correction").waitFor();
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem("shamrock.onboarding.v2.fictional-cadet")).cadet.step === 1);
     await marked(attendanceMark);
     await checkHeader("Request a correction", "2 of 5");
     assert.equal(await guide.getByRole("button").count(), 3);
@@ -172,7 +189,7 @@ try {
     await button("Close guide").click();
     await page.reload();
     await heading("My excusals").first().waitFor();
-    assert.equal(await button("Start guide").count(),0);
+    assert.equal(await guide.count(),0);
     await showGuides();
     await button("Resume Cadet essentials").click();
     await heading("Request an excusal").first().waitFor();
@@ -190,6 +207,17 @@ try {
     await heading("Check your attendance").waitFor();
     await button("Close guide").click();
 
+    // A clean browser with the same account still sees the saved completion.
+    const fresh = await browser.newPage({viewport:{width,height:850}});
+    await installRoutes(fresh);
+    await fresh.goto(origin);
+    await fresh.getByRole("heading",{name:"My attendance",exact:true}).waitFor();
+    assert.equal(await fresh.locator(".guide-panel").count(),0);
+    await openNavigation(fresh);
+    await fresh.getByRole("button",{name:"Getting started",exact:true}).click();
+    await fresh.getByRole("button",{name:"Replay Cadet essentials",exact:true}).waitFor();
+    await fresh.close();
+
     for (const [role, title, lesson, destination] of [
       ["crosstown", "Crosstown attendance", "Check your school", "My profile"],
       ["flight", "Flight Commander and Deputy Flight Commander", "Check Flight attendance", "My Flight"],
@@ -201,14 +229,17 @@ try {
       await heading(role === "administrator" ? "Wing overview" : "My attendance").waitFor();
       if (role === "administrator")
         assert.equal(new URL(page.url()).pathname, "/overview");
-      await button("Do this later").click();
+      const dismissed = page.waitForResponse(response => new URL(response.url()).pathname === "/api/guide-progress" &&
+        response.ok() && response.request().postDataJSON().changes.deferred);
+      await button("Dismiss").click();
+      await dismissed;
       if (role === "administrator") {
         await openNavigation(page);
         await page.getByRole("navigation").getByRole("link", {name:"Mail", exact:true}).waitFor();
       }
       await showGuides();
       await button("Start " + title).waitFor();
-      assert.equal(await guide.getByText("Required", {exact:true}).count(), role === "administrator" ? 1 : 2);
+      assert.equal(await guide.getByText("Available", {exact:true}).count(), role === "administrator" ? 1 : 2);
       assert.equal(await guide.getByText("Complete", {exact:true}).count(),0);
       await button("Start " + title).click();
       if (destination) await followNavigation(destination);
@@ -228,11 +259,56 @@ try {
       assert.equal(await button("Getting started").count(),0);
       assert.equal(await button("Start guide").count(),0);
     }
+    persona = "legacy";
+    const legacySaved = page.waitForResponse(response => new URL(response.url()).pathname === "/api/guide-progress" && response.ok());
+    await page.addInitScript(() => localStorage.setItem("shamrock.onboarding.v1.cadet.legacy",
+      JSON.stringify({deferred:true,cadet:{step:1,complete:false}})));
+    await page.goto(origin);
+    await heading("My attendance").waitFor();
+    await legacySaved;
+    assert.equal(await guide.count(),0);
+    await showGuides();
+    await button("Resume Cadet essentials").click();
+    await heading("Request a correction").waitFor();
+    await button("Close guide").click();
+
+    persona = "one-time-welcome";
+    const offered = page.waitForResponse(response => new URL(response.url()).pathname === "/api/guide-progress" && response.ok());
+    await page.goto(origin);
+    await guide.waitFor();
+    await offered;
+    await page.reload();
+    await heading("My attendance").waitFor();
+    assert.equal(await guide.count(),0,"the welcome is offered once, even without a click");
+
+    persona = "offline";
+    rejectGuideWrites = true;
+    await page.goto(origin);
+    const failedSave = page.waitForResponse(response => new URL(response.url()).pathname === "/api/guide-progress" && response.status() === 503);
+    await button("Dismiss").click();
+    await failedSave;
+    rejectGuideWrites = false;
+    const retried = page.waitForResponse(response => new URL(response.url()).pathname === "/api/guide-progress" && response.ok());
+    await page.reload();
+    await heading("My attendance").waitFor();
+    await retried;
+    assert.deepEqual(saved.get("fictional-offline"),{offered:true,deferred:true});
+    assert.equal(await guide.count(),0);
+    const returning = await browser.newPage({viewport:{width,height:850}});
+    await installRoutes(returning);
+    await returning.goto(origin);
+    await returning.getByRole("heading",{name:"My attendance",exact:true}).waitFor();
+    assert.equal(await returning.locator(".guide-panel").count(),0, "dismissal alone suppresses the prompt in a clean browser");
+    await openNavigation(returning);
+    await returning.getByRole("button",{name:"Getting started",exact:true}).click();
+    await returning.getByRole("button",{name:"Start Cadet essentials",exact:true}).waitFor();
+    await returning.close();
+
     assert.deepEqual(unexpected, []);
     assert.deepEqual(errors, []);
     await page.close();
   }
-  console.log("Role assignment, early defer, session isolation, resume, replay and live guide navigation passed on desktop and phone.");
+  console.log("Guide dismissal, fresh browser persistence, account isolation, legacy import, retry, resume and replay passed on desktop and phone.");
 } finally {
   await browser?.close();
   await new Promise(resolve => server.close(resolve));

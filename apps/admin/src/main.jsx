@@ -424,7 +424,10 @@ function App() {
   const navigationPage = destination?.page ?? page;
   const switchingPage = !!(destination && data && !blockedPreview);
   const guideAccount = !preview && access?.capabilities.fullSnapshot && access.capabilities.canViewAs && sessionInfo?.guideAccount;
-  const guides = guideAccount ? {account:"administrator."+guideAccount, tours:administratorTours} : null;
+  const guides = guideAccount ? {
+    account:guideAccount, legacyAccount:"administrator." + (sessionInfo.legacyGuideAccount || guideAccount),
+    remoteProgress:sessionInfo.guideProgress, tours:administratorTours,
+  } : null;
   const common = { ...data, propose, busy, readOnly: !!preview && !data?.meta.delegatedEdits, notify: setNotice, refresh: reload, run };
   useEffect(() => {
     if (!signIn) return;

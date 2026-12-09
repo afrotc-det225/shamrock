@@ -356,6 +356,55 @@ test("Signature middle names persist between sessions and stay private to the si
   assert.equal((await (await read(first)).json()).signatureMiddleName,"");
 });
 
+test("Guide progress persists across sessions and store restarts with account isolation", async t => {
+  const persist = await mkdtemp(join(tmpdir(),"shamrock-guide-test-"));
+  t.after(() => rm(persist,{recursive:true,force:true}));
+  const bootstrap = seed(p => p.tables.identity_bindings.push({google_sub:"other-sub",principal_id:"other",active:1}));
+  let store = await fixture(t,{persist,bootstrap});
+  async function signIn(subject) {
+    const response = await (await login(store,{subject,emailHash:null})).complete();
+    assert.equal(response.status,303);
+    const cookie = response.headers.getSetCookie().find(value=>value.startsWith("__Host-shamrock-v2=")).split(";")[0];
+    const session = await store.mf.dispatchFetch(origin+"/api/session",{method:"POST",headers:{origin,cookie}});
+    assert.equal(session.status,200);
+    return {cookie,...await session.json()};
+  }
+  const save = ({cookie,csrf,guideAccount},changes,account=guideAccount) => store.mf.dispatchFetch(origin+"/api/guide-progress",{
+    method:"POST",headers:{cookie,origin,"x-shamrock-csrf":csrf,"content-type":"application/json"},
+    body:JSON.stringify({account,changes}),
+  });
+
+  const owner = await signIn("owner-sub");
+  const other = await signIn("other-sub");
+  assert.deepEqual(owner.guideProgress,{});
+  assert.notEqual(owner.guideAccount,other.guideAccount);
+  assert.equal((await save(other,{deferred:true},owner.guideAccount)).status,409);
+  assert.equal((await save({...owner,csrf:random()},{deferred:true})).status,403);
+  assert.equal((await save(owner,{unknown:{step:0,complete:false}})).status,400);
+
+  const concurrent = await Promise.all([
+    save(owner,{offered:true,deferred:true}),
+    save(owner,{cadet:{step:2,complete:false}}),
+    save(owner,{flight:{step:0,complete:true}}),
+  ]);
+  assert.deepEqual(concurrent.map(response=>response.status),[200,200,200]);
+  assert.equal((await save(owner,{cadet:{step:1,complete:false},flight:{step:1,complete:false}})).status,200);
+
+  const logout = await store.mf.dispatchFetch(origin+"/auth/logout",{method:"POST",
+    headers:{cookie:owner.cookie,origin,"x-shamrock-csrf":owner.csrf}});
+  assert.equal(logout.status,200);
+  assert.equal((await save(owner,{deferred:true})).status,401);
+  await store.dispose();
+  store = await fixture(t,{persist,bootstrap});
+  const returning = await signIn("owner-sub");
+  assert.deepEqual(returning.guideProgress,{offered:true,deferred:true,cadet:{step:2,complete:false},flight:{step:0,complete:true}});
+  assert.deepEqual((await signIn("other-sub")).guideProgress,{});
+
+  await store.run("INSERT INTO session_previews VALUES(?,?,?,'ready')",
+    hash(returning.cookie.split("=")[1]),"fixture-preview","fixture-guide-entry");
+  assert.equal((await save(returning,{administrator:{step:0,complete:false}})).status,403);
+});
+
 test("canonical production sign-in uses a new store and rejects staging seeds and bindings", async t => {
   const site = "https://shamrock.det225.workers.dev";
   const bindings = {ENVIRONMENT:"production",GENERATION:"2",APP_ORIGIN:site,BACKEND_ORIGIN:site,BACKEND_SERVICE_NAME:"shamrock"};
