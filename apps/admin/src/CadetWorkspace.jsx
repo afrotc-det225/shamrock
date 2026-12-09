@@ -1,6 +1,6 @@
 import SignatureBlock from "./SignatureBlock";
 import {PageSkeleton, SkeletonStatus, SkeletonTable} from "./LoadingSkeleton";
-import React, { useEffect, useState, useRef, useMemo } from "react";
+import React, { useEffect, useState, useRef, useMemo, useId } from "react";
 import WorkspaceNotice, { useWorkspaceNotice } from "./WorkspaceNotice";
 import { compareCadetsForDisplay } from "../../../packages/domain/src/cadet-display-order";
 import { api, logout, eventTypes } from "./api";
@@ -15,7 +15,7 @@ import { retryWorkspaceRequest } from "./workspace-retry";
 import {schoolForEmail} from "../../../packages/domain/src/school-account";
 import {pageLabel, personalHome, personalPages} from "./site-navigation";
 import {cadetTours} from "./onboarding";
-import { ExternalLink, Settings } from "lucide-react";
+import { ChevronDown, ExternalLink, Plus, Settings, X } from "lucide-react";
 import { attendanceMeanings } from "./AttendanceMatrix";
 import {loadReportDraft, restoreSelections, rosterSignature} from "./report-draft";
 import {Overview} from "./Secondary";
@@ -200,73 +200,134 @@ function EventPicker({events, label, choose, type, setType, eventId, typeLabel="
     </select></Field>}
   </>;
 }
-function ExcusalEvent({events,number}) {
-  const [type,setType]=useState(""), [eventId,choose]=useState("");
-  return <EventPicker events={events} guideTarget="excusal-event" label={number?"Event "+number:"Event"} typeLabel={number?"Event type "+number:"Event type"} {...{type,setType,eventId,choose}}/>;
+function ExcusalEventPicker({ id, groups, type, value, selected, onChange, selectRef, guideTarget }) {
+  const group = groups.find(item => item.type === type);
+  const available = event => event.eventId === value?.eventId || !selected.has(event.eventId);
+  const typeOptions = groups.filter(item => item !== group).map(item => (
+    <option key={item.type} value={`type:${item.type}`} disabled={!item.events.some(available)}>
+      {item.label}
+    </option>
+  ));
+  const currentValue = value ? `event:${value.eventId}` : "";
+
+  return (
+    <div className="excusal-event-select">
+      <select id={id} data-guide-target={guideTarget} required disabled={!groups.length} value={currentValue} ref={selectRef}
+        onChange={event => {
+          const choice = event.target.value;
+          onChange(choice.startsWith("type:")
+            ? { type: choice.slice(5), eventId: "" }
+            : { type: "", eventId: choice.slice(6) });
+        }}>
+        <option value={currentValue} disabled hidden>
+          {value?.label || (group ? `Select an event · ${group.label}` : groups.length ? "Select an event type" : "No events available")}
+        </option>
+        {group ? (
+          <>
+            <optgroup label={`${group.label} events`}>
+              {group.events.map(item => (
+                <option key={item.eventId} value={`event:${item.eventId}`} disabled={!available(item)}>
+                  {item.label}
+                </option>
+              ))}
+            </optgroup>
+            {typeOptions.length > 0 && <optgroup label="Switch event type">{typeOptions}</optgroup>}
+          </>
+        ) : typeOptions}
+      </select>
+      <ChevronDown className="excusal-event-chevron" size={16} aria-hidden="true"/>
+    </div>
+  );
 }
-function Submission({ state, mode, save, disabled }) {
-  const [count, setCount] = useState(1);
+function ExcusalSubmission({ events, save, disabled }) {
+  const [rows, setRows] = useState([{ id: 0, type: "", eventId: "" }]);
+  const fieldId = useId();
+  const nextRowId = useRef(1);
+  const focusRow = useRef(null);
+  const eventsById = new Map(events.map(event => [event.eventId, event]));
+  const eventGroups = Object.entries(eventTypes)
+    .map(([type, label]) => ({ type, label, events: events.filter(event => event.eventType === type) }))
+    .filter(group => group.events.length);
+  const selected = new Set(rows.map(row => row.eventId));
+  const multiple = rows.length > 1;
+  const allSelected = rows.every(row => eventsById.has(row.eventId));
+  const canAdd = rows.length < Math.min(events.length, 25);
+
+  function addEvent() {
+    const id = nextRowId.current++;
+    focusRow.current = id;
+    setRows(current => [...current, { id, type: "", eventId: "" }]);
+  }
+
+  function removeEvent(index) {
+    focusRow.current = (rows[index + 1] || rows[index - 1]).id;
+    setRows(current => current.filter(row => row.id !== rows[index].id));
+  }
+
+  function submit(event) {
+    event.preventDefault();
+    if (!allSelected) return;
+    const form = new FormData(event.currentTarget);
+    save("excusal", {
+      events: rows.map(row => {
+        const { eventId, version } = eventsById.get(row.eventId);
+        return { eventId, version };
+      }),
+      outcome: form.get("outcome"),
+      reason: form.get("reason"),
+    });
+  }
+
   return (
     <section className="cadet-compose">
-      <h3>{mode === "flag" ? "Flag attendance" : "Request an excusal"}</h3>
-      <form
-        className="cadet-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = new FormData(e.currentTarget),
-            events = f
-              .getAll("event")
-              .map((id) => state.events.find((x) => x.eventId === id));
-          save(
-            mode,
-            mode === "flag"
-              ? { eventId: events[0].eventId, detail: f.get("reason") }
-              : {
-                  events: events.map((e) => ({
-                    eventId: e.eventId,
-                    version: e.version,
-                  })),
-                  outcome: f.get("outcome"),
-                  reason: f.get("reason"),
-                },
-          );
-        }}
-      >
+      <h3>Request an excusal</h3>
+      <form className="cadet-form" onSubmit={submit}>
         <fieldset disabled={disabled}>
-          {Array.from({ length: count }, (_, i) => (
-            <ExcusalEvent key={i} number={count===1?null:i+1} events={state.events}/>
-          ))}
-          <div className="cadet-inline-actions">
-          {mode === "excusal" && count < Math.min(state.events.length, 25) && (
-            <button type="button" onClick={() => setCount(count + 1)}>
-              Add event
-            </button>
-          )}
-          {count > 1 && (
-            <button type="button" onClick={() => setCount(count - 1)}>
-              Remove last event
-            </button>
-          )}
+          <div className="excusal-event-list">
+            {rows.map((row, index) => {
+              const label = multiple ? `Event ${index + 1}` : "Event";
+              const id = `${fieldId}-${row.id}`;
+              return (
+                <div className="excusal-event-row" key={row.id}>
+                  <label htmlFor={id}>{label}</label>
+                  <div className="excusal-event-input">
+                    <ExcusalEventPicker id={id} groups={eventGroups} type={row.type}
+                      guideTarget={index === 0 ? "excusal-event" : undefined}
+                      value={eventsById.get(row.eventId)} selected={selected}
+                      selectRef={select => {
+                        if (select && focusRow.current === row.id) {
+                          select.focus();
+                          focusRow.current = null;
+                        }
+                      }}
+                      onChange={choice => setRows(current =>
+                        current.map(item => item.id === row.id ? { ...item, ...choice } : item))}/>
+                    {index > 0 && (
+                      <button type="button" className="remove-excusal-event" aria-label={`Remove event ${index + 1}`}
+                        title={`Remove event ${index + 1}`} onClick={() => removeEvent(index)}>
+                        <X size={18} aria-hidden="true"/>
+                      </button>
+                    )}
+                    {canAdd && index === rows.length - 1 && (
+                      <button type="button" className="add-excusal-event" aria-label="Add event"
+                        title="Add event" onClick={addEvent}>
+                        <Plus size={18} aria-hidden="true"/>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
-          {mode === "excusal" && (
-            <Field label="Requested code">
-              <select name="outcome" defaultValue="E">
-                {["P", "T", "E", "ES", "MED"].map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-            </Field>
-          )}
-          <Field
-            label={
-              mode === "flag"
-                ? "What should your Flight commander review?"
-                : "Reason"
-            }
-          >
+          <Field label="Requested code">
+            <select name="outcome" defaultValue="E">
+              {["P", "T", "E", "ES", "MED"].map(code => <option key={code}>{code}</option>)}
+            </select>
+          </Field>
+          <Field label="Reason">
             <textarea name="reason" required maxLength={500} />
           </Field>
-          <button className="primary">Submit</button>
+          <button className="primary" disabled={!allSelected}>Submit</button>
         </fieldset>
       </form>
     </section>
@@ -796,12 +857,7 @@ export default function CadetWorkspace({ session, requireSignIn }) {
 
           </section>
           <section className="form-section">
-            <Submission
-              mode="excusal"
-              state={state}
-              save={save}
-              disabled={disabled}
-            />
+            <ExcusalSubmission events={state.events} save={save} disabled={disabled}/>
           </section>
         </div>
       )}
