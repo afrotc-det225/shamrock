@@ -3,6 +3,10 @@
 import type { AttendanceCode } from './index.js';
 
 export const NOTICE_POLICY = { version: 'det225-notices-v1', timeZone: 'America/Indiana/Indianapolis', dailyHour: 5, weeklyHour: 17 } as const;
+export const NOTICE_TEMPLATE = 2;
+export const SHAMROCK_SITE = 'https://shamrock.det225.workers.dev';
+const cadetExcusals = `${SHAMROCK_SITE}/me/requests`;
+const squadronExcusals = `${SHAMROCK_SITE}/me/excusals`;
 export type NotificationMode = 'live' | 'staging' | 'shadow' | 'import' | 'replay';
 export interface NoticeRecipient { email: string; displayName: string }
 export interface FlightNoticeContact { flightId: string; label: string; operational: boolean; commander?: NoticeRecipient; deputy?: NoticeRecipient }
@@ -23,6 +27,7 @@ export interface NotificationIntent {
 export interface ScheduledNoticeInput {
   now: string; mode: NotificationMode; events: NoticeEvent[]; flights: FlightNoticeContact[];
   attendance: NoticeAttendance[];
+  legacyTemplate?: boolean;
 }
 const signoff = '\n\nVery respectfully,\nSHAMROCK Automations';
 const id = (value: string) => {
@@ -64,14 +69,17 @@ function intent(mode: NotificationMode, item: Omit<NotificationIntent, 'state' |
     state: mode === 'live' ? item.to.length ? 'queued' : 'blocked' : 'suppressed',
     ...(!item.to.length ? { blockedReason: 'missing-recipient' as const } : {}) };
 }
-function facts(rows: NoticeAttendance[]): string {
-  const list = (select: (row: NoticeAttendance) => boolean) => rows.filter(select).map(r => `- ${r.displayName}`).sort().join('\n') || 'None recorded';
-  return [
-    `Approved excusals:\n${list(r => ['E', 'ES', 'MED'].includes(r.code ?? ''))}`,
-    `Pending excusal requests:\n${list(r => r.pendingRequest)}`,
-    `Absent / unexcused records requiring follow-up:\n${list(r => r.code === 'A' || r.code === 'U')}`,
-    `Attendance not yet established:\n${list(r => r.eligible === null || r.code === null || r.code === 'R' || r.code === 'D')}`,
-  ].join('\n\n');
+function facts(rows: NoticeAttendance[], legacyTemplate = false): string {
+  const sections: [string, (row: NoticeAttendance) => boolean][] = [
+    ['Approved excusals', r => ['E', 'ES', 'MED'].includes(r.code ?? '')],
+    ['Pending excusal requests', r => r.pendingRequest],
+    [legacyTemplate ? 'Absent / unexcused records requiring follow-up' : 'Absences to follow up on', r => r.code === 'A' || r.code === 'U'],
+    ['Attendance not yet established', r => r.eligible === null || r.code === null || r.code === 'R' || r.code === 'D'],
+  ];
+  return sections.flatMap(([heading, select]) => {
+    const names = rows.filter(select).map(r => `- ${r.displayName}`).sort().join('\n');
+    return names || legacyTemplate ? [`${heading}:\n${names || 'None recorded'}`] : [];
+  }).join('\n\n');
 }
 
 /** A 5-minute scheduler may call this repeatedly. Stable keys deduplicate the same
@@ -104,8 +112,9 @@ export function planScheduledNotices(input: ScheduledNoticeInput): NotificationI
       const rows = byEventFlight.get(JSON.stringify([event.eventId, flight.flightId])) ?? [];
       result.push(intent(input.mode, { key: JSON.stringify([NOTICE_POLICY.version, 'event-day', event.termId, event.eventId, flight.flightId, clock.date]),
         kind: 'event-day', scopeId: flight.flightId, localDate: clock.date, ...route(flight),
-        subject: `${event.type} attendance status — ${event.label}`,
-        body: `${flight.label} Flight,\n\nAttendance status for ${event.label}:\n\n${facts(rows)}\n\nThis is a status summary. No request or absence of a request establishes attendance. Verify the roster and submit attendance for the event.${signoff}` }));
+        subject: input.legacyTemplate ? `${event.type} attendance status — ${event.label}` : `Today's attendance — ${event.label}`,
+        body: input.legacyTemplate ? `${flight.label} Flight,\n\nAttendance status for ${event.label}:\n\n${facts(rows, true)}\n\nThis is a status summary. No request or absence of a request establishes attendance. Verify the roster and submit attendance for the event.${signoff}`
+          : `${flight.label} Flight,\n\n${event.label}\n\n${facts(rows) || (rows.length ? 'No attendance exceptions are recorded.' : 'No roster entries are available.')}\n\nVerify your roster and submit attendance after the event.\n${SHAMROCK_SITE}/me/flight${signoff}` }));
     }
   }
   if (clock.weekday === 0 && clock.hour >= NOTICE_POLICY.weeklyHour) {
@@ -116,34 +125,57 @@ export function planScheduledNotices(input: ScheduledNoticeInput): NotificationI
       if (!scoped.length) continue;
       const sections = scoped.map(event => {
         const rows = byEventFlight.get(JSON.stringify([event.eventId, flight.flightId])) ?? [];
-        return `${event.label}\n${rows.length ? facts(rows) : 'No eligible roster records are available; review the event roster.'}`;
+        const summary = facts(rows, input.legacyTemplate) || 'No attendance issues are recorded.';
+        return `${event.label}\n${rows.length ? summary : input.legacyTemplate ? 'No eligible roster records are available; review the event roster.' : 'Verify the event roster in SHAMROCK.'}`;
       });
       result.push(intent(input.mode, { key: JSON.stringify([NOTICE_POLICY.version, 'weekly-review', flight.flightId, start]),
         kind: 'weekly-review', scopeId: flight.flightId, localDate: clock.date, ...route(flight), subject: `Attendance follow-up — week of ${start}`,
-        body: `${flight.label} Flight,\n\nReview the completed training week, ${start} through ${dateOffset(end, -1)}:\n\n${sections.join('\n\n')}\n\nResolve pending requests and missing attendance records. This review does not assign an unexcused absence or claim perfect attendance.${signoff}` }));
+        body: input.legacyTemplate ? `${flight.label} Flight,\n\nReview the completed training week, ${start} through ${dateOffset(end, -1)}:\n\n${sections.join('\n\n')}\n\nResolve pending requests and missing attendance records. This review does not assign an unexcused absence or claim perfect attendance.${signoff}`
+          : `${flight.label} Flight,\n\nAttendance for ${start} through ${dateOffset(end, -1)}\n\n${sections.join('\n\n')}\n\nFollow up on the items above in SHAMROCK.\n${SHAMROCK_SITE}/me/flight${signoff}` }));
     }
   }
   return result;
 }
 
-export function planExcusalNotice(input: { mode: NotificationMode; now: string; requestId: string; version: number;
+interface ExcusalNoticeInput { mode: NotificationMode; now: string; requestId: string; version: number;
   squadronId: string; eventLabel: string; cadet: NoticeRecipient; commander?: NoticeRecipient;
-  status: 'Submitted' | 'Approved' | 'Denied' | 'Withdrawn' | 'Superseded'; previousStatus?: string; reason: string;
-}): NotificationIntent {
+  status: 'Submitted' | 'Approved' | 'Denied' | 'Withdrawn' | 'Superseded'; reason: string; decisionReason?: string | null;
+}
+
+export function planExcusalNotices(input: ExcusalNoticeInput, legacyTemplate = false): NotificationIntent[] {
   id(input.requestId); id(input.squadronId); label(input.eventLabel); label(input.cadet.displayName); email(input.cadet.email);
   if (!Number.isSafeInteger(input.version) || input.version < 1 || !['Submitted', 'Approved', 'Denied', 'Withdrawn', 'Superseded'].includes(input.status)
-    || typeof input.reason !== 'string' || input.reason.length > 8000 || input.reason.includes('\0')) throw Error('Invalid excusal notice.');
-  if (input.previousStatus !== undefined) label(input.previousStatus, 32);
+    || [input.reason, input.decisionReason ?? ''].some(reason => typeof reason !== 'string' || reason.length > 8000 || reason.includes('\0'))) throw Error('Invalid excusal notice.');
+  const cadet = email(input.cadet.email);
   const commander = input.commander ? email(input.commander.email) : undefined;
-  const submitted = input.status === 'Submitted', cadet = email(input.cadet.email), kind = submitted ? 'excusal-submitted' : 'excusal-decision';
-  // Missing commander is a visible routing issue for both submissions and decisions.
-  // Never invent a reply-to account or impersonate the commander's signature.
-  return intent(input.mode, { key: JSON.stringify([NOTICE_POLICY.version, kind, input.requestId, input.version]),
-    kind, scopeId: input.squadronId, localDate: noticeLocalClock(input.now).date,
-    to: commander ? submitted ? [commander] : [cadet] : [], cc: commander && commander !== cadet ? submitted ? [cadet] : [commander] : [],
-    ...(commander ? { replyTo: submitted ? cadet : commander } : {}),
-    subject: `${submitted ? 'New excusal request' : 'Excusal decision'} — ${input.cadet.displayName} — ${input.eventLabel}`,
-    body: `${input.cadet.displayName}\nEvent: ${input.eventLabel}\nStatus: ${input.status}${input.previousStatus ? `\nPrevious status: ${input.previousStatus}` : ''}\n\nReason:\n${input.reason}\n\n${submitted ? 'Review this request in the squadron excusal sheet.' : 'For questions or reconsideration, contact the flight or squadron commander through the chain of command.'}${signoff}` });
+  const submitted = input.status === 'Submitted';
+  const kind = submitted ? 'excusal-submitted' : 'excusal-decision';
+  const key = [NOTICE_POLICY.version, kind, input.requestId, input.version];
+  const common = { kind, scopeId: input.squadronId, localDate: noticeLocalClock(input.now).date } as const;
+  const commandCc = commander && commander !== cadet ? [commander] : [];
+  if (legacyTemplate) {
+    return [intent(input.mode, {
+      ...common, key: JSON.stringify(key), to: commander ? [submitted ? commander : cadet] : [],
+      cc: commander && commander !== cadet ? [submitted ? cadet : commander] : [],
+      ...(commander ? { replyTo: submitted ? cadet : commander } : {}),
+      subject: `${submitted ? 'New excusal request' : 'Excusal decision'} — ${input.cadet.displayName} — ${input.eventLabel}`,
+      body: `${input.cadet.displayName}\nEvent: ${input.eventLabel}\nStatus: ${input.status}\n\nReason:\n${submitted ? input.reason : input.decisionReason ?? input.reason}\n\n${submitted ? 'Review this request in the squadron excusal sheet.' : 'For questions or reconsideration, contact the flight or squadron commander through the chain of command.'}${signoff}`,
+    })];
+  }
+  const outcome = input.status === 'Superseded' ? 'replaced by another request' : input.status.toLowerCase();
+  const cadetNotice = intent(input.mode, {
+    ...common, key: JSON.stringify(key), to: [cadet], cc: [],
+    subject: `Excusal ${submitted ? 'request received' : outcome} — ${input.eventLabel}`,
+    body: submitted
+      ? `We received your excusal request for ${input.eventLabel}.\n\nCheck My excusals in SHAMROCK for the latest status.\n${cadetExcusals}${signoff}`
+      : `${input.version > 2 ? 'Your excusal decision has been updated.\n\n' : ''}Your excusal request for ${input.eventLabel} was ${outcome}.${input.decisionReason?.trim() ? `\n\nDecision explanation: ${input.decisionReason.trim()}` : ''}\n\nView the request under My excusals in SHAMROCK. If you have questions, contact your Squadron Commander.\n${cadetExcusals}${signoff}`,
+  });
+  if (!submitted || commander === cadet) return [cadetNotice];
+  return [cadetNotice, intent(input.mode, {
+    ...common, key: JSON.stringify([...key, 'commander']), to: commandCc, cc: [],
+    replyTo: cadet, subject: `New excusal to review — ${input.eventLabel}`,
+    body: `${input.cadet.displayName} requested an excusal for ${input.eventLabel}.\n\nOpen Excusals in SHAMROCK to review the request.\n${squadronExcusals}${signoff}`,
+  })];
 }
 
 export type DeliveryState = 'queued' | 'sending' | 'sent' | 'blocked' | 'suppressed' | 'uncertain';

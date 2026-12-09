@@ -581,10 +581,13 @@ test('excusal notification planning uses recorded request and current Squadron r
   assert.equal((await f.send(request,'/v1/commands')).status,200);
   f.plan.payload={kind:'excusal',asOf:'2026-01-01T10:00:00.000Z',requestId:'notice-request'};
   assert.equal((await f.send(f.plan,noticePath)).status,200);
-  const notice=await f.db.prepare('SELECT state,to_json,cc_json,reply_to,body FROM notification_intents').first();
-  assert.equal(notice.state,'suppressed');assert.deepEqual(JSON.parse(notice.to_json),['cadre@example.invalid']);
-  assert.deepEqual(JSON.parse(notice.cc_json),['cadet@example.invalid']);assert.equal(notice.reply_to,'cadet@example.invalid');
-  assert.match(notice.body,/Fictional recorded reason/);
+  const [confirmation, review] = (await f.db.prepare('SELECT state,to_json,cc_json,reply_to,body FROM notification_intents ORDER BY LENGTH(notice_key)').all()).results;
+  assert.ok([confirmation, review].every(notice => notice.state === 'suppressed'));
+  assert.deepEqual(JSON.parse(confirmation.to_json), ['cadet@example.invalid']);
+  assert.deepEqual(JSON.parse(review.to_json), ['cadre@example.invalid']);
+  assert.ok([confirmation, review].every(notice => notice.cc_json === '[]'));
+  assert.equal(review.reply_to, 'cadet@example.invalid');
+  assert.ok([confirmation, review].every(notice => !notice.body.includes('Fictional recorded reason')));
 });
 
 async function localDeliveryFixture(t,budget=10) {
@@ -723,9 +726,30 @@ test('accepted excusal versions enqueue one frozen task each; delayed task proce
   const tasks=(await f.db.prepare('SELECT task_id,request_version,request_json FROM excusal_notification_tasks ORDER BY request_version').all()).results;
   assert.equal(tasks.length,2);assert.equal(JSON.parse(tasks[0].request_json).status,'Submitted');assert.equal(JSON.parse(tasks[1].request_json).status,'Denied');
   for(const task of tasks){const input=read({sourceKind:'test',sourceResource:'admin-console',taskId:task.task_id});const result=await f.send(input,'/v1/admin/notifications/process');assert.equal(result.status,200,JSON.stringify(result.body));assert.deepEqual(await f.send(input,'/v1/admin/notifications/process'),result);}
-  assert.equal(await f.count('notification_intents'),2);assert.equal(await f.count('notification_attempts'),0);
-  const notices=(await f.db.prepare('SELECT kind,state,body FROM notification_intents ORDER BY kind').all()).results;assert.deepEqual(notices.map(n=>n.kind),['excusal-decision','excusal-submitted']);assert.ok(notices.every(n=>n.state==='suppressed'));
-  assert.match(notices[1].body,/Status: Submitted/);assert.match(notices[0].body,/Status: Denied/);
+  assert.equal(await f.count('notification_intents'),3);assert.equal(await f.count('notification_attempts'),0);
+  const notices = (await f.db.prepare('SELECT * FROM notification_intents ORDER BY kind,LENGTH(notice_key)').all()).results;
+  assert.deepEqual(notices.map(n => n.kind), ['excusal-decision', 'excusal-submitted', 'excusal-submitted']);
+  assert.ok(notices.every(n => n.state === 'suppressed'));
+  const [decisionNotice, confirmation, staleReview] = notices;
+  assert.match(decisionNotice.subject, /Excusal denied/);
+  assert.match(confirmation.body, /We received your excusal request/);
+  const {claimLocalNotification, revalidateNotificationIntent, messageHash} = await import('../../.build/v3/apps/worker/src/notifications.js');
+  const revalidate = notice => revalidateNotificationIntent(f.env, 'admin', JSON.parse(notice.recipe_json), notice.notice_key);
+  assert.equal(await messageHash((await revalidate(confirmation)).intent), confirmation.payload_hash);
+  assert.equal((await revalidate(staleReview)).intent, undefined);
+  await f.db.prepare("UPDATE leadership_contacts SET active=0 WHERE role='Blue Squadron Commander'").run();
+  assert.equal((await f.db.prepare("SELECT COUNT(*) AS count FROM leadership_contacts WHERE active=1 AND role='Blue Squadron Commander'").first()).count, 0);
+  assert.equal(await messageHash((await revalidate(decisionNotice)).intent), decisionNotice.payload_hash);
+  await f.db.batch([
+    f.db.prepare("UPDATE notification_delivery_control SET mode='local-test',daily_recipient_budget=10"),
+    f.db.prepare("UPDATE notification_intents SET mode='local-test',state='queued' WHERE notice_id=?").bind(decisionNotice.notice_id),
+  ]);
+  const claim = await claimLocalNotification(f.env, {
+    principalId: 'admin', workerId: 'fictional-mail', asOf: f.plan.payload.asOf, claimId: 'cadet-decision-only',
+  });
+  assert.equal(claim.attempted, true);
+  assert.deepEqual(claim.message.to, ['cadet@example.invalid']);
+  assert.deepEqual(claim.message.cc, []);
 });
 
 test('delivery claim/result HTTP protocol retains ambiguous claims and idempotent results without exposing staging mail',async t=>{
