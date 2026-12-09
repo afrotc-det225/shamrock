@@ -932,7 +932,7 @@ function rotateProductionBridgeFromPrivateFile_() {
   if (!files.hasNext()) return;
   const file = files.next();
   if (file.isTrashed()) return;
-  const {account} = productionOwner_();
+  const {account} = productionBindings_();
   if (files.hasNext() || file.getOwner()?.getEmail() !== account ||
       file.getSharingAccess() !== DriveApp.Access.PRIVATE || file.getViewers().length ||
       file.getEditors().some(editor => editor.getEmail() !== account) || file.getSize() > 4096) return;
