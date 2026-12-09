@@ -119,7 +119,6 @@ try {
       const nav = page.getByRole("navigation", { name:"Main navigation" });
       const heading = title => page.getByRole("heading", {name:title, level:1, exact:true});
       await heading(tabs.length ? "My attendance" : "Create profile").waitFor();
-      if (!preview && tabs.length) await page.getByRole("button", {name:"Do this later",exact:true}).click();
       await openNavigation(page);
       assert.deepEqual(await nav.getByRole("link").allTextContents(), tabs);
       assert.equal(await page.getByRole("link",{name:"View as administrator"}).count(),0);
@@ -716,7 +715,6 @@ try {
       assert.deepEqual(await nav.getByRole("link").allTextContents(),[...selfService,"My Flight","Excusal queue","Submit attendance","Attendance records",...(cadetView ? wingResources : wingResources.filter(page => page !== "Signature Block"))]);
     };
     await page.getByRole("heading",{name:"My excusals",level:1,exact:true}).waitFor();
-    await page.getByRole("button",{name:"Do this later",exact:true}).click();
     await checkMenu(true);
     await nav.getByRole("link",{name:"Attendance records",exact:true}).click();
     await page.getByRole("heading",{name:"Attendance records",level:1}).waitFor();
