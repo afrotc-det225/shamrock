@@ -38,7 +38,7 @@ function seed(change = () => {}) {
   return JSON.stringify({sha256:hash(JSON.stringify(payload)),payload});
 }
 
-async function fixture(t, {bootstrap = seed(), persist, bindings = {}, namespace = true} = {}) {
+async function fixture(t, {bootstrap = seed(), persist, bindings = {}, namespace = true, backendScript} = {}) {
   const mf = new Miniflare({
     ...(persist ? {durableObjectsPersist:persist} : {}),
     workers: [{
@@ -58,7 +58,7 @@ async function fixture(t, {bootstrap = seed(), persist, bindings = {}, namespace
       },
     }, {
       name:"backend",modules:true,compatibilityDate:"2026-07-01",
-      script:'export default {fetch(){return Response.json({error:{code:"SERVICE_LIMIT_REACHED",message:"Database quota exhausted"}},{status:503,headers:{"Retry-After":"3600"}})}}',
+      script:backendScript ?? 'export default {fetch(){return Response.json({error:{code:"SERVICE_LIMIT_REACHED",message:"Database quota exhausted"}},{status:503,headers:{"Retry-After":"3600"}})}}',
     }, {
       name:"assets",modules:true,compatibilityDate:"2026-07-01",
       script:'export default {fetch(){return new Response("SHAMROCK")}}',
@@ -305,6 +305,54 @@ test("Passwords and verified email aliases persist in private DO storage without
   const resumed=await account({op:"passwordLogin",email:"fictional-password@hcc-nd.edu",password,ip:"fixture"},cold);
   assert.equal(resumed.canonicalEmail,email);assert.equal(resumed.version,1);
   assert.deepEqual(await(await cold.request({status:true})).json(),before);
+});
+
+test("Signature middle names persist between sessions and stay private to the signed-in account", async t => {
+  const backendScript = 'export default {fetch(){return Response.json({linked:true,profile:{personId:"fixture"}})}}';
+  const f = await fixture(t,{backendScript});
+  const path = origin + "/api/cadet?section=signature";
+  async function signIn(subject,schoolEmail) {
+    const attempt = await login(f,{subject,schoolEmail,emailHash:hash(schoolEmail)});
+    const response = await attempt.complete();
+    assert.equal(response.status,303);
+    const cookie = response.headers.getSetCookie().filter(value=>!value.includes("Max-Age=0"))
+      .map(value=>value.split(";")[0]).join("; ");
+    const session = await f.mf.dispatchFetch(origin+"/api/session",{method:"POST",headers:{origin,cookie}});
+    assert.equal(session.status,200);
+    const {csrf} = await session.json();
+    return {cookie,csrf};
+  }
+  const read = ({cookie})=>f.mf.dispatchFetch(path,{headers:{cookie}});
+  const save = ({cookie,csrf},middleName)=>f.mf.dispatchFetch(path,{
+    method:"POST",headers:{cookie,origin,"x-shamrock-csrf":csrf,"content-type":"application/json"},
+    body:JSON.stringify({middleName}),
+  });
+
+  const first = await signIn("fixture-first","signature-first@my.trine.edu");
+  const second = await signIn("fixture-second","signature-second@my.trine.edu");
+  assert.equal((await (await read(first)).json()).signatureMiddleName,"");
+  assert.equal((await save({...first,csrf:random()},"Rejected")).status,403);
+  assert.equal((await save(first,"A".repeat(81))).status,400);
+  const saved = await save(first," Taylor ");
+  assert.equal(saved.status,200);
+  assert.deepEqual(await saved.json(),{middleName:"Taylor"});
+  assert.equal((await (await read(second)).json()).signatureMiddleName,"");
+
+  const resumed = await signIn("fixture-first","signature-first@my.trine.edu");
+  const restored = await read(resumed);
+  assert.equal(restored.status,200);
+  assert.equal(restored.headers.get("cache-control"),"no-store");
+  assert.equal((await restored.json()).signatureMiddleName,"Taylor");
+
+  const token = /__Host-shamrock-v2=([^;]+)/.exec(resumed.cookie)[1];
+  await f.run("INSERT INTO session_previews VALUES(?,?,?,'ready')",hash(token),"fixture-other","fixture-entry");
+  assert.equal((await save(resumed,"Rejected")).status,403);
+  const preview = await read(resumed);
+  assert.equal(preview.status,200);
+  assert.equal(Object.hasOwn(await preview.json(),"signatureMiddleName"),false);
+
+  assert.equal((await save(first,"")).status,200);
+  assert.equal((await (await read(first)).json()).signatureMiddleName,"");
 });
 
 test("canonical production sign-in uses a new store and rejects staging seeds and bindings", async t => {

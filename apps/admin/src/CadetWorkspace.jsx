@@ -815,7 +815,12 @@ export default function CadetWorkspace({ session, requireSignIn }) {
         birthdayCalendar={state.birthdayCalendar} birthdayFlights={state.birthdayFlights} birthdaySquadrons={state.birthdaySquadrons}/>}
       {page==="Leadership" && <CadetDirectory rows={state.directory} contacts={state.leadership}/>}
       {page==="Cadets" && <CadetDirectory rows={state.directory}/>}
-      {page==="Signature Block" && <SignatureBlock key={state.profile.personId} workspace={state} notify={setNotice}/>}
+      {page==="Signature Block" && <SignatureBlock key={state.profile.personId} workspace={state} notify={setNotice}
+        onMiddleNameSaved={middleName=>setSections(previous=>{
+          const signature=previous.get("signature");
+          if(signature?.profile?.personId!==state.profile.personId)return previous;
+          return new Map(previous).set("signature",{...signature,signatureMiddleName:middleName});
+        })}/>}
       {page==="Attendance reviews" && <AttendanceReviews state={state} save={save} disabled={disabled}/>}
       {page==="My attendance" && <PersonalAttendance state={state} flags={flags} save={save} disabled={disabled}/>}
       {page==="Submit attendance" && <FlightReport key={(session.viewAs?.entryAuditId || "self")+state.profile.personId} previewId={session.viewAs?.entryAuditId} state={state} save={save} disabled={disabled}/>}

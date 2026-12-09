@@ -167,7 +167,18 @@ export default {
             workspace:preview || (user.principal_id.startsWith("school.") && !user.wingAccess) ? "personal" : "administrator"}},409));
         const section=url.searchParams.get("section");
         if(section!==null && !/^(?:report(?:-all)?|flight):[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(section) && !["overview","profile","signature","report","attendance","flight","excusals","directory","leadership"].includes(section))throw new PanelError("INVALID_REQUEST","Unknown workspace section.");
+        if (section==="signature" && request.method==="POST") {
+          if (preview || !user.schoolEmail)
+            throw new PanelError("FORBIDDEN","Use your own school account to save your signature details.",403);
+          return secure(json(await env.PANEL_DB.account({
+            op:"signatureMiddleName",email:user.schoolEmail,middleName:body?.middleName ?? null,
+          })));
+        }
         const workspace=await cadetWorkspace(section);
+        if (section==="signature" && workspace.profile && request.method==="GET" && !preview && env.PANEL_DB.account) {
+          const {middleName}=await env.PANEL_DB.account({op:"signatureMiddleName",email:user.schoolEmail});
+          workspace.signatureMiddleName=middleName;
+        }
         if (section==="overview" && workspace.overview && request.method==="GET") {
           workspace.compiled=await memberCharts(backend,workspace.stamp,()=>cadetWorkspace("overview-charts"));
         }
