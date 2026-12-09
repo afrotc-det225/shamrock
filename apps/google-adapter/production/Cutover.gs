@@ -890,7 +890,9 @@ function runProductionPublicationStages_(props, books, forms, pin, scheduled, ho
   stage('original Form intake', () => retryProductionIntake(started + 45000));
   stage('queued Form deliveries', () => forms.flush());
   stage('reviewed spreadsheet permission controls', () => books.permissionControl());
-  stage('spreadsheet permissions', () => books.refreshPermissions());
+  const permissions = stage('spreadsheet permissions', () => books.refreshPermissions());
+  if (permissions?.status === 'superseded')
+    stage('current spreadsheet permissions', () => books.refreshPermissions());
 
   function workbookStages() {
     if (props.getProperty('SHAMROCK_V3_PERMISSION_FENCED') !== null) {

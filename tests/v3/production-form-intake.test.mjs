@@ -330,3 +330,19 @@ test('production clock defers heavy stages at its soft limit and advances Form c
   assert.deepEqual(calls,['workbook','choices','workbook']);
   assert.equal(properties.has('production.formsRefreshDeferred'),false);
 });
+
+test('production clock advances the current permission policy after finishing a superseded job',()=>{
+  const {ctx,properties}=fixture(), calls=[];
+  properties.set('production.workbooks',JSON.stringify({main:{id:'main'}}));
+  properties.set('production.embeddedDashboardMark','main');
+  const props={getProperty:k=>properties.get(k)??null,setProperty:(k,v)=>properties.set(k,v),deleteProperty:k=>properties.delete(k)};
+  ctx.retryProductionIntake=()=>{};
+  ctx.retryProductionSheetConfirmations_=()=>{};
+  const books={permissionControl(){},refreshPermissions(){
+    calls.push('permissions');
+    return {status:calls.length===1?'superseded':'complete'};
+  },publish(){calls.push('publish');},flush(){}};
+  const forms={flush(){},refresh(){}};
+  assert.equal(ctx.runProductionPublicationStages_(props,books,forms,{publicationEnabled:true},{reconcile:true},'1').status,'complete');
+  assert.deepEqual(calls,['permissions','permissions','publish']);
+});
