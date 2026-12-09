@@ -151,6 +151,11 @@ A new-email registration matching an existing first name, last name and birth da
 asks the cadet to recover their existing profile instead of creating a duplicate.
 That check does not reveal the old email or establish identity.
 
+The optional Signature Block middle name or initial uses private control-store
+storage keyed to the verified school account, including its verified sign-in
+aliases. View as sessions cannot read or change the saved value. The preference
+does not appear in Directory, Sheets or Forms.
+
 Before enabling password sign-in, create one independent random `PASSWORD_PEPPER`
 Worker secret with at least 32 random bytes. Preserve it on releases and in the
 project's secret recovery process; do not derive it from, or rotate it with, Google

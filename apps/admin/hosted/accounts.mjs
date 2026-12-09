@@ -27,8 +27,8 @@ export class SchoolAccounts {
     this.storage=storage;this.pepper=pepper;this.derive=derive;this.now=now;this.queue=Promise.resolve();this.waiting=0;
   }
   async run(input) {
-    // Session checks and mailbox resolution must not queue behind password KDFs.
-    if(["resolve","status","version"].includes(input?.op)) {
+    // Independent reads and signature preferences can run while a password is being hashed.
+    if(["resolve","status","version","signatureMiddleName"].includes(input?.op)) {
       try{return {ok:true,value:await this.operation(input)};}
       catch(e){return {ok:false,code:e.code||"AUTH_STORE_UNAVAILABLE",message:e.code?e.message:"Sign-in is temporarily unavailable.",status:e.status||503};}
     }
@@ -64,6 +64,16 @@ export class SchoolAccounts {
     }
     const canonicalEmail=await this.resolve(input.email);
     if(input.op==="resolve")return {canonicalEmail};
+    if(input.op==="signatureMiddleName") {
+      const key=this.key("signature-middle-name",canonicalEmail);
+      if(!Object.hasOwn(input,"middleName"))return {middleName:await this.storage.get(key) ?? ""};
+      if(typeof input.middleName!=="string" || input.middleName.length>80 || /[\u0000-\u001f\u007f]/.test(input.middleName))
+        fail("INVALID_REQUEST","Enter a middle name or initial of up to 80 characters.");
+      const middleName=input.middleName.trim();
+      if(middleName)await this.storage.put(key,middleName);
+      else await this.storage.delete(key);
+      return {middleName};
+    }
     const credentialKey=this.key("password",canonicalEmail);
     const credential=await this.storage.get(credentialKey);
     if(input.op==="status") {

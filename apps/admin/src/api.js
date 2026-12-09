@@ -50,6 +50,7 @@ export async function api(path, body, options = {}) {
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     signal: options.signal,
+    keepalive: options.keepalive,
   });
   measured(response);
   let data = await response.json();
