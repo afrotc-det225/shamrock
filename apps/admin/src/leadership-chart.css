@@ -1,14 +1,39 @@
 .wing-organization {container-type:inline-size;min-width:0;color:var(--navy)}
-.org-heading {display:flex;flex-wrap:wrap;align-items:center;gap:.45rem .85rem;padding:0 0 .7rem;border-bottom:1px solid #ced8e1}
-.org-heading h2 {margin:0 auto 0 0;font-size:1.45rem}
+.org-heading {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.5rem;padding:0 0 .7rem;border-bottom:1px solid #ced8e1}
+.org-heading h2 {margin:0;font-size:1.45rem}
 .office-symbol {font-size:.71rem;font-weight:650;letter-spacing:.055em;color:#52697c}
 .org-search,.org-navigation {display:flex;align-items:center;gap:.4rem;min-width:0}
+.org-search {justify-self:end;width:100%;max-width:32rem}
 .org-navigation:empty {display:none}
-.org-search .search {flex:1;min-width:0;min-height:40px;padding-inline:.65rem}
+.org-heading:has(.org-navigation:empty) {grid-template-columns:auto minmax(0,1fr)}
+.org-search .search {flex:1;min-width:0;max-width:none;min-height:40px;padding-inline:.65rem}
 .org-search input {min-width:0}
 .org-heading button {min-height:40px;white-space:nowrap}
-.org-navigation select {scroll-margin-top:4rem;min-width:0;width:auto;max-width:100%;text-overflow:ellipsis}
+.org-navigation select {scroll-margin-top:4rem;min-width:0;width:clamp(10rem,18cqi,16rem);max-width:100%;text-overflow:ellipsis}
 .org-navigation :is(.office-parent,.org-action) {flex:none;gap:.35rem;padding-inline:.6rem}
+@container (max-width:80rem) {
+  .org-heading {grid-template-columns:minmax(0,1fr) auto}
+  .org-heading h2 {grid-column:1/-1}
+  .org-search {justify-self:start;max-width:none}
+  .org-heading:has(.org-navigation:empty) .org-search {grid-column:1/-1;max-width:32rem}
+}
+@container (max-width:65rem) {
+  .org-navigation :is(.org-action:not(.primary),.office-parent) span {display:none}
+  .org-navigation :is(.org-action:not(.primary),.office-parent) {width:40px;padding:0}
+}
+@container (max-width:44rem) {
+  .org-navigation .org-action.primary span {display:none}
+  .org-navigation .org-action.primary {width:40px;padding:0}
+}
+@container (max-width:38rem) {
+  .org-heading {grid-template-columns:minmax(0,1fr)}
+  .org-heading h2 {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .org-navigation select {flex:1;width:100%;font-size:1rem}
+  .org-navigation:has(.org-action):not(:has(select)) {justify-content:flex-end}
+}
+@container (min-width:26rem) and (max-width:38rem) {
+  .org-heading:not(:has(select)) {grid-template-columns:minmax(0,1fr) auto}
+}
 .org-job-roster {margin-top:.7rem}
 .org-job-roster td .command-occupant {
   border:0;background:none;color:var(--navy);white-space:normal;text-align:left;padding:.25rem 0;min-height:30px;
@@ -113,11 +138,6 @@
 }
 @container (max-width:44rem) {
   .org-canvas[data-focus] .org-fork[data-tier="2"],.org-canvas[data-focus="operations-officer"] > .org-fork[data-tier="1"] {display:none}
-  .org-heading {display:grid;gap:.4rem;padding-bottom:.6rem}
-  .org-heading h2 {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-  .org-navigation select {flex:1;width:100%;font-size:1rem}
-  .org-navigation :is(.org-action,.office-parent) span {display:none}
-  .org-navigation .org-action {min-width:40px;justify-content:center}
   .org-job-roster :is(td,th) {padding:.45rem .55rem;overflow-wrap:anywhere}
   .org-job-roster th {white-space:normal}
   .org-canvas {
