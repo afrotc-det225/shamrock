@@ -12,6 +12,19 @@ const environmentConstraints = new Map([
   [12, "CHECK(environment IN ('local','staging'))"],
   [16, "CHECK(environment IN ('local','staging'))"],
 ]);
+const productionMigrations = new URL('../../database/production/', import.meta.url);
+const literal = value => "'" + value.replaceAll("'", "''") + "'";
+
+async function retirementMigration(commit) {
+  const [source, ...extra] = await readMigrationSources(productionMigrations);
+  if (source?.name !== '0021_retire_obsolete_tables.sql' || extra.length) {
+    throw Error('Review the production-only migration inventory.');
+  }
+  const statements = [...splitMigrationSql(source.sql),
+    `INSERT INTO shamrock_migrations VALUES(21,${literal(source.name)},'${digest(source.sql)}','${commit}','production',strftime('%Y-%m-%dT%H:%M:%SZ','now'))`];
+  return statements;
+}
+
 const inventory = "SELECT type,name,sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' AND name NOT IN ('_cf_KV','_cf_METADATA') ORDER BY name";
 
 export async function productionBootstrap(generation, commit) {
@@ -34,7 +47,8 @@ export async function productionBootstrap(generation, commit) {
     }
     statements.push(...splitMigrationSql(sql), `INSERT INTO shamrock_migrations VALUES(${version},'${source.name}','${digest(sql)}','${commit}','production',strftime('%Y-%m-%dT%H:%M:%fZ','now'))`);
   }
-  statements.push(`INSERT INTO system_control VALUES(1,'production',${generation},0)`, 'DROP TABLE shamrock_bootstrap_guard');
+  statements.push(`INSERT INTO system_control VALUES(1,'production',${generation},0)`,
+    ...await retirementMigration(commit), 'DROP TABLE shamrock_bootstrap_guard');
   const sql = statements.join(';\n') + ';\n';
   const rehearsal = new DatabaseSync(':memory:');
   try {
@@ -43,6 +57,37 @@ export async function productionBootstrap(generation, commit) {
     const ledgerQuery = 'SELECT version,name,sha256,source_commit,environment FROM shamrock_migrations ORDER BY version';
     return {sql, statements, generation, inventory, ledgerQuery, expectedSchema, expectedLedger:rehearsal.prepare(ledgerQuery).all()};
   } finally { rehearsal.close(); }
+}
+
+// Apply as one transaction. The ledger and generation are checked inside the
+// transaction so a concurrent schema change cannot invalidate the preflight.
+export async function productionRetirementUpgrade(generation, commit) {
+  const plan = await productionBootstrap(generation, commit);
+  const prior = plan.expectedLedger.slice(0, -1).map(({version, name, sha256}) => ({version, name, sha256}));
+  return {
+    inventory: plan.inventory,
+    ledgerQuery: plan.ledgerQuery,
+    expectedLedger: plan.expectedLedger,
+    expectedSchema: plan.expectedSchema,
+    statements: [
+      'CREATE TABLE shamrock_retirement_preflight (ok INTEGER NOT NULL CHECK (ok=1))',
+      `INSERT INTO shamrock_retirement_preflight
+       SELECT EXISTS(SELECT 1 FROM system_control WHERE singleton=1 AND environment='production' AND generation=${generation})
+         AND (SELECT COUNT(*) FROM shamrock_migrations)=${prior.length}
+         AND NOT EXISTS (
+           SELECT 1 FROM json_each(${literal(JSON.stringify(prior))}) expected
+           WHERE NOT EXISTS (
+             SELECT 1 FROM shamrock_migrations actual
+             WHERE actual.version=json_extract(expected.value,'$.version')
+               AND actual.name=json_extract(expected.value,'$.name')
+               AND actual.sha256=json_extract(expected.value,'$.sha256')
+               AND actual.environment='production'
+           )
+         )`,
+      ...await retirementMigration(commit),
+      'DROP TABLE shamrock_retirement_preflight',
+    ],
+  };
 }
 
 // Upgrade the empty source registry before enrolling any production Forms or web traffic.
