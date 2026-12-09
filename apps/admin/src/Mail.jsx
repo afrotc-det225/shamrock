@@ -3,12 +3,12 @@ import { Empty, Heading, Table } from "./components";
 import { api, displayDate } from "./api";
 
 const statuses = {
-  queued: { label: "Queued", tone: "pending", group: "progress" },
-  sending: { label: "Sending", tone: "pending", group: "progress" },
-  sent: { label: "Accepted by mail service", tone: "good", group: "accepted" },
-  blocked: { label: "Blocked", tone: "bad", group: "attention" },
-  uncertain: { label: "Delivery uncertain", tone: "bad", group: "attention" },
-  suppressed: { label: "Suppressed", tone: "neutral", group: "suppressed" },
+  queued: { label: "Queued", tone: "pending" },
+  sending: { label: "Sending", tone: "pending" },
+  sent: { label: "Accepted by mail service", tone: "good" },
+  blocked: { label: "Blocked", tone: "bad" },
+  uncertain: { label: "Delivery uncertain", tone: "bad" },
+  suppressed: { label: "Suppressed", tone: "neutral" },
 };
 const reasons = {
   "missing-recipient": "A recipient address is missing or ambiguous.",
@@ -16,26 +16,43 @@ const reasons = {
   "routing-or-content-changed": "The recipients or notice details changed before sending.",
 };
 
+const defaults = { text: "", state: "", kind: "", from: "", through: "", sort: "newest" };
+
 export default function Mail() {
+  const [draft, setDraft] = useState(defaults);
+  const [active, setActive] = useState({ query: defaults, pages: [null] });
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
-  const [filter, setFilter] = useState("all");
+  const { query, pages } = active;
 
   useEffect(() => {
     const controller = new AbortController();
-    api("/mail", undefined, { signal: controller.signal }).then(data => {
+    api("/mail/search", { ...query, cursor: pages.at(-1) }, { signal: controller.signal }).then(data => {
       if (!controller.signal.aborted) setResult(data);
     }).catch(error => {
       if (controller.signal.aborted) return;
       setResult(null);
-      setError(error.status === 403 ? error.message : "Could not load outgoing mail. Try refreshing.");
+      setError(error.status === 400 || error.status === 403 ? error.message : "Could not load outgoing mail. Try refreshing.");
     }).finally(() => {
       if (!controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [refresh]);
+  }, [query, pages, refresh]);
+
+  function open(nextQuery, nextPages = [null]) {
+    setError("");
+    setLoading(true);
+    setResult(null);
+    setActive({ query: nextQuery, pages: nextPages });
+  }
+
+  function update(field, value, apply = false) {
+    const next = { ...draft, [field]: value };
+    setDraft(next);
+    if (apply) open(next);
+  }
 
   function reload() {
     setError("");
@@ -43,31 +60,66 @@ export default function Mail() {
     setRefresh(value => value + 1);
   }
 
-  const messages = result?.messages.filter(message =>
-    filter === "all" || statuses[message.state]?.group === filter) ?? [];
+  const messages = result?.messages ?? [];
+  const hasFilters = Object.keys(defaults).some(key => draft[key] !== defaults[key] || query[key] !== defaults[key]);
 
   return (
     <>
       <Heading title="Mail" />
-      <p>Recent SHAMROCK notices. Acceptance confirms handoff to the mail service.</p>
-      {result && !result.production && <p>Test environment. This page shows test notices.</p>}
       {result?.production && !result.deliveryEnabled && <p role="status">SHAMROCK mail delivery is paused.</p>}
-      <div className="toolbar mail-toolbar">
-        <label>
-          <span id="mail-status-label">Status</span>
-          <select aria-labelledby="mail-status-label" value={filter} onChange={event => setFilter(event.target.value)}>
-            <option value="all">All statuses</option>
-            <option value="progress">In progress</option>
-            <option value="attention">Needs attention</option>
-            <option value="accepted">Accepted</option>
-            {result && !result.production && <option value="suppressed">Suppressed</option>}
-          </select>
-        </label>
-        <button type="button" disabled={loading} onClick={reload}>Refresh</button>
-        {loading && <span role="status">Loading mail…</span>}
-      </div>
+      <form className="mail-controls" role="search" aria-label="Outgoing mail"
+        onSubmit={event => { event.preventDefault(); open(draft); }}>
+        <div className="mail-search">
+          <input type="search" aria-label="Search subject or recipient" placeholder="Search subject or recipient"
+            maxLength={200} value={draft.text} onChange={event => update("text", event.target.value)} />
+          <button type="submit" className="primary">Search</button>
+        </div>
+        <div className="mail-filters">
+          <div>
+            <label htmlFor="mail-status">Status</label>
+            <select id="mail-status" value={draft.state} onChange={event => update("state", event.target.value, true)}>
+              <option value="">All statuses</option>
+              <option value="attention">Needs attention</option>
+              {Object.entries(statuses).map(([value, status]) => (
+                <option key={value} value={value}>{status.label}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="mail-kind">Type</label>
+            <select id="mail-kind" value={draft.kind} onChange={event => update("kind", event.target.value, true)}>
+              <option value="">All notice types</option>
+              <option value="excusal-submitted">Excusal requests</option>
+              <option value="excusal-decision">Excusal decisions</option>
+              <option value="event-day">Event-day summaries</option>
+              <option value="weekly-review">Weekly closeouts</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="mail-from">Updated from</label>
+            <input id="mail-from" type="date" value={draft.from} max={draft.through || undefined} onChange={event => update("from", event.target.value, event.target.validity.valid)} />
+          </div>
+          <div>
+            <label htmlFor="mail-through">Updated through</label>
+            <input id="mail-through" type="date" value={draft.through} min={draft.from || undefined} onChange={event => update("through", event.target.value, event.target.validity.valid)} />
+          </div>
+          <div>
+            <label htmlFor="mail-sort">Sort by</label>
+            <select id="mail-sort" value={draft.sort} onChange={event => update("sort", event.target.value, true)}>
+              <option value="newest">Newest update first</option>
+              <option value="oldest">Oldest update first</option>
+              <option value="subject-asc">Subject A–Z</option>
+              <option value="subject-desc">Subject Z–A</option>
+            </select>
+          </div>
+          <div className="mail-actions">
+            <button type="button" disabled={loading} onClick={reload}>Refresh</button>
+            <button type="button" disabled={!hasFilters} onClick={() => { setDraft(defaults); open(defaults); }}>Reset</button>
+          </div>
+        </div>
+      </form>
+      {loading && <p role="status">Loading mail…</p>}
       {error && <p role="alert">{error}</p>}
-      {result?.more && <p>Showing the latest {result.messages.length} notices.</p>}
       {result && (messages.length ? (
         <Table className="mail-table" headers={["Subject", "Status", "Recipients", "Last updated"]}>
           {messages.map(message => {
@@ -82,7 +134,7 @@ export default function Mail() {
             return (
               <tr key={message.noticeId}>
                 <td>
-                  {message.subject}
+                  <span>{message.subject}</span>
                   <div className="mail-mobile-details">
                     <div className="mail-mobile-recipients">{recipients}</div>
                     <small>{updated}</small>
@@ -99,8 +151,17 @@ export default function Mail() {
           })}
         </Table>
       ) : (
-        <Empty>{result.messages.length ? "No recent notices match this status." : "No recent outgoing notices."}</Empty>
+        <Empty>No matching mail.</Empty>
       ))}
+      {(pages.length > 1 || result?.nextCursor) && (
+        <nav className="mail-pagination" aria-label="Mail pages">
+          <button type="button" disabled={loading || pages.length === 1}
+            onClick={() => open(query, pages.slice(0, -1))}>Previous</button>
+          <span aria-live="polite">Page {pages.length}</span>
+          <button type="button" disabled={loading || !result?.nextCursor}
+            onClick={() => open(query, [...pages, result.nextCursor])}>Next</button>
+        </nav>
+      )}
     </>
   );
 }

@@ -49,9 +49,10 @@ review does not assign U or describe an incomplete
 record as perfect attendance. Final absence adjudication is a separate authorized
 operation with its own evidence and audit history.
 
-The Wing admin **Mail** tab reads the latest 50 notices from the active
-generation. In production it shows operational notices, with subjects,
-recipients and statuses. Use **Needs attention** to find blocked or uncertain
+The Wing admin **Mail** tab searches the retained notices for the active
+generation by subject or To/CC address. It returns 25 matches per page. In
+production it shows operational notices with subjects, recipients and statuses.
+Date filters use the notice’s last update in Indianapolis local time. Use **Needs attention** to find blocked or uncertain
 notices. Check the private delivery ledger before any manual follow-up. The
 panel response omits message bodies and stays out of shared caches.
 

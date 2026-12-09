@@ -270,11 +270,11 @@ The separate management workbook has one active tab for each operational squadro
 
 ### Wing admin Mail
 
-Open **Mail** in the Wing administrator workspace to check recent outgoing
-SHAMROCK notices. The latest 50 show the subject, recipients, status, and time
-the status last changed. Select **Needs attention** for blocked or uncertain
-notices, and **Refresh** for current status. **Accepted by mail service** means
-the sender handed off the message. Inbox receipt is a separate check.
+Open **Mail** in the Wing administrator workspace. Search outgoing notices by
+subject or To/CC address. Filter by delivery status, notice type, or the dates
+when the status was last updated. Sort by update time or subject and use
+**Previous** and **Next** to browse matching notices. **Accepted by mail
+service** records handoff to the provider. Inbox receipt is a separate check.
 
 ### Flight leadership notifications
 
