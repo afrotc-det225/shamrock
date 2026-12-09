@@ -581,6 +581,59 @@ test('recent mail exposes bounded delivery metadata only to current Wing adminis
   assert.equal((await f.send(read(), path)).status, 403);
 });
 
+test('mail searches older recipients and subjects, combines filters, and pages through tied sort keys', async t => {
+  const f = await notificationFixture(t);
+  const path = '/v1/admin/notifications/recent';
+  assert.equal((await f.send(f.plan, noticePath)).status, 200);
+  await f.db.batch([
+    f.db.prepare("UPDATE notification_intents SET generation=2"),
+    f.db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<63)
+      INSERT INTO notification_intents (notice_id,notice_key,policy_version,kind,scope_id,local_date,environment,generation,mode,state,
+        blocked_reason,to_json,cc_json,subject,body,payload_hash,recipe_json,recipient_count,origin_command_id,created_at,updated_at)
+      SELECT 'fixture-'||i,'fixture-'||i,policy_version,
+        CASE WHEN i=63 THEN 'excusal-decision' ELSE 'event-day' END,scope_id,local_date,environment,1,mode,
+        CASE WHEN i=63 THEN 'sent' ELSE 'blocked' END,NULL,to_json,
+        CASE WHEN i=63 THEN '["Find.Me@example.invalid"]' ELSE '[]' END,
+        CASE WHEN i=63 THEN 'LLAB 100% approved' WHEN i%2=0 THEN 'ALPHA' ELSE 'alpha' END,
+        body,payload_hash,recipe_json,recipient_count,origin_command_id,created_at,
+        CASE WHEN i=63 THEN '2026-12-09T04:59:00.000Z' ELSE '2026-12-09T05:00:00.000Z' END
+      FROM n CROSS JOIN (SELECT * FROM notification_intents LIMIT 1)`),
+  ]);
+  const filters = {text:'',state:'',kind:'',from:'',through:'',sort:'newest',cursor:null};
+  const search = query => f.send(read({ query:{...filters,...query} }), path);
+  const latest = await f.send(read(), path);
+  assert.equal(latest.body.messages.length, 50);
+  const initial = await search();
+  assert.equal(initial.status, 200);
+  assert.equal(initial.body.messages.length, 25);
+  assert.ok(initial.body.messages.every(row => row.state === 'blocked'));
+
+  for (const text of ['FIND.ME@EXAMPLE.INVALID', '100% APPROVED']) {
+    const matched = await search({text,state:'sent',kind:'excusal-decision',from:'2026-12-08',through:'2026-12-08'});
+    assert.deepEqual(matched.body.messages.map(row => row.noticeId), ['fixture-63']);
+    assert.equal(matched.body.nextCursor, null);
+  }
+  assert.deepEqual((await search({state:'sent',from:'2026-12-09'})).body.messages, []);
+  assert.deepEqual((await search({text:'_',state:'sent'})).body.messages, []);
+  assert.equal((await search({from:'2026-02-30'})).status, 400);
+  assert.equal((await search({sort:'subject; SELECT 1'})).status, 400);
+
+  for (const sort of ['oldest', 'subject-asc', 'subject-desc']) {
+    let cursor = null;
+    const ids = [];
+    do {
+      const page = await search({ sort, cursor });
+      assert.equal(page.status, 200);
+      ids.push(...page.body.messages.map(row => row.noticeId));
+      cursor = page.body.nextCursor;
+      assert.ok(ids.length <= 63);
+    } while (cursor);
+    assert.equal(ids.length, 63);
+    assert.equal(new Set(ids).size, 63);
+    assert.equal(sort === 'subject-asc' ? ids.at(-1) : ids[0], 'fixture-63');
+  }
+});
+
 test('notification plan is atomic under backlog limits and revocation and uses fewer than 50 prepared queries',async t=>{
   const f=await notificationFixture(t);let prepared=0;
   const DB={prepare(sql){prepared++;return f.db.prepare(sql);},batch:statements=>f.db.batch(statements)};

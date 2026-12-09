@@ -305,12 +305,84 @@ export async function notificationStatus(env: NotificationEnv, input: unknown): 
   const enabled=!!productionBoundary(env) && !!await statement(env.DB,"SELECT 1 FROM notification_delivery_control WHERE singleton=1 AND mode='production' AND daily_recipient_budget>0").first();
   return { deliveryEnabled: enabled, states: result[1].results, attention: result[2].results.slice(0, 50), moreAttention: result[2].results.length > 50, attempts: result[3].results, pendingTasks: result[4].results.slice(0,50), moreTasks: result[4].results.length > 50 };
 }
-const recentMailLimit = 50;
+const mailSorts = {
+  newest: { column: 'updated_at', direction: 'DESC', after: '<' },
+  oldest: { column: 'updated_at', direction: 'ASC', after: '>' },
+  'subject-asc': { column: 'subject COLLATE NOCASE', direction: 'ASC', after: '>' },
+  'subject-desc': { column: 'subject COLLATE NOCASE', direction: 'DESC', after: '<' },
+} as const;
+const mailStates = ['queued', 'sending', 'sent', 'blocked', 'uncertain', 'suppressed'];
+const mailKinds = ['event-day', 'weekly-review', 'excusal-submitted', 'excusal-decision'];
+
+function mailDate(value: unknown, nextDay = false): string | null {
+  if (value === '') return null;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value))
+    return invalid('Choose a valid date.');
+  const utc = Date.parse(value + 'T00:00:00.000Z');
+  if (!Number.isFinite(utc) || new Date(utc).toISOString().slice(0, 10) !== value)
+    return invalid('Choose a valid date.');
+  const day = utc + (nextDay ? 86400000 : 0);
+  const date = new Date(day).toISOString().split('T')[0];
+  if (date === '+010000-01-01') return '9999-12-31T23:59:59.999Z';
+  // Indianapolis midnight is unambiguous. Check both offsets on transition dates.
+  const midnight = [4, 5].map(hours => new Date(day + hours * 3600000).toISOString())
+    .find(candidate => {
+      const local = noticeLocalClock(candidate);
+      return local.date === date && local.hour === 0;
+    });
+  return midnight ?? invalid('Choose a valid date.');
+}
+
+function parseMailSearch(value: unknown) {
+  const input = record(value, ['text', 'state', 'kind', 'from', 'through', 'sort', 'cursor']);
+  if (typeof input.text !== 'string' || input.text.length > 200 || input.text.includes('\0'))
+    return invalid('Enter a search of 200 characters or fewer.');
+  const { state, kind } = input;
+  if (typeof state !== 'string' || (state && state !== 'attention' && !mailStates.includes(state)) ||
+      typeof kind !== 'string' || (kind && !mailKinds.includes(kind)) ||
+      typeof input.sort !== 'string' || !Object.hasOwn(mailSorts, input.sort))
+    return invalid('Choose valid mail filters.');
+  if (typeof input.from === 'string' && typeof input.through === 'string' &&
+      input.from && input.through && input.from > input.through)
+    return invalid('The start date must be on or before the end date.');
+  const from = mailDate(input.from), until = mailDate(input.through, true);
+  const sort = mailSorts[input.sort as keyof typeof mailSorts];
+  let cursor = null;
+  if (input.cursor !== null) {
+    const row = record(input.cursor, ['value', 'noticeId']);
+    const sortValue = row.value;
+    if (typeof sortValue !== 'string' || sortValue.length > 2048 || sortValue.includes('\0'))
+      return invalid('Choose a valid mail page.');
+    cursor = { value: sort.column === 'updated_at' ? instant(sortValue) : sortValue, noticeId: adminIdentifier(row.noticeId) };
+  }
+  return { text: input.text.trim().toLowerCase(), state, kind, from, until, sort, cursor };
+}
 
 export async function recentMail(env: NotificationEnv, input: unknown) {
-  const r = record(input, ['environment', 'generation', 'principalId']);
+  const hasQuery = !!input && typeof input === 'object' && Object.hasOwn(input, 'query');
+  const r = record(input, hasQuery ? ['environment', 'generation', 'principalId', 'query'] : ['environment', 'generation', 'principalId']);
   if (r.environment !== env.ENVIRONMENT || r.generation !== Number(env.GENERATION)) return invalid();
   const principalId = adminIdentifier(r.principalId);
+  const search = hasQuery ? parseMailSearch(r.query) : null;
+  const limit = search ? 25 : 50;
+  const where = ['environment=?', 'generation=?', "(environment<>'production' OR mode='production')"];
+  const params: Value[] = [env.ENVIRONMENT, Number(env.GENERATION)];
+  if (search?.text) {
+    where.push(`(instr(lower(subject), ?) > 0
+      OR EXISTS (SELECT 1 FROM json_each(to_json) WHERE instr(lower(value), ?) > 0)
+      OR EXISTS (SELECT 1 FROM json_each(cc_json) WHERE instr(lower(value), ?) > 0))`);
+    params.push(search.text, search.text, search.text);
+  }
+  if (search?.state === 'attention') where.push("state IN ('blocked','uncertain')");
+  else if (search?.state) { where.push('state=?'); params.push(search.state); }
+  if (search?.kind) { where.push('kind=?'); params.push(search.kind); }
+  if (search?.from) { where.push('updated_at>=?'); params.push(search.from); }
+  if (search?.until) { where.push('updated_at<?'); params.push(search.until); }
+  const order = search ? `${search.sort.column} ${search.sort.direction}, notice_id ${search.sort.direction}` : 'rowid DESC';
+  if (search?.cursor) {
+    where.push(`(${search.sort.column}, notice_id) ${search.sort.after} (?, ?)`);
+    params.push(search.cursor.value, search.cursor.noticeId);
+  }
   const [access, mail] = await env.DB.batch<Record<string, unknown>>([
     statement(env.DB, `WITH actor AS (SELECT ? AS id)
       SELECT ${wingPanelAdministratorSql('(SELECT id FROM actor)')} AS allowed,
@@ -320,17 +392,24 @@ export async function recentMail(env: NotificationEnv, input: unknown) {
       principalId, env.ENVIRONMENT, Number(env.GENERATION)),
     statement(env.DB, `SELECT notice_id AS noticeId, subject, state, blocked_reason AS blockedReason,
       to_json AS recipients, cc_json AS copied, updated_at AS updatedAt
-      FROM notification_intents WHERE environment=? AND generation=?
-        AND (environment<>'production' OR mode='production')
-      ORDER BY rowid DESC LIMIT ?`, env.ENVIRONMENT, Number(env.GENERATION), recentMailLimit + 1),
+      FROM notification_intents WHERE ${where.join(' AND ')}
+      ORDER BY ${order} LIMIT ?`, ...params, limit + 1),
   ]);
   if (access.results[0]?.allowed !== 1 || access.results[0]?.current !== 1)
     throw new HttpError(403, 'NOT_AUTHORIZED', 'Mail is available to Wing administrators.');
+  const more = mail.results.length > limit;
+  const page = mail.results.slice(0, limit);
+  const last = page.at(-1);
+  const nextCursor = search && more && last ? {
+    value: search.sort.column === 'updated_at' ? last.updatedAt : last.subject,
+    noticeId: last.noticeId,
+  } : null;
   return {
-    more: mail.results.length > recentMailLimit,
+    more,
+    ...(search ? { nextCursor } : {}),
     production: env.ENVIRONMENT === 'production',
     deliveryEnabled: !!productionBoundary(env) && access.results[0].delivery === 1,
-    messages: mail.results.slice(0, recentMailLimit).map(({recipients, copied, ...message}) => ({
+    messages: page.map(({recipients, copied, ...message}) => ({
       ...message, to: JSON.parse(String(recipients)), cc: JSON.parse(String(copied)),
     })),
   };

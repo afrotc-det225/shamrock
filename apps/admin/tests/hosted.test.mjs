@@ -725,16 +725,24 @@ test("Mail uses the signed session identity and returns a private read-only resp
     const input = await request.json();
     if (new URL(request.url).pathname !== '/v1/admin/notifications/recent' || input.principalId !== 'operator')
       return Response.json({error:{code:'NOT_AUTHORIZED',message:'Unavailable'}},{status:403});
-    return Response.json({messages:[{subject:'Fictional outgoing notice',state:'sent'}],more:false});
+    if (input.query && input.query.text !== 'fictional@example.invalid') return Response.json({}, {status:400});
+    return Response.json({messages:[{subject:'Fictional outgoing notice',state:'sent'}],more:false,
+      ...(input.query ? {nextCursor:null} : {})});
   }};`;
-  const f = await fixture(t, script), token = random();
+  const f = await fixture(t, script), token = random(), csrf = random();
   await f.run("INSERT INTO identity_bindings VALUES('mail-sub','operator',1)");
-  await f.run("INSERT INTO sessions VALUES(?,?,?,?)", await sha(token), 'mail-sub', random(), Date.now()+60000);
+  await f.run("INSERT INTO sessions VALUES(?,?,?,?)", await sha(token), 'mail-sub', csrf, Date.now()+60000);
   const headers = {cookie:'__Host-shamrock-v2='+token,'x-principal-id':'other'};
   const response = await f.mf.dispatchFetch(origin+'/api/mail', {headers});
   assert.equal(response.status, 200);
   assert.match(response.headers.get('cache-control'), /no-store/);
   assert.deepEqual((await response.json()).messages, [{subject:'Fictional outgoing notice',state:'sent'}]);
+  const search = await f.mf.dispatchFetch(origin+'/api/mail/search', {
+    method:'POST', headers:{...headers,'content-type':'application/json','origin':origin,'x-shamrock-csrf':csrf},
+    body:JSON.stringify({text:'fictional@example.invalid'}),
+  });
+  assert.equal(search.status, 200);
+  assert.equal((await search.json()).nextCursor, null);
   assert.equal((await f.mf.dispatchFetch(origin+'/api/mail')).status, 401);
 });
 
