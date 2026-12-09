@@ -93,7 +93,10 @@ export function commandsFromManagedForm(input: { submission: VerifiedFormSubmiss
     const present = [...new Set(people.map(p => p.kind === 'person' ? p.personId : ''))];
     if (present.some(id => scopes.filter(s => s.coveredPersonIds.includes(id)).length !== 1)) fail('forms_answer', 'A selected cadet is outside the retained branch roster.');
     if (!scopes.length) fail('forms_answer', 'The retained branch has no reportable Flight roster.');
-    return scopes.map(scope => {
+    const reportedScopes = rule?.implicitProfile === 'secondary' && rule.completeness === 'partial'
+      ? scopes.filter(scope => present.some(id => scope.coveredPersonIds.includes(id))) : scopes;
+    if (!reportedScopes.length) fail('forms_answer', 'Select at least one present cadet for Secondary PT.');
+    return reportedScopes.map(scope => {
       const child = digest(signer, [native.key, e.eventId, scope.unitId]);
       return parseCommand({ ...envelope, commandId: `form.${child}`, source: { ...native.source, submissionId: `child.${digest(signer, [b.resourceKey, s.responseId, e.eventId, scope.unitId])}` }, operation: 'attendance.report', payload: {
         reportId: `report.${child}`, eventId: e.eventId, expectedEventVersion: e.expectedEventVersion, unitId: scope.unitId,
