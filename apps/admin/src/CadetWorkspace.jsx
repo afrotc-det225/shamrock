@@ -209,9 +209,11 @@ function ExcusalEventPicker({ id, groups, type, value, selected, onChange, selec
     </option>
   ));
   const currentValue = value ? `event:${value.eventId}` : "";
+  const prompt = group ? `Choose ${group.type === "llab" || group.type === "other" ? "an" : "a"} ${group.type === "other" ? "other" : group.label} event`
+    : groups.length ? "Select an event type" : "No events available";
 
   return (
-    <div className="excusal-event-select">
+    <div className="excusal-select">
       <select id={id} data-guide-target={guideTarget} required disabled={!groups.length} value={currentValue} ref={selectRef}
         onChange={event => {
           const choice = event.target.value;
@@ -220,7 +222,7 @@ function ExcusalEventPicker({ id, groups, type, value, selected, onChange, selec
             : { type: "", eventId: choice.slice(6) });
         }}>
         <option value={currentValue} disabled hidden>
-          {value?.label || (group ? `Select an event · ${group.label}` : groups.length ? "Select an event type" : "No events available")}
+          {value?.label || prompt}
         </option>
         {group ? (
           <>
@@ -235,7 +237,7 @@ function ExcusalEventPicker({ id, groups, type, value, selected, onChange, selec
           </>
         ) : typeOptions}
       </select>
-      <ChevronDown className="excusal-event-chevron" size={16} aria-hidden="true"/>
+      <ChevronDown className="excusal-select-chevron" size={16} aria-hidden="true"/>
     </div>
   );
 }
@@ -308,8 +310,8 @@ function ExcusalSubmission({ events, save, disabled }) {
                         <X size={18} aria-hidden="true"/>
                       </button>
                     )}
-                    {canAdd && index === rows.length - 1 && (
-                      <button type="button" className="add-excusal-event" aria-label="Add event"
+                    {canAdd && index === 0 && (
+                      <button type="button" aria-label="Add event"
                         title="Add event" onClick={addEvent}>
                         <Plus size={18} aria-hidden="true"/>
                       </button>
@@ -320,9 +322,12 @@ function ExcusalSubmission({ events, save, disabled }) {
             })}
           </div>
           <Field label="Requested code">
-            <select name="outcome" defaultValue="E">
-              {["P", "T", "E", "ES", "MED"].map(code => <option key={code}>{code}</option>)}
-            </select>
+            <div className="excusal-select">
+              <select aria-label="Requested code" name="outcome" defaultValue="E">
+                {["P", "T", "E", "ES", "MED"].map(code => <option key={code}>{code}</option>)}
+              </select>
+              <ChevronDown className="excusal-select-chevron" size={16} aria-hidden="true"/>
+            </div>
           </Field>
           <Field label="Reason">
             <textarea name="reason" required maxLength={500} />

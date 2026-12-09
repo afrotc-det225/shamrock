@@ -1479,17 +1479,16 @@ h1.page-title {position:absolute;width:1px;height:1px;margin:0;padding:0;overflo
   background:white;
 }
 .excusal-event-input:focus-within {border-color:#658cbf}
-.excusal-event-select {position:relative;flex:1;min-width:0}
-.excusal-event-select select {
+.excusal-select {position:relative;flex:1;min-width:0}
+.excusal-select select {
   appearance:none;
   display:block;
   min-height:44px;
-  border:0;
-  background:transparent;
   padding:9px 2.3rem 9px .85rem;
   text-overflow:ellipsis;
 }
-.excusal-event-chevron {
+.excusal-event-input select {border:0;background:transparent}
+.excusal-select-chevron {
   position:absolute;
   top:50%;
   right:.75rem;
@@ -1510,7 +1509,6 @@ h1.page-title {position:absolute;width:1px;height:1px;margin:0;padding:0;overflo
 .cadet-form .excusal-event-input :focus-visible {outline-offset:-3px}
 .cadet-form .excusal-event-input > button:first-of-type {border-left:1px solid var(--border);border-radius:0}
 .cadet-form .excusal-event-input > button svg {width:30px;height:30px;padding:6px;border-radius:6px}
-.cadet-form .excusal-event-input > .add-excusal-event svg {background:#edf4f8;color:var(--navy)}
 .cadet-form .excusal-event-input > button:enabled:is(:hover,:focus-visible) svg {background:#e3ebf2}
 .cadet-form .excusal-event-input > button:enabled:active svg {background:#d4e1ec}
 
