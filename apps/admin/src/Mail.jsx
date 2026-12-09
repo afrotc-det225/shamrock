@@ -1,5 +1,9 @@
-import React, { useEffect, useState } from "react";
-import { Empty, Heading, Table } from "./components";
+import React, { useCallback, useEffect, useState } from "react";
+import { CalendarDays, RefreshCw } from "lucide-react";
+import { Empty, Field, Heading, SearchBox, Select, Table } from "./components";
+import { ToolbarFilters } from "./ToolbarFilters";
+import { ToolbarPopover } from "./ToolbarPopover";
+import { useMediaQuery } from "./use-phone";
 import { SkeletonStatus } from "./LoadingSkeleton";
 import { api, displayDate } from "./api";
 
@@ -18,6 +22,24 @@ const reasons = {
 };
 
 const defaults = { text: "", state: "", kind: "", from: "", through: "", sort: "newest" };
+
+const statusOptions = [{ value: "", label: "All statuses" }, { value: "attention", label: "Needs attention" },
+  ...Object.entries(statuses).map(([value, status]) => ({
+    value, label: value === "sent" ? "Accepted" : value === "uncertain" ? "Uncertain" : status.label,
+  }))];
+const kindOptions = [
+  { value: "", label: "All types" },
+  { value: "excusal-submitted", label: "Excusal requests" },
+  { value: "excusal-decision", label: "Excusal decisions" },
+  { value: "event-day", label: "Event-day summaries" },
+  { value: "weekly-review", label: "Weekly closeouts" },
+];
+const sortOptions = [
+  { value: "newest", label: "Newest first" },
+  { value: "oldest", label: "Oldest first" },
+  { value: "subject-asc", label: "Subject A–Z" },
+  { value: "subject-desc", label: "Subject Z–A" },
+];
 
 const headers = ["Subject", "Status", "Recipients", "Last updated"];
 
@@ -46,6 +68,7 @@ export default function Mail() {
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
   const { query, pages } = active;
+  const compact = useMediaQuery("(max-width: 1100px)");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -61,11 +84,17 @@ export default function Mail() {
     return () => controller.abort();
   }, [query, pages, refresh]);
 
-  function open(nextQuery, nextPages = [null]) {
+  const open = useCallback((nextQuery, nextPages = [null]) => {
     setError("");
     setLoading(true);
     setActive({ query: nextQuery, pages: nextPages });
-  }
+  }, []);
+
+  useEffect(() => {
+    if (draft.text === query.text) return;
+    const timer = setTimeout(() => open(draft), 400);
+    return () => clearTimeout(timer);
+  }, [draft, query.text, open]);
 
   function update(field, value, apply = false) {
     const next = { ...draft, [field]: value };
@@ -81,62 +110,45 @@ export default function Mail() {
 
   const messages = result?.messages ?? [];
   const hasFilters = Object.keys(defaults).some(key => draft[key] !== defaults[key] || query[key] !== defaults[key]);
+  const narrowing = draft.state || draft.kind || draft.from || draft.through || draft.sort !== defaults.sort;
+  const dates = (
+    <>
+      <Field label="Updated from" type="date" value={draft.from} max={draft.through || undefined}
+        onChange={event => update("from", event.target.value, event.target.validity.valid)} />
+      <Field label="Updated through" type="date" value={draft.through} min={draft.from || undefined}
+        onChange={event => update("through", event.target.value, event.target.validity.valid)} />
+    </>
+  );
+  const reset = <button type="button" className="mail-filter-reset" disabled={!hasFilters}
+    onClick={() => { setDraft(defaults); open(defaults); }}>Reset</button>;
 
   return (
     <>
-      <Heading title="Mail" />
+      <section className="page-controls">
+        <Heading title="Mail" />
+        <form className="toolbar mail-toolbar" role="search" aria-label="Outgoing mail"
+          onSubmit={event => { event.preventDefault(); open(draft); }}>
+          <SearchBox placeholder="Find mail" type="search" maxLength={200} value={draft.text}
+            onChange={value => update("text", value)} />
+          <ToolbarFilters compact={compact} active={Boolean(narrowing)}>
+            <Select label="Status" options={statusOptions} value={draft.state} onChange={value => update("state", value, true)} />
+            <Select label="Type" options={kindOptions} value={draft.kind} onChange={value => update("kind", value, true)} />
+            <Select label="Sort by" options={sortOptions} value={draft.sort} onChange={value => update("sort", value, true)} />
+            {compact && <>{dates}{reset}</>}
+          </ToolbarFilters>
+          {!compact && <ToolbarPopover label="Dates" icon={CalendarDays} active={Boolean(draft.from || draft.through)}>
+            <div className="filter-fields">{dates}</div>
+          </ToolbarPopover>}
+          <div className="toolbar-actions">
+            <button type="button" aria-label="Refresh" title="Refresh" disabled={loading} onClick={reload}>
+              <RefreshCw size={16} aria-hidden="true" />
+              <span>Refresh</span>
+            </button>
+            {!compact && reset}
+          </div>
+        </form>
+      </section>
       {result?.production && !result.deliveryEnabled && <p role="status">SHAMROCK mail delivery is paused.</p>}
-      <form className="mail-controls" role="search" aria-label="Outgoing mail"
-        onSubmit={event => { event.preventDefault(); open(draft); }}>
-        <div className="mail-search">
-          <input type="search" aria-label="Search subject or recipient" placeholder="Search subject or recipient"
-            maxLength={200} value={draft.text} onChange={event => update("text", event.target.value)} />
-          <button type="submit" className="primary">Search</button>
-        </div>
-        <div className="mail-filters">
-          <div>
-            <label htmlFor="mail-status">Status</label>
-            <select id="mail-status" value={draft.state} onChange={event => update("state", event.target.value, true)}>
-              <option value="">All statuses</option>
-              <option value="attention">Needs attention</option>
-              {Object.entries(statuses).map(([value, status]) => (
-                <option key={value} value={value}>{status.label}</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="mail-kind">Type</label>
-            <select id="mail-kind" value={draft.kind} onChange={event => update("kind", event.target.value, true)}>
-              <option value="">All notice types</option>
-              <option value="excusal-submitted">Excusal requests</option>
-              <option value="excusal-decision">Excusal decisions</option>
-              <option value="event-day">Event-day summaries</option>
-              <option value="weekly-review">Weekly closeouts</option>
-            </select>
-          </div>
-          <div>
-            <label htmlFor="mail-from">Updated from</label>
-            <input id="mail-from" type="date" value={draft.from} max={draft.through || undefined} onChange={event => update("from", event.target.value, event.target.validity.valid)} />
-          </div>
-          <div>
-            <label htmlFor="mail-through">Updated through</label>
-            <input id="mail-through" type="date" value={draft.through} min={draft.from || undefined} onChange={event => update("through", event.target.value, event.target.validity.valid)} />
-          </div>
-          <div>
-            <label htmlFor="mail-sort">Sort by</label>
-            <select id="mail-sort" value={draft.sort} onChange={event => update("sort", event.target.value, true)}>
-              <option value="newest">Newest update first</option>
-              <option value="oldest">Oldest update first</option>
-              <option value="subject-asc">Subject A–Z</option>
-              <option value="subject-desc">Subject Z–A</option>
-            </select>
-          </div>
-          <div className="mail-actions">
-            <button type="button" disabled={loading} onClick={reload}>Refresh</button>
-            <button type="button" disabled={!hasFilters} onClick={() => { setDraft(defaults); open(defaults); }}>Reset</button>
-          </div>
-        </div>
-      </form>
       {error && <p role="alert">{error}</p>}
       {loading ? (
         <SkeletonStatus label="Loading mail">

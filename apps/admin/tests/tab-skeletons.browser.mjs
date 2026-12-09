@@ -101,7 +101,7 @@ try {
   await tab(desktop,"Mail");
   const mailLoading = desktop.getByRole("status",{name:"Loading mail",exact:true});
   const mailRow = desktop.locator(".mail-loading-row").first();
-  const search = desktop.getByRole("searchbox",{name:"Search subject or recipient"});
+  const search = desktop.getByRole("searchbox",{name:"Find mail"});
   await mailLoading.waitFor();
   await mailRow.waitFor();
   assert.equal(await mailRow.locator("td:visible").count(), 4);

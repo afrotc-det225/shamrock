@@ -1953,19 +1953,11 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 
 .account-dialog h3 {overflow-wrap:anywhere;}
 
-.mail-controls { display: grid; gap: .85rem; margin-bottom: 1rem; }
-.mail-search { display: flex; gap: .5rem; }
-.mail-search input { width: 100%; min-width: 0; max-width: 30rem; }
-.mail-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; }
-.mail-filters > div { display: grid; gap: .25rem; min-width: 0; }
-.mail-filters label { font-size: .8rem; font-weight: 600; }
-.mail-filters select, .mail-filters input { width: auto; max-width: 100%; min-width: 0; }
-.mail-filters .mail-actions { display: flex; gap: .5rem; }
+.page-controls .mail-toolbar { flex-wrap: nowrap; }
+.page-controls .mail-toolbar > .search { flex: 1 1 0; }
+.mail-toolbar .toolbar-actions { flex: none; }
+.mail-toolbar .mail-filter-reset { align-self: end; }
 .mail-pagination { display: flex; align-items: center; justify-content: flex-end; gap: .6rem; margin-top: 1rem; }
-@media (max-width: 640px) {
-  .mail-filters { display: grid; grid-template-columns: repeat(2,minmax(0, 1fr)); }
-  .mail-filters .mail-actions { justify-content: flex-end; }
-}
 .mail-table table { table-layout: fixed; }
 .mail-table th:nth-child(2) { width: 20%; }
 .mail-table th:nth-child(3) { width: 25%; }
