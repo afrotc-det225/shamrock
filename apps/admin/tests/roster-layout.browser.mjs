@@ -28,6 +28,7 @@ try {
   }));
   const leadership = people.map(p => ({...snapshot.leadership[0], ...p, contactId:"contact-"+p.personId}));
   for(let i=0;i<9;i++) leadership.push({contactId:"staff-"+i,role:"Instructor "+i,lastName:"Example",reportsTo:"Commander",active:true});
+  leadership.push({contactId:"training",role:"Training Coordinator",lastName:"Sample",reportsTo:"Operations Officer",active:true});
   await page.route("**/api/state*", route => route.fulfill({json:{
     snapshot:{...snapshot, people:people.map((p,i)=>({...p,flightId:i%2 ? "blue-flight" : "gold-flight"})), leadership,
       flights:[{flightId:"blue-flight",label:"Alpha",squadronId:"blue"},{flightId:"gold-flight",label:"Delta",squadronId:"gold"}],
@@ -109,7 +110,7 @@ try {
       }
       async function assertConnectedRails(){
         const chart=region.locator(".org-canvas");
-        const png=(await chart.screenshot()).toString("base64");
+        const png=(await chart.screenshot({style:".mobile-bar {visibility:hidden}"})).toString("base64");
         const failures=await chart.evaluate(async(el,image)=>{
           const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(image),c=>c.charCodeAt(0))],{type:"image/png"}));
           const canvas=document.createElement("canvas");
@@ -123,6 +124,44 @@ try {
             return data[i]===82 && data[i+1]===111 && data[i+2]===136;
           };
           const missing=[];
+          if(getComputedStyle(el).getPropertyValue("--stack-indent")) {
+            const x=node=>node.getBoundingClientRect().left-origin.left;
+            const y=node=>node.getBoundingClientRect().top-origin.top;
+            const bottom=node=>node.getBoundingClientRect().bottom-origin.top;
+            const line=(start,end,axis,horizontal)=>[-1,0,1].some(offset=>{
+              for(let step=Math.ceil(start);step<Math.floor(end);step++) {
+                const fixed=Math.round(axis)+offset;
+                if(!isLine(horizontal ? step : fixed,horizontal ? fixed : step))return false;
+              }
+              return true;
+            });
+            for(const list of el.querySelectorAll(".org-fork,.org-rail")) {
+              const items=[...list.children].filter(item=>item.getBoundingClientRect().height).sort((a,b)=>y(a)-y(b));
+              if(!items.length)continue;
+              const spine=x(items[0]);
+              const elbows=items.map(item=>y(item)+parseFloat(getComputedStyle(item,"::after").top));
+              const continuesToWing=list.matches(".cadre-main > .cadre-reports > .org-rail");
+              const top=list.matches(".sibling-rail") ?
+                y(list.parentElement)+parseFloat(getComputedStyle(list.parentElement,"::after").top) : y(list);
+              if(!line(top,elbows.at(-1),spine,false))missing.push({
+                issue:"broken spine",list:list.className,first:items[0].innerText.split("\n")[0],
+              });
+              for(const [index,item] of items.entries()) {
+                const card=item.querySelector(":scope > .org-post > .command-office, :scope > .sibling-rail, :scope > .command-office");
+                if(!card || !line(spine,x(card),elbows[index],true))missing.push("missing elbow for "+(item.dataset.branch || card?.textContent.trim()));
+              }
+              if(!continuesToWing && elbows.at(-1)+5<bottom(items.at(-1)) &&
+                [-1,0,1].some(offset=>isLine(Math.round(spine)+offset,Math.round(elbows.at(-1)+4))))
+                missing.push("spine extends past the last report in "+list.className);
+            }
+            const ops=el.querySelector(".cadre-main > .cadre-reports");
+            const wing=el.querySelector('.org-root > [data-office="wing"]');
+            if(ops && wing) {
+              const stem=x(ops)+parseFloat(getComputedStyle(ops,"::before").left);
+              if(!line(y(ops),y(wing),stem,false))missing.push("Operations Officer line stops before the Wing");
+            }
+            return missing;
+          }
           for(const fork of el.querySelectorAll(".org-fork[data-tier]")){
             const box=fork.getBoundingClientRect();
             if(!box.width || getComputedStyle(fork).display==="block")continue;
@@ -149,31 +188,40 @@ try {
           }
           return missing;
         },png);
-        assert.deepEqual(failures,[],"Every parent stem and its reporting rail are continuous");
+        assert.deepEqual(failures,[], "Every parent stem and its reporting rail are continuous at "+page.viewportSize().width+"px");
       }
-      for(const width of [320,390,1024,1280,1440,1920]){
+      for(const width of [320,390,640,768,1024,1280,1440,1920]){
+        const stacked=width<=768;
         await page.setViewportSize({width,height:850});
         await assertChartFits();
         if(width===1920) await assertReportSpace();
-        if(width>=1280) await assertConnectedRails();
+        await assertConnectedRails();
         const before=width>=1280 ? await wingLayout() : null;
         await region.getByRole("button",{name:"Focus on Operations Officer",exact:true}).click();
         if(before) assert.deepEqual(await wingLayout(),before,"The cadre chain leaves the Wing its full width");
+        if(stacked) await assertConnectedRails();
         await region.getByRole("button",{name:"Focus on Wing Commander",exact:true}).click();
         if(before) assert.deepEqual(await wingLayout(),before,"Wing branches keep their layout when focused at "+width);
         await assertChartFits();
-        if(width<=390) assert.equal(await region.getByRole("button",{name:"Focus on Alpha Flight",exact:true}).count(),0);
+        if(stacked) {
+          assert.equal(await region.getByRole("button",{name:"Focus on Alpha Flight",exact:true}).count(),0);
+          const toolbar=await region.locator(".org-heading").boundingBox();
+          assert(toolbar.height<105,"Search, view mode and branch controls fit in two compact rows");
+          await assertConnectedRails();
+        }
         const title=region.getByRole("button",{name:"Focus on Mission Support Squadron",exact:true});
         assert.equal(await title.locator("svg").count(),0);
         await title.focus();
         await page.keyboard.press("Enter");
         await region.getByText("ExtendedOperationalCoordinationAssignment",{exact:true}).waitFor();
         await assertChartFits();
+        if(stacked) await assertConnectedRails();
         await page.getByLabel("Organization branch").selectOption("");
       }
       for (const width of [320,390,1024,1440]) {
         await page.setViewportSize({width,height:850});
         await page.getByLabel("Find a person or office").fill("Sample Cadet 0");
+        if(width<=390) await assertConnectedRails();
         const person=page.getByRole("button",{name:"Contact details for Sample Cadet 0",exact:true}).first();
         await person.click();
         const contact=page.getByRole("dialog",{name:"Sample Cadet 0"});
