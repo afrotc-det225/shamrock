@@ -52,6 +52,20 @@ test("cadre supervisors can be populated after their staff, and vacancies retain
   assert.equal(circular.root.children.length,3);
 });
 
+test("proposed staff symbols follow the current duty title and remain separate from recorded codes",()=>{
+  const titles=["Recruiting & Education Officer","Officer Accessions Instructor; AS300 Instructor",
+    "NCOIC, Admin Management","Staff Assistant, Aerospace Studies","Instructor"];
+  const roster={people:[],flights:[],squadrons:[],
+    leadership:titles.map((role,i)=>({role,contactId:"staff-"+i,reportsTo:"Commander"}))};
+  const {root}=buildWingOrganization(roster);
+  const jobs=wingJobs(root);
+  const codes=titles.map(title=>jobs.find(job=>job.title===title));
+  assert.deepEqual(codes.map(job=>job.proposedCode),
+    ["AFROTC NER Det 225/REO","AFROTC NER Det 225/OAI","AFROTC NER Det 225/AM","AFROTC NER Det 225/SA",""]);
+  assert(codes.every(job=>job.code===""));
+  assert.deepEqual(filterWingOrganization(root,"225/oai").children.map(node=>node.title),[titles[1]]);
+});
+
 test("linked cadets use Directory contact details even when an old appointment disagrees",()=>{
   const cadet={personId:"one",firstName:"Current",lastName:"Cadet",rank:"C/Capt",role:"",email:"directory@example.invalid",phone:"",flightId:"alpha"};
   const appointment={personId:"one",contactId:"linked",version:4,firstName:"Former",lastName:"Name",rank:"C/Maj",role:"Wing Commander",email:"old@example.invalid",cellPhone:"old cell",officePhone:"office extension",reportsTo:"Operations"};

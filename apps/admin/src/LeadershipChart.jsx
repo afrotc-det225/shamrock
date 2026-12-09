@@ -8,6 +8,10 @@ import OrganizationEditor from "./OrganizationEditor";
 
 const SelectContact=createContext(null);
 
+function officeSymbol({code,proposedCode}) {
+  return code || (proposedCode ? proposedCode+" (proposed)" : "");
+}
+
 function Occupants({people,position}) {
   const select=useContext(SelectContact);
   return people.map(p=><button type="button" className="command-occupant" key={p.personId || p.contactId}
@@ -17,10 +21,10 @@ function Occupants({people,position}) {
 }
 
 function Office({node,onFocus,focused=false}) {
-  const deputy=node.deputy;
+  const deputy=node.deputy, symbol=officeSymbol(node);
   return <div className="command-office" data-tone={node.tone} data-office={node.id}>
     <div className="command-primary">
-      {node.code && <small className="office-symbol">{node.code}</small>}
+      {symbol && <small className="office-symbol">{symbol}</small>}
       {onFocus ? <button className="office-focus" onClick={onFocus} aria-label={"Focus on "+node.title}>
         {node.title}
       </button> : <strong>{node.title}</strong>}
@@ -199,7 +203,7 @@ export default function LeadershipChart({roster,query="",onEdit,hosted}) {
   const contact=records.get(selection?.key);
   const contactJobs=contact ? jobs.filter(job=>job.people.includes(contact)) : [];
   const selectedJob=contactJobs.find(job=>job.id===selection.pos);
-  const symbols=[...new Set((selectedJob ? [selectedJob] : contactJobs).map(job=>job.code).filter(Boolean))];
+  const symbols=[...new Set((selectedJob ? [selectedJob] : contactJobs).map(officeSymbol).filter(Boolean))];
   const selectContact=(key,pos)=>setSelection(key ? {key,pos} : null);
   const branchPicker=useRef(null);
   function focusBranch(id) {
@@ -232,8 +236,8 @@ export default function LeadershipChart({roster,query="",onEdit,hosted}) {
     </header>
     {settingsError && <p role="status">Saved organization details are unavailable. <button onClick={()=>retry(n=>n+1)}>Retry</button></p>}
     {view==="jobs" ? <Table headers={["Duty title","Office symbol","Assigned to"]}>
-      {jobs.filter(job=>[job.title,job.code,...job.people.map(name)].some(value=>value.toLowerCase().includes(needle)))
-        .map(job=><tr key={job.id}><td>{job.title}</td><td>{job.code || "—"}</td>
+      {jobs.filter(job=>[job.title,officeSymbol(job),...job.people.map(name)].some(value=>value.toLowerCase().includes(needle)))
+        .map(job=><tr key={job.id}><td>{job.title}</td><td>{officeSymbol(job) || "—"}</td>
           <td>{job.people.length ? <Occupants people={job.people} position={job.id}/> : "Vacant"}</td></tr>)}
     </Table> : tree ? <div key={JSON.stringify([selected?.id,!!needle])} className="org-canvas" data-full={!selected && !needle}
       data-focus={selected && !needle ? (focusOps ? "operations-officer" : selected.id==="wing" ? "wing" : "branch") : undefined} aria-label={selected?.title || "Wing chain of command"}>
