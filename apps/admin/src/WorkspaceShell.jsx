@@ -1,10 +1,11 @@
 import React, {useContext, useEffect, useLayoutEffect, useRef, useState} from "react";
-import {BookOpen, Menu, Shield, UserRound, X} from "lucide-react";
+import {BookOpen, LogOut, Menu, Shield, UserRound, X} from "lucide-react";
 import Brand from "./Brand";
 import {usePhone} from "./use-phone";
 import {EditorSuspended} from "./components";
 
 import {api} from "./api";
+import {retryWorkspaceRequest} from "./workspace-retry";
 import {leadershipPages, navigationGroups, pageLabel, personalHome, personalPages} from "./site-navigation";
 import GettingStarted from "./GettingStarted";
 import {pageHref,writePageUrl} from "./page-url";
@@ -17,7 +18,7 @@ export function PageLink({workspace, title, navigate, children, className="", ..
   }}>{children}</a>;
 }
 
-export default function WorkspaceShell({ workspace="leadership", pages, page, fullWing, tabTitle=pageLabel(page), navigate, account, children, drawer, session, preview, guides }) {
+export default function WorkspaceShell({ workspace="leadership", pages, page, fullWing, tabTitle=pageLabel(page), navigate, account, accountActions, children, drawer, session, preview, guides, onExitView, exitingView, onSignOut }) {
   useLayoutEffect(() => {
     document.title = tabTitle ? tabTitle + " | SHAMROCK" : "SHAMROCK";
     return () => { document.title = "SHAMROCK"; };
@@ -48,22 +49,39 @@ export default function WorkspaceShell({ workspace="leadership", pages, page, fu
   const dual = session && !session.schoolLogin && (preview ? preview.status === "ready" && session.hosted : (session.cadetWorkspace || workspace === "cadet" && session.hosted));
   const key = dual ? include + "/" + (preview?.entryAuditId || "self") : null;
   const [navigation, setNavigation] = useState(null);
-  const [menuAttempt, setMenuAttempt] = useState(0);
   useEffect(() => {
     if (!key) return;
     const controller = new AbortController();
-    const load = () => api("/navigation?include="+include, undefined, {signal:controller.signal})
-      .then(value => { if (!controller.signal.aborted) setNavigation({key,value}); })
-      .catch(() => { if (!controller.signal.aborted) setNavigation({key,failed:true}); });
+    let loading = false, failed = false;
+    const load = async () => {
+      if (loading) return;
+      loading = true;
+      try {
+        const value = await retryWorkspaceRequest(
+          () => api("/navigation?include="+include, undefined, {signal:controller.signal}), controller.signal);
+        failed = false;
+        if (!controller.signal.aborted) setNavigation({key,value});
+      } catch {
+        failed = true;
+      } finally {
+        loading = false;
+      }
+    };
+    const retryOnFocus = () => { if (failed) load(); };
     load();
     window.addEventListener("online",load);
-    return () => { controller.abort(); window.removeEventListener("online",load); };
-  }, [key,include,menuAttempt]);
+    window.addEventListener("focus",retryOnFocus);
+    return () => {
+      controller.abort();
+      window.removeEventListener("online",load);
+      window.removeEventListener("focus",retryOnFocus);
+    };
+  }, [key,include]);
   const other = key && navigation?.key === key ? navigation.value : null;
   const showWingSwitch = workspace === "cadet" && (other ? other.leadership?.full : !preview && session?.schoolWingAccess);
   const personal = workspace === "cadet" ? pages : fullWing !== false ? [] : other?.personal?.registration
-    ? [["My profile",UserRound]] : personalPages(other?.personal);
-  const leadership = workspace === "leadership" ? pages : other?.leadership && !showWingSwitch ? leadershipPages(false,preview).filter(([title])=>title!=="Signature Block") : [];
+    ? [["My profile",UserRound]] : personalPages(other?.personal).filter(([title])=>title!=="Signature Block");
+  const leadership = workspace === "leadership" ? pages : other?.leadership && !showWingSwitch ? leadershipPages(false,preview) : [];
   const openPage = (source,title) => {
     writePageUrl(source,title);
     window.dispatchEvent(new PopStateEvent("popstate"));
@@ -106,10 +124,16 @@ export default function WorkspaceShell({ workspace="leadership", pages, page, fu
       )}
     </nav>
     <div className="sidebar-bottom">
-      {key && navigation?.key === key && navigation.failed && <button type="button" data-keep-menu-open onClick={()=>setMenuAttempt(n=>n+1)}>Retry loading menu</button>}
-      {guides && !suspended && <button className="getting-started-link" ref={guideTrigger} data-guide-target="guides" type="button"
+      {guides && !suspended && <button className="workspace-page-link" ref={guideTrigger} data-guide-target="guides" type="button"
         onClick={() => setGuideOpenFor(guides.account)}><BookOpen size={18} aria-hidden="true"/>Getting started</button>}
       {wingSwitch || personalSwitch}
+      {preview && <button type="button" className="workspace-page-link" disabled={exitingView} onClick={onExitView}>
+        <UserRound size={18} aria-hidden="true"/>Exit view
+      </button>}
+      {accountActions}
+      {onSignOut && <button type="button" className="workspace-page-link" onClick={onSignOut}>
+        <LogOut size={18} aria-hidden="true"/>Sign out
+      </button>}
       {account}
     </div>
   </>;

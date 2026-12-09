@@ -9,7 +9,8 @@ import {pageFromUrl, workspaceFromUrl, writePageUrl} from "./page-url";
 import { ProfileField } from "./ProfileField";
 import { DirectoryPhoto } from "./DirectoryPhoto";
 import WorkspaceShell from "./WorkspaceShell";
-import { ViewAsAccount } from "./ViewAs";
+import { changeView, previewEnded, previewUnavailable, viewAsStatus } from "./ViewAs";
+import { retryWorkspaceRequest } from "./workspace-retry";
 import {schoolForEmail} from "../../../packages/domain/src/school-account";
 import {pageLabel, personalHome, personalPages} from "./site-navigation";
 import {cadetTours} from "./onboarding";
@@ -529,12 +530,14 @@ function Flight({ state, save, disabled }) {
     </>
   );
 }
-export default function CadetWorkspace({ session }) {
+export default function CadetWorkspace({ session, requireSignIn }) {
   const [state, setState] = useState(null),
     [tab, setTab] = useState(() => pageFromUrl("cadet") || personalHome),
     [error, setError] = useState(""),
     [notice, setNotice] = useWorkspaceNotice(),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [exiting, setExiting] = useState(false);
+  const leaving = useRef(false);
   const pending = useRef(null),
     active = useRef(false),
     preview = !!session.viewAs;
@@ -542,31 +545,56 @@ export default function CadetWorkspace({ session }) {
   const currentSection=useRef(section);
   currentSection.current=section;
   const [readError,setReadError] = useState(null);
+  const [readAttempt,setReadAttempt] = useState(0);
+  const exitView = async () => {
+    if (leaving.current || active.current) return;
+    leaving.current = true;
+    setExiting(true);
+    setError("");
+    try {
+      await changeView(null, session.viewAs.entryAuditId);
+      location.replace("/overview");
+    } catch (e) {
+      if (e.code === "SIGN_IN_REQUIRED") requireSignIn();
+      else setError("SHAMROCK couldn’t return to your account. Please try Exit view again.");
+      leaving.current = false;
+      setExiting(false);
+    }
+  };
   const load = async (signal) => {
     const path="/cadet"+(section?"?section="+section:"");
-    let s;
-    try { s=await api(path,undefined,{signal}); }
-    catch(e) {
-      if (!preview || e.code!=="VIEW_AS_CHANGED" || signal?.aborted) throw e;
-      s=await api(path,undefined,{signal});
-    }
-    if(currentSection.current===section){setState(s);setReadError(null);}
+    const read = () => api(path,undefined,{signal});
+    const s = await (preview ? retryWorkspaceRequest(read, signal) : read());
+    if(!signal?.aborted && currentSection.current===section){setState(s);setReadError(null);}
     return s;
   };
   useEffect(() => {
+    if (preview && session.viewAs.status !== "ready") return;
     const controller=new AbortController();
-    setReadError(null);
-    load(controller.signal).catch(e=>{
-      if(!controller.signal.aborted && currentSection.current===section){
+    let loading = false;
+    const read = async () => {
+      if (loading) return;
+      loading = true;
+      setReadError(null);
+      try {
+        await load(controller.signal);
+      } catch (e) {
+        if(controller.signal.aborted || currentSection.current!==section || e.code==="WORKSPACE_SWITCHED") return;
         setState(null);
+        if (preview && e.code === "SIGN_IN_REQUIRED") { requireSignIn(); return; }
         setReadError(e);
+        if (preview && previewEnded(e)) await exitView();
+      } finally {
+        loading = false;
       }
-    });
-    return ()=>controller.abort();
-  }, [section]);
+    };
+    read();
+    if (preview) window.addEventListener("online",read);
+    return () => { controller.abort(); window.removeEventListener("online",read); };
+  }, [section, session.viewAs?.status, readAttempt]);
   useEffect(() => { setNotice(""); }, [tab]);
   async function save(kind, fields, done, savedId) {
-    if (active.current || !state?.writable || (preview && state?.readOnly !== false)) return;
+    if (active.current || leaving.current || !state?.writable || (preview && state?.readOnly !== false)) return;
     active.current = true;
     setBusy(true);
     setError("");
@@ -646,34 +674,30 @@ export default function CadetWorkspace({ session }) {
   };
   const tours = preview ? [] : cadetTours(state);
   return (
-    <WorkspaceShell session={session} preview={session.viewAs} workspace="cadet" pages={pages}
+    <WorkspaceShell session={session} preview={session.viewAs} onExitView={exitView} exitingView={busy || exiting} onSignOut={!preview ? () => logout().catch(e => setError(e.message)) : undefined} workspace="cadet" pages={pages}
       guides={tours.length ? {account:"cadet."+state.profile.personId, tours} : null} page={state?.registration ? "Create profile" : page} navigate={navigate} account={<>
       {state && !state.writable && <small role="status" className="submission-status">Submissions are paused.</small>}
-      {preview && <ViewAsAccount busy={busy} onExit={async () => {
-        try {
-          await api("/view-as", { personId: null });
-          location.replace("/overview");
-        } catch (e) { setError(e.message); }
-      }} />}
       <p>
         {name && <strong className="account-name">{name}</strong>}
         {role}
-        {!preview && <button className="sign-out" onClick={() => logout().catch((e) => setError(e.message))}>Sign out</button>}
       </p>
     </>}>
 
       {state?.registration && !preview && <p className="existing-profile">Already have a SHAMROCK profile? Verify your original school email. <button type="button" onClick={()=>window.dispatchEvent(new Event("shamrock-find-account"))}>Use my existing profile</button></p>}
       {page !== "Excusals" && page !== "Overview" && page !== "Cadets" && <Heading title={state?.registration ? "Create profile" : pageLabel(page) || "My workspace"} />}
       {error && <p className="error" role="alert">{error}</p>}
-      {readError && (
+      {preview && session.viewAs.status !== "ready" && <p role="status">{viewAsStatus[session.viewAs.status] || "This account cannot be previewed."}</p>}
+      {readError && !exiting && !error && (
         <p className="error" role="alert">
-          {readError.message}{" "}
-          {(!preview || !["VIEW_AS_UNAVAILABLE","NOT_AUTHORIZED"].includes(readError.code)) &&
-            <button onClick={()=>load().catch(e=>{if(currentSection.current===section)setReadError(e);})}>Reload</button>}
+          {preview ? previewUnavailable : readError.message}{" "}
+          {(!preview || !previewEnded(readError)) &&
+            <button onClick={()=>setReadAttempt(n=>n+1)}>{preview ? "Try again" : "Reload"}</button>}
         </p>
       )}
       <WorkspaceNotice notice={notice} onClear={setNotice}/>
-      {!state && !error && !readError && <p role="status">Loading your workspace…</p>}
+      {exiting && <p role="status">Returning to your workspace…</p>}
+      {!state && !error && !readError && (!preview || session.viewAs.status === "ready") &&
+        <p role="status">{preview ? "Loading the selected workspace…" : "Loading your workspace…"}</p>}
       {page === "Excusals" && (
         <Excusals
           list={list}

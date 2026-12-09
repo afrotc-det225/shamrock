@@ -80,8 +80,11 @@ function bindingQuery(env: Env, actor: string, person: string, entry: string | n
 async function decodeBinding(raw: unknown, actor: string, person: string, entry: string | null): Promise<Binding> {
   if (typeof raw !== 'string') return fail(409, 'VIEW_AS_CHANGED');
   const [valid, actorFull, exists, capturedTargets, targetFull, saved, email] = JSON.parse(raw);
-  if (valid !== 1 || actorFull !== 1) fail(403, 'NOT_AUTHORIZED');
-  if (exists !== 1) fail(404, 'NOT_FOUND');
+  if (valid !== 1 || actorFull !== 1) fail(403, entry ? 'VIEW_AS_UNAVAILABLE' : 'NOT_AUTHORIZED');
+  if (exists !== 1) {
+    if (entry) fail(403, 'VIEW_AS_UNAVAILABLE');
+    fail(404, 'NOT_FOUND');
+  }
   // A Directory principal created for delegated edits carries no Google verification.
   const canonical=typeof email==='string' ? await canonicalPrincipal(email) : null;
   const targets=capturedTargets.filter((row:unknown[])=>!(row[0]===canonical && row[1]===null));
@@ -184,9 +187,13 @@ export async function panelViewAsAuthority(env: Env, input: unknown) {
     ||!id(req.entryAuditId)||!id(req.targetPersonId))fail(400,'INVALID_VIEW_AS_REQUEST');
   const person=String(req.targetPersonId),entry=String(req.entryAuditId),{query,binding}=await readBinding(env,req.principalId,person,entry);
   if(binding.directoryEmail) throw new HttpError(409,'CADET_WORKSPACE','Open the cadet workspace for this preview.');
-  if(!binding.targetPrincipalId)fail(403,'NOT_AUTHORIZED');
+  if(!binding.targetPrincipalId)fail(403,'VIEW_AS_UNAVAILABLE');
   const authority=await panelReadAuthority(guardedEnvironment(env,query,binding.raw),{
-    environment:req.environment,generation:req.generation,principalId:binding.targetPrincipalId});
+    environment:req.environment,generation:req.generation,principalId:binding.targetPrincipalId,
+  }).catch(error => {
+    if (error instanceof HttpError && error.code === 'NOT_AUTHORIZED') return fail(403, 'VIEW_AS_UNAVAILABLE');
+    throw error;
+  });
   const kind=binding.fullSnapshot?'snapshot':'panel';
   const revision=binding.fullSnapshot?{operations:authority.revision.operations,administration:authority.revision.administration}:authority.revision;
   // Exactly the existing current-snapshot transfer binding; catalog and History

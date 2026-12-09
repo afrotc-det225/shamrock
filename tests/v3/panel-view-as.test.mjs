@@ -112,6 +112,9 @@ test('cheap preview authority preserves current transfer tokens without writing 
     assert.equal((await f.send({...request,viewRevision:manifest.body.viewRevision},path)).status,400);
     let calls=0;const race={prepare:sql=>f.db.prepare(sql),async batch(s){if(++calls===3)await f.db.prepare("DELETE FROM admin_grants WHERE principal_id='owner'").run();return f.db.batch(s);}};
     assert.equal((await f.send(request,path,race)).status,409);
+    const revoked = await f.send(request,path);
+    assert.equal(revoked.status,403);
+    assert.equal(revoked.body.error.code,"VIEW_AS_UNAVAILABLE");
     await f.db.prepare("INSERT INTO admin_grants VALUES('owner','frontend.read','wing','*')").run();
     await f.send({...base,action:'exit',auditId:'exit-'+person,entryAuditId:entry});
     assert.equal((await f.send(request,path)).status,403);

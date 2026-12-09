@@ -32,7 +32,7 @@ try {
         viewAs:preview ? {status:"ready",personId:"cadet",entryAuditId:"entry"} : null,
       }});
       if (pathname === "/api/state") return route.fulfill({json:{
-        meta:{hosted:true}, manifest:{access:{capabilities:{fullSnapshot:true,canViewAs:administrator}}},
+        meta:{hosted:true,viewAsEnabled:administrator}, manifest:{access:{capabilities:{fullSnapshot:true,canViewAs:administrator}}},
         browse:{profile:"overview"}, overview:{activeCadets:1},
       }});
       if (pathname === "/api/wing-charts") return route.fulfill({json:{history:[]}});
@@ -96,7 +96,23 @@ try {
     };
     const showGuides = async () => {
       await openNavigation(page);
-      await button("Getting started").click();
+      const footer = page.locator(".sidebar-bottom");
+      const gettingStarted = footer.getByRole("button", {name:"Getting started", exact:true});
+      const controls = persona === "administrator" ? ["Getting started", "View as", "Sign out"] : ["Getting started", "Sign out"];
+      assert.deepEqual(await footer.getByRole("button").allTextContents().then(labels => labels.map(label => label.trim())), controls);
+      const appearance = control => control.evaluate(node => {
+        const {padding, gap, fontSize, border, minHeight} = getComputedStyle(node);
+        return {padding, gap, fontSize, border, minHeight, icons:node.querySelectorAll("svg").length};
+      });
+      assert.deepEqual(await appearance(gettingStarted), await appearance(footer.getByRole("button", {name:"Sign out"})));
+      if (persona === "administrator") {
+        assert.deepEqual(await appearance(gettingStarted), await appearance(footer.getByRole("button", {name:"View as", exact:true})));
+        if (process.env.SHAMROCK_SCREENSHOT_DIR) {
+          await gettingStarted.scrollIntoViewIfNeeded();
+          await footer.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/shamrock-sidebar-actions-${width}.png`});
+        }
+      }
+      await gettingStarted.click();
       await heading("Getting started").waitFor();
     };
 

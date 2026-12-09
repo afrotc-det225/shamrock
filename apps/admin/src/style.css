@@ -119,11 +119,6 @@ summary:focus-visible {
   margin-top: auto;
   padding: 20px 9px 0;
 }
-.sidebar-bottom > button {
-  border-top: 2px solid var(--gold);
-  border-radius: 0;
-  padding: 18px 5px;
-}
 .sidebar-bottom small {
   display: block;
   font-size: 12px;
@@ -652,13 +647,6 @@ blockquote {
     right: 10px;
     top: 12px;
   }
-  .sidebar-bottom > button {
-    border: 0;
-    padding: 4px;
-    margin: 0;
-    width: auto;
-    font-size: 12px;
-  }
   .sidebar-bottom small,
   .sidebar-bottom p {
     display: none;
@@ -790,12 +778,6 @@ h1 {
   stroke-width: 3;
   stroke-linecap: round;
 }
-.sidebar-bottom .sign-out {
-  font-size: 12px;
-  padding: 10px 0;
-  margin: 0;
-  border: 0;
-}
 .status.good {
   background: #e3eee7;
   color: #25543b;
@@ -910,9 +892,6 @@ button.email-sign-in {
   .brand {
     font-size: 27px;
   }
-  .sidebar-bottom .sign-out {
-    display: inline-flex;
-  }
   .login {
     display: block;
   }
@@ -940,10 +919,6 @@ button.email-sign-in {
     margin: 0;
     border: 0;
     font-size: 0;
-  }
-  .sidebar-bottom .sign-out {
-    font-size: 11px;
-    padding: 2px 5px;
   }
 }
 
@@ -1281,7 +1256,6 @@ html:has(dialog:modal) {
   .sidebar > .brand { grid-column: 1; grid-row: 1; align-self: center; padding-bottom: 0; }
   .sidebar nav { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
   .sidebar-bottom { position: static; grid-column: 2; grid-row: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px 6px; }
-  .sidebar-bottom > button, .sidebar-bottom .sign-out { min-height: 32px; padding: 4px; font-size: 11px; gap: 4px; }
   .sidebar-bottom p { flex: none; }
 }
 
@@ -1693,7 +1667,6 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
   .mobile-menu .sidebar-bottom {margin-top:auto;border-top:1px solid #435772;padding:.6rem 0 0;gap:.3rem}
   .mobile-menu .sidebar-bottom small,.mobile-menu .sidebar-bottom p {display:block;font-size:.8rem}
   .mobile-menu .sidebar-bottom p {padding:.5rem .75rem}
-  .mobile-menu .sidebar-bottom p button {padding-left:0}
   .excusal-event small {font-size:1rem}
   .excusal-status time {font-size:.85rem}
   .workspace .excusal-actions button {min-width:4rem;font-size:.93rem}

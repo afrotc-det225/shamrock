@@ -553,7 +553,7 @@ try {
   await openNavigation(page);
   assert.deepEqual(
     await page.getByRole("navigation").getByRole("link").allTextContents(),
-    ["Excusal queue", "Attendance records", "Signature Block"],
+    ["Excusal queue", "Attendance records"],
   );
   assert.equal(
     await page.getByRole("button",{name:"Correct attendance",exact:true}).count(),

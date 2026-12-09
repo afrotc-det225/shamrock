@@ -560,7 +560,9 @@ try {
   // pages in one menu and session, including via browser history.
   for (const width of [1440,390]) {
     const page=await browser.newPage({viewport:{width,height:850}});
-    let sessions=0, documents=0, full=false, failMenu=false;
+    let sessions=0, documents=0, full=false, failMenu=false, menuFailures=0;
+    const errors=[];
+    page.on("pageerror", error => errors.push(error.message));
     page.on("request",r=>{if(r.resourceType()==="document") documents++;});
     await page.route("**/api/**",route=>{
       const url=new URL(route.request().url());
@@ -568,7 +570,10 @@ try {
         sessions++;
         return route.fulfill({json:{hosted:true,csrf:"fixture",cadetWorkspace:true,schoolLogin:false,schoolWingAccess:full}});
       }
-      if(url.pathname==="/api/navigation" && failMenu)return route.fulfill({status:503,json:{error:{message:"Unavailable"}}});
+      if(url.pathname==="/api/navigation" && failMenu) {
+        failMenu=false; menuFailures++;
+        return route.fulfill({status:503,json:{error:{message:"Unavailable"}}});
+      }
       if(url.pathname==="/api/navigation")return route.fulfill({json:url.searchParams.get("include")==="personal"
         ? {personal:{name:"Sample Cadet",role:"Alpha Flight Commander",flightCommander:true,squadron:false}} : {leadership:{full,canViewAs:full}}});
       if(url.pathname==="/api/cadet")return route.fulfill({json:{
@@ -587,19 +592,19 @@ try {
     });
     await page.goto(origin+"/me/requests");
     const nav=page.getByRole("navigation",{name:"Main navigation"});
-    const checkMenu=async()=>{
+    const checkMenu=async(cadetView)=>{
       await openNavigation(page);
       await nav.getByRole("link",{name:"My profile",exact:true}).waitFor();
       await nav.getByRole("link",{name:"Attendance records",exact:true}).waitFor();
-      assert.deepEqual(await nav.getByRole("link").allTextContents(),[...selfService,"My Flight","Excusal queue","Submit attendance","Attendance records",...wingResources]);
+      assert.deepEqual(await nav.getByRole("link").allTextContents(),[...selfService,"My Flight","Excusal queue","Submit attendance","Attendance records",...(cadetView ? wingResources : wingResources.filter(page => page !== "Signature Block"))]);
     };
     await page.getByRole("heading",{name:"My excusals",level:1,exact:true}).waitFor();
     await page.getByRole("button",{name:"Do this later",exact:true}).click();
-    await checkMenu();
+    await checkMenu(true);
     await nav.getByRole("link",{name:"Attendance records",exact:true}).click();
     await page.getByRole("heading",{name:"Attendance records",level:1}).waitFor();
     assert.equal(new URL(page.url()).pathname,"/attendance");
-    await checkMenu();
+    await checkMenu(false);
     await nav.getByRole("link",{name:"My excusals",exact:true}).click();
     await page.getByRole("heading",{name:"My excusals",level:1,exact:true}).waitFor();
     await page.goBack();
@@ -607,14 +612,13 @@ try {
     assert.equal(sessions,1);
     assert.equal(documents,1);
     full=true; failMenu=true;
+    const recoveredMenu = page.waitForResponse(response => response.ok() && response.url().endsWith("/api/navigation?include=leadership"));
     await page.goto(origin+"/me/requests");
     await page.getByRole("heading",{name:"My excusals",level:1}).waitFor();
     await openNavigation(page);
-    const retry = page.getByRole("button",{name:"Retry loading menu"});
-    await retry.waitFor();
-    await page.getByRole("link",{name:"View as administrator"}).waitFor();
-    failMenu=false;
-    await retry.click();
+    assert.equal(await page.getByRole("button",{name:"Retry loading menu"}).count(),0);
+    await recoveredMenu;
+    assert.equal(menuFailures,1,"the menu recovers after a transient failure");
     const switcher=page.getByRole("link",{name:"View as administrator",exact:true});
     await switcher.waitFor();
     assert.equal(await page.getByRole("link",{name:"Assistant",exact:true}).count(),0);
@@ -629,6 +633,7 @@ try {
     assert.equal(sessions,2,"switch keeps the same sign-in");
     assert.equal(await nav.getByRole("link",{name:"My Flight",exact:true}).count(),0);
     assert.equal(await nav.getByRole("link",{name:"My profile",exact:true}).count(),0);
+    assert.equal(await nav.getByRole("link",{name:"Signature Block",exact:true}).count(),0);
     await page.locator(".sidebar-bottom").getByRole("link",{name:"Exit view",exact:true}).click();
     await page.waitForURL("**/me/attendance");
     await openNavigation(page);
@@ -637,20 +642,62 @@ try {
     await page.goBack();
     await page.waitForURL("**/overview");
     assert.equal(documents,2,"logo navigation keeps the current document");
-    await page.route("**/api/session",route=>route.fulfill({json:{hosted:true,cadetWorkspace:true,csrf:"fixture",
-      viewAs:{personId:"fixture",status:"ready",entryAuditId:"entry"}}}));
+    const preview={personId:"fixture",status:"ready",entryAuditId:"entry"};
+    let currentPreview={...preview,status:"starting"}, unavailable=false, entries=0, exits=0;
+    await page.route("**/api/session",route=>route.fulfill({json:{hosted:true,cadetWorkspace:true,csrf:"fixture",viewAs:currentPreview}}));
+    await page.route("**/api/view-as",route=>{
+      const request=route.request().postDataJSON();
+      assert.equal(request.entryAuditId,"entry");
+      if(request.personId===null) { currentPreview=null; exits++; }
+      else {
+        assert.equal(request.personId,"fixture");
+        if (++entries===1) return route.fulfill({status:503,json:{error:{message:"Unavailable"}}});
+        currentPreview=preview;
+      }
+      return route.fulfill({json:{viewAs:currentPreview,directoryWorkspace:!!currentPreview}});
+    });
+    await page.route("**/api/cadet**",route=>unavailable
+      ? route.fulfill({status:403,json:{error:{code:"VIEW_AS_UNAVAILABLE",message:"Stale preview"}}})
+      : route.fallback());
     await page.goto(origin+"/me/requests");
     await page.getByRole("heading",{name:"My excusals",level:1}).waitFor();
+    assert.equal(entries,2,"an interrupted entry resumes using the existing audit");
+    assert.equal(await page.title(),"My excusals · SHAMROCK");
     await openNavigation(page);
     await switcher.waitFor();
+    const exit = page.locator(".sidebar-bottom").getByRole("button",{name:"Exit view",exact:true});
+    await exit.waitFor();
+    const style = element => element.evaluate(node => {
+      const {fontSize, padding, border, color} = getComputedStyle(node);
+      return {fontSize, padding, border, color};
+    });
+    assert.deepEqual(await style(exit),await style(switcher));
     if(width===390) {
       await page.locator(".sidebar-bottom").getByRole("link",{name:"View as administrator",exact:true}).waitFor();
       assert.equal(await nav.getByRole("link",{name:"View as administrator",exact:true}).count(),0);
-      await switcher.scrollIntoViewIfNeeded();
-      const bounds=await switcher.boundingBox();
+      await exit.scrollIntoViewIfNeeded();
+      const bounds=await exit.boundingBox();
       assert(bounds.y >= 0 && bounds.y + bounds.height <= page.viewportSize().height);
     }
     assert.equal(await page.getByRole("link",{name:"Assistant",exact:true}).count(),0);
+    if (process.env.SHAMROCK_SCREENSHOT_DIR)
+      await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/view-as-${width}.png`});
+    await exit.click();
+    await page.waitForURL("**/overview");
+    assert.equal(exits,1);
+    currentPreview=preview;
+    unavailable=true;
+    await page.goto(origin+"/me");
+    await page.waitForURL("**/overview");
+    await page.getByRole("heading",{name:"Wing overview",level:1}).waitFor();
+    assert.equal(exits,2,"a view that lost access returns to the administrator workspace");
+    assert.equal(await page.getByText("Stale preview").count(),0);
+    await page.goto(origin+"/signature-block");
+    await page.waitForURL("**/overview");
+    await page.getByRole("heading",{name:"Wing overview",level:1}).waitFor();
+    await openNavigation(page);
+    assert.equal(await nav.getByRole("link",{name:"Signature Block",exact:true}).count(),0);
+    assert.deepEqual(errors,[]);
     await page.close();
   }
   console.log("Cadet, Flight, Squadron, registration and delegated cadet workspace passed on desktop and phone.");

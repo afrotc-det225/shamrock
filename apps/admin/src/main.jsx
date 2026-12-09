@@ -1,4 +1,3 @@
-import {WingSignatureBlock} from "./SignatureBlock";
 import {downloadJson} from "./download-json";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -25,12 +24,13 @@ import AccountSettings from "./AccountSettings";
 import WorkspaceNotice, { useWorkspaceNotice } from "./WorkspaceNotice";
 import {workspaceFromUrl, pageFromUrl, writePageUrl, rememberSignInPage, restoreSignInPage} from "./page-url";
 import WorkspaceShell from "./WorkspaceShell";
-import { ViewAsSelector, ViewAsAccount, viewAsStatus } from "./ViewAs";
+import { ViewAsSelector, changeView, previewEnded, previewUnavailable, viewAsStatus } from "./ViewAs";
+import { retryWorkspaceRequest } from "./workspace-retry";
 import "./style.css";
 const profileFor = page => page === "Cadets" ? cadetBrowseProfile() : ({
   Leadership:"leadership", Attendance:"attendance", Excusals:"excusals",
   "Semester planning":"semester", Overview:"overview", Events:"events",
-  History:"access", Assistant:"access", System:"access", Mail:"access", "Signature Block":"access",
+  History:"access", Assistant:"access", System:"access", Mail:"access",
 }[page] || "full");
 function App() {
   const [page, setPage] = useState(() => pageFromUrl("leadership") || "Overview"),
@@ -55,7 +55,22 @@ function App() {
   const readIntent = useRef(0);
   const bootstrap = useRef(null);
   const initialize = () => {
-    if (!bootstrap.current) bootstrap.current = startSession().then(value => {
+    if (!bootstrap.current) bootstrap.current = startSession().then(async value => {
+      if (value.viewAs?.status === "starting") {
+        const interrupted = value.viewAs;
+        try {
+          const resumed = await changeView(interrupted.personId, interrupted.entryAuditId);
+          value = {...value, viewAs:resumed.viewAs};
+          if (resumed.directoryWorkspace && resumed.viewAs?.status === "ready" && workspaceFromUrl() !== "cadet")
+            location.replace("/me");
+        } catch (error) {
+          if (error.code === "SIGN_IN_REQUIRED") throw error;
+          if (error.code === "VIEW_AS_CANCELLED") {
+            value = await startSession();
+            if (!value.viewAs) location.replace("/overview");
+          }
+        }
+      }
       setSessionInfo(value); setSignIn(false);
       setPreview(value.viewAs || null); return value;
     }).catch(error => { bootstrap.current = null; throw error; });
@@ -110,20 +125,22 @@ function App() {
     pendingAbort.current = controller;
     setReadProgress({stage: "Checking access"});
     profile ||= profileFor(live.current.page);
-    const task = api("/state", undefined, {profile, signal: controller.signal, onProgress: value => {
+    const readState = () => api("/state", undefined, {profile, signal: controller.signal, onProgress: value => {
       if (!controller.signal.aborted && pendingAbort.current === controller) setReadProgress(value);
-    }}).then((value) => {
+    }});
+    const activePreview = currentSession.viewAs;
+    const task = (activePreview ? retryWorkspaceRequest(readState, controller.signal) : readState()).then((value) => {
       if (controller.signal.aborted || pendingAbort.current !== controller || intent !== readIntent.current)
         throw Object.assign(new Error("A newer view is loading."), {code:"SUPERSEDED"});
       setData(value);
       setReadOutage(null); setError(""); capacityRetryAt.current = 0; readFailures.current = 0;
       setPreview(value.viewAs || null);
+      bootstrap.current = Promise.resolve({...currentSession, viewAs:value.viewAs || null});
       if (
         (value.snapshot?.access || value.manifest?.access) &&
         !(value.snapshot?.access || value.manifest.access).capabilities.fullSnapshot
       ) {
-        const allowed = (nextPage || live.current.page)==="Signature Block" && !value.viewAs ? "Signature Block"
-          : profile === "excusals" ? "Excusals" : "Attendance";
+        const allowed = profile === "excusals" ? "Excusals" : "Attendance";
         setPage(allowed);
         writePageUrl("leadership", allowed, true);
       } else {
@@ -138,7 +155,11 @@ function App() {
       lastRead.current = Date.now();
       setSync("");
       return value;
-    }).catch(error => {
+    }).catch(async error => {
+      if (!controller.signal.aborted && activePreview && previewEnded(error)) {
+        const ended = await changeView(null, activePreview.entryAuditId).catch(() => null);
+        if (ended) { location.replace("/overview"); return; }
+      }
       if(error.code==="CADET_WORKSPACE"){location.replace("/me");return;}
       controller.abort();
       if (controller.superseded) throw Object.assign(new Error("A newer view is loading."), {code:"SUPERSEDED"});
@@ -147,7 +168,9 @@ function App() {
       // mutation recovery message returned by an upstream INTERNAL_ERROR.
       error.recordReadFailure = true;
       error.recordReadUnavailable = recordsUnavailable(error);
-      if (error.code !== "SIGN_IN_REQUIRED" && error.status !== 403) {
+      if (activePreview && error.code !== "SIGN_IN_REQUIRED" && error.code !== "SERVICE_LIMIT_REACHED") {
+        error.message = previewUnavailable;
+      } else if (error.code !== "SIGN_IN_REQUIRED" && error.status !== 403) {
         error.message = error.code === "SERVICE_LIMIT_REACHED"
           ? "Cadet records will load when the database allowance resets."
           : "SHAMROCK could not load cadet records. Please try again after the retry delay.";
@@ -298,7 +321,7 @@ function App() {
     setNotice("");
     // Navigation can supersede the post-save refresh while the old snapshot is still visible.
     const needsRefresh = !data?.snapshot || pendingRead.current || pendingActions.current > 0;
-    if (needsRefresh && (!["History", "Assistant", "System", "Mail", "Signature Block"].includes(value) || !data)) {
+    if (needsRefresh && (!["History", "Assistant", "System", "Mail"].includes(value) || !data)) {
       const next = {page:value};
       setDestination(next);
       if (!data) setPage(value);
@@ -334,20 +357,36 @@ function App() {
     readIntent.current++;
     if (pendingAbort.current) {pendingAbort.current.superseded=true; pendingAbort.current.abort();}
     let result;
-    try { result = await api("/view-as", {personId:person?.personId || null}); }
+    try { result = await changeView(person?.personId || null, person ? null : preview?.entryAuditId); }
     catch (error) {
+      if (error.code === "SIGN_IN_REQUIRED") throw error;
       const current = await api("/session",{}).catch(()=>null);
-      if (current?.viewAs) { setPreview(current.viewAs); setData(null); }
-      throw error;
+      if (current && current.viewAs?.entryAuditId !== preview?.entryAuditId) {
+        if (!current.viewAs || current.viewAs.status === "ready") { location.replace("/overview"); return; }
+        bootstrap.current = Promise.resolve(current);
+        setPreview(current.viewAs); setData(null); setProposal(null);
+      }
+      setNotice(person ? "SHAMROCK couldn’t open this workspace. Please try again."
+        : "SHAMROCK couldn’t return to your account. Please try Exit view again.", "info");
+      return;
     }
+    if (person && result.viewAs && result.viewAs.status !== "ready") {
+      const status = result.viewAs.status;
+      const ended = await changeView(null, result.viewAs.entryAuditId).catch(() => null);
+      if (ended && !ended.viewAs) {
+        setNotice(viewAsStatus[status] || "This account cannot be previewed.", "info");
+        return;
+      }
+    }
+    if (!person && result.viewAs) { location.replace("/overview"); return; }
+    bootstrap.current = Promise.resolve({...sessionInfo, viewAs:result.viewAs});
     if(result.directoryWorkspace && result.viewAs?.status==="ready"){location.replace("/me");return;}
-    if(person && result.viewAs?.status==="ready" && ["Assistant","System","Semester planning","Mail","Signature Block"].includes(page)){
+    if(person && result.viewAs?.status==="ready" && ["Assistant","System","Semester planning","Mail"].includes(page)){
       location.assign("/attendance");return;
     }
     setPreview(result.viewAs);
     setProposal(null); setData(null); setNotice("");
     await reload(true);
-    if (result.auditRecorded === false) setNotice("Exited View as; the exit audit could not be saved.", "info");
   });
   const blockedPreview = preview && preview.status !== "ready";
   const access = data?.snapshot?.access || data?.manifest?.access;
@@ -393,7 +432,7 @@ function App() {
   let outageScreen = null;
   if(sessionInfo && (routeFamily==="cadet" ||
     !preview && (sessionInfo.schoolLogin || sessionInfo.cadetWorkspace && routeFamily!=="leadership")))
-    return <CadetWorkspace session={{...sessionInfo,viewAs:preview}}/>;
+    return <CadetWorkspace key={preview?.entryAuditId || "self"} session={{...sessionInfo,viewAs:preview}} requireSignIn={requireSignIn}/>;
   if (sessionInfo && readOutage) {
     const retryTime = new Intl.DateTimeFormat(undefined, {
       hour:"2-digit", hourCycle:"h23", minute:"2-digit", timeZoneName:"short",
@@ -413,7 +452,8 @@ function App() {
         <div className="outage-actions">
           <button disabled={busy || Date.now() < capacityRetryAt.current}
             onClick={() => run(() => reload(true))}>Retry records</button>
-          <button disabled={busy} onClick={() => run(logout)}>Sign out</button>
+          {preview ? <button disabled={busy} onClick={() => viewAs(null)}>Exit view</button>
+            : <button disabled={busy} onClick={() => run(logout)}>Sign out</button>}
         </div>
       </main>
     </div>;
@@ -424,19 +464,11 @@ function App() {
     <div hidden={!!outageScreen} inert={outageScreen ? true : undefined}>
     <EditorSuspended.Provider value={!!outageScreen}>
     <EditorError.Provider value={error}>
-      <WorkspaceShell fullWing={access?.capabilities.fullSnapshot} session={sessionInfo} preview={preview} guides={guides} tabTitle={outageScreen ? "Records unavailable" : navigationPage === "History" ? "Attendance history" : pageLabel(navigationPage)} pages={visiblePages} page={navigationPage === "History" ? "Attendance" : navigationPage} navigate={navigate} account={<>
-      {preview && <ViewAsAccount busy={busy} onExit={() => viewAs(null)} />}
-            {!preview && !scoped && data?.meta.viewAsEnabled &&
+      <WorkspaceShell fullWing={access?.capabilities.fullSnapshot} session={sessionInfo} preview={preview} guides={guides} onExitView={() => viewAs(null)} exitingView={busy}
+        onSignOut={data?.meta.hosted ? () => run(logout) : undefined} tabTitle={outageScreen ? "Records unavailable" : navigationPage === "History" ? "Attendance history" : pageLabel(navigationPage)} pages={visiblePages} page={navigationPage === "History" ? "Attendance" : navigationPage} navigate={navigate}
+        accountActions={!preview && !scoped && data?.meta.viewAsEnabled &&
               <ViewAsSelector people={data.snapshot?.people ?? (["cadets","leadership","cadet-details","semester"].includes(data.browse?.profile) ? data.list.people : null)} onSelect={viewAs} busy={busy} />}
-            <p>
-              {scoped ? "Flight / Squadron access" : "Administrator"}
-              {data?.meta.hosted && (
-                <button className="sign-out" onClick={() => run(logout)}>
-                  Sign out
-                </button>
-              )}
-            </p>
-      </>} drawer={proposal && (
+        account={<p>{scoped ? "Flight / Squadron access" : "Administrator"}</p>} drawer={proposal && (
           <Drawer modal title="Review change" onClose={() => setProposal(null)}>
             <div className="fields">
               <h3>{proposal.summary.title}</h3>
@@ -500,8 +532,7 @@ function App() {
             <WorkspaceNotice notice={notice} onClear={setNotice}/>
             {destination && data && <span role="status" className="page-transfer">Opening {pageLabel(destination.page)}…</span>}
             <div inert={destination && data ? true : undefined} aria-busy={!!destination}>
-            {blockedPreview ? <div><p>{viewAsStatus[preview.status] || "This account cannot be previewed."}</p>
-              {preview.status === "starting" && <button disabled={busy} onClick={()=>viewAs({personId:preview.personId})}>Retry view</button>}</div> : !data || (!data.snapshot && !browseReady && !["History", "Assistant", "System", "Mail", "Signature Block"].includes(page) && !(page === "Events" && data.eventsList)) ? (
+            {blockedPreview ? <section><Heading title="View as unavailable"/><p role="status">{viewAsStatus[preview.status] || "This account cannot be previewed."}</p></section> : !data || (!data.snapshot && !browseReady && !["History", "Assistant", "System", "Mail"].includes(page) && !(page === "Events" && data.eventsList)) ? (
               <section className="loading-panel" aria-busy={!error}>
                 {error ? (
                   <button
@@ -540,7 +571,6 @@ function App() {
                 {!scoped && page === "Overview" && (
                   <Overview key={JSON.stringify([data.captureKey,data.viewAsRevision])} {...common} />
                 )}{" "}
-                {!preview && page === "Signature Block" && <><Heading title="Signature Block"/><WingSignatureBlock canPrefill={!!sessionInfo?.cadetWorkspace} notify={setNotice}/></>}
                 {page === "Mail" && !preview && (mailAvailable
                   ? <Mail />
                   : <><h1 className="page-title">Mail</h1><p>Mail is available to Wing administrators.</p></>)}
@@ -550,7 +580,7 @@ function App() {
                 {!preview && !scoped && data?.meta.assistantAvailable && page === "Assistant" && (
                   <Assistant meta={data.meta} />
                 )}
-                {preview && ["Semester planning", "System", "Assistant", "Mail", "Signature Block"].includes(page) && <p>Exit View as to use this page.</p>}
+                {preview && ["Semester planning", "System", "Assistant", "Mail"].includes(page) && <p>Exit View as to use this page.</p>}
               </React.Fragment>
             )}
             </div>
