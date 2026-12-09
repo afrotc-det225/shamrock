@@ -2,7 +2,9 @@
 // authorized Directory/Leadership read. These display mappings confer no permissions.
 const office = (id,title,roles,code="",options={}) => ({id,title,roles,code,...options});
 const deputy = (roles,code="") => ({roles,code});
-const normalize = value => String(value ?? "").toLowerCase().replaceAll("&"," and ").replace(/[^a-z0-9]+/g," ").trim();
+export const normalizePositionTitle = value => String(value ?? "").toLowerCase().replaceAll("&"," and ").replace(/[^a-z0-9]+/g," ").trim();
+
+const normalize = normalizePositionTitle;
 
 function offices(roster) {
   function flightOffice(f,sq) {
@@ -75,10 +77,30 @@ function splitTitles(title, roles) {
   return [whole];
 }
 
-export function buildWingOrganization(roster) {
+export function buildWingOrganization(roster, positions = []) {
   const wing=offices(roster);
   const ops=office("cadre-operations","Operations Officer",["Operations Officer","Ops Officer","Detachment Operations Officer"],"",{children:[wing]});
   const root=office("detachment","Detachment Commander",["Commander","Detachment Commander"],"",{children:[ops]});
+  const nodes=new Map();
+  function index(node) {
+    nodes.set(node.id,node);
+    node.children?.forEach(index);
+  }
+  index(root);
+  for (const position of positions) {
+    if (position.id.startsWith("job:")) {
+      nodes.set(position.id,office(position.id,position.title,[position.title],position.code));
+      continue;
+    }
+    const deputy=position.id.endsWith(":deputy");
+    const node=nodes.get(deputy ? position.id.slice(0,-7) : position.id);
+    const slot=deputy ? node?.deputy : node;
+    if (slot) slot.code=position.code;
+  }
+  for (const position of positions.filter(p=>p.id.startsWith("job:"))) {
+    const parent=nodes.get(position.parentId) || wing;
+    (parent.children ??= []).push(nodes.get(position.id));
+  }
   const roles=new Map(), flights=new Map(), records=new Map();
   function register(node) {
     node.assigned=[];node.team=[];
@@ -112,6 +134,9 @@ export function buildWingOrganization(roster) {
       ...person, contactId:contact.contactId, contactVersion:contact.contactVersion ?? contact.version,
       officePhone:contact.officePhone, officeLocation:contact.officeLocation, reportsTo:contact.reportsTo,
     } : contact);
+  }
+  for (const node of nodes.values()) {
+    if (node.id.startsWith("job:")) roles.set(normalize(node.title),node.assigned);
   }
   const staff=[];
   const operations=wing.children.find(n=>n.id==="operations"), support=wing.children.find(n=>n.id==="mss");
@@ -183,10 +208,24 @@ export function buildWingOrganization(roster) {
   return {root,wing,records};
 }
 
+// Each row represents a position; a person can appear in more than one row.
+export function wingJobs(root) {
+  const jobs=[];
+  function visit(node,parentId="",depth=0) {
+    jobs.push({id:node.id,title:node.roles?.[0] || node.title,code:node.code || "",
+      people:node.assigned,parentId,depth,editable:!!node.roles});
+    if(node.deputy) jobs.push({id:node.id+":deputy",title:node.deputy.roles[0],code:node.deputy.code || "",
+      people:node.deputy.assigned,parentId:node.id,depth:depth+1,editable:true});
+    node.children?.forEach(child=>visit(child,node.id,depth+1));
+  }
+  visit(root);
+  return jobs;
+}
+
 export function filterWingOrganization(node,query) {
   const match=text=>String(text ?? "").toLowerCase().includes(query);
   const matchesPerson=p=>[p.firstName+" "+p.lastName,p.email,p.role,p.rank].some(match);
-  if(!query || match(node.title) || (node.code && match(node.code))) return node;
+  if(!query || match(node.title) || (node.code && match(node.code)) || (node.deputy?.code && match(node.deputy.code))) return node;
   const assigned=node.assigned.filter(matchesPerson);
   const deputy=node.deputy && {...node.deputy,assigned:node.deputy.assigned.filter(matchesPerson)};
   const team=node.team.filter(matchesPerson);

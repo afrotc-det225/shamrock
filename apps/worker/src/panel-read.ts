@@ -12,6 +12,12 @@ type Row = Record<string, unknown>;
 const fail = (status: number, code: string): never => { throw new HttpError(status, code, 'Reload the panel with current account access before continuing.'); };
 const identifier = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(v);
 
+/** Exactly the fullSnapshot predicate from resolvePanelAccess; broad derived read grants alone do not suffice. */
+export const wingPanelReadSql = (principal: string) => `EXISTS(SELECT 1 FROM principals p WHERE p.principal_id=${principal} AND p.active=1 AND (
+  EXISTS(SELECT 1 FROM admin_grants g WHERE g.principal_id=p.principal_id AND g.capability='frontend.read' AND g.scope_kind='wing' AND g.scope_key='*')
+  OR EXISTS(SELECT 1 FROM permission_managers m JOIN ${effectiveAdminGrants} g ON g.principal_id=m.principal_id
+    WHERE m.principal_id=p.principal_id AND m.active=1 AND g.capability='frontend.read' AND g.scope_kind='wing' AND g.scope_key='*')))`;
+
 /** Repeated in the data transaction: revocation/catalog drift cannot race a previously computed scope. */
 export function authorityStatements(env: Env, principal: string): D1PreparedStatement[] {
     const db = env.DB;

@@ -457,7 +457,7 @@ test('a cold Wing viewer uses private storage and replays a correction; a Flight
     assert.deepEqual(patched.tables,truth.body.tables);assert.deepEqual((await browse('owner')).tables,patched.tables);
     assert.equal(hits.at(-1),'wing-stored');const before=gets;await browse('flight');assert.equal(gets,before);
     await assert.rejects(browse('flight','semester'),{status:403});
-    const semester=await browse('owner','semester');assert.deepEqual(Object.keys(semester.tables).sort(),['events','flights','people','terms']);
+    const semester=await browse('owner','semester');assert.deepEqual(Object.keys(semester.tables).sort(),['events','flights','people','squadrons','terms']);
     assert.deepEqual((await browse('owner','semester')).tables,semester.tables);assert.equal(hits.at(-1),'wing-stored');
     const picker=await browse('owner','view-as-people');
     assert.deepEqual(Object.keys(picker.tables),['people']);

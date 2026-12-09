@@ -146,6 +146,8 @@ export class AdminService {
                     ?.lastName,
               status: p.flightPathStatus,
               asYear: p.asYear,
+              flight: snapshot.flights?.find(f => f.flightId === p.flightId)?.label ?? p.flightId,
+              appointment: p.role,
             })),
           },
           ...(events
@@ -314,6 +316,10 @@ export class AdminService {
         .run(JSON.stringify(result), id);
       return result;
     } catch (error) {
+      if (command.operation === "transition.accept" && error.code === "PERMISSION_FENCE_REQUIRED") {
+        await this.store.prepare("UPDATE proposals SET state='retryable' WHERE id=?").run(id);
+        return {state:"permission-review",command};
+      }
       const state =
         error.status === 409
           ? "conflict"

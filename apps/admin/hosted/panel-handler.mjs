@@ -183,6 +183,27 @@ export default {
         "GET /api/state", "GET /api/wing-charts", "POST /api/page", "GET /api/history/list", "POST /api/history/page", "POST /api/history/report",
       ].includes(`${request.method} ${url.pathname}`))
         throw new PanelError("VIEW_AS_READ_ONLY", "Exit View as before making changes.", 403);
+      if (url.pathname === "/api/wing-organization" && ["GET","POST"].includes(request.method)) {
+        if (preview) throw new PanelError("VIEW_AS_READ_ONLY","Exit View as to use the organization editor.",403);
+        const saving=request.method==="POST";
+        return secure(json(await backend.post("/v1/admin/wing-organization"+(saving ? "/save" : ""),
+          saving ? {...body,...backend.identity()} : backend.identity())));
+      }
+      if (url.pathname === "/api/organization-catalog" && request.method === "GET")
+        return secure(json(await backend.post("/v1/admin/catalog",backend.identity())));
+      if (url.pathname === "/api/organization-catalog" && request.method === "POST") {
+        const {operation,payload,requestId}=body || {};
+        if (!["flight.upsert","squadron.upsert"].includes(operation) || !/^[a-f0-9-]{36}$/.test(requestId ?? ""))
+          throw new PanelError("INVALID_REQUEST","Review a Flight or Squadron change before saving.");
+        await backend.post("/v1/admin/catalog",backend.identity());
+        const command=backend.envelope(operation,payload,"panel-catalog-"+requestId);
+        try {
+          return secure(json({receipt:await backend.submit(command)}));
+        } catch(error) {
+          if (error.code!=="PERMISSION_FENCE_REQUIRED") throw error;
+          return secure(json({providerReview:command}));
+        }
+      }
       const editorProfile = {"/api/view-as/people":"view-as-people", "/api/events/editor":"event-editor","/api/cadets/editor":"directory-editor"}[url.pathname];
       if(editorProfile==="view-as-people" && request.method==="GET"){
         if(preview || env.VIEW_AS_ENABLED!=="1")throw new PanelError("FORBIDDEN","View as is unavailable.",403);

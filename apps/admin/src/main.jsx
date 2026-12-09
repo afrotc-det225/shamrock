@@ -1,3 +1,4 @@
+import {downloadJson} from "./download-json";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {Sparkles} from "lucide-react";
@@ -268,6 +269,11 @@ function App() {
         setNotice("Preparing the semester. Progress is being saved.");
         result = await api(`/proposals/${id}/apply`, { approved: true, ...(preview?{viewEntry:preview.entryAuditId}:{}) });
       }
+      if (result.state==="permission-review") {
+        setNotice("");
+        setProposal(current=>current?.id===id ? {...current,providerReview:result.command} : current);
+        return;
+      }
       setNotice(result.message);
       setProposal(null);
       await reload(true);
@@ -438,6 +444,7 @@ function App() {
                   </React.Fragment>
                 ))}
               </dl>
+              {proposal.providerReview && <p>Ask a SHAMROCK permission manager to apply the downloaded activation command through the native permission workflow. Then check its result here.</p>}
               {proposal.summary.consequence && (
                 <p className="notice">{proposal.summary.consequence}</p>
               )}
@@ -459,12 +466,16 @@ function App() {
               >
                 Cancel change
               </button>
+              {proposal.providerReview && <button type="button" disabled={busy}
+                onClick={()=>downloadJson("shamrock-semester-activation.json",proposal.providerReview)}>
+                Download reviewed command
+              </button>}
               <button
                 className="primary"
                 disabled={busy}
                 onClick={() => apply(proposal.id)}
               >
-                {busy ? "Saving…" : "Apply change"}
+                {busy ? "Saving…" : proposal.providerReview ? "Check activation" : "Apply change"}
               </button>
             </footer>
           </Drawer>

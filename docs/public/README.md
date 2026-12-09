@@ -427,3 +427,18 @@ On phones, open **Menu** on a cadet page to find **View as administrator** in th
 
 Cadets can update their first and last names, AS year, rank, and university under **My profile**. Select **Save changes** to update the Directory.
 Cadets may also select a non-command position in their assigned Flight. A Directory manager handles command or combined roles. Contact email is shared in the cadet Directory. Clearing it restores the school address. Google sign-in, permission grants, and official notifications use the school address.
+
+### Web Leadership and semester planning
+
+In **Leadership**, select someone’s name to see the office symbol for that
+appointment. **Job roster** shows positions, office symbols, and current
+occupants, including vacant positions. Wing administrators can add positions,
+set reporting lines, and enter symbols through **Edit organization**.
+
+In **Semester planning**, use **Manage Flights and Squadrons** to review
+catalog changes or **Import assignments** to preview Flight changes and
+appointments from a CSV or TSV spreadsheet export. A Squadron column can
+confirm the expected parent for an imported Flight. Assignments take effect
+after the reviewed semester plan is activated. See the
+[web organization workflow](../runbooks/D1_ORGANIZATIONAL_CATALOG.md#web-leadership-and-semester-planning)
+for the file columns and Google permission review.

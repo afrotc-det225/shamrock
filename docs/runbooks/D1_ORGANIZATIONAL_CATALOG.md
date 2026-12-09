@@ -143,3 +143,55 @@ missing-capture failure. The enabled fenced catalog fixture uses 37 prepared D1
 statements, below the repository's reviewed 50-statement comparison limit. This
 is local SQL evidence, not hosted CPU or daily billing evidence. No paid service
 or additional provider resource is required by these commands.
+
+## Web Leadership and semester planning
+
+**Leadership → Job roster** lists positions, office symbols, and the people
+assigned to each position. Selecting an occupant opens that appointment’s
+contact details. Office symbols may be shared by several positions. Vacant
+positions remain visible in the roster.
+
+Wing Directory managers can open **Leadership → Edit organization** to add
+jobs under a reporting position or edit a position’s office symbol. Assign a
+job by using its appointment title on the cadet’s Directory profile or in
+**Semester planning**. Use semicolons between appointments when one cadet
+holds several jobs. The chart reads current Directory roles; position and symbol
+edits do not grant access to a sheet, change Directory roles, or override the
+Flight catalog. Chart edits take effect on save and carry forward to the next
+semester. A saved revision records the editor, time, and current term in
+migration `0020_wing_organization.sql`.
+
+To start with the OPLAN’s job table, export its spreadsheet version as CSV or
+TSV. Import it in **Edit organization** with `Position` and `Office Symbol`
+columns. Add `Reports To` with the exact parent appointment title when the file
+covers several branches. Newly imported positions without a parent are added
+under the selected position. Review the draft reporting lines and save.
+
+Use **Semester planning → Manage Flights and Squadrons** to create or rename
+catalog entries and to reassign a Flight to another Squadron. Review the exact
+change and reason. When native permissions are enabled, download the reviewed
+command and apply it through the private native permission-manager workflow
+described above. Reopen the catalog after the manager publishes the update.
+This keeps roster and Google protections synchronized. The existing limits
+on Blue and Gold names and retiring referenced Flights still apply.
+
+Use **Semester planning → Import assignments** for cadet placements. Export
+the planning spreadsheet as CSV or TSV, map its columns, and review each row.
+A stable cadet ID or an exact unique active cadet name identifies the cadet.
+The optional Squadron column checks the Flight’s parent. Blank fields retain
+current assignments. Multiple rows for one cadet may add distinct
+appointments with a consistent Flight. Fix unknown or ambiguous values in the
+source before adding the rows to the plan. For individual clearances or
+exceptions, edit the resulting rows directly in the semester planner. The
+import is parsed in the browser. Preparation, archive verification, and
+activation use the existing transition workflow. If activation requires a
+Google permission update, download the exact activation command, use the same
+permission-manager workflow, then check activation from the review drawer.
+
+Include migrations through `0020` when releasing the matching D1 Worker and
+web panel. Rehearse both an office-symbol change and a semester placement with
+fictional data before release. Check the symbol in the occupant drawer, job
+roster, and chart after a reload. After activating the placement, verify the
+current cadet Flight and role in Directory, the derived Leadership view, the
+Forms choices, and the protected Google Sheets readback. Verify the previous
+semester archive retains its original records.

@@ -101,7 +101,8 @@ export function wingAttendanceCache(env: ReadEnv, url: URL, bookmark: string, on
       return tables;
     }
     const attendance=context.profile==='attendance';
-    const address = await cacheAddress(url.origin,'/_private/wing-'+context.profile+'/',
+    const cacheProfile = attendance ? context.profile : 'semester-v2';
+    const address = await cacheAddress(url.origin,'/_private/wing-'+cacheProfile+'/',
       [env.ENVIRONMENT,env.GENERATION,env.BRIDGE_KEY_ID,bookmark]);
     let edge: Cache, hit: Response | undefined;
     try {
@@ -117,17 +118,17 @@ export function wingAttendanceCache(env: ReadEnv, url: URL, bookmark: string, on
     }
     // Keep the last full base for ten minutes. Reuse it across a small sequence
     // of committed corrections; other audit operations require a fresh matrix.
-    const slot = new URL('/_private/wing-base/'+encodeURIComponent(env.BRIDGE_KEY_ID)+'/'+env.GENERATION+'/'+context.profile,url.origin).href;
+    const slot = new URL('/_private/wing-base/'+encodeURIComponent(env.BRIDGE_KEY_ID)+'/'+env.GENERATION+'/'+cacheProfile,url.origin).href;
     type Base = {termId:string; operations:number; administration:number; tables:Tables};
     type Stored = Base & {bookmark:string; createdAt:number};
-    const storageKey = [attendance?'wing-matrix-v1':'wing-semester-v1',env.ENVIRONMENT,env.GENERATION,env.BRIDGE_KEY_ID,context.termId].map(encodeURIComponent).join('/');
+    const storageKey = [attendance?'wing-matrix-v1':'wing-semester-v2',env.ENVIRONMENT,env.GENERATION,env.BRIDGE_KEY_ID,context.termId].map(encodeURIComponent).join('/');
     let base:Base|undefined;
     try { base=await (await edge.match(slot))?.json<Base>(); } catch { /* Rebuild if unavailable. */ }
     let tables:Tables|undefined;
     let stored:Stored|null=null;
     if (env.WING_MATRICES) {
       try { stored=await env.WING_MATRICES.get<Stored>(storageKey,'json'); } catch { /* D1 remains authoritative. */ }
-      const expectedTables=attendance ? ['flights','terms','people','events','squadrons','eligible','baselines','observations','corrections','requests'] : ['flights','terms','people','events'];
+      const expectedTables=attendance ? ['flights','terms','people','events','squadrons','eligible','baselines','observations','corrections','requests'] : ['flights','terms','people','events','squadrons'];
       if (stored?.termId===context.termId && stored.administration===context.revision.administration &&
           stored.tables && expectedTables
             .every(name=>typeof stored?.tables[name]==='string')) {

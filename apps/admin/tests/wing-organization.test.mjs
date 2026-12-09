@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {buildWingOrganization,filterWingOrganization} from "../src/wing-organization.js";
+import {buildWingOrganization,filterWingOrganization,wingJobs} from "../src/wing-organization.js";
 
 test("chart uses the reference hierarchy with current occupants and catalog flight parents",()=>{
   const person=(personId,role,extra={})=>({personId,role,rank:"C/Capt",firstName:"Sample",lastName:personId,active:true,...extra});
@@ -61,4 +61,19 @@ test("linked cadets use Directory contact details even when an old appointment d
   assert.equal(linked.contactVersion,4);
   assert.equal(records.get("cadre").cellPhone,cadre.cellPhone);
   assert.deepEqual(wing.assigned,[]);
+});
+
+test("saved positions, deputy symbols and returning cadets populate distinct job rows",()=>{
+  const person={personId:"sample",firstName:"Sample",lastName:"Cadet",
+    role:"Deputy Wing Commander; Plans Liaison"};
+  const roster={people:[person],flights:[],squadrons:[],leadership:[]};
+  const {root}=buildWingOrganization(roster,[
+    {id:"wing:deputy",title:"",code:"225 CW/CD1",parentId:""},
+    {id:"job:liaison",title:"Plans Liaison",code:"225 CW/XPA",parentId:"plans"},
+    {id:"job:vacant",title:"Vacant Office",code:"225 CW/XPB",parentId:"job:liaison"},
+  ]);
+  const jobs=wingJobs(root);
+  assert.deepEqual(jobs.filter(job=>job.people.includes(person)).map(job=>job.code),["225 CW/CD1","225 CW/XPA"]);
+  assert.equal(jobs.find(job=>job.id==="job:liaison").parentId,"plans");
+  assert.deepEqual(jobs.find(job=>job.id==="job:vacant").people,[]);
 });
