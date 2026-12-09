@@ -6,6 +6,16 @@ export const normalizePositionTitle = value => String(value ?? "").toLowerCase()
 
 const normalize = normalizePositionTitle;
 
+// Proposed display symbols based on the detachment's published duty titles.
+const proposedCadreSuffixes = new Map([
+  ["recruiting and education officer", "REO"],
+  ["officer accessions instructor", "OAI"],
+  ["ncoic admin management", "AM"],
+  ["ncoic administrative management", "AM"],
+  ["staff assistant aerospace studies", "SA"],
+  ["staff assistant", "SA"],
+]);
+
 function offices(roster) {
   function flightOffice(f,sq) {
     const letter={alpha:"A",bravo:"B",charlie:"C",delta:"D",echo:"E",foxtrot:"F"}[normalize(f.label)];
@@ -189,7 +199,11 @@ export function buildWingOrganization(roster, positions = []) {
   const staffOffices=new Map();
   for(const person of staff) {
     const title=person.role || "Cadre contact", id=normalize(title);
-    if(!staffOffices.has(id)) staffOffices.set(id,{id:"cadre/"+id,title,assigned:[],team:[],children:[]});
+    if(!staffOffices.has(id)) {
+      const suffix=title.split(";").map(role=>proposedCadreSuffixes.get(normalize(role))).find(Boolean);
+      const proposedCode=suffix ? "AFROTC NER Det 225/"+suffix : "";
+      staffOffices.set(id,{id:"cadre/"+id,title,proposedCode,assigned:[],team:[],children:[]});
+    }
     const node=staffOffices.get(id);
     node.assigned.push(person);
     officesByTitle.set(id,node);
@@ -212,7 +226,7 @@ export function buildWingOrganization(roster, positions = []) {
 export function wingJobs(root) {
   const jobs=[];
   function visit(node,parentId="",depth=0) {
-    jobs.push({id:node.id,title:node.roles?.[0] || node.title,code:node.code || "",
+    jobs.push({id:node.id,title:node.roles?.[0] || node.title,code:node.code || "",proposedCode:node.proposedCode,
       people:node.assigned,aliases:node.roles,parentId,depth,editable:!!node.roles});
     if(node.deputy) jobs.push({id:node.id+":deputy",title:node.deputy.roles[0],code:node.deputy.code || "",
       people:node.deputy.assigned,aliases:node.deputy.roles,parentId:node.id,depth:depth+1,editable:true});
@@ -225,7 +239,7 @@ export function wingJobs(root) {
 export function filterWingOrganization(node,query) {
   const match=text=>String(text ?? "").toLowerCase().includes(query);
   const matchesPerson=p=>[p.firstName+" "+p.lastName,p.email,p.role,p.rank].some(match);
-  if(!query || match(node.title) || (node.code && match(node.code)) || (node.deputy?.code && match(node.deputy.code))) return node;
+  if(!query || [node.title,node.code,node.proposedCode].some(match) || (node.deputy?.code && match(node.deputy.code))) return node;
   const assigned=node.assigned.filter(matchesPerson);
   const deputy=node.deputy && {...node.deputy,assigned:node.deputy.assigned.filter(matchesPerson)};
   const team=node.team.filter(matchesPerson);
