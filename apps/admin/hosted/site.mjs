@@ -37,7 +37,7 @@ export function recordsEnvironment(request, env) {
     };
   }
   return {
-    ...(env.ENVIRONMENT === "production" ? { PRODUCTION_MAIL_FROM: env.PRODUCTION_MAIL_FROM, BRIDGE_NEXT_SECRET: env.BRIDGE_NEXT_SECRET } : {}),
+    ...(env.ENVIRONMENT === "production" ? { PRODUCTION_MAIL_FROM: env.PRODUCTION_MAIL_FROM } : {}),
     DB: env.DB, WING_MATRICES: env.WING_MATRICES, ENVIRONMENT: env.ENVIRONMENT,
     GENERATION: env.GENERATION, BRIDGE_KEY_ID: env.BRIDGE_KEY_ID, BRIDGE_SECRET: env.BRIDGE_SECRET,
   };
