@@ -9,7 +9,8 @@ import { DirectoryPhoto } from "./DirectoryPhoto";
 import WorkspaceShell from "./WorkspaceShell";
 import { ViewAsAccount } from "./ViewAs";
 import {schoolForEmail} from "../../../packages/domain/src/school-account";
-import {personalPages} from "./site-navigation";
+import {pageLabel, personalHome, personalPages} from "./site-navigation";
+import {cadetTours} from "./onboarding";
 import { ExternalLink } from "lucide-react";
 import { attendanceMeanings } from "./AttendanceMatrix";
 import {loadReportDraft, restoreSelections, rosterSignature} from "./report-draft";
@@ -449,7 +450,7 @@ function Flight({ state, save, disabled }) {
 }
 export default function CadetWorkspace({ session }) {
   const [state, setState] = useState(null),
-    [tab, setTab] = useState(() => pageFromUrl("cadet")),
+    [tab, setTab] = useState(() => pageFromUrl("cadet") || personalHome),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false);
@@ -517,14 +518,16 @@ export default function CadetWorkspace({ session }) {
   const page = pages.find(([title]) => title === tab)?.[0] || pages[0]?.[0];
   useEffect(() => {
     const restore = () => {
-      if (workspaceFromUrl() !== "leadership") setTab(pageFromUrl("cadet"));
+      if (workspaceFromUrl() !== "leadership") setTab(pageFromUrl("cadet") || personalHome);
     };
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
   }, []);
   useEffect(() => {
-    if (page) writePageUrl("cadet",page,true);
-  }, [page, tab]);
+    if (!page) return;
+    if (page === tab) writePageUrl("cadet",page,true);
+    else if ((state.section ?? "") === section) setTab(page);
+  }, [page, tab, section, state?.section]);
   const navigate = title => {
     writePageUrl("cadet",title);
     setTab(title);
@@ -560,8 +563,10 @@ export default function CadetWorkspace({ session }) {
     requests: queue.map((r) => ({ ...r, canDecide: Boolean(state.squadron) })),
     access: { capabilities: { fullSnapshot: false } },
   };
+  const tours = preview ? [] : cadetTours(state);
   return (
-    <WorkspaceShell session={session} preview={session.viewAs} workspace="cadet" pages={pages} page={state?.registration ? "Create profile" : page} navigate={navigate} account={<>
+    <WorkspaceShell session={session} preview={session.viewAs} workspace="cadet" pages={pages}
+      guides={tours.length ? {account:"cadet."+state.profile.personId, tours} : null} page={state?.registration ? "Create profile" : page} navigate={navigate} account={<>
       {state && !state.writable && <small role="status" className="submission-status">Submissions are paused.</small>}
       {preview && <ViewAsAccount busy={busy} onExit={async () => {
         try {
@@ -577,7 +582,7 @@ export default function CadetWorkspace({ session }) {
     </>}>
 
       {state?.registration && !preview && <p className="existing-profile">Already have a SHAMROCK profile? Verify your original school email. <button type="button" onClick={()=>window.dispatchEvent(new Event("shamrock-find-account"))}>Use my existing profile</button></p>}
-      {page !== "Excusals" && page !== "Overview" && page !== "Cadets" && <Heading title={state?.registration ? "Create profile" : page || "My workspace"} />}
+      {page !== "Excusals" && page !== "Overview" && page !== "Cadets" && <Heading title={state?.registration ? "Create profile" : pageLabel(page) || "My workspace"} />}
       {error && <p className="error" role="alert">{error}</p>}
       {readError && (
         <p className="error" role="alert">
@@ -609,7 +614,7 @@ export default function CadetWorkspace({ session }) {
         />
       )}
       {page==="Overview" && (state?.overview ? <Overview overview={state.overview} memberReport={state.compiled}
-        birthdayCalendar={state.birthdayCalendar} birthdayFlights={state.birthdayFlights} birthdaySquadrons={state.birthdaySquadrons}/> : <p role="status">Loading Overview…</p>)}
+        birthdayCalendar={state.birthdayCalendar} birthdayFlights={state.birthdayFlights} birthdaySquadrons={state.birthdaySquadrons}/> : <p role="status">Loading Wing overview…</p>)}
       {page==="Leadership" && (state?.section==="leadership" ? <CadetDirectory rows={state.directory} contacts={state.leadership}/> : <p role="status">Loading Leadership…</p>)}
       {page==="Cadets" && (state?.section==="directory" ? <CadetDirectory rows={state.directory}/> : <p role="status">Loading Directory…</p>)}
       {page==="Attendance reviews" && <AttendanceReviews state={state} save={save} disabled={disabled}/>}

@@ -1,0 +1,32 @@
+.getting-started {
+  margin: 0 0 1.25rem;
+  padding: clamp(.85rem, 3vw, 1.25rem);
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--gold);
+  border-radius: 6px;
+  background: #f6f9fc;
+  color: var(--navy);
+}
+.getting-started h2 { margin: 0; font-size: 1.15rem; }
+.getting-started p { max-width: 68ch; margin: .4rem 0 0; line-height: 1.55; }
+.getting-started.invitation { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem 1.25rem; }
+.getting-started .guide-status { margin: 0 0 .4rem; font-size: .82rem; font-weight: 600; }
+.guide-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.guide-panel .guide-actions { margin-top: .85rem; }
+.getting-started button { min-height: 44px; margin: 0; }
+.getting-started button.guide-secondary { background: transparent; border-color: transparent; text-decoration: underline; text-underline-offset: .18em; }
+.guide-list { list-style: none; max-width: 38rem; padding: 0; margin: .75rem 0 0; }
+.guide-list li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; border-top: 1px solid var(--border); padding: .5rem 0; }
+.guide-list small { display: block; margin-top: .25rem; }
+
+.sidebar .nav-group-label {
+  margin: .72rem .75rem .18rem;
+  font-size: .75rem;
+  font-weight: 600;
+  color: #c2d1e2;
+}
+.sidebar .nav-group:first-child .nav-group-label { margin-top: .1rem; }
+.sidebar .nav-group .workspace-page-link { display: flex; margin: 0; }
+.sidebar .getting-started-link { border: 0; margin: 0; padding: .55rem .75rem; gap: .65rem; }
+aside.sidebar { overflow-y: auto; }
+aside.sidebar > :is(.brand, nav, .sidebar-bottom) { flex-shrink: 0; }

@@ -86,7 +86,7 @@ try {
   // The fixture server is reachable over loopback even in a network-isolated runner.
   await page.addInitScript(() => Object.defineProperty(navigator, "onLine", {get: () => true}));
   await page.clock.install();
-  await page.goto(`http://127.0.0.1:${server.address().port}`);
+  await page.goto(`http://127.0.0.1:${server.address().port}/events`);
   await page
     .getByRole("button", { name: "Edit Veterans Day", exact: true })
     .waitFor();
@@ -120,7 +120,7 @@ try {
     await page
       .getByRole("button", { name: "Apply change", exact: true })
       .click();
-    await page.locator("dialog").waitFor({ state: "detached" });
+    await page.locator("dialog[open]").waitFor({ state: "detached" });
   };
   await page
     .getByRole("button", { name: "Edit Veterans Day", exact: true })
@@ -175,7 +175,7 @@ try {
   await page
     .getByRole("button", { name: "Save schedule", exact: true })
     .click();
-  await page.locator("dialog").waitFor({ state: "detached" });
+  await page.locator("dialog[open]").waitFor({ state: "detached" });
   const afterSchedule = await service.snapshot();
   for (const original of beforeSchedule.events.filter(
     (e) => e.eventType === "mando",
@@ -189,7 +189,7 @@ try {
   }
   assert.deepEqual(afterSchedule.requests, beforeSchedule.requests);
   assert.deepEqual(afterSchedule.observations, beforeSchedule.observations);
-  await navigate("Cadets");
+  await navigate("Cadet directory");
   await page.getByLabel("Sort by", {exact:true}).selectOption("flight");
   const fieldTool = page.getByRole("button", {name:"Columns", exact:true});
   const tableTop = () => page.locator("main table").first().evaluate(el=>el.getBoundingClientRect().top);
@@ -270,7 +270,7 @@ try {
   await editCadet.click();
   await statusBox.selectOption(originalStatus);
   await apply();
-  await navigate("Excusals");
+  await navigate("Excusal queue");
   await page.locator(".excusal-status").getByText("Submitted",{exact:true}).waitFor();
   const deny = page.getByRole("button", {name:"Deny",exact:true});
   await deny.click();
@@ -286,7 +286,7 @@ try {
   const decided = (await service.snapshot()).requests[0];
   assert.equal(decided.status, "Denied");
   assert.equal(decided.decisionReason,"Schedule reviewed");
-  await page.getByRole("link", { name: "Attendance", exact: true }).click();
+  await page.getByRole("link", { name: "Attendance records", exact: true }).click();
   const keyTool=page.getByRole("button",{name:"Attendance code key"});
   const matrixTop=await tableTop();
   await keyTool.click();
@@ -384,7 +384,7 @@ try {
   await page.getByLabel("Training weeks", { exact: true }).fill("2");
   await page.getByRole("button", { name: "Review semester plan" }).click();
   await page.getByRole("button", { name: "Apply change", exact: true }).click();
-  await page.locator("dialog").waitFor({ state: "detached" });
+  await page.locator("dialog[open]").waitFor({ state: "detached" });
   assert.equal(
     (await service.snapshot()).terms.find((t) => t.isCurrent).termId,
     "fall-2026",
@@ -410,7 +410,7 @@ try {
   await page.reload();
   await page.getByRole("button", {name:"Edit Veterans Day ceremony",exact:true}).waitFor();
   const toolbarInset = await page.locator(".page-controls").evaluate(el=>parseFloat(getComputedStyle(el).paddingTop));
-  await navigate("Overview");
+  await navigate("Wing overview");
   await page.locator(".overview-roster").waitFor();
   assert(Math.abs((await page.locator(".overview-roster").boundingBox()).y-toolbarInset)<1);
   for(const width of [1440,1024,800,641,640,390]){
@@ -481,7 +481,7 @@ try {
   await page.getByRole("dialog").getByRole("button",{name:/Alexis/}).waitFor();
   await page.getByRole("button",{name:"Close editor"}).click();
   assert.equal(pageReads,readsBeforePicker,"contact edit and cached View as picker load zero record pages");
-  for (const title of ["System", "Events"])
+  for (const title of ["System tools", "Events"])
     await navigate(title);
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(
@@ -531,7 +531,7 @@ try {
   await page.reload();
   try {
     await page
-      .getByRole("heading", { name: "Attendance", exact: true })
+      .getByRole("heading", { name: "Attendance records", exact: true })
       .waitFor({ timeout: 10000 });
   } catch (e) {
     console.error(await page.locator("body").innerText(), errors);
@@ -546,7 +546,7 @@ try {
     await page.getByRole("button",{name:"Correct attendance",exact:true}).count(),
     0,
   );
-  await navigate("Excusals");
+  await navigate("Excusal queue");
   await page.getByRole("button",{name:"Filters",exact:true}).click();
   await page.getByLabel("Decision status").selectOption("");
   await page.keyboard.press("Escape");

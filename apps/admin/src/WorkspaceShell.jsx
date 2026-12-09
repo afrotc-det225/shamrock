@@ -1,14 +1,13 @@
 import React, {useContext, useEffect, useLayoutEffect, useRef, useState} from "react";
-import {Menu, Shield, UserRound, X} from "lucide-react";
+import {BookOpen, Menu, Shield, UserRound, X} from "lucide-react";
 import Brand from "./Brand";
 import {usePhone} from "./use-phone";
 import {EditorSuspended} from "./components";
 
 import {api} from "./api";
-import {leadershipPages, personalPages} from "./site-navigation";
+import {leadershipPages, navigationGroups, pageLabel, personalHome, personalPages} from "./site-navigation";
+import GettingStarted from "./GettingStarted";
 import {pageHref,writePageUrl} from "./page-url";
-
-const navigationOrder = ["Overview","My Flight","My excusals","My attendance","Submit attendance","Events","Attendance","Excusals","Attendance reviews","Cadets","Leadership","My profile","Semester planning","System"];
 
 export function PageLink({workspace, title, navigate, children, className="", ...props}) {
   return <a {...props} className={`workspace-page-link ${className}`} href={pageHref(workspace,title)} onClick={event => {
@@ -18,7 +17,7 @@ export function PageLink({workspace, title, navigate, children, className="", ..
   }}>{children}</a>;
 }
 
-export default function WorkspaceShell({ workspace="leadership", pages, page, fullWing, tabTitle=page, navigate, account, children, drawer, session, preview }) {
+export default function WorkspaceShell({ workspace="leadership", pages, page, fullWing, tabTitle=pageLabel(page), navigate, account, children, drawer, session, preview, guides }) {
   useLayoutEffect(() => {
     document.title = tabTitle ? tabTitle + " · SHAMROCK" : "SHAMROCK";
     return () => { document.title = "SHAMROCK"; };
@@ -36,6 +35,9 @@ export default function WorkspaceShell({ workspace="leadership", pages, page, fu
     return () => cancelAnimationFrame(frame);
   }, [workspace,page]);
   const [open, setOpen] = useState(false);
+  const [guideOpenFor, setGuideOpenFor] = useState(null);
+  const guideTrigger = useRef(null);
+  const mobileTrigger = useRef(null);
   const suspended = useContext(EditorSuspended);
   useEffect(() => {
     if (!mobile) setOpen(false);
@@ -65,8 +67,7 @@ export default function WorkspaceShell({ workspace="leadership", pages, page, fu
     writePageUrl(source,title);
     window.dispatchEvent(new PopStateEvent("popstate"));
   };
-  const home = pages.some(([title]) => title === "My Flight") ? "My Flight"
-    : pages.some(([title]) => title === "Overview") ? "Overview" : pages[0]?.[0];
+  const home = pages[0]?.[0];
   const brand = <Brand href={home ? pageHref(workspace,home) : "/"} onNavigate={home && (() => {
     if (menu.current?.open) menu.current.close();
     if (page !== home) navigate(home);
@@ -80,30 +81,33 @@ export default function WorkspaceShell({ workspace="leadership", pages, page, fu
           <Shield size={18} aria-hidden="true"/>View as administrator
         </PageLink>;
   const member = other?.personal;
-  const personalHome = member?.registration ? "My profile" : member?.flightCommander ? "My Flight" : "Overview";
+  const returnToPersonal = member?.registration ? "My profile" : personalHome;
   const personalSwitch = !preview && fullWing && member && (
-    <PageLink workspace="cadet" title={personalHome} navigate={name=>openPage("cadet",name)}>
+    <PageLink workspace="cadet" title={returnToPersonal} navigate={name=>openPage("cadet",name)}>
       <UserRound size={18} aria-hidden="true"/>
       Exit view
     </PageLink>
   );
   const links = <>
     <nav aria-label="Main navigation">
-      {[
-        ...leadership.map(([title,Icon]) => [title,Icon,"leadership"]),
-        ...personal.filter(([title]) => !leadership.some(([name]) => name===title)).map(([title,Icon]) => [title,Icon,"cadet"]),
-      ].sort(([left],[right]) => {
-        return navigationOrder.indexOf(left)-navigationOrder.indexOf(right);
-      }).map(([title, Icon, source]) => (
-        <PageLink workspace={source} title={title} navigate={source===workspace ? navigate : name=>openPage(source,name)} key={title} className={page === title ? "selected" : ""}
-          aria-current={page === title ? "page" : undefined}>
-          <Icon size={19} aria-hidden="true" />
-          {title}
-        </PageLink>
-      ))}
+      {navigationGroups(workspace, fullWing, leadership, personal).map(([group, links]) =>
+        <div className="nav-group" role="group" aria-label={group} key={group}>
+          <div className="nav-group-label" aria-hidden="true">{group}</div>
+          {links.map(([title, Icon, source]) => (
+            <PageLink workspace={source} title={title} navigate={source===workspace ? navigate : name=>openPage(source,name)}
+              key={title} className={page === title && source === workspace ? "selected" : ""}
+              aria-current={page === title && source === workspace ? "page" : undefined}>
+              <Icon size={19} aria-hidden="true"/>
+              {pageLabel(title)}
+            </PageLink>
+          ))}
+        </div>
+      )}
     </nav>
     <div className="sidebar-bottom">
       {key && navigation?.key === key && navigation.failed && <button type="button" data-keep-menu-open onClick={()=>setMenuAttempt(n=>n+1)}>Retry loading menu</button>}
+      {guides && !suspended && <button className="getting-started-link" ref={guideTrigger} type="button"
+        onClick={() => setGuideOpenFor(guides.account)}><BookOpen size={18} aria-hidden="true"/>Getting started</button>}
       {wingSwitch || personalSwitch}
       {!preview && session?.hosted && <button className="account-settings-button" type="button" onClick={()=>window.dispatchEvent(new Event("shamrock-account"))}>Account settings</button>}
       {account}
@@ -113,8 +117,8 @@ export default function WorkspaceShell({ workspace="leadership", pages, page, fu
     <div className="app">
       {mobile ? <>
         <header className="mobile-bar">
-          {brand}<div className="mobile-page"><strong>{page}</strong></div>
-          <button aria-label="Open navigation" aria-expanded={open} aria-controls="mobile-navigation"
+          {brand}<div className="mobile-page"><strong>{pageLabel(page)}</strong></div>
+          <button ref={mobileTrigger} aria-label="Open navigation" aria-expanded={open} aria-controls="mobile-navigation"
             onClick={() => {menu.current.showModal(); setOpen(true);}}><Menu size={19}/> Menu</button>
         </header>
         <dialog ref={menu} id="mobile-navigation" className="sidebar mobile-menu" aria-label="Navigation"
@@ -133,7 +137,16 @@ export default function WorkspaceShell({ workspace="leadership", pages, page, fu
           </div>
         </dialog>
       </> : <aside className="sidebar">{brand}{links}</aside>}
-      <div className="workspace" ref={content}><main>{children}</main></div>
+      <div className="workspace" ref={content}><main>
+        {guides && <GettingStarted key={guides.account} {...guides} page={page} navigate={navigate}
+          open={guideOpenFor === guides.account && !suspended}
+          onOpen={() => setGuideOpenFor(guides.account)}
+          onClose={() => {
+            setGuideOpenFor(null);
+            (mobile ? mobileTrigger : guideTrigger).current?.focus();
+          }}/>}
+        {children}
+      </main></div>
       {drawer}
     </div>
   );

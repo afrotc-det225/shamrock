@@ -1,3 +1,4 @@
+import {pageLabel} from "./site-navigation";
 import {useTableZoom} from "./TableZoom";
 import { ToolbarFilters } from "./ToolbarFilters";
 import React, { useState,useEffect,useRef } from "react";
@@ -289,7 +290,7 @@ export default function People({
   return (
     <>
       <section className="page-controls">
-        <Heading title={leadership ? "Leadership" : "Cadets"} />
+        <Heading title={pageLabel(leadership ? "Leadership" : "Cadets")} />
         <div className="toolbar">
           <SearchBox
             placeholder={leadership ? "Find a person or office" : "Find a cadet"}

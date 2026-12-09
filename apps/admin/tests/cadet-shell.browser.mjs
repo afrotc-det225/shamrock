@@ -9,14 +9,16 @@ await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const browser = await chromium.launch(process.env.SHAMROCK_CHROMIUM_PATH
   ? { executablePath: process.env.SHAMROCK_CHROMIUM_PATH } : {});
 const origin = `http://127.0.0.1:${server.address().port}`;
-const selfService = ["My excusals","My attendance","Submit attendance"];
-const requests = ["Overview",...selfService,"Cadets","Leadership","My profile"];
+const selfService = ["My attendance","My excusals","My profile"];
+const wingResources = ["Wing overview","Cadet directory","Leadership"];
+const requests = [...selfService,"Submit attendance",...wingResources];
+const squadronTabs = [...selfService,"Attendance corrections","Excusal queue","Submit attendance",...wingResources];
 const scenarios = [
   { role: "Cadet", tabs: requests },
-  { role: "Flight", tabs: ["Overview","My Flight",...selfService,"Excusals","Cadets","Leadership","My profile"] },
-  { role: "Squadron", tabs: ["Overview",...selfService,"Excusals","Attendance reviews","Cadets","Leadership","My profile"] },
+  { role: "Flight", tabs: [...selfService,"My Flight","Excusal queue","Submit attendance",...wingResources] },
+  { role: "Squadron", tabs: squadronTabs },
   { role: "Registration", tabs: [] },
-  { role: "View as Squadron", tabs: ["Overview",...selfService,"Excusals","Attendance reviews","Cadets","Leadership","My profile"] },
+  { role: "View as Squadron", tabs: squadronTabs },
   { role: "View as", tabs: requests },
 ];
 try {
@@ -88,12 +90,14 @@ try {
       await page.goto(origin + (preview ? "/?workspace=cadet" : "/"));
       const nav = page.getByRole("navigation", { name:"Main navigation" });
       const heading = title => page.getByRole("heading", {name:title, level:1, exact:true});
-      await heading(role==="Flight" ? "My Flight" : tabs.length ? "My excusals" : "Create profile").waitFor();
+      await heading(tabs.length ? "My attendance" : "Create profile").waitFor();
       await openNavigation(page);
       assert.deepEqual(await nav.getByRole("link").allTextContents(), tabs);
       assert.equal(await page.getByRole("link",{name:"View as administrator"}).count(),0);
       if (width === 390) await page.keyboard.press("Escape");
       if(role==="Flight"){
+        await openNavigation(page);
+        await nav.getByRole("link",{name:"My Flight"}).click();
         await page.getByRole("cell",{name:"Excused",exact:true}).waitFor();
         await page.getByRole("cell",{name:"Present",exact:true}).waitFor();
         await page.getByText("No scheduled Flight events remain this semester.").waitFor();
@@ -112,7 +116,7 @@ try {
       }
       if (role === "Flight" || squadron) {
         await openNavigation(page);
-        await nav.getByRole("link", {name:"Excusals",exact:true}).click();
+        await nav.getByRole("link", {name:"Excusal queue",exact:true}).click();
       }
       if (role==="Flight" || squadron) {
         await page.locator(".excusal-queue tbody tr").first().waitFor();
@@ -206,7 +210,6 @@ try {
         await nav.getByRole("link", {name:"My profile"}).click();
         assert.equal(await page.locator('nav [aria-current="page"]').textContent(), "My profile");
         await page.getByLabel("First name", {exact:true}).waitFor();
-        assert.equal(await page.getByText(/Have your school email/).count(),role==="Cadet"?1:0);
         if (preview) assert.equal(await page.getByText("Acting as Sample Cadet").count(),0);
         for (const field of ["First name","Last name","AS year","Rank","Role","University","Contact email"])
           assert(await page.getByLabel(field,{exact:true}).isVisible());
@@ -287,7 +290,7 @@ try {
         await page.getByRole("button",{name:"Save for later"}).click();
         await page.getByRole("button",{name:"Saved",exact:true}).waitFor();
         await openNavigation(page);
-        await nav.getByRole("link",{name:"Cadets",exact:true}).click();
+        await nav.getByRole("link",{name:"Cadet directory",exact:true}).click();
         const directory=page.locator(".cadet-roster");
         await directory.getByText("Directory Peer",{exact:true}).waitFor();
         const names=directory.locator(".member-name");
@@ -377,7 +380,22 @@ try {
       });
       assert(layout.fits && (width === 390 ? layout.stacked : layout.alongside), JSON.stringify(layout));
       assert.deepEqual(errors, []);
-      assert.deepEqual(calls, ["POST /api/session", "GET /api/cadet",...(preview?["GET /api/cadet"]:[]),...(role==="Flight"?["GET /api/cadet?section=flight","GET /api/cadet?section=flight","GET /api/cadet?section=flight:other","GET /api/cadet?section=excusals","GET /api/cadet"]:[]),...(squadron?["GET /api/cadet?section=excusals","POST /api/cadet","GET /api/cadet?section=excusals","GET /api/cadet"]:[]),...(tabs.length?["GET /api/cadet?section=profile","GET /api/cadet","GET /api/cadet?section=profile","GET /api/cadet?section=attendance","POST /api/cadet","POST /api/cadet","GET /api/cadet?section=attendance","GET /api/cadet?section=report","GET /api/cadet?section=report:lab16","GET /api/cadet?section=directory","GET /api/cadet?section=leadership","GET /api/cadet?section=report","GET /api/cadet?section=report:lab16","GET /api/cadet?section=report:lab16","POST /api/cadet","GET /api/cadet?section=report"]:[])]);
+      const expectedCalls = ["POST /api/session", "GET /api/cadet?section=attendance"];
+      if (preview) expectedCalls.push("GET /api/cadet?section=attendance");
+      if (role === "Flight") expectedCalls.push(
+        "GET /api/cadet", "GET /api/cadet?section=flight", "GET /api/cadet?section=flight",
+        "GET /api/cadet?section=flight:other", "GET /api/cadet?section=excusals",
+      );
+      if (squadron) expectedCalls.push("GET /api/cadet?section=excusals", "POST /api/cadet", "GET /api/cadet?section=excusals");
+      if (tabs.length) expectedCalls.push(
+        "GET /api/cadet", "GET /api/cadet?section=profile", "GET /api/cadet", "GET /api/cadet?section=profile",
+        "GET /api/cadet?section=attendance", "POST /api/cadet", "POST /api/cadet", "GET /api/cadet?section=attendance",
+        "GET /api/cadet?section=report", "GET /api/cadet?section=report:lab16",
+        "GET /api/cadet?section=directory", "GET /api/cadet?section=leadership",
+        "GET /api/cadet?section=report", "GET /api/cadet?section=report:lab16", "GET /api/cadet?section=report:lab16",
+        "POST /api/cadet", "GET /api/cadet?section=report",
+      );
+      assert.deepEqual(calls, expectedCalls);
       await page.close();
     }
   }
@@ -397,7 +415,7 @@ try {
       if(url.pathname==="/api/navigation")return route.fulfill({json:url.searchParams.get("include")==="personal"
         ? {personal:{name:"Sample Cadet",role:"Alpha Flight Commander",flightCommander:true,squadron:false}} : {leadership:{full,canViewAs:full}}});
       if(url.pathname==="/api/cadet")return route.fulfill({json:{
-        linked:true,writable:true,profile:{personId:"fixture",flightId:"alpha"},flights:[],requests:[],actions:[],events:[],flightCommander:true,
+        linked:true,writable:true,profile:{personId:"fixture",flightId:"alpha"},flights:[],requests:[],queue:[],actions:[],events:[],flightCommander:true,section:url.searchParams.get("section"),
       }});
       if(url.pathname==="/api/state" && full)return route.fulfill({json:{
         meta:{hosted:true,viewAsEnabled:true},manifest:{access:{capabilities:{fullSnapshot:true,canViewAs:true}}},
@@ -405,8 +423,8 @@ try {
       }});
       if(url.pathname==="/api/wing-charts")return route.fulfill({json:{history:[]}});
       if(url.pathname==="/api/state")return route.fulfill({json:{
-        meta:{hosted:true},manifest:{access:{capabilities:{fullSnapshot:false}}},browse:{profile:"excusals"},
-        list:{access:{capabilities:{fullSnapshot:false}},people:[],events:[],terms:[],flights:[],requests:[]},
+        meta:{hosted:true},manifest:{access:{capabilities:{fullSnapshot:false}}},browse:{profile:"attendance"},
+        list:{access:{capabilities:{fullSnapshot:false}},people:[],events:[],terms:[],flights:[],requests:[],attendance:[]},
       }});
       return route.abort();
     });
@@ -415,19 +433,19 @@ try {
     const checkMenu=async()=>{
       await openNavigation(page);
       await nav.getByRole("link",{name:"My profile",exact:true}).waitFor();
-      await nav.getByRole("link",{name:"Attendance",exact:true}).waitFor();
-      assert.deepEqual(await nav.getByRole("link").allTextContents(),["Overview","My Flight",...selfService,"Attendance","Excusals","Cadets","Leadership","My profile"]);
+      await nav.getByRole("link",{name:"Attendance records",exact:true}).waitFor();
+      assert.deepEqual(await nav.getByRole("link").allTextContents(),[...selfService,"My Flight","Excusal queue","Submit attendance","Attendance records",...wingResources]);
     };
     await page.getByRole("heading",{name:"My excusals",level:1,exact:true}).waitFor();
     await checkMenu();
-    await nav.getByRole("link",{name:"Excusals",exact:true}).click();
-    await page.getByText("No requests match these filters.").waitFor();
-    assert.equal(new URL(page.url()).pathname,"/excusals");
+    await nav.getByRole("link",{name:"Attendance records",exact:true}).click();
+    await page.getByRole("heading",{name:"Attendance records",level:1}).waitFor();
+    assert.equal(new URL(page.url()).pathname,"/attendance");
     await checkMenu();
     await nav.getByRole("link",{name:"My excusals",exact:true}).click();
     await page.getByRole("heading",{name:"My excusals",level:1,exact:true}).waitFor();
     await page.goBack();
-    await page.getByText("No requests match these filters.").waitFor();
+    await page.getByRole("heading",{name:"Attendance records",level:1}).waitFor();
     assert.equal(sessions,1);
     assert.equal(documents,1);
     full=true; failMenu=true;
@@ -443,7 +461,7 @@ try {
     await switcher.waitFor();
     assert.equal(await page.getByRole("link",{name:"Assistant",exact:true}).count(),0);
     await switcher.click();
-    await page.getByRole("heading",{name:"Overview",level:1}).waitFor();
+    await page.getByRole("heading",{name:"Wing overview",level:1}).waitFor();
     assert.equal(new URL(page.url()).pathname,"/overview");
     await openNavigation(page);
     const homeLink=page.locator(".sidebar").getByRole("link",{name:"SHAMROCK home",exact:true});
@@ -454,10 +472,10 @@ try {
     assert.equal(await nav.getByRole("link",{name:"My Flight",exact:true}).count(),0);
     assert.equal(await nav.getByRole("link",{name:"My profile",exact:true}).count(),0);
     await page.locator(".sidebar-bottom").getByRole("link",{name:"Exit view",exact:true}).click();
-    await page.waitForURL("**/me/flight");
+    await page.waitForURL("**/me/attendance");
     await openNavigation(page);
     await switcher.waitFor();
-    assert.equal(await nav.getByRole("link",{name:"System",exact:true}).count(),0);
+    assert.equal(await nav.getByRole("link",{name:"System tools",exact:true}).count(),0);
     await page.goBack();
     await page.waitForURL("**/overview");
     assert.equal(documents,2,"logo navigation keeps the current document");

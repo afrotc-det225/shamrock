@@ -379,6 +379,31 @@ The panel keeps the last loaded page visible while opening another page within t
 
 Workspace navigation uses bookmarkable links, such as `/attendance` and `/me/profile`. Refresh, opening a link in another tab, and browser Back and Forward preserve the requested page. Leadership pages use top-level paths. Personal pages use /me/. Existing query-string bookmarks resolve to the corresponding path. Existing sign-in and role checks still determine what the viewer can open.
 
+### Navigation and onboarding
+
+The personal menu starts with My records because looking up a mark is the common
+entry task. My attendance answers that question, exposes the correction action
+at the mark, and leaves the excusal and profile workflows one menu selection
+away. Submit attendance is grouped with reporting and review work. Cadet
+directory and Leadership remain easy to find when a cadet needs a person or
+contact. The administrator menu starts with Wing overview and puts Events,
+Attendance records, and the Excusal queue ahead of planning and system tools.
+The labels describe what the page is for. Existing route identifiers and slugs
+remain stable.
+
+Getting started assigns the base cadet guide and the applicable school or command
+guides from the existing personal workspace permissions. The administration
+guide uses full Wing administrator authority. Registration and View as omit
+guide controls. The browser stores only guide progress against a stable
+account-specific identifier. Guide actions open normal pages with their usual
+authorization and never submit records.
+
+After building the web panel, run `node apps/admin/tests/onboarding.browser.mjs`
+for desktop and phone coverage of default and bookmarked pages, guide assignment,
+deferral, resuming, completion, replay, and account isolation. Use
+`node apps/admin/tests/cadet-shell.browser.mjs` for the personal and combined
+navigation and underlying attendance workflows.
+
 History opens with the semester selector and roster filters already in place. The hosted archive returns its semester list and latest published report together. Choosing another semester loads that report on demand.
 
 The hosted Assistant lists recent conversations for the authorized maintainer. Completed exchanges expire individually after 90 days in the existing private history KV namespace. Reopening a conversation reads its transcript without requesting a model response. Follow-ups use the existing bounded context and budget.

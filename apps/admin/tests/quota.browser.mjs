@@ -24,11 +24,11 @@ try {
  let reads=0;
  await page.route('**/api/state*',async r=>{reads++;if(reads===1){await r.continue();return;}await r.fulfill({status:503,headers:{'Retry-After':'3600'},json:{error:{code:'SERVICE_LIMIT_REACHED',message:'Daily allowance exhausted.'}}});});
  await page.goto(`http://127.0.0.1:${server.address().port}/`);
- await page.getByRole('button',{name:'Add event',exact:true}).waitFor({timeout:10000});
+ await page.getByRole('heading',{name:'Wing overview',exact:true}).waitFor({timeout:10000});
  await page.clock.fastForward(61000);
  await page.getByRole('heading',{name:"You're signed in",exact:true}).waitFor({timeout:10000});
  assert.equal(await page.getByRole('navigation').count(),0);
- assert.equal(await page.getByRole('button',{name:'Add event',exact:true}).count(),0);
+ assert.equal(await page.getByRole('heading',{name:'Wing overview',exact:true}).count(),0);
  assert(await page.getByRole('button',{name:'Retry records',exact:true}).isDisabled());
  assert.equal(reads,2);
  await page.clock.fastForward(300000);
@@ -52,7 +52,7 @@ try {
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  unavailable=false;
  await page.clock.fastForward(61000);
- await page.getByRole('button',{name:'Add event',exact:true}).waitFor({timeout:10000});
+ await page.getByRole('heading',{name:'Wing overview',exact:true}).waitFor({timeout:10000});
  assert.equal(sessions,1,'record recovery reuses authenticated session');
  assert.equal(initialReads,2,'one record recovery request');
  // Sign out uses the independent session even if no operational records ever load.

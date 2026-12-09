@@ -1,3 +1,4 @@
+import {pageLabel} from "./site-navigation";
 import {EventApproval} from "./EventApproval";
 import { MaintenanceProposal } from "./MaintenanceProposal";
 import React, { useLayoutEffect, useEffect, useRef, useState } from "react";
@@ -13,7 +14,7 @@ export function Overview({ snapshot: s, overview, reporting, reportingTime, capt
   const roster = overview || overviewRoster(s.people.filter(operationallyActive).map(p => [p.asYear,p.university,1]));
   return (
     <>
-      <Heading title="Overview" />
+      <Heading title={pageLabel("Overview")} />
       <dl className="overview-roster" aria-label="Active Wing roster">
         {Object.entries({activeCadets:"Active cadets",gmcCadets:"GMC",pocCadets:"POC",crosstowns:"Crosstowns",farCrosstowns:"Far crosstowns"}).map(([key,label]) =>
           <div key={key}><dt>{label}</dt><dd>{roster[key] ?? "—"}</dd></div>)}
@@ -79,7 +80,7 @@ export function System({ snapshot, meta, history, receiptsDeferred, reportingTim
   }
   return (
     <>
-      <Heading title="System" />
+      <Heading title={pageLabel("System")} />
       {meta?.hosted && <ReadUsage />}
       <section className="form-section">
         <h2>Catalog checks</h2>
