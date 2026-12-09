@@ -676,6 +676,7 @@ test("scoped HTTP sessions cannot reach full pages, management or transition rou
     403,
   );
   assert.equal((await f.mf.dispatchFetch(origin + "/api/receipts", { headers })).status, 403);
+  assert.equal((await f.mf.dispatchFetch(origin + "/api/mail", { headers })).status, 403);
   assert.equal(
     (
       await f.mf.dispatchFetch(origin + "/api/page", {
@@ -713,6 +714,24 @@ test("hosted state defers receipts; receipt reads retain the authenticated princ
   assert.deepEqual(body.receipts.map(row=>row.id),['own']);
   await f.run("UPDATE identity_bindings SET active=0 WHERE google_sub='receipt-sub'");
   assert.equal((await f.mf.dispatchFetch(origin+'/api/receipts',{headers})).status,401);
+});
+
+test("Mail uses the signed session identity and returns a private read-only response", async t => {
+  const script = `export default {async fetch(request) {
+    const input = await request.json();
+    if (new URL(request.url).pathname !== '/v1/admin/notifications/recent' || input.principalId !== 'operator')
+      return Response.json({error:{code:'NOT_AUTHORIZED',message:'Unavailable'}},{status:403});
+    return Response.json({messages:[{subject:'Fictional outgoing notice',state:'sent'}],more:false});
+  }};`;
+  const f = await fixture(t, script), token = random();
+  await f.run("INSERT INTO identity_bindings VALUES('mail-sub','operator',1)");
+  await f.run("INSERT INTO sessions VALUES(?,?,?,?)", await sha(token), 'mail-sub', random(), Date.now()+60000);
+  const headers = {cookie:'__Host-shamrock-v2='+token,'x-principal-id':'other'};
+  const response = await f.mf.dispatchFetch(origin+'/api/mail', {headers});
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('cache-control'), /no-store/);
+  assert.deepEqual((await response.json()).messages, [{subject:'Fictional outgoing notice',state:'sent'}]);
+  assert.equal((await f.mf.dispatchFetch(origin+'/api/mail')).status, 401);
 });
 
 test('unchanged state uses fresh authority without recounting, and never reuses another binding or stale revision',async t=>{

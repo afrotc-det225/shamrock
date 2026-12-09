@@ -18,7 +18,7 @@ export function ViewAsSelector({ people, onSelect, busy }) {
   },[open,people,retry]);
   const rows = (people || loaded || []).filter(person => name(person).toLowerCase().includes(query.toLowerCase())).sort(compareCadetsForDisplay);
   return <>
-    <button disabled={busy} onClick={() => { setQuery(""); setLoaded(null);setError("");setOpen(true); }}><Eye size={18} /> View as</button>
+    <button type="button" className="workspace-page-link" disabled={busy} onClick={() => { setQuery(""); setLoaded(null);setError("");setOpen(true); }}><Eye size={18} aria-hidden="true" /> View as</button>
     {open && <Drawer title="View as" onClose={() => setOpen(false)}>
       <div className="fields">
         <SearchBox placeholder="Find a person to view" value={query} onChange={setQuery} />

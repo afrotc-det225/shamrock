@@ -4,7 +4,7 @@ import { effectiveAdminGrants } from './permission-grants.js';
 import { adminIdentifier, type FrontendSnapshot } from '../../../packages/domain/src/admin.js';
 import { buildFrontendReporting, REPORTING_POLICY_VERSION, type FrontendReportingInput } from '../../../packages/domain/src/frontend-reporting.js';
 import { CLOSEOUT_POLICY, closeoutWindow, closeoutCode, closeoutNotices } from '../../../packages/domain/src/closeout.js';
-import { noticeLocalClock } from '../../../packages/domain/src/notifications.js';
+import { NOTICE_TEMPLATE, noticeLocalClock } from '../../../packages/domain/src/notifications.js';
 import { readCloseoutPreparationContext,readCloseoutStepContext } from './reporting-context.js';
 import { flightNoticeContacts, releaseNewNotices } from './notifications.js';
 import { receiptBaselineRevisionSql } from './corrections.js';
@@ -215,7 +215,7 @@ export async function advanceCloseout(env: Env, input: unknown) {
         stmt(env.DB, `UPDATE closeout_items SET state=json_extract(j.value,'$.state'),before_code=json_extract(j.value,'$.before'),final_code=COALESCE(json_extract(j.value,'$.code'),json_extract(j.value,'$.before')),reason=json_extract(j.value,'$.reason'),command_id=CASE WHEN json_extract(j.value,'$.code') IS NOT NULL THEN json_extract(j.value,'$.commandId') END FROM json_each(?) j WHERE closeout_id=? AND event_id=json_extract(j.value,'$.event_id') AND person_id=json_extract(j.value,'$.person_id') AND state='pending'`, serialized, id),
         ...(changes.length ? [stmt(env.DB, "INSERT INTO admin_effects(effect_id,command_id,kind,state,created_at) VALUES(?,?,'frontend.refresh','pending',?)", commandId + '-refresh', commandId, now)] : []),
         stmt(env.DB, `INSERT INTO notification_intents(notice_id,notice_key,policy_version,kind,scope_id,local_date,environment,generation,mode,state,blocked_reason,to_json,cc_json,reply_to,subject,body,payload_hash,recipe_json,recipient_count,origin_command_id,created_at,updated_at)
- SELECT json_extract(value,'$.noticeId'),json_extract(value,'$.key'),json_extract(value,'$.policyVersion'),'weekly-review',json_extract(value,'$.scopeId'),json_extract(value,'$.localDate'),?,?,'staging','suppressed',json_extract(value,'$.blockedReason'),json_extract(value,'$.to'),json_extract(value,'$.cc'),NULL,json_extract(value,'$.subject'),json_extract(value,'$.body'),json_extract(value,'$.payloadHash'),?,json_extract(value,'$.recipientCount'),?,?,? FROM json_each(?) WHERE true ON CONFLICT(notice_key) DO NOTHING`, env.ENVIRONMENT, Number(env.GENERATION), JSON.stringify({ kind: 'closeout', closeoutId: id, policyVersion: CLOSEOUT_POLICY.version }), commandId, now, now, encodedNotices),
+ SELECT json_extract(value,'$.noticeId'),json_extract(value,'$.key'),json_extract(value,'$.policyVersion'),'weekly-review',json_extract(value,'$.scopeId'),json_extract(value,'$.localDate'),?,?,'staging','suppressed',json_extract(value,'$.blockedReason'),json_extract(value,'$.to'),json_extract(value,'$.cc'),NULL,json_extract(value,'$.subject'),json_extract(value,'$.body'),json_extract(value,'$.payloadHash'),?,json_extract(value,'$.recipientCount'),?,?,? FROM json_each(?) WHERE true ON CONFLICT(notice_key) DO NOTHING`, env.ENVIRONMENT, Number(env.GENERATION), JSON.stringify({ kind: 'closeout', closeoutId: id, policyVersion: CLOSEOUT_POLICY.version, template: NOTICE_TEMPLATE }), commandId, now, now, encodedNotices),
         ...releaseNewNotices(env,commandId,run.as_of,now),
         audit(env, r, commandId, 'attendance.closeout.advance', id, now, { ...result, revision: snapshot.revision, notifications: notices.length }),
         stmt(env.DB, `UPDATE attendance_closeouts SET version=version+1,updated_at=?,state=CASE WHEN ?=1 THEN CASE WHEN EXISTS(SELECT 1 FROM closeout_items WHERE closeout_id=? AND state='needs-review') THEN 'needs-review' ELSE 'complete' END WHEN NOT EXISTS(SELECT 1 FROM closeout_items WHERE closeout_id=? AND state='pending') THEN 'notifying' ELSE 'processing' END WHERE closeout_id=?`, now, items.length ? 0 : 1, id, id, id),
@@ -238,18 +238,33 @@ export async function advanceCloseout(env: Env, input: unknown) {
         throw new HttpError(409, 'CLOSEOUT_CONFLICT', 'Current attendance, closeout progress or authority changed. Retry the same step from fresh facts.');
     }
 }
-async function noticeRows(env: Env, snapshot: FrontendSnapshot, run: Run, matrix: ReturnType<typeof report>['matrix']) {
+async function noticeRows(env: Env, snapshot: FrontendSnapshot, run: Run, matrix: ReturnType<typeof report>['matrix'], legacyTemplate = false) {
     const items = (await stmt(env.DB, 'SELECT event_id,person_id,flight_id,state FROM closeout_items WHERE closeout_id=?', run.closeout_id).all<Item & {
         state: string;
     }>()).results;
     const keys = new Map(items.map(i => [JSON.stringify([i.event_id, i.person_id]), i])), events = new Map(snapshot.events.map(e => [e.eventId, e]));
-    const intents = closeoutNotices({ asOf: run.as_of, flights: flightNoticeContacts(snapshot), scopedFlightIds: [...new Set(items.map(i => i.flight_id))], reviewCount: items.filter(i => i.state === 'needs-review').length,
-        rows: matrix.rows.flatMap(p => p.cells.filter(c => keys.has(JSON.stringify([c.eventId, p.personId]))).map(c => ({ flightId: keys.get(JSON.stringify([c.eventId, p.personId]))!.flight_id, personId: p.personId, name: `${p.lastName}, ${p.firstName} (${p.asYear})`, eventId: c.eventId, eventLabel: events.get(c.eventId)!.label, code: c.effectiveCode, needsReview: c.needsReview }))) });
+    const reviewCounts = new Map<string, number>();
+    for (const item of items) {
+        if (item.state === 'needs-review')
+            reviewCounts.set(item.flight_id, (reviewCounts.get(item.flight_id) ?? 0) + 1);
+    }
+    const intents = closeoutNotices({
+        legacyTemplate, asOf: run.as_of, flights: flightNoticeContacts(snapshot),
+        scopedFlightIds: [...new Set(items.map(item => item.flight_id))], reviewCounts,
+        rows: matrix.rows.flatMap(person => person.cells.flatMap(cell => {
+            const item = keys.get(JSON.stringify([cell.eventId, person.personId]));
+            if (!item) return [];
+            return [{
+                flightId: item.flight_id, personId: person.personId, name: `${person.lastName}, ${person.firstName} (${person.asYear})`,
+                eventId: cell.eventId, eventLabel: events.get(cell.eventId)!.label, code: cell.effectiveCode,
+                needsReview: cell.needsReview, closeoutNeedsReview: item.state === 'needs-review',
+            }];
+        })) });
     return Promise.all(intents.map(async (intent) => ({ ...intent, noticeId: await hash(intent.key), payloadHash: await hash(JSON.stringify({ to: intent.to, cc: intent.cc, replyTo: null, subject: intent.subject, body: intent.body })), recipientCount: new Set([...intent.to, ...intent.cc]).size })));
 }
 
 /** Recompute one terminal closeout's notices from its exact saved event set and current routing. */
-export async function readCloseoutNoticeContext(env: Env, principalId: string, recipe: {kind:'closeout';closeoutId:string;policyVersion:string}) {
+export async function readCloseoutNoticeContext(env: Env, principalId: string, recipe: {kind:'closeout';closeoutId:string;policyVersion:string}, legacyTemplate = false) {
     adminIdentifier(recipe.closeoutId);
     if (recipe.policyVersion !== CLOSEOUT_POLICY.version) bad('Unsupported closeout notice policy.');
     const run = await stmt(env.DB, `SELECT * FROM attendance_closeouts WHERE closeout_id=? AND environment=? AND generation=? AND policy_version=? AND state IN ('complete','needs-review')`, recipe.closeoutId, env.ENVIRONMENT, Number(env.GENERATION), recipe.policyVersion).first<Run>();
@@ -257,5 +272,5 @@ export async function readCloseoutNoticeContext(env: Env, principalId: string, r
     const snapshot = await readCloseoutStepContext(env, principalId, recipe.closeoutId, []);
     const current = report(snapshot, run.as_of);
     if (current.termId !== run.term_id) throw new HttpError(409, 'CLOSEOUT_TERM', 'A previous-term closeout cannot be replayed as a current notice.');
-    return {snapshot, intents: await noticeRows(env, snapshot, run, current.matrix), asOf: run.as_of};
+    return {snapshot, intents: await noticeRows(env, snapshot, run, current.matrix, legacyTemplate), asOf: run.as_of};
 }

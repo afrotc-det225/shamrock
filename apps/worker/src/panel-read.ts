@@ -1,6 +1,6 @@
 import { PANEL_PAGE_VERSION, PANEL_SECTIONS, resolvePanelAccess, type PanelAuthority, type PanelAuthorization, type PanelPage, type PanelRevision, type PanelSection } from '../../../packages/domain/src/panel-read.js';
 import { FRONTEND_PAGE_MAX_BYTES, FRONTEND_SECTION_BOUNDS } from '../../../packages/domain/src/frontend-transport.js';
-import { effectiveAccessGrants, effectiveAdminGrants, effectivePermissionMembers } from './permission-grants.js';
+import { effectiveAccessGrants, effectiveAdminGrants, effectivePermissionMembers, explicitWingAdministratorSql } from './permission-grants.js';
 import { excusalDecisionRowPermission, excusalScopeJoin, excusalScopeSelect } from './excusal-scope.js';
 import { HttpError } from './http-error.js';
 import { permissionSourceRevisionSql } from './permissions.js';
@@ -17,6 +17,10 @@ export const wingPanelReadSql = (principal: string) => `EXISTS(SELECT 1 FROM pri
   EXISTS(SELECT 1 FROM admin_grants g WHERE g.principal_id=p.principal_id AND g.capability='frontend.read' AND g.scope_kind='wing' AND g.scope_key='*')
   OR EXISTS(SELECT 1 FROM permission_managers m JOIN ${effectiveAdminGrants} g ON g.principal_id=m.principal_id
     WHERE m.principal_id=p.principal_id AND m.active=1 AND g.capability='frontend.read' AND g.scope_kind='wing' AND g.scope_key='*')))`;
+
+export const wingPanelAdministratorSql = (principal: string) => `(${wingPanelReadSql(principal)} AND (
+  EXISTS(SELECT 1 FROM permission_managers WHERE principal_id=${principal} AND active=1) OR
+  ${explicitWingAdministratorSql(principal)}))`;
 
 /** Repeated in the data transaction: revocation/catalog drift cannot race a previously computed scope. */
 export function authorityStatements(env: Env, principal: string): D1PreparedStatement[] {

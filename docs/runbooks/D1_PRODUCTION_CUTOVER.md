@@ -178,6 +178,16 @@ during the quiet test, and already-suppressed notices cannot be bulk released.
 MailApp's current allowance also applies. An interrupted provider call with an
 unknown outcome needs receipt review before any human follow-up.
 
+When validating a mail template release, review the queue and compare one
+controlled confirmation, decision and Flight summary with the original
+event and recipient scope. Confirm missing Squadron Commander routing
+blocks the commander’s review copy while the cadet’s confirmation and
+decision remain deliverable. Compare the provider acceptance timestamp with
+the inbox timestamp, especially after Sunday closeout. Existing queued
+notices retain their previous template and follow the normal routing and
+content checks. Review blocked items in the ledger before requesting any
+manual resend.
+
 A staff officer with a verified school mailbox and no Google account can use
 SHAMROCK's school-email sign-in for their existing Flight scope. Exclude that
 address from the native edit-confirmation responder list and the corresponding

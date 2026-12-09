@@ -12,7 +12,7 @@ async function fixture(t){
  const setup=[envelope('directory.upsert',{personId:'cadet',expectedVersion:0,flightId:'alpha',profile},'profile'),envelope('leadership.upsert',{contactId:'commander',expectedVersion:0,personId:null,profile:{lastName:'Example',firstName:'Commander',rank:'Capt',role:'Blue Squadron Commander',email:'commander@example.invalid',cellPhone:''},reportsTo:'',officePhone:'',officeLocation:'',active:true},'leader'),envelope('event.upsert',{eventId:'event',expectedVersion:0,termId:'current',eventType:'llab',trainingWeek:1,displayOrder:1,label:'LLAB',columnLabel:'LLAB',expectedGroup:'All Cadets',flightIds:['alpha'],eligiblePersonIds:['cadet'],status:'active',startAt:'2026-01-01T12:00:00.000Z',endAt:'2026-01-01T13:00:00.000Z',location:'Fictional field',notes:''},'event')];
  for(const c of setup){const r=await send(c);assert.equal(r.status,200,JSON.stringify(r.body));}
  const now=new Date().toISOString();
- async function notice(n){const request='request-'+n;let r=await send(envelope('excusal.submit',{requestId:request,eventId:'event',personId:'cadet',requestedOutcome:'E',reason:'Fictional reason '+n},request),'/v1/commands');assert.equal(r.status,200,JSON.stringify(r.body));r=await send(envelope('notifications.plan',{kind:'excusal',asOf:now,requestId:request},'plan-'+n),'/v1/admin/notifications/plan');assert.equal(r.status,200,JSON.stringify(r.body));return DB.prepare('SELECT * FROM notification_intents WHERE origin_command_id=?').bind('plan-'+n).first();}
+ async function notice(n){const request='request-'+n;let r=await send(envelope('excusal.submit',{requestId:request,eventId:'event',personId:'cadet',requestedOutcome:'E',reason:'Fictional reason '+n},request),'/v1/commands');assert.equal(r.status,200,JSON.stringify(r.body));r=await send(envelope('notifications.plan',{kind:'excusal',asOf:now,requestId:request},'plan-'+n),'/v1/admin/notifications/plan');assert.equal(r.status,200,JSON.stringify(r.body));return DB.prepare("SELECT * FROM notification_intents WHERE origin_command_id=? AND subject LIKE 'New excusal to review%'").bind('plan-'+n).first();}
  const first=await notice(1),call=(action,extra={},override=env,at=now)=>ownerMailRehearsal(override,action,{...base,...extra},at);
  const prepare=(n=1,source=first)=>call('prepare',{caseId:'case-'+n,noticeId:source.notice_id,payloadHash:source.payload_hash});
  const claim=(review,n=1)=>call('claim',{caseId:'case-'+n,claimId:'claim-'+n,workerId:'native',reviewHash:review.reviewHash});
@@ -62,7 +62,7 @@ test('an expired retained claim recovers as uncertain and paused intake does not
  await assert.rejects(f.call('recover',extra),{code:'REHEARSAL_NOT_EXPIRED'});
  const expired=new Date(Date.parse(claim.expiresAt)+1).toISOString(),receipt=await f.call('recover',extra,f.env,expired);
  assert.equal(receipt.state,'uncertain');assert.deepEqual(await f.complete(claim,'confirmed',expired),receipt);
- assert.equal((await f.DB.prepare("SELECT COUNT(*) AS n FROM notification_intents WHERE state='suppressed'").first()).n,1);
+ assert.equal((await f.DB.prepare("SELECT COUNT(*) AS n FROM notification_intents WHERE state='suppressed'").first()).n,2);
 });
 
 test('freshly stored historical recipes cannot be replayed through an owner case',async t=>{

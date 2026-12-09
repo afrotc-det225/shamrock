@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';import test from 'node:test';import {createHash,createHmac} from 'node:crypto';import {readFile,readdir} from 'node:fs/promises';import {resolve} from 'node:path';import {Miniflare,Log,LogLevel} from 'miniflare';
 import worker from '../../.build/v3/apps/worker/src/index.js';import {prepareCloseout,advanceCloseout} from '../../.build/v3/apps/worker/src/closeout.js';
-import {CLOSEOUT_POLICY,closeoutCode,closeoutWindow} from '../../.build/v3/packages/domain/src/closeout.js';import {noticeLocalClock} from '../../.build/v3/packages/domain/src/notifications.js';
+import {CLOSEOUT_POLICY,closeoutCode,closeoutNotices,closeoutWindow} from '../../.build/v3/packages/domain/src/closeout.js';import {noticeLocalClock} from '../../.build/v3/packages/domain/src/notifications.js';
 import {splitMigrationSql} from '../../scripts/lib/v3-migrations.mjs';
 const secret='fictional-closeout-signing-material-only',identity={environment:'local',generation:1,principalId:'admin',sourceKind:'test',sourceResource:'console',policyVersion:CLOSEOUT_POLICY.version};
 const dir=new URL('../../database/migrations/',import.meta.url),sql=(await Promise.all((await readdir(dir)).filter(n=>/^\d{4}_.*\.sql$/.test(n)).sort().map(n=>readFile(new URL(n,dir),'utf8')))).flatMap(splitMigrationSql);
@@ -40,7 +40,7 @@ test('missing Flight reports still finalize blanks and denials once, preserve ot
  const first=await f.advance(prepared.body);assert.equal(first.status,200,JSON.stringify(first.body));assert.equal(first.body.changed,3);assert.equal(first.body.state,'notifying');
  assert.deepEqual(await f.advance(prepared.body),first);const done=await f.advance(first.body);assert.equal(done.status,200,JSON.stringify(done.body));assert.equal(done.body.state,'complete');
  const rows=(await f.db.prepare("SELECT person_id,code FROM attendance_corrections WHERE reason=? ORDER BY person_id").bind(CLOSEOUT_POLICY.version).all()).results;assert.deepEqual(rows.map(r=>[r.person_id,r.code]),[[f.people[0],'A'],[f.people[1],'U'],[f.people[7],'U']]);
- const notice=await f.db.prepare('SELECT * FROM notification_intents').first();assert.equal(notice.state,'suppressed');assert.deepEqual(JSON.parse(notice.to_json),['commander@example.invalid']);assert.match(notice.body,/1 current records remain pending/);assert.equal(await f.count('notification_attempts'),0);
+ const notice=await f.db.prepare('SELECT * FROM notification_intents').first();assert.equal(notice.state,'suppressed');assert.deepEqual(JSON.parse(notice.to_json),['commander@example.invalid']);assert.match(notice.body,/Pending or needs review:\n- Example, Cadet 4/);assert.equal(await f.count('notification_attempts'),0);
  assert.deepEqual(await f.advance(first.body),done);assert.equal(await f.count('notification_intents'),1);assert.equal((await f.db.prepare('PRAGMA foreign_key_check').all()).results.length,0);
  await f.db.prepare('UPDATE closeout_authorities SET active=0').run();assert.equal((await f.advance(first.body)).status,403);assert.equal((await f.prepare()).status,403);
 });
@@ -139,7 +139,7 @@ test('closeout owner rehearsal preserves the suppressed ledger and rechecks curr
  await assert.rejects(ownerMailRehearsal(env,'claim',{...base,caseId:'closeout-case',claimId:'closeout-claim',workerId:'native',reviewHash:prepared.reviewHash},at),{code:'EVENT_ROSTERS_PENDING'});assert.equal(await f.count('owner_mail_attempts'),0);
  await f.db.prepare('DELETE FROM event_roster_refresh_work').run();
  const claim=await ownerMailRehearsal(env,'claim',{...base,caseId:'closeout-case',claimId:'closeout-claim',workerId:'native',reviewHash:prepared.reviewHash},at);
- assert.deepEqual(claim.message.to,['owner@example.invalid']);assert.match(claim.message.body,/Sunday attendance closeout/);assert.deepEqual((await f.db.prepare('SELECT * FROM notification_intents').all()).results,before);
+ assert.deepEqual(claim.message.to,['owner@example.invalid']);assert.match(claim.message.body,/Attendance closeout for the week/);assert.deepEqual((await f.db.prepare('SELECT * FROM notification_intents').all()).results,before);
  const g=await fixture(t,1);await completeFixtureCloseout(g);const original=await g.db.prepare('SELECT * FROM notification_intents').first();await g.db.prepare("UPDATE leadership_contacts SET email='changed@example.invalid',version=version+1 WHERE contact_id='commander'").run();
  const changed=await revalidateNotificationIntent(g.env,'admin',JSON.parse(original.recipe_json),original.notice_key);assert.notEqual(await messageHash(changed.intent),original.payload_hash);
 });
@@ -159,4 +159,24 @@ test('pending event roster work blocks scoped closeout preparation and later pro
  assert.equal((await f.prepare()).body.error.code,'EVENT_ROSTERS_PENDING');assert.equal(await f.count('attendance_closeouts'),0);
  await f.db.prepare('DELETE FROM event_roster_refresh_work').run();const prepared=await f.prepare();assert.equal(prepared.status,200);
  await f.db.prepare("INSERT INTO event_roster_refresh_work VALUES('event','event-create','2026-01-01T00:00:00.000Z')").run();assert.equal((await f.advance(prepared.body)).body.error.code,'EVENT_ROSTERS_PENDING');assert.equal(await f.count('attendance_corrections'),0);assert.equal(await f.count('closeout_steps'),0);
+});
+
+
+test('Flight closeout emails spell out attendance outcomes and keep review items scoped', () => {
+ const flights = ['Alpha', 'Bravo'].map(label => ({
+  flightId: label.toLowerCase(), label, operational: true, commander: { email: `${label.toLowerCase()}@example.invalid`, displayName: label },
+ }));
+ const [alpha, bravo] = closeoutNotices({
+  asOf: '2026-01-04T22:00:00.000Z', flights, scopedFlightIds: ['alpha', 'bravo'],
+  rows: [
+   { flightId: 'alpha', personId: 'p1', name: 'Example Cadet', eventId: 'llab', eventLabel: 'LLAB', code: 'U', needsReview: false },
+   { flightId: 'bravo', personId: 'p2', name: 'Other Cadet', eventId: 'llab', eventLabel: 'LLAB', code: 'P', needsReview: false },
+  ],
+  reviewCounts: new Map([['alpha', 1]]),
+ });
+ assert.match(alpha.body, /Example Cadet — LLAB \(Unexcused\)/);
+ assert.match(alpha.body, /1 more attendance record needs review/);
+ assert.doesNotMatch(alpha.body, /snapshot|catalog|blank eligible cells/);
+ assert.match(bravo.body, /No attendance follow-up is needed for your Flight/);
+ assert.doesNotMatch(bravo.body, /Example Cadet|needs review/);
 });
