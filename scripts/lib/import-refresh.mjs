@@ -48,7 +48,7 @@ export function matchRefreshContacts(existing,incoming){
   const persons=by(existing,r=>r.person_id),manual=by(existing.filter(r=>!r.person_id),identity),used=new Set();
   return incoming.map(r=>{const matches=r.person_id?persons.get(r.person_id)??[]:manual.get(identity(r))??[];check(matches.length<=1,'REFRESH_CONTACT_AMBIGUOUS');const contact_id=matches[0]?.contact_id??stable('contact-refresh',[r.person_id??null,identity(r)]);check(!used.has(contact_id),'REFRESH_CONTACT_COLLISION');used.add(contact_id);return {...r,contact_id};});
 }
-const productionRefreshSchemaVersions = [19,20,21];
+const productionRefreshSchemaVersions = [19,20,21,22];
 
 /** No deletes, no key replacement, no initial-import replay, no notification effects. */
 export function createIncrementalImportPlan(input) {

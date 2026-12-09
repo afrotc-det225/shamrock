@@ -58,12 +58,12 @@ test('production mail adoption retains foreign keys, starts suppressed and refus
 });
 
 test('production retirement rejects occupied tables and preserves committed maintenance evidence', async () => {
-  const {productionRetirementUpgrade} = await import('../../scripts/lib/production-schema.mjs');
+  const {productionSchemaUpgrade} = await import('../../scripts/lib/production-schema.mjs');
   const commit = 'a'.repeat(40);
   const bootstrap = await productionBootstrap(2, commit);
   const oldSchemaEnd = bootstrap.statements.findIndex(sql => sql.startsWith('CREATE TABLE shamrock_retirement_guard ('));
   assert(oldSchemaEnd > 0);
-  const upgrade = await productionRetirementUpgrade(2, commit);
+  const upgrade = await productionSchemaUpgrade(2, commit, 21);
   const db = new DatabaseSync(':memory:');
   try {
     db.exec('PRAGMA foreign_keys=ON');
@@ -91,12 +91,47 @@ test('production retirement rejects occupied tables and preserves committed main
     db.exec('DELETE FROM owner_mail_audit;');
     apply();
     assert.deepEqual(db.prepare(upgrade.inventory).all().map(x => x.name),
-      upgrade.expectedSchema.map(x => x.name));
+      bootstrap.expectedSchema.map(x => x.name).filter(name => !name.startsWith('directory_cip_format_')));
     assert.equal(db.prepare('SELECT count(*) n FROM admin_commands').get().n, 1);
     assert.equal(db.prepare('SELECT count(*) n FROM admin_audit_events').get().n, 1);
     assert.deepEqual(db.prepare('SELECT command_id FROM command_assertions').all().map(x => x.command_id), ['unrelated']);
     assert.equal(db.prepare('SELECT accepting_commands FROM system_control').get().accepting_commands, 1);
     assert.deepEqual(db.prepare(upgrade.ledgerQuery).all(), upgrade.expectedLedger);
     assert.equal(db.prepare('PRAGMA foreign_key_check').all().length, 0);
+  } finally { db.close(); }
+});
+
+test('production CIP guard preserves blank codes and leading zeros and rejects malformed writes', async () => {
+  const {productionSchemaUpgrade} = await import('../../scripts/lib/production-schema.mjs');
+  const commit = 'a'.repeat(40);
+  const bootstrap = await productionBootstrap(2, commit);
+  const guardIndex = bootstrap.statements.findIndex(sql => sql.startsWith('CREATE TABLE shamrock_cip_preflight'));
+  assert(guardIndex > 0);
+  const migration = await productionSchemaUpgrade(2, commit, 22);
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec('PRAGMA foreign_keys=ON');
+    db.exec(bootstrap.statements.slice(0, guardIndex).join(';') + '; DROP TABLE shamrock_bootstrap_guard;');
+    db.exec("INSERT INTO people VALUES('sample','Example Cadet'),('new','New Cadet')");
+    const add = db.prepare(`INSERT INTO directory_profiles VALUES
+      (?,1,NULL,'Example','Cadet','AS100','','','','','','','05 - Area Studies',?,'','','','',NULL,'Dropped','','2026-12-01T00:00:00Z')`);
+    const update = db.prepare("UPDATE directory_profiles SET cip_code=? WHERE person_id='sample'");
+    add.run('sample', '5.0101');
+    const apply = () => db.exec('BEGIN;' + migration.statements.join(';') + ';COMMIT;');
+    assert.throws(apply, /CHECK constraint/);
+    db.exec('ROLLBACK');
+    assert.equal(db.prepare('SELECT max(version) AS v FROM shamrock_migrations').get().v, 21);
+    update.run('05.0101');
+    apply();
+    assert.equal(db.prepare("SELECT cip_code FROM directory_profiles WHERE person_id='sample'").get().cip_code, '05.0101');
+    for (const invalid of ['5.0101', '05.101', '05.01010', '05-0101', ' 05.0101', '05.0101\0extra']) {
+      assert.throws(() => update.run(invalid), /CIP code must use/);
+      assert.throws(() => add.run('new', invalid), /CIP code must use/);
+    }
+    assert.equal(db.prepare("SELECT cip_code FROM directory_profiles WHERE person_id='sample'").get().cip_code, '05.0101');
+    add.run('new', '');
+    update.run('');
+    update.run('05.0101');
+    assert.deepEqual(db.prepare(migration.ledgerQuery).all(), migration.expectedLedger);
   } finally { db.close(); }
 });
