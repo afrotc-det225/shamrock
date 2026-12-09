@@ -1,10 +1,11 @@
 import { sourceMatchesEnvironment } from '../../../packages/domain/src/environment.js';
 import { readCloseoutNoticeContext } from './closeout.js';
 import { effectiveAdminGrants } from './permission-grants.js';
+import { wingPanelAdministratorSql } from './panel-read.js';
 /** Suppressed planning/status API and local-only transport rehearsal. No mail provider binding. */
 import { adminIdentifier, type FrontendSnapshot } from '../../../packages/domain/src/admin.js';
 import { buildFrontendReporting, REPORTING_POLICY_VERSION } from '../../../packages/domain/src/frontend-reporting.js';
-import { NOTICE_POLICY, advanceDelivery, noticeLocalClock, planExcusalNotice, planScheduledNotices, type FlightNoticeContact, type NoticeRecipient, type NotificationIntent, } from '../../../packages/domain/src/notifications.js';
+import { NOTICE_POLICY, NOTICE_TEMPLATE, advanceDelivery, noticeLocalClock, planExcusalNotices, planScheduledNotices, type FlightNoticeContact, type NoticeRecipient, type NotificationIntent, } from '../../../packages/domain/src/notifications.js';
 import { readNotificationContext, type NotificationContext } from './reporting-context.js';
 import { HttpError } from './http-error.js';
 type Value = string | number | null;
@@ -114,7 +115,7 @@ export function flightNoticeContacts(snapshot: FrontendSnapshot): FlightNoticeCo
     commander: recipient(snapshot, [`${f.label} Flight Commander`, `Cadet ${f.label} Flight Commander`]),
     deputy: recipient(snapshot, [`${f.label} Deputy Flight Commander`, `Deputy ${f.label} Flight Commander`, `Cadet ${f.label} Deputy Flight Commander`]) }));
 }
-export function planFromSnapshot(snapshot: FrontendSnapshot & Partial<Pick<NotificationContext,'eventRosterFlights'>>, recipe: PlanCommand['payload']): NotificationIntent[] {
+export function planFromSnapshot(snapshot: FrontendSnapshot & Partial<Pick<NotificationContext,'eventRosterFlights'>>, recipe: PlanCommand['payload'], legacyTemplate = false): NotificationIntent[] {
   if (snapshot.diagnostics.length)
     throw new HttpError(409, 'NOTIFICATION_SNAPSHOT_INCOMPLETE', 'Resolve the roster/catalog diagnostics before planning notices.');
   const clock = noticeLocalClock(recipe.asOf);
@@ -137,9 +138,9 @@ export function planFromSnapshot(snapshot: FrontendSnapshot & Partial<Pick<Notif
           kind, scopeId: squadron.squadronId, localDate: clock.date, state: 'suppressed', blockedReason: 'missing-recipient', to: [], cc: [],
           subject: 'Excusal routing requires review', body: 'The cadet email is unavailable. Review the Directory and the excusal record before any delivery.' }];
     }
-    return [planExcusalNotice({ mode: 'staging', now: recipe.asOf, requestId: request.requestId, version: request.version,
+    return planExcusalNotices({ mode: 'staging', now: recipe.asOf, requestId: request.requestId, version: request.version,
         squadronId: squadron.squadronId, eventLabel: event.label, cadet: { email: person.email, displayName: `${person.lastName}, ${person.firstName}` }, commander,
-        status: request.status as 'Submitted' | 'Approved' | 'Denied' | 'Withdrawn' | 'Superseded', reason: request.status === 'Submitted' ? request.reason : request.decisionReason ?? request.reason })];
+        status: request.status as 'Submitted' | 'Approved' | 'Denied' | 'Withdrawn' | 'Superseded', reason: request.reason, decisionReason: request.decisionReason }, legacyTemplate);
   }
   const current = snapshot.terms.filter(term => term.isCurrent);
   if (current.length !== 1)
@@ -166,27 +167,53 @@ export function planFromSnapshot(snapshot: FrontendSnapshot & Partial<Pick<Notif
     return {eventId:cell.eventId,personId:person.personId,flightId,displayName:`${person.lastName}, ${person.firstName}`,
       eligible:cell.eligible,code:cell.effectiveCode,pendingRequest:cell.requests.some(request=>request.status==='Submitted')};
   })));
-  return planScheduledNotices({ now: recipe.asOf, mode: 'staging', events, flights, attendance });
+  return planScheduledNotices({ legacyTemplate, now: recipe.asOf, mode: 'staging', events, flights, attendance });
 }
 /** One bounded current-facts revalidator for both local delivery and owner-only native rehearsal. */
 export async function revalidateNotificationIntent(env: NotificationEnv, principalId: string, value: unknown, noticeKey: string) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid('Invalid retained notification recipe.');
-  const kind = (value as Record<string,unknown>).kind;
-  if (kind === 'closeout') {
-    const recipe = record(value, ['kind','closeoutId','policyVersion']);
-    const result = await readCloseoutNoticeContext(env, principalId, {kind,closeoutId:adminIdentifier(recipe.closeoutId),policyVersion:String(recipe.policyVersion)});
-    return {...result, intent:result.intents.find(item => item.key === noticeKey)};
+  const saved = value as Record<string, unknown>;
+  const legacyTemplate = !Object.hasOwn(saved, 'template');
+  if (!legacyTemplate && saved.template !== NOTICE_TEMPLATE) return invalid('Unsupported notification template.');
+  const templateKeys = legacyTemplate ? [] : ['template'];
+  if (saved.kind === 'closeout') {
+    const recipe = record(value, ['kind', 'closeoutId', 'policyVersion', ...templateKeys]);
+    const result = await readCloseoutNoticeContext(env, principalId, {kind: 'closeout', closeoutId: adminIdentifier(recipe.closeoutId), policyVersion: String(recipe.policyVersion)}, legacyTemplate);
+    return {...result, intent: result.intents.find(item => item.key === noticeKey)};
   }
-  const recipe = record(value, ['kind','asOf','requestId']);
-  if ((kind !== 'scheduled' && kind !== 'excusal') || kind === 'scheduled' && recipe.requestId !== null) return invalid('Invalid retained notification recipe.');
-  const parsed: PlanCommand['payload'] = {kind,asOf:instant(recipe.asOf),requestId:kind === 'excusal' ? adminIdentifier(recipe.requestId) : null};
+  const taskKeys = !legacyTemplate && Object.hasOwn(saved, 'taskId') ? ['taskId'] : [];
+  const recipe = record(value, ['kind', 'asOf', 'requestId', ...templateKeys, ...taskKeys]);
+  const kind = recipe.kind;
+  if ((kind !== 'scheduled' && kind !== 'excusal') || kind === 'scheduled' && (recipe.requestId !== null || taskKeys.length)) return invalid('Invalid retained notification recipe.');
+  const parsed: PlanCommand['payload'] = {kind, asOf: instant(recipe.asOf), requestId: kind === 'excusal' ? adminIdentifier(recipe.requestId) : null};
   const snapshot = await readNotificationContext(env, principalId, parsed);
-  return {snapshot,asOf:parsed.asOf,intent:planFromSnapshot(snapshot, parsed).find(item => item.key === noticeKey)};
+  let source: NotificationContext = snapshot;
+  if (taskKeys.length) {
+    const task = await statement(env.DB, "SELECT * FROM excusal_notification_tasks WHERE task_id=? AND request_id=? AND state='done'", adminIdentifier(recipe.taskId), parsed.requestId).first<NotificationTask>();
+    if (!task) return {snapshot, asOf: parsed.asOf, intent: undefined};
+    const current = snapshot.requests.find(request => request.requestId === task.request_id);
+    const confirmationKey = JSON.stringify([NOTICE_POLICY.version, 'excusal-submitted', task.request_id, task.request_version]);
+    // A receipt still describes what happened. An older review request or decision can ask the recipient to act on stale information.
+    if (!current || (current.version !== task.request_version && noticeKey !== confirmationKey)) return {snapshot, asOf: parsed.asOf, intent: undefined};
+    source = withFrozenRequest(snapshot, task);
+  }
+  return {snapshot, asOf: parsed.asOf, intent: planFromSnapshot(source, parsed, legacyTemplate).find(item => item.key === noticeKey)};
 }
+
 export function messageHash(intent: NotificationIntent): Promise<string> {
   return hash(JSON.stringify({ to: intent.to, cc: intent.cc, replyTo: intent.replyTo ?? null, subject: intent.subject, body: intent.body }));
 }
 interface NotificationTask { task_id: string; request_id: string; request_version: number; request_json: string; state: string; created_at: string }
+function withFrozenRequest(snapshot: NotificationContext, task: NotificationTask): NotificationContext {
+  const captured = snapshot.requests.find(request => request.requestId === task.request_id);
+  // Older retained tasks predate captured Squadron fields.
+  const scope = captured && Object.hasOwn(captured, 'capturedSquadronId') ? {
+    capturedSquadronId: captured.capturedSquadronId, capturedSquadronLabel: captured.capturedSquadronLabel,
+    capturedFlightLabel: captured.capturedFlightLabel, scopeEvidence: captured.scopeEvidence,
+  } : {};
+  return { ...snapshot, requests: snapshot.requests.filter(request => request.requestId !== task.request_id)
+    .concat({ ...JSON.parse(task.request_json), ...scope, order: 0 }) };
+}
 export async function planNotifications(env: NotificationEnv, input: unknown, task?: NotificationTask): Promise<unknown> {
   const command = parsePlan(input, env);
   const digest = await hash(JSON.stringify(command));
@@ -214,10 +241,8 @@ export async function planNotifications(env: NotificationEnv, input: unknown, ta
   if (authorized?.allowed !== 1)
     throw new HttpError(403, 'NOT_AUTHORIZED', 'Current notification authority is required.');
   const snapshot = await readNotificationContext(env,command.actor.principalId,command.payload);
-  const captured = task ? snapshot.requests.find(request=>request.requestId===task.request_id) : undefined;
-  // Older retained task JSON predates the scope fields; its request's immutable capture still governs routing.
-  const frozenSnapshot = task ? { ...snapshot, requests: snapshot.requests.filter(request => request.requestId !== task.request_id).concat({ ...JSON.parse(task.request_json), ...(captured&&Object.hasOwn(captured,'capturedSquadronId') ? {capturedSquadronId:captured.capturedSquadronId,capturedSquadronLabel:captured.capturedSquadronLabel,capturedFlightLabel:captured.capturedFlightLabel,scopeEvidence:captured.scopeEvidence} : {}), order: 0 }) } : snapshot;
-  const intents = planFromSnapshot(frozenSnapshot, command.payload);
+  const intents = planFromSnapshot(task ? withFrozenRequest(snapshot, task) : snapshot, command.payload);
+  const recipe = { ...command.payload, template: NOTICE_TEMPLATE, ...(task ? { taskId: task.task_id } : {}) };
   if (intents.length > 100)
     throw new HttpError(409, 'NOTIFICATION_TOO_LARGE', 'Plan a smaller reviewed notification scope.');
   const records = await Promise.all(intents.map(async (intent) => ({ ...intent, noticeId: await hash(intent.key), payloadHash: await messageHash(intent), recipientCount: new Set([...intent.to, ...intent.cc]).size })));
@@ -241,7 +266,7 @@ export async function planNotifications(env: NotificationEnv, input: unknown, ta
     SELECT json_extract(value,'$.noticeId'),json_extract(value,'$.key'),json_extract(value,'$.policyVersion'),json_extract(value,'$.kind'),
      json_extract(value,'$.scopeId'),json_extract(value,'$.localDate'),?,?,'staging','suppressed',json_extract(value,'$.blockedReason'),
      json_extract(value,'$.to'),json_extract(value,'$.cc'),json_extract(value,'$.replyTo'),json_extract(value,'$.subject'),json_extract(value,'$.body'),
-     json_extract(value,'$.payloadHash'),?,json_extract(value,'$.recipientCount'),?,?,? FROM json_each(?) WHERE true ON CONFLICT(notice_key) DO NOTHING`, env.ENVIRONMENT, Number(env.GENERATION), JSON.stringify(command.payload), command.commandId, now, now, serialized),
+     json_extract(value,'$.payloadHash'),?,json_extract(value,'$.recipientCount'),?,?,? FROM json_each(?) WHERE true ON CONFLICT(notice_key) DO NOTHING`, env.ENVIRONMENT, Number(env.GENERATION), JSON.stringify(recipe), command.commandId, now, now, serialized),
       ...(task || command.payload.kind === 'scheduled' ? releaseNewNotices(env,command.commandId,command.payload.asOf,now) : []),
       statement(env.DB, `UPDATE admin_commands SET receipt_json=json_object('commandId',command_id,'status','committed','operation',operation,
     'result',json_object('planned',?,'created',(SELECT COUNT(*) FROM notification_intents WHERE origin_command_id=admin_commands.command_id),
@@ -280,7 +305,38 @@ export async function notificationStatus(env: NotificationEnv, input: unknown): 
   const enabled=!!productionBoundary(env) && !!await statement(env.DB,"SELECT 1 FROM notification_delivery_control WHERE singleton=1 AND mode='production' AND daily_recipient_budget>0").first();
   return { deliveryEnabled: enabled, states: result[1].results, attention: result[2].results.slice(0, 50), moreAttention: result[2].results.length > 50, attempts: result[3].results, pendingTasks: result[4].results.slice(0,50), moreTasks: result[4].results.length > 50 };
 }
-/** Each committed excusal version is frozen at acceptance; later decisions cannot erase its notice. */
+const recentMailLimit = 50;
+
+export async function recentMail(env: NotificationEnv, input: unknown) {
+  const r = record(input, ['environment', 'generation', 'principalId']);
+  if (r.environment !== env.ENVIRONMENT || r.generation !== Number(env.GENERATION)) return invalid();
+  const principalId = adminIdentifier(r.principalId);
+  const [access, mail] = await env.DB.batch<Record<string, unknown>>([
+    statement(env.DB, `WITH actor AS (SELECT ? AS id)
+      SELECT ${wingPanelAdministratorSql('(SELECT id FROM actor)')} AS allowed,
+        EXISTS(SELECT 1 FROM system_control WHERE singleton=1 AND environment=? AND generation=?) AS current,
+        EXISTS(SELECT 1 FROM notification_delivery_control WHERE singleton=1
+          AND mode='production' AND daily_recipient_budget>0) AS delivery`,
+      principalId, env.ENVIRONMENT, Number(env.GENERATION)),
+    statement(env.DB, `SELECT notice_id AS noticeId, subject, state, blocked_reason AS blockedReason,
+      to_json AS recipients, cc_json AS copied, updated_at AS updatedAt
+      FROM notification_intents WHERE environment=? AND generation=?
+        AND (environment<>'production' OR mode='production')
+      ORDER BY rowid DESC LIMIT ?`, env.ENVIRONMENT, Number(env.GENERATION), recentMailLimit + 1),
+  ]);
+  if (access.results[0]?.allowed !== 1 || access.results[0]?.current !== 1)
+    throw new HttpError(403, 'NOT_AUTHORIZED', 'Mail is available to Wing administrators.');
+  return {
+    more: mail.results.length > recentMailLimit,
+    production: env.ENVIRONMENT === 'production',
+    deliveryEnabled: !!productionBoundary(env) && access.results[0].delivery === 1,
+    messages: mail.results.slice(0, recentMailLimit).map(({recipients, copied, ...message}) => ({
+      ...message, to: JSON.parse(String(recipients)), cc: JSON.parse(String(copied)),
+    })),
+  };
+}
+
+/** Plan notices from the exact excusal version committed by the source action. */
 export async function processNotificationTask(env: NotificationEnv, input: unknown): Promise<unknown> {
   const r = record(input, ['environment', 'generation', 'principalId', 'sourceKind', 'sourceResource', 'taskId']);
   if (r.environment !== env.ENVIRONMENT || r.generation !== Number(env.GENERATION) || !['sheet', 'test'].includes(String(r.sourceKind)) || !sourceMatchesEnvironment(env.ENVIRONMENT,r.sourceKind,r.sourceResource,'registered-automation')) return invalid();

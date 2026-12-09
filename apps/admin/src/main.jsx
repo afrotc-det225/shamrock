@@ -2,7 +2,8 @@ import {WingSignatureBlock} from "./SignatureBlock";
 import {downloadJson} from "./download-json";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import {leadershipPages} from "./site-navigation";
+import {leadershipPages, pageLabel} from "./site-navigation";
+import {administratorTours} from "./onboarding";
 import { api, startSession, label, logout } from "./api";
 import { Drawer, EditorError, EditorSuspended, Heading } from "./components";
 import Events from "./Events";
@@ -11,6 +12,7 @@ import CadetWorkspace from "./CadetWorkspace";
 import Excusals from "./Excusals";
 import AttendancePage from "./AttendancePage";
 import Semester from "./Semester";
+import Mail from "./Mail";
 import { Overview, System, Assistant } from "./Secondary";
 import "@fontsource/libre-franklin/latin-400.css";
 import "@fontsource/libre-franklin/latin-500.css";
@@ -29,10 +31,10 @@ import {PageSkeleton} from "./LoadingSkeleton";
 const profileFor = page => page === "Cadets" ? cadetBrowseProfile() : ({
   Leadership:"leadership", Attendance:"attendance", Excusals:"excusals",
   "Semester planning":"semester", Overview:"overview", Events:"events",
-  History:"access", Assistant:"access", System:"access", "Signature Block":"access",
+  History:"access", Assistant:"access", System:"access", Mail:"access", "Signature Block":"access",
 }[page] || "full");
 function App() {
-  const [page, setPage] = useState(() => pageFromUrl("leadership") || "Events"),
+  const [page, setPage] = useState(() => pageFromUrl("leadership") || "Overview"),
     [archiveVersion, setArchiveVersion] = useState(() => new URL(location.href).searchParams.get("semester") || "latest"),
     [data, setData] = useState(null),
     [error, setError] = useState(""),
@@ -297,7 +299,7 @@ function App() {
     setNotice("");
     // A tab switch can supersede an in-flight refresh.
     const needsRefresh = !data?.snapshot || pendingRead.current || pendingActions.current > 0;
-    if (needsRefresh && (!["History", "Assistant", "System", "Signature Block"].includes(value) || !data)) {
+    if (needsRefresh && (!["History", "Assistant", "System", "Mail", "Signature Block"].includes(value) || !data)) {
       const next = {page:value};
       setDestination(next);
       setReadProgress(null);
@@ -319,7 +321,7 @@ function App() {
         return;
       }
       if (sessionInfo && !preview && sessionInfo.schoolLogin) return;
-      navigate(pageFromUrl("leadership") || "Events", true);
+      navigate(pageFromUrl("leadership") || "Overview", true);
     };
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
@@ -341,7 +343,7 @@ function App() {
       throw error;
     }
     if(result.directoryWorkspace && result.viewAs?.status==="ready"){location.replace("/me");return;}
-    if(person && result.viewAs?.status==="ready" && ["Assistant","System","Semester planning","Signature Block"].includes(page)){
+    if(person && result.viewAs?.status==="ready" && ["Assistant","System","Semester planning","Mail","Signature Block"].includes(page)){
       location.assign("/attendance");return;
     }
     setPreview(result.viewAs);
@@ -353,9 +355,12 @@ function App() {
   const access = data?.snapshot?.access || data?.manifest?.access;
   const scoped = access && !access.capabilities.fullSnapshot;
   const browseReady = page === "Cadets" ? ["cadets","cadet-details"].includes(data?.browse?.profile) : data?.browse?.profile === profileFor(page);
-  const visiblePages = blockedPreview || (sessionInfo?.hosted && !access) ? [] : leadershipPages(!scoped, preview, data?.meta.assistantAvailable);
+  const mailAvailable = !preview && (access?.capabilities.canViewAs === true || data?.meta.environment === "local");
+  const visiblePages = blockedPreview || (sessionInfo?.hosted && !access) ? [] : leadershipPages(!scoped, preview, data?.meta.assistantAvailable, mailAvailable);
   const navigationPage = destination?.page ?? page;
   const switchingPage = !!(destination && data && !blockedPreview);
+  const guideAccount = !preview && access?.capabilities.fullSnapshot && access.capabilities.canViewAs && sessionInfo?.guideAccount;
+  const guides = guideAccount ? {account:"administrator."+guideAccount, tours:administratorTours} : null;
   const common = { ...data, propose, busy, readOnly: !!preview && !data?.meta.delegatedEdits, notify: setNotice, refresh: reload, run };
   useEffect(() => {
     if (!signIn) return;
@@ -422,7 +427,7 @@ function App() {
     <div hidden={!!outageScreen} inert={outageScreen ? true : undefined}>
     <EditorSuspended.Provider value={!!outageScreen}>
     <EditorError.Provider value={error}>
-      <WorkspaceShell fullWing={access?.capabilities.fullSnapshot} session={sessionInfo} preview={preview} tabTitle={outageScreen ? "Records unavailable" : navigationPage === "History" ? "Attendance history" : navigationPage} pages={visiblePages} page={navigationPage === "History" ? "Attendance" : navigationPage} navigate={navigate} account={<>
+      <WorkspaceShell fullWing={access?.capabilities.fullSnapshot} session={sessionInfo} preview={preview} guides={guides} tabTitle={outageScreen ? "Records unavailable" : navigationPage === "History" ? "Attendance history" : pageLabel(navigationPage)} pages={visiblePages} page={navigationPage === "History" ? "Attendance" : navigationPage} navigate={navigate} account={<>
       {preview && <ViewAsAccount busy={busy} onExit={() => viewAs(null)} />}
             {!preview && !scoped && data?.meta.viewAsEnabled &&
               <ViewAsSelector people={data.snapshot?.people ?? (["cadets","leadership","cadet-details","semester"].includes(data.browse?.profile) ? data.list.people : null)} onSelect={viewAs} busy={busy} />}
@@ -499,7 +504,7 @@ function App() {
             {switchingPage && <PageSkeleton page={navigationPage} progress={readProgress}/>}
             <div hidden={switchingPage} inert={switchingPage || undefined}>
             {blockedPreview ? <div><p>{viewAsStatus[preview.status] || "This account cannot be previewed."}</p>
-              {preview.status === "starting" && <button disabled={busy} onClick={()=>viewAs({personId:preview.personId})}>Retry view</button>}</div> : !data || (!data.snapshot && !browseReady && !["History", "Assistant", "System", "Signature Block"].includes(page) && !(page === "Events" && data.eventsList)) ? (
+              {preview.status === "starting" && <button disabled={busy} onClick={()=>viewAs({personId:preview.personId})}>Retry view</button>}</div> : !data || (!data.snapshot && !browseReady && !["History", "Assistant", "System", "Signature Block", "Mail"].includes(page) && !(page === "Events" && data.eventsList)) ? (
               error ? <button onClick={() =>
                 run(() => { bootstrap.current = null; return reload(true); })
               }>Retry connection</button> : <PageSkeleton page={navigationPage}
@@ -524,13 +529,16 @@ function App() {
                   <Overview key={JSON.stringify([data.captureKey,data.viewAsRevision])} {...common} />
                 )}{" "}
                 {!preview && page === "Signature Block" && <><Heading title="Signature Block"/><WingSignatureBlock canPrefill={!!sessionInfo?.cadetWorkspace}/></>}
+                {page === "Mail" && !preview && (mailAvailable
+                  ? <Mail />
+                  : <><h1 className="page-title">Mail</h1><p>Mail is available to Wing administrators.</p></>)}
                 {!preview && !scoped && page === "System" && (
                   <System {...common} retry={apply} />
                 )}{" "}
                 {!preview && !scoped && data?.meta.assistantAvailable && page === "Assistant" && (
                   <Assistant meta={data.meta} />
                 )}
-                {preview && ["Semester planning", "System", "Assistant", "Signature Block"].includes(page) && <p>Exit View as to use this page.</p>}
+                {preview && ["Semester planning", "System", "Assistant", "Mail", "Signature Block"].includes(page) && <p>Exit View as to use this page.</p>}
               </React.Fragment>
             )}
             </div>

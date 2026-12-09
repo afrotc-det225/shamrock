@@ -1,4 +1,5 @@
 import {SkeletonStatus, SkeletonTable} from "./LoadingSkeleton";
+import {pageLabel} from "./site-navigation";
 import {EventApproval} from "./EventApproval";
 import { MaintenanceProposal } from "./MaintenanceProposal";
 import React, { useLayoutEffect, useEffect, useRef, useState } from "react";
@@ -14,8 +15,8 @@ export function Overview({ snapshot: s, overview, reporting, reportingTime, capt
   const roster = overview || overviewRoster(s.people.filter(operationallyActive).map(p => [p.asYear,p.university,1]));
   return (
     <>
-      <Heading title="Overview" />
-      <dl className="overview-roster" aria-label="Active Wing roster">
+      <Heading title={pageLabel("Overview")} />
+      <dl className="overview-roster" data-guide-target="wing-roster" aria-label="Active Wing roster">
         {Object.entries({activeCadets:"Active cadets",gmcCadets:"GMC",pocCadets:"POC",crosstowns:"Crosstowns",farCrosstowns:"Far crosstowns"}).map(([key,label]) =>
           <div key={key}><dt>{label}</dt><dd>{roster[key] ?? "—"}</dd></div>)}
       </dl>
@@ -80,11 +81,11 @@ export function System({ snapshot, meta, history, receiptsDeferred, reportingTim
   }
   return (
     <>
-      <Heading title="System" />
+      <Heading title={pageLabel("System")} />
       {meta?.hosted && <ReadUsage />}
       <section className="form-section">
         <h2>Catalog checks</h2>
-        <button disabled={checking} onClick={checkCatalog}>{checking ? "Checking…" : "Check catalog"}</button>
+        <button data-guide-target="check-catalog" disabled={checking} onClick={checkCatalog}>{checking ? "Checking…" : "Check catalog"}</button>
         {failed && <p role="alert">Catalog checks could not be loaded. Try again.</p>}
         {checks && (checks.length ? <Table headers={["Finding","Count"]}>{checks.map(d=><tr key={d.code}><td>{findings[d.code] || d.code}</td><td>{d.count}</td></tr>)}</Table> : <p role="status">No catalog issues were reported.</p>)}
       </section>

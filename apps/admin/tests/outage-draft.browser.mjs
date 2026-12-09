@@ -32,7 +32,7 @@ try {
     assert(route.request().headers()['x-shamrock-csrf']);
     await route.fulfill({ status: 503, json: { error: { code: 'SESSION_UNAVAILABLE', message: 'Sign-out is temporarily unavailable. Please try again.' } } });
   });
-  await page.goto(origin);
+  await page.goto(origin + "/events");
   assert.equal(new URL(page.url()).origin, origin);
   assert.match(await page.title(), /SHAMROCK/i);
   await page.getByRole('button', { name: 'Edit Veterans Day', exact: true }).click();

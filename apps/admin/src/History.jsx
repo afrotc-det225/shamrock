@@ -1,4 +1,5 @@
 import {SkeletonStatus, SkeletonTable} from "./LoadingSkeleton";
+import {pageLabel} from "./site-navigation";
 import {useTableZoom} from "./TableZoom";
 import {ToolbarFilters} from "./ToolbarFilters";
 import React, { useEffect, useState } from "react";
@@ -36,7 +37,7 @@ export default function HistoricalAttendance({item, initialReport, semesterPicke
   const events = (current?.headers || []).map((label, eventId) => ({eventId, label}));
   return <>
     <section className="page-controls">
-      <Heading title="Attendance" />
+      <Heading title={pageLabel("Attendance")} />
       <div className="toolbar attendance-toolbar">
         {semesterPicker}
         <SearchBox placeholder="Find a cadet" value={query} onChange={setQuery} />
