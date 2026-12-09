@@ -208,7 +208,7 @@ try {
         assert(await compose.getByRole("heading",{name:"Request an excusal"}).isVisible());
         assert(await compose.getByRole("button", {name:"Submit", exact:true}).isDisabled());
         if (role === "Cadet") {
-          const event = compose.getByRole("button", {name:/^Event Select an event$/});
+          const event = compose.getByRole("combobox", {name:"Event", exact:true});
           const add = compose.getByRole("button", {name:"Add event", exact:true});
           const [eventBox, addBox, fieldBox, chevronBox] = await Promise.all([
             event.boundingBox(), add.boundingBox(),
@@ -220,58 +220,48 @@ try {
           assert(addBox.y > fieldBox.y && addBox.y + addBox.height < fieldBox.y + fieldBox.height);
           assert(chevronBox.x + chevronBox.width < addBox.x);
           assert.equal(addBox.height, 44);
-          await event.focus();
-          await page.keyboard.press("ArrowDown");
-          const types = compose.getByRole("region", {name:"Event types", exact:true});
-          assert.deepEqual((await types.getByRole("button").allTextContents()).map(text => text.trim()), ["Mando PT", "LLAB"]);
-          await page.keyboard.press("ArrowDown");
-          await page.keyboard.press("Enter");
-          const llab = compose.getByRole("region", {name:"LLAB events", exact:true});
-          assert.deepEqual((await llab.getByRole("button").allTextContents()).map(text => text.trim()), ["TW-1 LLAB", "TW-2 LLAB"]);
-          assert.equal(await types.count(), 0);
+          assert.deepEqual(await event.locator('option:not([hidden])').allTextContents(), ["Mando PT", "LLAB"]);
+          await event.selectOption("type:llab");
+          const llab = event.locator('optgroup[label="LLAB events"]');
+          assert.deepEqual(await llab.locator("option").allTextContents(), ["TW-1 LLAB", "TW-2 LLAB"]);
+          assert.deepEqual(await event.locator('option[value^="event:"]').allTextContents(), ["TW-1 LLAB", "TW-2 LLAB"]);
+          assert.equal(await event.inputValue(), "");
+          assert(await compose.getByRole("button", {name:"Submit", exact:true}).isDisabled());
           if (process.env.SHAMROCK_SCREENSHOT_DIR) {
             await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/my-excusals-picker-${width}.png`});
           }
-          await page.keyboard.press("Enter");
-          const chosen = compose.getByRole("button", {name:"Event TW-1 LLAB", exact:true});
-          assert(await chosen.evaluate(button => button === document.activeElement));
-          await chosen.click();
-          await types.getByRole("button", {name:"Mando PT", exact:true}).click();
-          assert(await compose.getByRole("region", {name:"Mando PT events", exact:true}).isVisible());
-          await page.keyboard.press("Escape");
-          assert(await chosen.evaluate(button => button === document.activeElement));
-          await chosen.click();
-          assert(await types.isVisible());
-          await compose.getByRole("heading", {name:"Request an excusal"}).click();
-          assert.equal(await types.count(), 0);
-          await chosen.focus();
+          await event.selectOption("type:mando");
+          assert.deepEqual(await event.locator('option[value^="event:"]').allTextContents(), ["TW-1 Mando PT"]);
+          await event.selectOption("type:llab");
+          await event.selectOption("event:lab");
+          assert.equal(await event.inputValue(), "event:lab");
+          assert.deepEqual(await event.locator('option:not([hidden])').allTextContents(), ["Mando PT", "LLAB"]);
+          await event.focus();
           await page.keyboard.press("Tab");
           assert(await add.evaluate(button => button === document.activeElement));
           await page.keyboard.press("Enter");
-          const second = compose.getByRole("button", {name:/^Event 2 /});
-          assert(await second.evaluate(button => button === document.activeElement));
+          const second = compose.getByRole("combobox", {name:"Event 2", exact:true});
+          assert(await second.evaluate(select => select === document.activeElement));
           assert.equal(await compose.getByRole("button", {name:"Remove event 1", exact:true}).count(), 0);
           const remove = compose.getByRole("button", {name:"Remove event 2", exact:true});
           const [removeBox, nextAddBox] = await Promise.all([remove.boundingBox(), add.boundingBox()]);
           assert.equal(removeBox.y, nextAddBox.y);
           assert.equal(removeBox.height, 44);
           assert(removeBox.x + removeBox.width <= nextAddBox.x);
-          await second.click();
-          const secondTypes = compose.getByRole("region", {name:"Event 2 types", exact:true});
-          await secondTypes.getByRole("button", {name:"LLAB", exact:true}).click();
-          assert(await llab.getByRole("button", {name:"TW-1 LLAB", exact:true}).isDisabled());
-          await llab.getByRole("button", {name:"TW-2 LLAB", exact:true}).click();
+          await second.selectOption("type:llab");
+          assert(await second.locator('option[value="event:lab"]').isDisabled());
+          await second.selectOption("event:lab-next");
           await add.click();
-          await compose.getByRole("button", {name:"Event 3 Select an event", exact:true}).click();
-          const thirdTypes = compose.getByRole("region", {name:"Event 3 types", exact:true});
-          assert(await thirdTypes.getByRole("button", {name:"LLAB", exact:true}).isDisabled());
-          await thirdTypes.getByRole("button", {name:"Mando PT", exact:true}).click();
-          await compose.getByRole("button", {name:"TW-1 Mando PT", exact:true}).click();
+          const third = compose.getByRole("combobox", {name:"Event 3", exact:true});
+          assert(await third.locator('option[value="type:llab"]').isDisabled());
+          await third.selectOption("type:mando");
+          await third.selectOption("event:pt");
           assert.equal(await add.count(), 0);
           await remove.click();
-          assert(await compose.getByRole("button", {name:"Event 1 TW-1 LLAB", exact:true}).isVisible());
-          assert(await compose.getByRole("button", {name:"Event 2 TW-1 Mando PT", exact:true})
-            .evaluate(button => button === document.activeElement));
+          const first = compose.getByRole("combobox", {name:"Event 1", exact:true});
+          assert.equal(await first.inputValue(), "event:lab");
+          assert.equal(await second.inputValue(), "event:pt");
+          assert(await second.evaluate(select => select === document.activeElement));
           await compose.getByLabel("Reason", {exact:true}).fill("Fixture conflict");
           if (process.env.SHAMROCK_SCREENSHOT_DIR) {
             await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/my-excusals-${width}.png`});

@@ -1436,7 +1436,6 @@ h1.page-title {position:absolute;width:1px;height:1px;margin:0;padding:0;overflo
 .excusal-event-row {display:grid;gap:7px;min-width:0}
 .excusal-event-row > label {font-size:13px;font-weight:650;color:#263344}
 .excusal-event-input {
-  position:relative;
   display:flex;
   align-items:center;
   min-width:0;
@@ -1445,52 +1444,24 @@ h1.page-title {position:absolute;width:1px;height:1px;margin:0;padding:0;overflo
   background:white;
 }
 .excusal-event-input:focus-within {border-color:#658cbf}
-.excusal-event-select {flex:1;min-width:0}
-.cadet-form button.excusal-event-trigger {
-  display:flex;
-  justify-content:space-between;
-  width:100%;
+.excusal-event-select {position:relative;flex:1;min-width:0}
+.excusal-event-select select {
+  appearance:none;
+  display:block;
   min-height:44px;
-  margin:0;
-  padding:9px .75rem 9px .85rem;
   border:0;
   background:transparent;
-  color:#1a2939;
-  font-weight:400;
-  text-align:left;
+  padding:9px 2.3rem 9px .85rem;
+  text-overflow:ellipsis;
 }
-.excusal-event-trigger span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.excusal-event-chevron {flex:none;color:#42556a}
-.excusal-event-options {
+.excusal-event-chevron {
   position:absolute;
-  z-index:5;
-  inset:calc(100% + 5px) 0 auto;
-  max-height:min(18rem,50vh);
-  overflow:auto;
-  overscroll-behavior:contain;
-  padding:.25rem;
-  border:1px solid var(--border);
-  border-radius:6px;
-  background:white;
-  box-shadow:0 5px 20px #182b4526;
+  top:50%;
+  right:.75rem;
+  transform:translateY(-50%);
+  pointer-events:none;
+  color:#42556a;
 }
-.cadet-form .excusal-event-options button {
-  display:flex;
-  justify-content:space-between;
-  width:100%;
-  min-height:44px;
-  margin:0;
-  padding:.45rem .6rem;
-  border:0;
-  background:transparent;
-  font-weight:400;
-  text-align:left;
-  overflow-wrap:anywhere;
-}
-.excusal-event-options button svg {flex:none}
-.cadet-form .excusal-event-options button[aria-current="true"],
-.cadet-form .excusal-event-options button:enabled:hover {background:#edf4f8}
-.cadet-form .excusal-event-options button:disabled {cursor:default}
 .cadet-form .excusal-event-input > button {
   flex:none;
   width:44px;
