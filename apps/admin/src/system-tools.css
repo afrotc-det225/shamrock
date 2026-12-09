@@ -23,11 +23,11 @@
   padding: 1rem 0;
   border-top: 1px solid var(--border);
 }
-@media (max-width: 640px) {
+@container system-tools (max-width: 50rem) {
   .system-history-list li {grid-template-columns: 1fr; gap: .6rem}
   .system-history-list button {justify-self: start}
 }
-.system-tools {max-width: 78rem; color:var(--navy)}
+.system-tools {container:system-tools / inline-size; max-width:78rem; color:var(--navy)}
 .system-tools h2, .system-tools h3 {margin:0}
 .system-tools h2 {font-size:1.42rem}
 .system-tools h3 {font-size:1.1rem}
@@ -52,7 +52,7 @@
 .system-facts dd {margin:.25rem 0 0; line-height:1.5}
 .system-failure-detail {display:block}
 .system-usage>p {margin:.3rem 0 .75rem}
-.system-plots {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.8rem}
+.system-plots {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,30rem),1fr)); gap:.8rem}
 .system-plot {margin:0; padding:.9rem; border:1px solid var(--border); border-radius:6px; min-width:0}
 .system-plot figcaption {font-weight:650; margin-bottom:.8rem}
 .system-plot ol {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
@@ -62,7 +62,6 @@
 .system-plot small,.plot-value {font-size:.73rem;white-space:nowrap}
 .system-source-note {font-size:.85rem}
 @media(max-width:640px){
-  .system-plots {grid-template-columns:1fr}
   .system-sync table {font-size:.84rem}
   .system-sync th,.system-sync td {padding:.55rem .3rem}
   .system-facts {gap:.6rem}

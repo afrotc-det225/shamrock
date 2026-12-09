@@ -351,7 +351,8 @@ The search box stays at the same height as the sidebar workspace narrows.
 Mail moves recipients and timestamps under the subject when the table is narrow.
 My excusals groups each request and its decision in a single card at similar widths.
 Semester planning stacks schedule sections and Signature Block stacks previews
-when their columns would be too narrow.
+when their columns would be too narrow. System tools also stacks its usage charts
+and change-history details as the workspace narrows.
 The document owns vertical scrolling, avoiding nested scroll regions on trackpads.
 Tables scroll horizontally only when needed, retaining the first identifying
 column. Column headings stick on tables that fit horizontally. On small screens,

@@ -78,6 +78,13 @@ try {
   assert.equal(await record.count(), 1);
   await filter.uncheck();
 
+  for (const [width, charts, historyColumns] of [[768,1,1],[1024,1,3],[1366,2,3]]) {
+    await page.setViewportSize({width,height:900});
+    const columns = locator => locator.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length);
+    assert.equal(await columns(page.locator(".system-plots")), charts, "System charts at "+width+"px");
+    assert.equal(await columns(record), historyColumns, "Change history at "+width+"px");
+  }
+
   const overall=page.getByRole("region",{name:"Current system status"});
   assert.equal(await overall.getByRole("link",{name:"Review outgoing mail"}).getAttribute("href"),"/mail");
   assert.equal(await page.getByRole("list",{name:"Database rows read by day"}).getByRole("listitem").count(),7);
