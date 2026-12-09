@@ -535,7 +535,7 @@ function App() {
                 {!scoped && page === "Overview" && (
                   <Overview key={JSON.stringify([data.captureKey,data.viewAsRevision])} {...common} />
                 )}{" "}
-                {!preview && page === "Signature Block" && <><Heading title="Signature Block"/><WingSignatureBlock canPrefill={!!sessionInfo?.cadetWorkspace}/></>}
+                {!preview && page === "Signature Block" && <><Heading title="Signature Block"/><WingSignatureBlock canPrefill={!!sessionInfo?.cadetWorkspace} notify={setNotice}/></>}
                 {!preview && !scoped && page === "System" && (
                   <System {...common} retry={apply} />
                 )}{" "}

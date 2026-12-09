@@ -122,11 +122,21 @@ try {
         assert.equal(new URL(page.url()).pathname,"/me/signature-block");
         await page.getByLabel("Full name, including middle initial").fill("Sample Q. Cadet");
         assert.equal(await page.getByLabel("Office symbol",{exact:true}).inputValue(),"225 CW/XX");
+        const cards=page.locator(".signature-outputs");
+        const cardPosition=()=>cards.evaluate(el=>el.getBoundingClientRect().top-el.closest(".signature-workspace").getBoundingClientRect().top);
+        const beforeCopy=await cardPosition();
         await page.getByRole("button",{name:"Copy Email",exact:true}).click();
+        const toast=page.locator(".workspace-toast");
+        await toast.getByRole("status").filter({hasText:"Email copied."}).waitFor();
+        assert(Math.abs(await cardPosition()-beforeCopy)<1,"Email copy feedback keeps the cards in place");
         assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),
           "//SIGNED//\nSAMPLE Q. CADET, C/Capt, AFROTC\nTraining Officer\n225th AFROTC Cadet Wing\nComm. 202-555-0100");
         await page.getByRole("button",{name:"Copy Memorandum for record",exact:true}).click();
         assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),"SAMPLE Q. CADET\n225 CW/XX");
+        await toast.getByRole("status").filter({hasText:"Memorandum for record copied."}).waitFor();
+        assert(Math.abs(await cardPosition()-beforeCopy)<1,"Memorandum copy feedback keeps the cards in place");
+        await toast.getByRole("button",{name:"Dismiss notification"}).click();
+        assert(Math.abs(await cardPosition()-beforeCopy)<1,"Dismissing copy feedback keeps the cards in place");
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         if (process.env.SHAMROCK_SCREENSHOT_DIR) {
           await page.evaluate(()=>document.querySelector(".workspace").scrollTo(0,0));
@@ -273,6 +283,7 @@ try {
         assert.equal(await page.locator('nav [aria-current="page"]').textContent(), "My profile");
         await page.getByLabel("First name", {exact:true}).waitFor();
         assert(await page.getByText("Shown in the cadet Directory. Manage sign-in emails in Account settings.").isVisible());
+        assert.equal(await page.getByText(/Have your school email/).count(),0,"Sign-in email management no longer uses a profile banner");
         if(role==="Cadet"){
           const settings=page.getByRole("dialog",{name:"Account settings"});
           const openSettings=()=>page.getByRole("button",{name:"Account settings",exact:true}).click();
@@ -490,7 +501,9 @@ try {
       });
       assert(layout.fits && (width === 390 ? layout.stacked : layout.alongside), JSON.stringify(layout));
       assert.deepEqual(errors, []);
-      assert.deepEqual(calls, ["POST /api/session", "GET /api/cadet",...(preview?["GET /api/cadet"]:[]),...(role==="Flight"?["GET /api/cadet?section=flight","GET /api/cadet?section=flight","GET /api/cadet?section=flight:other","POST /api/cadet","GET /api/cadet","GET /api/cadet?section=flight:other","GET /api/cadet?section=excusals","GET /api/cadet"]:[]),...(squadron?["GET /api/cadet?section=excusals","POST /api/cadet","GET /api/cadet?section=excusals","GET /api/cadet"]:[]),...(tabs.length?["GET /api/cadet?section=profile",...(role==="Cadet"?Array(3).fill("GET /api/account"):[]),"GET /api/cadet","GET /api/cadet?section=profile","GET /api/cadet?section=attendance","POST /api/cadet","POST /api/cadet","GET /api/cadet?section=attendance","GET /api/cadet?section=report","GET /api/cadet?section=report:lab16","GET /api/cadet?section=report-all:lab16","GET /api/cadet?section=directory","GET /api/cadet?section=leadership","GET /api/cadet?section=report","GET /api/cadet?section=report-all:lab16","GET /api/cadet?section=report-all:lab16","POST /api/cadet","GET /api/cadet?section=report"]:[])]);
+      assert.deepEqual(calls, ["POST /api/session", "GET /api/cadet",
+        ...(role==="Cadet"?["GET /api/cadet?section=signature","GET /api/cadet"]:[]),
+        ...(preview?["GET /api/cadet"]:[]),...(role==="Flight"?["GET /api/cadet?section=flight","GET /api/cadet?section=flight","GET /api/cadet?section=flight:other","POST /api/cadet","GET /api/cadet","GET /api/cadet?section=flight:other","GET /api/cadet?section=excusals","GET /api/cadet"]:[]),...(squadron?["GET /api/cadet?section=excusals","POST /api/cadet","GET /api/cadet?section=excusals","GET /api/cadet"]:[]),...(tabs.length?["GET /api/cadet?section=profile",...(role==="Cadet"?Array(3).fill("GET /api/account"):[]),"GET /api/cadet","GET /api/cadet?section=profile","GET /api/cadet?section=attendance","POST /api/cadet","POST /api/cadet","GET /api/cadet?section=attendance","GET /api/cadet?section=report","GET /api/cadet?section=report:lab16","GET /api/cadet?section=report-all:lab16","GET /api/cadet?section=directory","GET /api/cadet?section=leadership","GET /api/cadet?section=report","GET /api/cadet?section=report-all:lab16","GET /api/cadet?section=report-all:lab16","POST /api/cadet","GET /api/cadet?section=report"]:[])]);
       await page.close();
     }
   }
