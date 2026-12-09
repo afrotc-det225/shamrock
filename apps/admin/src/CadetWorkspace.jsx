@@ -699,7 +699,7 @@ export default function CadetWorkspace({ session, requireSignIn }) {
           {(!preview || !previewEnded(sectionError)) &&
             <button onClick={()=>setReadAttempt(n=>n+1)}>{preview ? "Try again" : "Reload"}</button>}
         </p>
-      ) : waiting || fallingBack ? <PageSkeleton page={fallingBack ? page : tab || page}/> : <>
+      ) : waiting || fallingBack ? <PageSkeleton page={fallingBack ? page : tab || page} member/> : <>
       {state?.registration && !preview && <p className="existing-profile">Already have a SHAMROCK profile? Verify your original school email. <button type="button" onClick={()=>window.dispatchEvent(new Event("shamrock-find-account"))}>Use my existing profile</button></p>}
       {!["Excusals", "Overview", "Cadets", "Leadership"].includes(page) && <Heading title={state?.registration ? "Create profile" : pageLabel(page) || "My workspace"} />}
       {page === "Excusals" && (

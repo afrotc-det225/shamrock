@@ -1,5 +1,6 @@
 import {pageLabel} from "./site-navigation";
 import {useTableZoom} from "./TableZoom";
+import {adminColumns, memberColumns, columnLabel, initialColumns, directoryPreferenceKey} from "./directory-columns";
 import { ToolbarFilters } from "./ToolbarFilters";
 import React, { useState,useEffect,useRef } from "react";
 import { Plus, Pencil, Columns3 } from "lucide-react";
@@ -24,26 +25,7 @@ import { api,name, label, years, statuses, profileFields } from "./api";
 import { DIRECTORY_FIELDS } from "../../../packages/domain/src/admin";
 import { compareAsYearsForDisplay, compareCadetsForDisplay } from "../../../packages/domain/src/cadet-display-order";
 
-const coreColumns = ["cadet","asYear","flight","squadron","flightPathStatus"];
-const adminColumns = ["cadet","lastName","firstName","rank","asYear","flight","squadron","flightPathStatus",
-  ...profileFields.filter(k => !["lastName","firstName","rank",...coreColumns].includes(k))];
-const memberColumns = ["cadet","lastName","firstName","rank","asYear","flight","squadron","flightPathStatus","role","university","email","phone","cipBroadArea","cipCode","afsc","classYear","photoLink"];
-const columnLabel = k=>({cadet:"Cadet",lastName:"Last name",firstName:"First name",flight:"Flight",squadron:"Squadron",flightPathStatus:"Status",classYear:"Graduation year"}[k] || label(k));
 const detailFields = new Set(["phone","dorm","homeTown","homeState","dateOfBirth"]);
-const preferenceKey = "shamrock.cadets.columns.v2";
-const memberPreference = "shamrock.member.columns.v1";
-function initialColumns(member = false){
-  const keysAllowed = member ? memberColumns : adminColumns;
-  try {
-    const saved=localStorage.getItem(member ? memberPreference : preferenceKey);
-    const keys=JSON.parse(saved ?? (member ? null : localStorage.getItem("shamrock.cadets.columns.v1")));
-    if(Array.isArray(keys)) {
-      const selected=keysAllowed.filter(k=>keys.includes(k) || (!saved && k==="cadet"));
-      if(selected.length)return selected;
-    }
-  } catch {}
-  return keysAllowed.filter(key => !["lastName","firstName","rank"].includes(key));
-}
 
 export function cadetBrowseProfile() {
   return initialColumns().some(key => detailFields.has(key)) ? "cadet-details" : "cadets";
@@ -191,7 +173,7 @@ export default function People({
     const next=columnKeys.filter(k=>k===key ? !shown : columns.includes(k));
     if (!next.length) return;
     setColumns(next);
-    try{localStorage.setItem(member ? memberPreference : preferenceKey,JSON.stringify(next));}catch{}
+    try{localStorage.setItem(directoryPreferenceKey(member),JSON.stringify(next));}catch{}
     if (shown && field === key) selectField("");
     if (!shown && !match) selectField(key);
   }

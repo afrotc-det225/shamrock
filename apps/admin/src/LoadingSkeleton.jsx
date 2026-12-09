@@ -1,6 +1,9 @@
 import React from "react";
 import "./loading.css";
 import {pageLabel} from "./site-navigation";
+import {Table} from "./components";
+import {columnLabel, initialColumns} from "./directory-columns";
+import {tableZoomPercent} from "./TableZoom";
 
 const layouts = {
   Overview: "dashboard",
@@ -41,6 +44,23 @@ export function SkeletonTable({columns = 3, rows = 6}) {
   </div>;
 }
 
+function DirectorySkeleton({member}) {
+  const columns = initialColumns(member);
+  const hasCadet = columns.includes("cadet");
+  const keys = hasCadet && !member ? [...columns, ""] : columns;
+  return (
+    <Table zoom={tableZoomPercent("cadets") / 100}
+      className={hasCadet ? "cadet-roster with-cadet" : "cadet-roster"}
+      headers={keys.map(key => key ? columnLabel(key) : "")}>
+      {Array.from({length:6}, (_, index) => (
+        <tr className="directory-skeleton-row" key={index}>
+          {keys.map(key => <td key={key}><i className="skeleton-block"/></td>)}
+        </tr>
+      ))}
+    </Table>
+  );
+}
+
 export function SkeletonFields() {
   return <div className="skeleton-fields">
     {[0,1,2,3].map(index => <div key={index}><Lines count={2}/></div>)}
@@ -62,11 +82,11 @@ export function SkeletonPlots() {
   </div>;
 }
 
-export function PageSkeleton({page, progress, onCancel}) {
+export function PageSkeleton({page, progress, onCancel, member = false}) {
   const layout = page ? layouts[page] || "list" : "dashboard";
   const title = pageLabel(page === "History" ? "Attendance" : page);
-  const columns = ({matrix:7, directory:5, queue:5, "roll-call":2, "personal-attendance":2})[layout] || 4;
-  return <section className="page-skeleton" data-layout={layout}>
+  const columns = ({matrix:7, queue:5, "roll-call":2, "personal-attendance":2})[layout] || 4;
+  return <section className="page-skeleton" data-layout={layout} data-page={page}>
     <SkeletonStatus label={progress?.stage || (title ? `Loading ${title}` : "Checking access to SHAMROCK")}>
       {!title && <div className="skeleton-title skeleton-block"/>}
       {(layout === "dashboard" || layout === "personal-attendance") &&
@@ -79,7 +99,8 @@ export function PageSkeleton({page, progress, onCancel}) {
         <i className="skeleton-block"/><i className="skeleton-block"/>
         <div><Lines/></div>
       </div>}
-      {["list","schedule","directory","queue","matrix","personal-attendance","requests","roll-call","system"].includes(layout) &&
+      {layout === "directory" && <DirectorySkeleton member={member}/>}
+      {["list","schedule","queue","matrix","personal-attendance","requests","roll-call","system"].includes(layout) &&
         <SkeletonTable columns={columns}/>}
       {page === "Overview" && <div className="skeleton-plots"><SkeletonPlots/></div>}
       {(layout === "form" || layout === "requests") && <SkeletonFields/>}

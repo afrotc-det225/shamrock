@@ -1,4 +1,4 @@
-.signature-workspace {max-width: 72rem;}
+.signature-workspace, .page-skeleton[data-page="Signature Block"] {max-width:72rem;}
 .signature-workspace .form-section {margin: 0;}
 .signature-workspace h2 {margin: 0; font-size: 1.1rem;}
 .signature-details h2 {margin-bottom: .7rem;}

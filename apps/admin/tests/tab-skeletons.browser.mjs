@@ -68,6 +68,17 @@ try {
     await openNavigation(page);
     await page.getByRole("navigation").getByRole("link",{name,exact:true}).click();
   };
+  async function bounds(locator) {
+    await locator.waitFor();
+    const box = await locator.boundingBox();
+    assert(box);
+    return {x:box.x,width:box.width};
+  }
+  function matchBounds(loading, loaded, page, tolerance = 1) {
+    assert(Math.abs(loading.x-loaded.x) <= 1 && Math.abs(loading.width-loaded.width) <= tolerance,
+      `${page} loading bounds ${JSON.stringify(loading)} differ from ${JSON.stringify(loaded)}`);
+  }
+
   await desktop.goto(origin + "/events");
   const events = desktop.getByRole("button",{name:"Edit Veterans Day",exact:true});
   await events.waitFor();
@@ -94,9 +105,10 @@ try {
 
   assert.equal(assistantLoads, 0, "non-Assistant tabs do not load the Assistant bundle");
   await tab(desktop,"Assistant");
-  await desktop.locator(".page-skeleton[data-layout=chat]").waitFor();
+  const chatLoading = await bounds(desktop.locator(".skeleton-chat"));
   assistantCode.resolve();
   await desktop.getByLabel("Ask SHAMROCK").waitFor();
+  matchBounds(chatLoading, await bounds(desktop.locator(".chat-main")), "Assistant");
   assert.equal(assistantLoads, 1);
   await tab(desktop,"Mail");
   const mailLoading = desktop.getByRole("status",{name:"Loading mail",exact:true});
@@ -156,12 +168,23 @@ try {
 
   const signature = Promise.withResolvers();
   const personalAttendance = Promise.withResolvers();
+  const widthChecks = [
+    ["My profile","profile",".profile-form",".skeleton-fields"],
+    ["Submit attendance","report",".cadet-form",".skeleton-fields"],
+    ["My Flight",null,".flight-roll",".skeleton-table"],
+    ["My excusals",null,".cadet-compose .cadet-form",".skeleton-fields"],
+  ].map(([title, section, ready, skeleton]) => ({title, section, ready, skeleton, gate:Promise.withResolvers()}));
+  const directory = Promise.withResolvers();
+  let holdFlight = false;
   await phone.route("**/api/session", route => route.fulfill({json:{hosted:true,schoolLogin:true,csrf:"fictional"}}));
   let role = "Flight";
   await phone.route("**/api/cadet**", async route => {
     const section = new URL(route.request().url()).searchParams.get("section");
     if (section === "signature") await signature.promise;
     if (section === "attendance") await personalAttendance.promise;
+    if (section === "directory") await directory.promise;
+    const widthCheck = widthChecks.find(check => check.section === section && !check.released);
+    if (widthCheck && (section !== null || holdFlight)) await widthCheck.gate.promise;
     await route.fulfill({json:{section, linked:true, writable:true, profile:{personId:"fixture",firstName:"Fictional"},
       flights:[], actions:[], requests:[], events:[], directory:[], leadership:[],
       flightCommander:role === "Flight", squadron:role === "Squadron" ? "Blue" : null,
@@ -175,12 +198,41 @@ try {
   assert.equal(await phone.getByRole("heading",{name:"My excusals",exact:true}).count(), 0);
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   await phone.screenshot({path:"/tmp/shamrock-tab-attendance-mobile.png",animations:"disabled"});
+  await phone.setViewportSize({width:1600,height:900});
+  await phone.locator(".mobile-bar").waitFor({state:"hidden"});
+  const attendanceLoading = await bounds(phone.locator(".page-skeleton .skeleton-table"));
+  await phone.screenshot({path:"/tmp/shamrock-attendance-skeleton-desktop.png",animations:"disabled"});
   personalAttendance.resolve();
-  await phone.getByRole("rowheader",{name:"Fictional LLAB"}).waitFor();
+  matchBounds(attendanceLoading, await bounds(phone.locator(".personal-events")), "My attendance");
   await tab(phone,"Signature Block");
-  await phone.locator(".page-skeleton[data-layout=form] .skeleton-fields").waitFor();
+  const signatureLoading = await bounds(phone.locator(".page-skeleton .skeleton-fields"));
   signature.resolve();
-  await phone.getByLabel("First name",{exact:true}).waitFor();
+  matchBounds(signatureLoading, await bounds(phone.locator(".signature-workspace")), "Signature Block");
+  holdFlight = true;
+  for (const check of widthChecks) {
+    const { title, ready, skeleton, gate } = check;
+    if (title === "My excusals") {
+      await tab(phone,"My attendance");
+      await phone.locator(".personal-events").waitFor();
+    }
+    await tab(phone,title);
+    const loading = await bounds(phone.locator(".page-skeleton "+skeleton));
+    check.released = true;
+    gate.resolve();
+    matchBounds(loading, await bounds(phone.locator(ready)), title);
+  }
+  await phone.evaluate(() => {
+    localStorage.setItem("shamrock.member.columns.v1", JSON.stringify(["cadet","asYear","flight"]));
+    localStorage.setItem("shamrock.tableZoom.cadets", "60");
+  });
+  await tab(phone,"Cadet directory");
+  const directorySkeleton = phone.locator(".page-skeleton .cadet-roster");
+  const directoryLoading = await bounds(directorySkeleton);
+  assert.equal(await directorySkeleton.locator("thead th").count(), 3);
+  assert.equal(await directorySkeleton.locator("table").evaluate(table => getComputedStyle(table).zoom), "0.6");
+  directory.resolve();
+  await directorySkeleton.waitFor({state:"detached"});
+  matchBounds(directoryLoading, await bounds(phone.locator(".cadet-roster")), "Cadet directory", 24);
   assert.equal(await phone.locator(".page-skeleton, .page-transfer, vite-error-overlay").count(), 0);
   const memberTabs = ["My excusals","My attendance","My profile","Submit attendance",
     "Excusal queue","Wing overview","Cadet directory","Leadership","Signature Block"];

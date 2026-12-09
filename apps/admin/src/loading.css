@@ -31,15 +31,15 @@
 .skeleton-table[data-columns="5"] > div { grid-template-columns: 2fr 1fr 1.5fr 1fr 1fr; }
 .skeleton-table[data-columns="7"] > div { grid-template-columns: 3fr repeat(6,minmax(0,1fr)); }
 .page-skeleton[data-layout="queue"] .skeleton-table > div { min-height: 3.35rem; }
-.page-skeleton[data-layout="directory"] .skeleton-table > div:not(:first-child) > :first-child {
-  width: 85%;
-  margin-inline-start: .5rem;
-}
+.directory-skeleton-row td { height: 2.8rem; }
+.directory-skeleton-row .skeleton-block { width: 1.75rem; max-width: 100%; }
+.cadet-roster.with-cadet .directory-skeleton-row td:first-child .skeleton-block { width: min(70%, 9rem); }
 .skeleton-table > div:first-child { background: #f1f5f4; }
 .skeleton-table > div + div { border-top: 1px solid #e9eeed; }
 .skeleton-table > div:nth-child(odd) > :first-child { width: 75%; }
 .skeleton-table .skeleton-block:last-child { width: 75%; }
 .skeleton-metrics { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: .65rem; margin-bottom: 1rem; }
+.page-skeleton[data-layout="personal-attendance"] .skeleton-metrics { grid-auto-columns: minmax(0, 4.5rem); gap: 2rem; }
 .skeleton-metrics > div { padding: .4rem clamp(.45rem, 1.5vw, 1.2rem); border-left: 1px solid #e2e8e7; }
 .skeleton-metrics > div:first-child { border: 0; padding-left: 0; }
 .skeleton-metrics .skeleton-block:first-child { width: min(5.8rem, 90%); margin-bottom: .6rem; }

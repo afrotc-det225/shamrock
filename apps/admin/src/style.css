@@ -1437,7 +1437,9 @@ h1.page-title {position:absolute;width:1px;height:1px;margin:0;padding:0;overflo
 .flight-sections {margin-bottom:1rem}
 .flight-sections [aria-pressed="true"] {background:var(--navy);color:white}
 .personal-credit {gap:2rem;margin:0 0 1rem}.personal-credit dt {font-size:.85rem}.personal-credit dd {border-radius:.25rem;padding:.08rem .35rem;margin:.2rem 0 0;font-size:1.5rem;font-weight:700}
-.personal-events {width:100%;max-width:44rem;min-width:0;border-collapse:collapse}
+.personal-events, .flight-roll,
+.page-skeleton:is([data-layout="personal-attendance"], [data-layout="roll-call"]) {max-width:44rem}
+.personal-events {width:100%;min-width:0;border-collapse:collapse}
 .personal-events th,.personal-events td {text-align:left;padding:.45rem .65rem;border-bottom:1px solid var(--border,#cad4df)}
 .personal-events td {padding:0;width:48%}
 .personal-events th[scope="row"] {background:transparent;white-space:normal;text-transform:none;letter-spacing:normal;font-size:inherit;color:inherit}
@@ -1445,14 +1447,17 @@ h1.page-title {position:absolute;width:1px;height:1px;margin:0;padding:0;overflo
 .personal-mark button {width:100%;text-align:left;border:0;border-radius:0;padding:.6rem .75rem}
 .personal-mark button[aria-pressed="true"] {outline:2px solid currentColor;outline-offset:-2px}
 .personal-mark button:disabled {opacity:1}
-.flight-roll {max-width:44rem}.flight-roll header {justify-content:space-between}
+.flight-roll header {justify-content:space-between}
 
 .personal-excusals td:nth-child(3),.personal-excusals td:nth-child(5) {white-space:pre-wrap;overflow-wrap:anywhere}
 .cadet-requests {display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-items:start}
 .cadet-requests .form-section {min-width:0;margin:0}
 .cadet-requests .cadet-form {margin-bottom:0}
 .cadet-compose {margin-bottom:1.5rem}
-.cadet-form {max-width:48rem;margin:1rem 0 2rem}
+.cadet-form,
+.page-skeleton:is([data-page="My profile"], [data-page="Create profile"], [data-page="Submit attendance"]),
+.page-skeleton[data-layout="requests"] .skeleton-fields {max-width:48rem}
+.cadet-form {margin:1rem 0 2rem}
 .cadet-form fieldset {min-width:0;border:0;padding:0;display:grid;gap:.75rem}
 .cadet-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr));gap:.8rem}
 .cadet-form button {justify-self:start;margin:.5rem .5rem 0 0}
@@ -1699,7 +1704,8 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .workspace:has(.chat-workspace) main {height:100%;display:flex;flex-direction:column}
 .workspace main > div:not([hidden]):has(.chat-workspace),.assistant-page:has(.chat-workspace) {display:flex;flex-direction:column;min-height:0;flex:1}
 .chat-workspace {display:flex;flex:1;min-height:0}
-.chat-main {display:flex;flex-direction:column;width:100%;max-width:48rem;margin-inline:auto;min-height:0;gap:.6rem}
+.chat-main, .skeleton-chat {width:100%;max-width:48rem;margin-inline:auto}
+.chat-main {display:flex;flex-direction:column;min-height:0;gap:.6rem}
 .chat-main .conversation {flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 .chat-main.empty-chat {justify-content:center}
 .empty-chat .conversation {display:none}
