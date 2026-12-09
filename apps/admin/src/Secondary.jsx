@@ -58,7 +58,7 @@ function ReadUsage() {
     <Table headers={["Period","API requests","Receipt requests","D1 rows read"]}>
       {[["Last 60 seconds",usage.minute],["Since opening",usage.tab]].map(([period,c])=>
         <tr key={period}><td>{period}</td><td>{c.requests}</td><td>{c.receipts}</td>
-        <td>{c.unknown ? `${c.rows} measured · ${c.unknown} unmeasured` : c.rows}</td></tr>)}
+        <td>{c.unknown ? `${c.rows} measured, ${c.unknown} unmeasured` : c.rows}</td></tr>)}
     </Table>
     <details><summary>Usage by request since opening</summary>
       <Table headers={["Request","Calls","D1 rows read","Unmeasured"]}>

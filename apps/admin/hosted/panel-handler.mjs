@@ -112,7 +112,10 @@ export default {
       }
       const cadetWorkspace = async section => {
         if (preview) {
-          if (env.VIEW_AS_ENABLED !== "1" || preview.status !== "ready" || (request.method === "POST" && body?.entryAuditId !== preview.entry_audit_id)) throw new PanelError("VIEW_AS_READ_ONLY","Exit View as before making changes.",403);
+          if (env.VIEW_AS_ENABLED !== "1" || preview.status !== "ready")
+            throw new PanelError("VIEW_AS_UNAVAILABLE","This View as session has ended.",403);
+          if (request.method === "POST" && body?.entryAuditId !== preview.entry_audit_id)
+            throw new PanelError("VIEW_AS_READ_ONLY","The selected workspace changed. Reopen it before saving.",403);
           return backend.send("/v1/cadet/preview",{...backend.identity(),targetPersonId:preview.person_id,entryAuditId:preview.entry_audit_id,...(section?{section}:{}),...(request.method==="POST"?{action:body.action}:{})});
         }
         if (request.method==="POST" && body && "entryAuditId" in body) throw new PanelError("VIEW_AS_CHANGED","Reopen the selected workspace.",409);
@@ -224,6 +227,7 @@ export default {
         const profile = url.searchParams.get("profile");
         if (profile !== null && !["events", "access", "full", ...browseProfiles].includes(profile))
           throw new PanelError("INVALID_REQUEST", "Reload SHAMROCK.");
+        if (preview && env.VIEW_AS_ENABLED !== "1") throw new PanelError("VIEW_AS_UNAVAILABLE","This View as session has ended.",403);
         if (profile==="semester" && preview) throw new PanelError("VIEW_AS_READ_ONLY","Exit View as to use this page.",403);
         if (preview && preview.status !== "ready")
           return secure(json({ viewAs: previewResponse(preview), snapshot: null,

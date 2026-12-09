@@ -7,6 +7,7 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
   gap: .9rem;
   align-items: start;
+  margin-top: .9rem;
 }
 .signature-heading {display: flex; align-items: center; justify-content: space-between; gap: .65rem;}
 .signature-output pre {
@@ -21,4 +22,6 @@
   font-size: .93rem;
 }
 .signature-output small {display: block;}
-.signature-status {min-height: 1.45em; margin: .4rem 0;}
+.signature-no-middle {display: flex; align-items: center; gap: .4rem; font-size: .85rem;}
+.signature-paper-fields {display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .65rem; margin-top: .55rem;}
+.signature-paper-fields .field {min-width: 0; margin: 0;}

@@ -111,7 +111,7 @@ try {
       .getByRole("link", { name: title, exact: true })
       .click();
     await page.getByRole("heading", { name: title, exact: true }).waitFor();
-    assert.equal(await page.title(),title+" · SHAMROCK");
+    assert.equal(await page.title(),title+" | SHAMROCK");
   };
   const apply = async () => {
     await page
@@ -379,13 +379,13 @@ try {
   const personYear = page.getByLabel("AS year for "+fullName,{exact:true});
   assert.equal(await personYear.count(),0);
   await page.getByLabel("Find a cadet").fill(fullName);
-  await page.getByRole("button",{name:"Add "+fullName+" ·",exact:false}).click();
+  await page.getByRole("button",{name:"Add "+fullName+" (",exact:false}).click();
   assert.equal(await personYear.inputValue(),example.asYear);
   await personYear.selectOption("AS500");
   await page.getByRole("button",{name:"Remove exception"}).click();
   assert.equal(await personYear.count(),0);
   await page.getByLabel("Find a cadet").fill(fullName);
-  await page.getByRole("button",{name:"Add "+fullName+" ·",exact:false}).click();
+  await page.getByRole("button",{name:"Add "+fullName+" (",exact:false}).click();
   await personYear.selectOption("AS500");
   await page.getByLabel("New semester name").fill("Spring 2027");
   await page.setViewportSize({width:390,height:844});
@@ -404,7 +404,7 @@ try {
   );
   const statusResponse = page.waitForResponse(response => response.url().includes("/api/transition?id="));
   await page
-    .getByRole("button", { name: "Spring 2027 · Check progress" })
+    .getByRole("button", { name: "Check progress for Spring 2027" })
     .click();
   await page.getByText("Status: proposed. Archive: pending.").waitFor();
   const {plan:prepared} = await (await statusResponse).json();
@@ -553,7 +553,7 @@ try {
   await openNavigation(page);
   assert.deepEqual(
     await page.getByRole("navigation").getByRole("link").allTextContents(),
-    ["Excusal queue", "Attendance records", "Signature Block"],
+    ["Excusal queue", "Attendance records"],
   );
   assert.equal(
     await page.getByRole("button",{name:"Correct attendance",exact:true}).count(),

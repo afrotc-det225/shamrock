@@ -31,7 +31,7 @@ export function rosterRows(kind,value,tables){
     const prefix=String(index+1).padStart(2,"0")+"-";
     return JSON.parse(tables.birthdays).filter(r=>typeof r[2]==="string" && r[2].startsWith(prefix))
       .sort((a,b)=>a[2].localeCompare(b[2])||a[1].localeCompare(b[1])||a[0].localeCompare(b[0]))
-      .map(([first,last,day])=>value+" "+Number(day.slice(3))+" · "+first+" "+last);
+      .map(([first,last,day])=>value+" "+Number(day.slice(3))+": "+first+" "+last);
   }
   if(kind!=="flight" || !/^(alpha|bravo|charlie|delta|echo|foxtrot)$/.test(value))return null;
   const ids=new Set(JSON.parse(tables.flights).filter(r=>normalize(r[1]).replace(/ flight$/,"")===value).map(r=>r[0]));

@@ -129,7 +129,7 @@ export default function Semester({
               key={p.id}
               onClick={() => loadStatus(p.summary.transitionId)}
             >
-              {p.summary.target} · Check progress
+              Check progress for {p.summary.target}
             </button>
           ))}
           {statusError && (
@@ -229,7 +229,7 @@ export default function Semester({
             {Object.entries(schedule).map(([key, value]) => (
               <fieldset key={key}>
                 <legend>
-                  {key === "mando" ? "Mando PT" : "LLAB"} · {zoneLabel()}
+                  {key === "mando" ? "Mando PT" : "LLAB"} ({zoneLabel()})
                 </legend>
                 <Select
                   label="Weekday"
@@ -288,7 +288,8 @@ export default function Semester({
         </section>
         <section className="form-section">
           <h2>AS year progression</h2>
-          <p>{current?.label} → {title || "New semester"} · {planned.length} cadet records will change.</p>
+          <p>{current?.label} → {title || "New semester"}</p>
+          <p>{planned.length} cadet records will change.</p>
           <Table headers={["Current AS year", "Active cadets", "Next AS year"]}>
             {years.filter(year => activeCounts.has(year)).map(year =>
               <tr key={year}><td>{year}</td><td>{activeCounts.get(year)}</td><td>
@@ -305,7 +306,7 @@ export default function Semester({
           {matches.map(p => <button key={p.personId} type="button" onClick={() => {
             setChanges(previous => ({...previous, [p.personId]:{asYear:p.asYear, flightPathStatus:p.flightPathStatus}}));
             setSearch(""); setDirty(true);
-          }}>Add {name(p)} · {p.asYear} · {s.flights.find(f => f.flightId === p.flightId)?.label || "Unassigned"}</button>)}
+          }}>Add {name(p)} ({p.asYear}, {s.flights.find(f => f.flightId === p.flightId)?.label || "Unassigned"})</button>)}
           {Object.keys(changes).length > 0 && (
           <Table headers={["Cadet", "AS year", "Flight Path", "Flight", "Duty title", ""]}>
             {s.people.filter(p => changes[p.personId]).map((p) => {

@@ -30,10 +30,10 @@ function AdministratorList({lookup,cohort}){
   return <div>
     <strong>Operational workbook</strong>
     {checked ? <><p>{recent ? "Drive access checked" : "Last known access, checked"} {displayDate(checked)}.</p>
-      <ul>{workbook.admins.map(a=><li key={a.account}>{a.label}{a.account!==a.label ? " ("+a.account+")" : ""} · {a.role}</li>)}</ul></> :
+      <ul>{workbook.admins.map(a=><li key={a.account}>{a.label}{a.account!==a.label ? " ("+a.account+")" : ""} <small className="access-role">{a.role}</small></li>)}</ul></> :
       <p>The workbook access list has not been verified.</p>}
     <strong>SHAMROCK panel</strong>
-  <ul>{rows.administrators.map((r,i)=><li key={i}>{r.name} · {r.managesAccess ? "Manages permissions" : "Wing panel access"}</li>)}</ul></div>;
+  <ul>{rows.administrators.map((r,i)=><li key={i}>{r.name} <small className="access-role">{r.managesAccess ? "Manages permissions" : "Wing panel access"}</small></li>)}</ul></div>;
 }
 function WingGrantApproval({action}){
   const [status,setStatus]=useState("ready"),[error,setError]=useState("");

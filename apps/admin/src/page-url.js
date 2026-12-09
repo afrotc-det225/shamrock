@@ -2,7 +2,7 @@ const pages = {
   leadership: {
     Overview:"overview", Cadets:"cadets", Leadership:"leadership", Events:"events",
     Attendance:"attendance", Excusals:"excusals", History:"history",
-    "Semester planning":"semester", Mail:"mail", System:"system", Assistant:"assistant", "Signature Block":"signature-block",
+    "Semester planning":"semester", Mail:"mail", System:"system", Assistant:"assistant",
   },
   cadet: {Overview:"overview", Cadets:"cadets", Leadership:"leadership","My attendance":"attendance","Submit attendance":"submit-attendance","Attendance reviews":"attendance-reviews","My excusals":"requests", "My profile":"profile", "Signature Block":"signature-block", "My Flight":"flight", Excusals:"excusals"},
 };
@@ -16,6 +16,7 @@ export function pageHref(workspace, page, semester="latest") {
 const routes = new Map(Object.entries(pages).flatMap(([workspace, entries]) =>
   Object.entries(entries).map(([page,slug]) => [(workspace === "cadet" ? "/me/" : "/") + slug, {workspace,page}])));
 routes.set("/me", {workspace:"cadet",page:null});
+routes.set("/signature-block", routes.get("/overview"));
 
 function pathRoute(pathname) {
   return routes.get(pathname.replace(/\/$/,""));
@@ -60,7 +61,9 @@ export function restoreSignInPage() {
     const saved = JSON.parse(sessionStorage.getItem(returnKey));
     sessionStorage.removeItem(returnKey);
     if (location.pathname !== "/" || location.search || !saved || Date.now()-saved.time > 600000) return;
-    if (Object.hasOwn(pages,saved.workspace) && Object.hasOwn(pages[saved.workspace],saved.page))
+    if (saved.workspace === "leadership" && saved.page === "Signature Block")
+      writePageUrl("leadership","Overview",true);
+    else if (Object.hasOwn(pages,saved.workspace) && Object.hasOwn(pages[saved.workspace],saved.page))
       writePageUrl(saved.workspace,saved.page,true,saved.semester || "latest");
   } catch {}
 }

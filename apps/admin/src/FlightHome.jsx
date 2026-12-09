@@ -68,11 +68,10 @@ export function FlightAttendance({onSelect, onCorrect, correction, disabled, att
       ) : (
         <>
           {!board.eventsForFlight && <h3>{board.flightEvent.label}</h3>}
-          <p>
-            {Date.parse(board.flightEvent.startAt) > Date.parse(board.asOf)
+          <p className="flight-event-meta">
+            <strong>{Date.parse(board.flightEvent.startAt) > Date.parse(board.asOf)
               ? "Up next"
-              : Date.parse(board.flightEvent.endAt ?? board.flightEvent.startAt) <= Date.parse(board.asOf) ? "Completed" : "In progress"}{" "}
-            ·{" "}
+              : Date.parse(board.flightEvent.endAt ?? board.flightEvent.startAt) <= Date.parse(board.asOf) ? "Completed" : "In progress"}</strong>
             <time dateTime={board.flightEvent.startAt}>
               {displayDate(board.flightEvent.startAt)}
             </time>
@@ -94,7 +93,7 @@ export function FlightAttendance({onSelect, onCorrect, correction, disabled, att
                   <td className="personal-mark" data-mark={code || ""}>
                     {canCorrect ? <button type="button" className="flight-mark" data-event={event.eventId} disabled={disabled}
                       aria-pressed={correction?.event.eventId===event.eventId && correction?.member.personId===personId}
-                      aria-label={[name(member),code,meaning].filter(Boolean).join(" · ")+", correct attendance"}
+                      aria-label={[name(member),code,meaning].filter(Boolean).join(", ")+", correct attendance"}
                       onClick={()=>onCorrect({member,event})}>{mark}</button> : <div className="flight-mark">{mark}</div>}
                   </td>
                 </tr>;

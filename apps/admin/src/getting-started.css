@@ -131,6 +131,5 @@
 }
 .sidebar .nav-group:first-child .nav-group-label { margin-top: .1rem; }
 .sidebar .nav-group .workspace-page-link { display: flex; margin: 0; }
-.sidebar .getting-started-link { border: 0; margin: 0; padding: .55rem .75rem; gap: .65rem; }
 aside.sidebar { overflow-y: auto; }
 aside.sidebar > :is(.brand, nav, .sidebar-bottom) { flex-shrink: 0; }

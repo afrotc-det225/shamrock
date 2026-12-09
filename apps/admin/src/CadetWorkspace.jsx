@@ -10,7 +10,8 @@ import {pageFromUrl, workspaceFromUrl, writePageUrl} from "./page-url";
 import { ProfileField } from "./ProfileField";
 import { DirectoryPhoto } from "./DirectoryPhoto";
 import WorkspaceShell from "./WorkspaceShell";
-import { ViewAsAccount } from "./ViewAs";
+import { changeView, previewEnded, previewUnavailable, viewAsStatus } from "./ViewAs";
+import { retryWorkspaceRequest } from "./workspace-retry";
 import {schoolForEmail} from "../../../packages/domain/src/school-account";
 import {pageLabel, personalHome, personalPages} from "./site-navigation";
 import {cadetTours} from "./onboarding";
@@ -61,7 +62,11 @@ function ProfilePhoto({profile, showAccountSettings}) {
   return <div className="profile-identity">
     <DirectoryPhoto value={profile.photoLink} person={profile} personId={null} portrait/>
     <div><h2>{[profile.firstName,profile.lastName].filter(Boolean).join(" ")}</h2>
-      <p>{[profile.rank,profile.asYear,profile.university].filter(Boolean).join(" · ")}</p>
+      {(profile.rank || profile.asYear || profile.university) && <p className="profile-details">
+        {profile.rank && <span>{profile.rank}</span>}
+        {profile.asYear && <span>{profile.asYear}</span>}
+        {profile.university && <span>{profile.university}</span>}
+      </p>}
       {profile.email && <p>{profile.email}</p>}
       {showAccountSettings && <AccountSettingsButton/>}
     </div>
@@ -271,7 +276,7 @@ function AttendanceCorrectionFields({label, codes, canClear=false, singleLine=fa
   return <>
     <Field label={label}><select name="code" required defaultValue="">
       <option value="" disabled>Choose a code</option>
-      {codes.map(code=><option key={code} value={code}>{code} · {attendanceMeanings[code]}</option>)}
+      {codes.map(code=><option key={code} value={code}>{code} ({attendanceMeanings[code]})</option>)}
       {canClear && <option value="clear">Clear attendance</option>}
     </select></Field>
     <Field label="Reason">{singleLine ? <input name="reason" required maxLength={500}/> :
@@ -303,7 +308,7 @@ function PersonalAttendance({state, flags, save, disabled}) {
       <table className="personal-events" aria-label="Attendance"><thead><tr><th>Event</th><th>Attendance</th></tr></thead>
       <tbody>{events.map((event,i)=><tr key={event.eventId}><th scope="row">{event.label}</th><td className="personal-mark" data-mark={event.code || ""}>
         <button type="button" data-event={event.eventId} data-guide-target="attendance-mark" disabled={disabled} aria-pressed={selected.includes(event)}
-          aria-label={event.label+" · "+(event.code?event.code+" · ":"")+(attendanceMeanings[event.code] || "Unmarked")+", request correction"}
+          aria-label={event.label+", "+(event.code?event.code+", ":"")+(attendanceMeanings[event.code] || "Unmarked")+", request correction"}
           onKeyDown={key=>{
             if(!["ArrowDown","ArrowUp"].includes(key.key))return;
             const next=i+(key.key==="ArrowDown"?1:-1);
@@ -325,14 +330,18 @@ function PersonalAttendance({state, flags, save, disabled}) {
     }}><h2>{selected.map(event=>event.label).join(", ")}</h2>
       <AttendanceCorrectionFields label="Requested code" codes={ATTENDANCE_CODES.filter(code=>selected.some(event=>event.code!==code))}/>
       <button className="primary" disabled={disabled}>Send for Flight review</button></form></Drawer>}
-    {flags.length>0 && <section><h2>My correction requests</h2>{flags.map(a=><p key={a.actionId}><strong>{a.event}</strong> · {a.change && <span className="code-label" data-mark={a.change.code}>{a.change.code}</span>} {a.detail} · {a.resolution || "Awaiting review"}</p>)}</section>}
+    {flags.length>0 && <section><h2>My correction requests</h2>{flags.map(a=><article key={a.actionId} className="form-section">
+      <h3>{a.event} {a.change && <span className="code-label" data-mark={a.change.code}>{a.change.code}</span>}</h3>
+      <p>{a.detail}</p>
+      <p>{a.resolution || "Awaiting review"}</p>
+    </article>)}</section>}
   </section>;
 }
 
 function AttendanceReviews({state,save,disabled}) {
   const queue=state.actions.filter(a=>a.change && a.change.squadronId===state.squadronId && !a.resolution);
   return queue.length ? queue.map(a=><section className="form-section" key={a.actionId}><h2>{a.person}</h2>
-    <p data-guide-target="correction-detail">{a.event} · Requested code: <strong className="code-label" data-mark={a.change.code}>{a.change.code}</strong></p><p>{a.detail}</p>
+    <p data-guide-target="correction-detail"><strong>{a.event}</strong></p><p>Requested code: <strong className="code-label" data-mark={a.change.code}>{a.change.code}</strong></p><p>{a.detail}</p>
     {["Approved","Denied"].map(decision=><button key={decision} disabled={disabled} onClick={()=>save("reviewFlag",{parentId:a.actionId,decision})}>{decision==="Approved"?"Approve correction":"Deny request"}</button>)}</section>) : <Empty>No attendance corrections awaiting Squadron review.</Empty>;
 }
 function FlightReport({ state, save, disabled, previewId }) {
@@ -427,7 +436,7 @@ function FlightReport({ state, save, disabled, previewId }) {
       }, matches ? draft.id : undefined);
   }}>
     {draft && !savedHere && <div className="draft-banner">
-      <span title={savedEvent?.label}>Draft · {savedEvent?.label || "Unavailable event"}</span>
+      <span title={savedEvent?.label}>Draft for {savedEvent?.label || "an unavailable event"}</span>
       {savedEvent && <button type="button" aria-label="Resume draft" onClick={()=>{
         setType(savedEvent.eventType);choose(draft.eventId);
       }}>Resume</button>}
@@ -437,7 +446,7 @@ function FlightReport({ state, save, disabled, previewId }) {
     {event && !details && !error && <SkeletonStatus label="Loading event roster"><SkeletonTable columns={2} rows={4}/></SkeletonStatus>}
     {error && <p role="alert">{error} <button type="button" onClick={()=>{setError("");retry(n=>n+1);}}>Retry</button></p>}
     {event && details && (cadets.length ? <>
-      <h2>{showAll ? "All active cadets" : type==="secondary"?"All Flights":type==="mando" && campus ? campus+" · All Flights" : flight+" Flight"}</h2>
+      <h2>{showAll ? "All active cadets" : type==="secondary"?"All Flights":type==="mando" && campus ? "All Flights at "+campus : flight+" Flight"}</h2>
       <Field label="Find a cadet"><input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></Field>
       {!groups.size && <Empty>No matching cadets.</Empty>}
       {Array.from(groups,([year,people])=><fieldset className="report-checklist" key={year}><legend style={cellStyle(yearColors(year))}>{year}</legend>{people.map(r=><label key={r.personId}>
@@ -484,10 +493,11 @@ function Flight({ state, save, disabled }) {
             }}
           >
             <strong>
-              {member ? <FlightContactName person={member} onSelect={setContact}>{a.person}</FlightContactName> : a.person} · {a.event}
+              {member ? <FlightContactName person={member} onSelect={setContact}>{a.person}</FlightContactName> : a.person}
             </strong>
+            <p>{a.event}</p>
             <p>{a.detail}</p>
-            {a.change ? <><p>Requested <span className="code-label" data-mark={a.change.code}>{a.change.code}</span></p>
+            {a.change ? <><p>Requested code: <span className="code-label" data-mark={a.change.code}>{a.change.code}</span></p>
               {member ? <div className="actions">
                 <button type="button" disabled={disabled} onClick={()=>save("reviewFlag",{parentId:a.actionId,decision:"Approved"})}>Approve correction</button>
                 <button type="button" disabled={disabled} onClick={()=>save("reviewFlag",{parentId:a.actionId,decision:"Denied"})}>Deny request</button>
@@ -512,7 +522,7 @@ function Flight({ state, save, disabled }) {
               setCorrection(null);refreshAttendance(n=>n+1);
             });
         }}>
-          <h2>{correction.member.lastName}, {correction.member.firstName} · {correction.event.label}</h2>
+          <h2>{correction.member.lastName}, {correction.member.firstName} for {correction.event.label}</h2>
           <AttendanceCorrectionFields label="Attendance code" codes={ATTENDANCE_CODES.filter(code=>code!==correction.member.code)}
             canClear={!!correction.member.code} singleLine/>
           <button className="primary" disabled={disabled}>Save correction</button>
@@ -521,12 +531,14 @@ function Flight({ state, save, disabled }) {
     </>
   );
 }
-export default function CadetWorkspace({ session }) {
+export default function CadetWorkspace({ session, requireSignIn }) {
   const [loaded, setLoaded] = useState(null),
     [tab, setTab] = useState(() => pageFromUrl("cadet") || personalHome),
     [error, setError] = useState(""),
     [notice, setNotice] = useWorkspaceNotice(),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [exiting, setExiting] = useState(false);
+  const leaving = useRef(false);
   const pending = useRef(null),
     active = useRef(false),
     preview = !!session.viewAs;
@@ -534,42 +546,59 @@ export default function CadetWorkspace({ session }) {
   const currentSection=useRef(section);
   currentSection.current=section;
   const [readError,setReadError] = useState(null);
+  const [readAttempt,setReadAttempt] = useState(0);
+  const exitView = async () => {
+    if (leaving.current || active.current) return;
+    leaving.current = true;
+    setExiting(true);
+    setError("");
+    try {
+      await changeView(null, session.viewAs.entryAuditId);
+      location.replace("/overview");
+    } catch (e) {
+      if (e.code === "SIGN_IN_REQUIRED") requireSignIn();
+      else setError("SHAMROCK couldn’t return to your account. Please try Exit view again.");
+      leaving.current = false;
+      setExiting(false);
+    }
+  };
   const load = async (signal) => {
     const path="/cadet"+(section?"?section="+section:"");
-    let s;
-    try { s=await api(path,undefined,{signal}); }
-    catch(e) {
-      if (!preview || e.code!=="VIEW_AS_CHANGED" || signal?.aborted) throw e;
-      s=await api(path,undefined,{signal});
-    }
-    if(!signal?.aborted && currentSection.current===section){
-      setLoaded({section, state:s});
-      setReadError(null);
-    }
+    const read = () => api(path,undefined,{signal});
+    const s = await (preview ? retryWorkspaceRequest(read, signal) : read());
+    if(!signal?.aborted && currentSection.current===section){setLoaded({section,state:s});setReadError(null);}
     return s;
   };
   useEffect(() => {
+    if (preview && session.viewAs.status !== "ready") return;
     const controller=new AbortController();
-    setReadError(null);
-    load(controller.signal).catch(e=>{
-      if(!controller.signal.aborted && currentSection.current===section){
-        setReadError({section, error:e});
+    let loading = false;
+    const read = async () => {
+      if (loading) return;
+      loading = true;
+      setReadError(null);
+      try {
+        await load(controller.signal);
+      } catch (e) {
+        if(controller.signal.aborted || currentSection.current!==section || e.code==="WORKSPACE_SWITCHED") return;
+        if(e.status===401 || e.status===403 || previewEnded(e)) setLoaded(null);
+        if (preview && e.code === "SIGN_IN_REQUIRED") { requireSignIn(); return; }
+        setReadError({section,error:e});
+        if (preview && previewEnded(e)) await exitView();
+      } finally {
+        loading = false;
       }
-    });
-    return ()=>controller.abort();
-  }, [section]);
+    };
+    read();
+    if (preview) window.addEventListener("online",read);
+    return () => { controller.abort(); window.removeEventListener("online",read); };
+  }, [section, session.viewAs?.status, readAttempt]);
   const state = loaded?.state;
   const waiting = loaded?.section !== section;
   const sectionError = readError?.section === section ? readError.error : null;
-  const retryRead = () => {
-    setReadError(null);
-    load().catch(error => {
-      if(currentSection.current===section) setReadError({section, error});
-    });
-  };
   useEffect(() => { setNotice(""); }, [tab]);
   async function save(kind, fields, done, savedId) {
-    if (active.current || !state?.writable || (preview && state?.readOnly !== false)) return;
+    if (active.current || leaving.current || !state?.writable || (preview && state?.readOnly !== false)) return;
     active.current = true;
     setBusy(true);
     setError("");
@@ -651,29 +680,24 @@ export default function CadetWorkspace({ session }) {
   };
   const tours = preview ? [] : cadetTours(state);
   return (
-    <WorkspaceShell session={session} preview={session.viewAs} workspace="cadet" pages={pages}
+    <WorkspaceShell session={session} preview={session.viewAs} onExitView={exitView} exitingView={busy || exiting} onSignOut={!preview ? () => logout().catch(e => setError(e.message)) : undefined} workspace="cadet" pages={pages}
       guides={tours.length ? {account:"cadet."+state.profile.personId, tours} : null} page={state?.registration ? "Create profile" : waiting ? tab || page : page} navigate={navigate} account={<>
       {state && !state.writable && <small role="status" className="submission-status">Submissions are paused.</small>}
-      {preview && <ViewAsAccount busy={busy} onExit={async () => {
-        try {
-          await api("/view-as", { personId: null });
-          location.replace("/overview");
-        } catch (e) { setError(e.message); }
-      }} />}
       <p>
         {name && <strong className="account-name">{name}</strong>}
         {role}
-        {!preview && <button className="sign-out" onClick={() => logout().catch((e) => setError(e.message))}>Sign out</button>}
       </p>
     </>}>
 
       {error && <p className="error" role="alert">{error}</p>}
       <WorkspaceNotice notice={notice} onClear={setNotice}/>
-      {sectionError ? (
-        <p className="error" role="alert">
-          {sectionError.message}{" "}
-          {(!preview || !["VIEW_AS_UNAVAILABLE","NOT_AUTHORIZED"].includes(sectionError.code)) &&
-            <button onClick={retryRead}>Reload</button>}
+      {exiting ? <p role="status">Returning to your workspace…</p>
+      : preview && session.viewAs.status !== "ready" ? <p role="status">{viewAsStatus[session.viewAs.status] || "This account cannot be previewed."}</p>
+      : sectionError ? (
+        !error && <p className="error" role="alert">
+          {preview ? previewUnavailable : sectionError.message}{" "}
+          {(!preview || !previewEnded(sectionError)) &&
+            <button onClick={()=>setReadAttempt(n=>n+1)}>{preview ? "Try again" : "Reload"}</button>}
         </p>
       ) : waiting || fallingBack ? <PageSkeleton page={fallingBack ? page : tab || page}/> : <>
       {state?.registration && !preview && <p className="existing-profile">Already have a SHAMROCK profile? Verify your original school email. <button type="button" onClick={()=>window.dispatchEvent(new Event("shamrock-find-account"))}>Use my existing profile</button></p>}
@@ -702,7 +726,7 @@ export default function CadetWorkspace({ session }) {
         birthdayCalendar={state.birthdayCalendar} birthdayFlights={state.birthdayFlights} birthdaySquadrons={state.birthdaySquadrons}/>}
       {page==="Leadership" && <CadetDirectory rows={state.directory} contacts={state.leadership}/>}
       {page==="Cadets" && <CadetDirectory rows={state.directory}/>}
-      {page==="Signature Block" && <SignatureBlock key={state.profile.personId} workspace={state}/>}
+      {page==="Signature Block" && <SignatureBlock key={state.profile.personId} workspace={state} notify={setNotice}/>}
       {page==="Attendance reviews" && <AttendanceReviews state={state} save={save} disabled={disabled}/>}
       {page==="My attendance" && <PersonalAttendance state={state} flags={flags} save={save} disabled={disabled}/>}
       {page==="Submit attendance" && <FlightReport key={(session.viewAs?.entryAuditId || "self")+state.profile.personId} previewId={session.viewAs?.entryAuditId} state={state} save={save} disabled={disabled}/>}
@@ -736,7 +760,12 @@ export default function CadetWorkspace({ session }) {
                     <td>
                       <Status>{r.status}</Status>
                     </td>
-                    <td className={r.decisionReason ? "personal-decision" : "empty-decision"}>{r.decisionReason || "—"}</td>
+                    <td className={r.decisionReason ? "personal-decision" : "empty-decision"}>
+                      {r.decisionReason ? <>
+                        <span className="personal-decision-label" aria-hidden="true">Decision reason</span>
+                        <span>{r.decisionReason}</span>
+                      </> : "—"}
+                    </td>
                   </tr>
                 ))}
               </Table>

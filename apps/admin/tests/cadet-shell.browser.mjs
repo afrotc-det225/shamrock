@@ -62,7 +62,7 @@ try {
         if(section==="signature") return route.fulfill({json:{
           section,registration:false,writable:true,linked:true,requests:[],events:[],actions:[],
           profile:{personId:"one",firstName:"Sample",lastName:"Cadet",rank:"C/Capt",role:"Training Officer",
-            email:"cadet@example.invalid",phone:"202-555-0100",flightId:"alpha"},
+            email:"cadet@example.invalid",phone:"+1 (202) 555-0100",flightId:"alpha"},
           flights:[{flightId:"alpha",label:"Alpha",squadronId:"blue",squadron:"Blue"}],
           positions:[{id:"job:training",title:"Training Officer",code:"225 CW/XX",parentId:"plans"}],
         }});
@@ -92,7 +92,7 @@ try {
             submittedAt:"2026-10-10T13:20:00Z",reason:"Fixture scheduling conflict",flightId:"test-flight",capturedFlightLabel:flight,capturedSquadronLabel:squadron},
             ...[["earlier","2026-10-12T14:00:00Z"],["undated",null]].map(([id,eventStartAt])=>({
               requestId:id,version:2,eventId:id,event:id,eventStartAt,personDisplayName:id,
-              requestedOutcome:"E",status:"Approved",submittedAt:"2026-10-11T12:00:00Z",flightId:"test-flight",capturedFlightLabel:flight,capturedSquadronLabel:squadron
+              requestedOutcome:"E",status:"Approved",submittedAt:eventStartAt ? "2026-10-11T12:00:00Z" : null,flightId:"test-flight",capturedFlightLabel:flight,capturedSquadronLabel:squadron
             }))] : [],
           requests: [{requestId:"own",event:"TW-3 LLAB",requestedOutcome:"E",reason:"Conflicting lab",status:"Approved",decisionReason:"Reviewed schedule"}], roster: [{name:"Test Cadet",personId:"member",firstName:"Test",lastName:"Cadet",version:1,role:""}], ownFlightCount:4, reportEvents:[{eventId:"lab16",eventType:"llab",label:"TW-16 LLAB"},{eventId:"sec16",eventType:"secondary",label:"TW-16 Secondary"}],
           reportRoster:section==="report-all:lab16" ? expandedRoster : section==="report:lab16" ? reportRoster : [],
@@ -123,14 +123,44 @@ try {
         await nav.getByRole("link",{name:"Signature Block",exact:true}).click();
         await heading("Signature Block").waitFor();
         assert.equal(new URL(page.url()).pathname,"/me/signature-block");
-        await page.getByLabel("Full name, including middle initial").fill("Sample Q. Cadet");
+        assert.equal(await page.getByLabel("First name",{exact:true}).inputValue(),"Sample");
+        assert.equal(await page.getByLabel("Last name",{exact:true}).inputValue(),"Cadet");
+        const phone=page.getByLabel("Phone number",{exact:true});
+        assert.equal(await phone.inputValue(),"+1 (202) 555-0100");
+        assert.equal(await page.getByRole("button",{name:"Copy Email",exact:true}).isDisabled(),true);
+        await page.getByLabel("Middle name or initial",{exact:true}).fill("Quinn");
+        await phone.fill("");
+        await phone.pressSequentially("12025550100");
+        assert.equal(await phone.inputValue(),"+1 (202) 555-0100");
+        await phone.evaluate(el=>el.setSelectionRange(8,8));
+        await phone.press("Backspace");
+        assert.equal(await phone.inputValue(),"+1 (205) 550-100");
+        await phone.fill("12025550100");
         assert.equal(await page.getByLabel("Office symbol",{exact:true}).inputValue(),"225 CW/XX");
+        const cards=page.locator(".signature-outputs");
+        const cardPosition=()=>cards.evaluate(el=>el.getBoundingClientRect().top-el.closest(".signature-workspace").getBoundingClientRect().top);
+        const beforeCopy=await cardPosition();
         await page.getByRole("button",{name:"Copy Email",exact:true}).click();
+        const toast=page.locator(".workspace-toast");
+        await toast.getByRole("status").filter({hasText:"Email copied."}).waitFor();
+        assert(Math.abs(await cardPosition()-beforeCopy)<1,"Email copy feedback keeps the cards in place");
         assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),
           "//SIGNED//\nSAMPLE Q. CADET, C/Capt, AFROTC\nTraining Officer\n225th AFROTC Cadet Wing\nComm. 202-555-0100");
         await page.getByRole("button",{name:"Copy Memorandum for record",exact:true}).click();
         assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),"SAMPLE Q. CADET\n225 CW/XX");
+        await toast.getByRole("status").filter({hasText:"Memorandum for record copied."}).waitFor();
+        assert(Math.abs(await cardPosition()-beforeCopy)<1,"Memorandum copy feedback keeps the cards in place");
+        await toast.getByRole("button",{name:"Dismiss notification"}).click();
+        assert(Math.abs(await cardPosition()-beforeCopy)<1,"Dismissing copy feedback keeps the cards in place");
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        await page.getByLabel("Paper date",{exact:true}).fill("2026-09-17");
+        await page.getByRole("button",{name:"Copy Air Force Papers",exact:true}).click();
+        assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),"C/Capt Cadet/225 CW/XX/202-555-0100/sqc/17 Sep 26");
+        await toast.getByRole("button",{name:"Dismiss notification"}).click();
+        await page.getByLabel("Typist’s initials",{exact:true}).fill("R. T.");
+        await page.getByRole("button",{name:"Copy Air Force Papers",exact:true}).click();
+        assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),"C/Capt Cadet/225 CW/XX/202-555-0100/rt/17 Sep 26");
+        await toast.getByRole("button",{name:"Dismiss notification"}).click();
         if (process.env.SHAMROCK_SCREENSHOT_DIR) {
           await page.evaluate(()=>document.querySelector(".workspace").scrollTo(0,0));
           await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/signature-${width}.png`});
@@ -149,7 +179,7 @@ try {
         await page.getByText("No scheduled Flight events remain this semester.").waitFor();
         assert.equal(await page.getByRole("button",{name:"Refresh",exact:true}).count(),0);
         await page.getByLabel("Flight attendance event").selectOption("other");
-        const repair=page.getByRole("button",{name:/Fixture Example · P · Present, correct attendance/});
+        const repair=page.getByRole("button",{name:/Fixture Example, P, Present, correct attendance/});
         await repair.waitFor();
         const contact=page.getByRole("button",{name:"Contact details for Fixture Example"});
         await contact.focus();await contact.press("Enter");
@@ -169,7 +199,7 @@ try {
         await repair.click({position:{x:markWidth-8,y:markHeight/2}});
         assert.equal(await repair.getAttribute("aria-pressed"),"true");
         const correct=page.getByRole("dialog",{name:"Correct attendance"});
-        await correct.getByRole("heading",{name:"Example, Fixture · Earlier Mando"}).waitFor();
+        await correct.getByRole("heading",{name:"Example, Fixture for Earlier Mando"}).waitFor();
         await correct.getByLabel("Attendance code").selectOption("T");
         await correct.getByLabel("Reason").fill("Verified roll call");
         await correct.getByRole("button",{name:"Save correction"}).click();
@@ -197,13 +227,20 @@ try {
         }
         const sort=page.getByLabel("Sort by",{exact:true});
         assert.equal(await sort.inputValue(),"submission");
+        assert.deepEqual(await sort.locator("option").allTextContents(),[
+          "Oldest submission time","Newest submission time","Earliest event date","Latest event date",
+        ]);
+        assert.equal(await page.locator(".excusal-submitted-label").first().isVisible(), width===390);
         const beforeSort=calls.length;
         await page.getByLabel("Decision status").selectOption("");
         const names=page.locator(".excusal-cadet button");
-        assert.deepEqual(await names.allTextContents(),["earlier","undated","Test Requester"]);
-        await sort.selectOption("event-asc");
+        assert.deepEqual(await names.allTextContents(),["Test Requester","earlier","undated"]);
+        await sort.selectOption({label:"Newest submission time"});
         assert.deepEqual(await names.allTextContents(),["earlier","Test Requester","undated"]);
-        await sort.selectOption("event-desc");
+        assert.equal(await page.locator(".excusal-event time").count(),0);
+        await sort.selectOption({label:"Earliest event date"});
+        assert.deepEqual(await names.allTextContents(),["earlier","Test Requester","undated"]);
+        await sort.selectOption({label:"Latest event date"});
         assert.deepEqual(await names.allTextContents(),["Test Requester","earlier","undated"]);
         await sort.selectOption("submission");
         await page.getByLabel("Decision status").selectOption("Submitted");
@@ -268,7 +305,9 @@ try {
         await heading("My excusals").waitFor();
         const personal=page.locator(".personal-excusals table");
         assert.deepEqual(await personal.locator("th").allTextContents(),["Event","Code","Excusal reason","Status","Decision reason"]);
-        assert.deepEqual(await personal.locator("td").allTextContents(),["TW-3 LLAB","E","Conflicting lab","Approved","Reviewed schedule"]);
+        assert.deepEqual(await personal.locator("td").allInnerTexts(),[
+          "TW-3 LLAB","E","Conflicting lab","Approved",width===390 ? "Decision reason\nReviewed schedule" : "Reviewed schedule",
+        ]);
         const compose=page.locator(".cadet-compose");
         assert((await personal.boundingBox()).y < (await compose.boundingBox()).y);
         assert(await compose.getByRole("heading",{name:"Request an excusal"}).isVisible());
@@ -278,6 +317,7 @@ try {
         assert.equal(await page.locator('nav [aria-current="page"]').textContent(), "My profile");
         await page.getByLabel("First name", {exact:true}).waitFor();
         assert(await page.getByText("Shown in the cadet Directory. Manage sign-in emails in Account settings.").isVisible());
+        assert.equal(await page.getByText(/Have your school email/).count(),0,"Sign-in email management no longer uses a profile banner");
         if(role==="Cadet"){
           const settings=page.getByRole("dialog",{name:"Account settings"});
           const openSettings=()=>page.getByRole("button",{name:"Account settings",exact:true}).click();
@@ -339,11 +379,11 @@ try {
         await nav.getByRole("link",{name:"My attendance",exact:true}).click();
         const matrix=page.getByRole("table",{name:"Attendance",exact:true});
         const before=await matrix.boundingBox();
-        await page.getByRole("button",{name:/TW-1 LLAB.*A · Absent/}).click();
+        await page.getByRole("button",{name:/TW-1 LLAB.*A, Absent/}).click();
         const after=await matrix.boundingBox();
         assert.equal(after.y,before.y);
         await page.getByRole("dialog",{name:"Request correction"}).waitFor();
-        await page.getByRole("button",{name:/TW-2 LLAB.*A · Absent/}).click({modifiers:["Shift"]});
+        await page.getByRole("button",{name:/TW-2 LLAB.*A, Absent/}).click({modifiers:["Shift"]});
         assert.equal(await page.getByRole("group",{name:"Attendance selection"}).count(),0);
         await page.getByLabel("Requested code").selectOption("P");
         await page.getByLabel("Reason",{exact:true}).fill("Fixture review");
@@ -520,7 +560,9 @@ try {
   // pages in one menu and session, including via browser history.
   for (const width of [1440,390]) {
     const page=await browser.newPage({viewport:{width,height:850}});
-    let sessions=0, documents=0, full=false, failMenu=false;
+    let sessions=0, documents=0, full=false, failMenu=false, menuFailures=0;
+    const errors=[];
+    page.on("pageerror", error => errors.push(error.message));
     page.on("request",r=>{if(r.resourceType()==="document") documents++;});
     await page.route("**/api/**",route=>{
       const url=new URL(route.request().url());
@@ -528,7 +570,10 @@ try {
         sessions++;
         return route.fulfill({json:{hosted:true,csrf:"fixture",cadetWorkspace:true,schoolLogin:false,schoolWingAccess:full}});
       }
-      if(url.pathname==="/api/navigation" && failMenu)return route.fulfill({status:503,json:{error:{message:"Unavailable"}}});
+      if(url.pathname==="/api/navigation" && failMenu) {
+        failMenu=false; menuFailures++;
+        return route.fulfill({status:503,json:{error:{message:"Unavailable"}}});
+      }
       if(url.pathname==="/api/navigation")return route.fulfill({json:url.searchParams.get("include")==="personal"
         ? {personal:{name:"Sample Cadet",role:"Alpha Flight Commander",flightCommander:true,squadron:false}} : {leadership:{full,canViewAs:full}}});
       if(url.pathname==="/api/cadet")return route.fulfill({json:{
@@ -547,19 +592,19 @@ try {
     });
     await page.goto(origin+"/me/requests");
     const nav=page.getByRole("navigation",{name:"Main navigation"});
-    const checkMenu=async()=>{
+    const checkMenu=async(cadetView)=>{
       await openNavigation(page);
       await nav.getByRole("link",{name:"My profile",exact:true}).waitFor();
       await nav.getByRole("link",{name:"Attendance records",exact:true}).waitFor();
-      assert.deepEqual(await nav.getByRole("link").allTextContents(),[...selfService,"My Flight","Excusal queue","Submit attendance","Attendance records",...wingResources]);
+      assert.deepEqual(await nav.getByRole("link").allTextContents(),[...selfService,"My Flight","Excusal queue","Submit attendance","Attendance records",...(cadetView ? wingResources : wingResources.filter(page => page !== "Signature Block"))]);
     };
     await page.getByRole("heading",{name:"My excusals",level:1,exact:true}).waitFor();
     await page.getByRole("button",{name:"Do this later",exact:true}).click();
-    await checkMenu();
+    await checkMenu(true);
     await nav.getByRole("link",{name:"Attendance records",exact:true}).click();
     await page.getByRole("heading",{name:"Attendance records",level:1}).waitFor();
     assert.equal(new URL(page.url()).pathname,"/attendance");
-    await checkMenu();
+    await checkMenu(false);
     await nav.getByRole("link",{name:"My excusals",exact:true}).click();
     await page.getByRole("heading",{name:"My excusals",level:1,exact:true}).waitFor();
     await page.goBack();
@@ -567,14 +612,13 @@ try {
     assert.equal(sessions,1);
     assert.equal(documents,1);
     full=true; failMenu=true;
+    const recoveredMenu = page.waitForResponse(response => response.ok() && response.url().endsWith("/api/navigation?include=leadership"));
     await page.goto(origin+"/me/requests");
     await page.getByRole("heading",{name:"My excusals",level:1}).waitFor();
     await openNavigation(page);
-    const retry = page.getByRole("button",{name:"Retry loading menu"});
-    await retry.waitFor();
-    await page.getByRole("link",{name:"View as administrator"}).waitFor();
-    failMenu=false;
-    await retry.click();
+    assert.equal(await page.getByRole("button",{name:"Retry loading menu"}).count(),0);
+    await recoveredMenu;
+    assert.equal(menuFailures,1,"the menu recovers after a transient failure");
     const switcher=page.getByRole("link",{name:"View as administrator",exact:true});
     await switcher.waitFor();
     assert.equal(await page.getByRole("link",{name:"Assistant",exact:true}).count(),0);
@@ -589,6 +633,7 @@ try {
     assert.equal(sessions,2,"switch keeps the same sign-in");
     assert.equal(await nav.getByRole("link",{name:"My Flight",exact:true}).count(),0);
     assert.equal(await nav.getByRole("link",{name:"My profile",exact:true}).count(),0);
+    assert.equal(await nav.getByRole("link",{name:"Signature Block",exact:true}).count(),0);
     await page.locator(".sidebar-bottom").getByRole("link",{name:"Exit view",exact:true}).click();
     await page.waitForURL("**/me/attendance");
     await openNavigation(page);
@@ -597,20 +642,62 @@ try {
     await page.goBack();
     await page.waitForURL("**/overview");
     assert.equal(documents,2,"logo navigation keeps the current document");
-    await page.route("**/api/session",route=>route.fulfill({json:{hosted:true,cadetWorkspace:true,csrf:"fixture",
-      viewAs:{personId:"fixture",status:"ready",entryAuditId:"entry"}}}));
+    const preview={personId:"fixture",status:"ready",entryAuditId:"entry"};
+    let currentPreview={...preview,status:"starting"}, unavailable=false, entries=0, exits=0;
+    await page.route("**/api/session",route=>route.fulfill({json:{hosted:true,cadetWorkspace:true,csrf:"fixture",viewAs:currentPreview}}));
+    await page.route("**/api/view-as",route=>{
+      const request=route.request().postDataJSON();
+      assert.equal(request.entryAuditId,"entry");
+      if(request.personId===null) { currentPreview=null; exits++; }
+      else {
+        assert.equal(request.personId,"fixture");
+        if (++entries===1) return route.fulfill({status:503,json:{error:{message:"Unavailable"}}});
+        currentPreview=preview;
+      }
+      return route.fulfill({json:{viewAs:currentPreview,directoryWorkspace:!!currentPreview}});
+    });
+    await page.route("**/api/cadet**",route=>unavailable
+      ? route.fulfill({status:403,json:{error:{code:"VIEW_AS_UNAVAILABLE",message:"Stale preview"}}})
+      : route.fallback());
     await page.goto(origin+"/me/requests");
     await page.getByRole("heading",{name:"My excusals",level:1}).waitFor();
+    assert.equal(entries,2,"an interrupted entry resumes using the existing audit");
+    assert.equal(await page.title(),"My excusals · SHAMROCK");
     await openNavigation(page);
     await switcher.waitFor();
+    const exit = page.locator(".sidebar-bottom").getByRole("button",{name:"Exit view",exact:true});
+    await exit.waitFor();
+    const style = element => element.evaluate(node => {
+      const {fontSize, padding, border, color} = getComputedStyle(node);
+      return {fontSize, padding, border, color};
+    });
+    assert.deepEqual(await style(exit),await style(switcher));
     if(width===390) {
       await page.locator(".sidebar-bottom").getByRole("link",{name:"View as administrator",exact:true}).waitFor();
       assert.equal(await nav.getByRole("link",{name:"View as administrator",exact:true}).count(),0);
-      await switcher.scrollIntoViewIfNeeded();
-      const bounds=await switcher.boundingBox();
+      await exit.scrollIntoViewIfNeeded();
+      const bounds=await exit.boundingBox();
       assert(bounds.y >= 0 && bounds.y + bounds.height <= page.viewportSize().height);
     }
     assert.equal(await page.getByRole("link",{name:"Assistant",exact:true}).count(),0);
+    if (process.env.SHAMROCK_SCREENSHOT_DIR)
+      await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/view-as-${width}.png`});
+    await exit.click();
+    await page.waitForURL("**/overview");
+    assert.equal(exits,1);
+    currentPreview=preview;
+    unavailable=true;
+    await page.goto(origin+"/me");
+    await page.waitForURL("**/overview");
+    await page.getByRole("heading",{name:"Wing overview",level:1}).waitFor();
+    assert.equal(exits,2,"a view that lost access returns to the administrator workspace");
+    assert.equal(await page.getByText("Stale preview").count(),0);
+    await page.goto(origin+"/signature-block");
+    await page.waitForURL("**/overview");
+    await page.getByRole("heading",{name:"Wing overview",level:1}).waitFor();
+    await openNavigation(page);
+    assert.equal(await nav.getByRole("link",{name:"Signature Block",exact:true}).count(),0);
+    assert.deepEqual(errors,[]);
     await page.close();
   }
   console.log("Cadet, Flight, Squadron, registration and delegated cadet workspace passed on desktop and phone.");
