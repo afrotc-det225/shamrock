@@ -1,6 +1,6 @@
 import { isEnvironment } from '../../../packages/domain/src/environment.js';
 import { wingOrganization } from './wing-organization.js';
-import { cadetRoute, knownDirectoryEmail, secondaryFormReportPermission } from './cadet-workspace.js';
+import { cadetRoute, knownDirectoryEmail, managedFormReportPermission } from './cadet-workspace.js';
 import { delegatePanel, previewCadetWorkspace } from './panel-view-as.js';
 import {attendanceDelta} from './panel-delta.js';
 import { meterPanelReads } from './panel-read-meter.js';
@@ -181,7 +181,7 @@ function guardParts(env: Env, command: Command, ctx: Context, scope?: CommandSco
     } else if (command.source.kind === 'form' && command.actor.evidence === 'google-form'
       && /^child\.[a-f0-9]{64}$/.test(command.source.submissionId) && command.payload.expectedEventVersion !== undefined
       && command.payload.completeness === 'partial' && command.payload.presentPersonIds.length) {
-      const member = secondaryFormReportPermission(command.actor.principalId, ctx.eventId, ctx.unitId, command.payload.presentPersonIds);
+      const member = managedFormReportPermission(command.actor.principalId, ctx.eventId, ctx.unitId, command.payload.presentPersonIds);
       permission = {sql:`(${permission.sql} OR ${member.sql})`, values:[...permission.values,...member.values]};
     }
   }
