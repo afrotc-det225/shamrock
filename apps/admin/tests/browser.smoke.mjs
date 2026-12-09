@@ -266,7 +266,11 @@ try {
   await apply();
   await editCadet.waitFor({state:"detached"});
   assert.equal((await local.db.prepare("SELECT active FROM memberships WHERE person_id='cadet-1'").first()).active,0);
-  await page.getByLabel("Roster status").selectOption("Dropped");
+  assert.equal(await page.getByLabel("Roster status").count(),0);
+  await page.getByRole("button",{name:"Columns",exact:true}).click();
+  await page.getByLabel("Filter column").selectOption("flightPathStatus");
+  await page.getByLabel("Filter by Status").fill("Dropped");
+  await page.keyboard.press("Escape");
   await editCadet.click();
   await statusBox.selectOption(originalStatus);
   await apply();

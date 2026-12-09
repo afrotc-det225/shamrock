@@ -27,7 +27,6 @@ const coreColumns = ["cadet","asYear","flight","squadron","flightPathStatus"];
 const adminColumns = ["cadet","lastName","firstName","rank","asYear","flight","squadron","flightPathStatus",
   ...profileFields.filter(k => !["lastName","firstName","rank",...coreColumns].includes(k))];
 const memberColumns = ["cadet","lastName","firstName","rank","asYear","flight","squadron","flightPathStatus","role","university","email","phone","cipBroadArea","cipCode","afsc","classYear","photoLink"];
-const memberStatuses = statuses.filter(value => !["Inactive","Dropped","Commissioned"].includes(value));
 const columnLabel = k=>({cadet:"Cadet",lastName:"Last name",firstName:"First name",flight:"Flight",squadron:"Squadron",flightPathStatus:"Status",classYear:"Graduation year"}[k] || label(k));
 const detailFields = new Set(["phone","dorm","homeTown","homeState","dateOfBirth"]);
 const preferenceKey = "shamrock.cadets.columns.v2";
@@ -168,7 +167,7 @@ export default function People({
         ),
       });
   };
-  const [sort,setSort]=useState("seniority"), [status,setStatus]=useState("current"), [year,setYear]=useState(""),
+  const [sort,setSort]=useState("seniority"), [year,setYear]=useState(""),
     [field,setField]=useState(""), [match,setMatch]=useState("");
   const flightOf = p => s.flights.find(f=>f.flightId===p.flightId);
   const squadronOf = f => s.squadrons?.find(q=>q.squadronId===f?.squadronId)?.label;
@@ -222,10 +221,10 @@ export default function People({
   const waitingForField = extra && extended?.binding !== binding;
   const directory = extra && !waitingForField ? extended.people : s.people;
   const words=query.toLowerCase().trim().split(/[\s,]+/);
+  const includeFormerCadets = field==="flightPathStatus" && !!match.trim();
   const rows = leadership ? [] : directory.filter(p=>{
     if (squadron && flightOf(p)?.squadronId !== squadron || flight && p.flightId!==flight || year && p.asYear!==year ||
-      status==="current" && ["Dropped","Commissioned"].includes(p.flightPathStatus) ||
-      !["current","all"].includes(status) && p.flightPathStatus!==status ||
+      !includeFormerCadets && ["Dropped","Commissioned"].includes(p.flightPathStatus) ||
       field && match && !waitingForField && !String(valueOf(p,field) ?? "").toLowerCase().includes(match.toLowerCase())) return false;
     if(member) return words.every(word => memberColumns.some(key => String(valueOf(p,key) ?? "").toLowerCase().includes(word)));
     return [name(p),p.email,p.role,p.rank].join(" ").toLowerCase().includes(query.toLowerCase());
@@ -295,15 +294,14 @@ export default function People({
             placeholder={leadership ? "Find a person or office" : "Find a cadet"}
             value={query}
             onChange={setQuery}
-            resultCount={leadership ? undefined : query || squadron || flight || year || match || !["current","all"].includes(status) ? rows.length : undefined}
+            resultCount={leadership ? undefined : query || squadron || flight || year || match ? rows.length : undefined}
           />
-          {!leadership && <ToolbarFilters active={Boolean(squadron || flight || year || status !== "current" || sort !== "seniority")}>
+          {!leadership && <ToolbarFilters active={Boolean(squadron || flight || year || sort !== "seniority")}>
               <Select label="Squadron" value={squadron} onChange={changeSquadron} options={[
                 {value:"",label:"Entire wing"},...(s.squadrons || []).map(q=>({value:q.squadronId,label:q.label})).sort((a,b)=>textOrder(a.label,b.label))
               ]}/>
               <Select label="Flight" value={flight} onChange={setFlight} options={[{value:"",label:"All flights"},...rosterFlights.map(f=>({value:f.flightId,label:f.label})).sort((a,b)=>textOrder(a.label,b.label))]}/>
               <Select label="AS year" value={year} onChange={setYear} options={[{value:"",label:"All AS years"},...years]}/>
-              <Select label="Roster status" value={status} onChange={setStatus} options={[{value:"current",label:"Current roster"},...(member ? memberStatuses : [{value:"all",label:"All statuses"},...statuses])]}/>
               <Select label="Sort by" value={sort} onChange={key=>{setSort(key);setDescending(false);}} options={[{value:"seniority",label:"Default"},...columnKeys.map(k=>({value:k,label:columnLabel(k)}))]}/>
             {zoom.control}
           </ToolbarFilters>}
