@@ -551,7 +551,7 @@ try {
     throw e;
   }
   await openNavigation(page);
-  assert.equal(
+  assert.deepEqual(
     await page.getByRole("navigation").getByRole("link").allTextContents(),
     ["Excusal queue", "Attendance records", "Signature Block"],
   );
