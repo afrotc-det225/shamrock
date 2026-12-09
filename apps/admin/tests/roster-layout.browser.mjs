@@ -455,7 +455,9 @@ try {
   }
   await page.goto(`http://127.0.0.1:${server.address().port}/signature-block`);
   await page.getByRole("heading",{name:"Signature Block",level:1,exact:true}).waitFor();
-  await page.getByLabel("Full name, including middle initial").fill("Sample Q. Cadet");
+  await page.getByLabel("First name",{exact:true}).fill("Sample");
+  await page.getByLabel("Middle name or initial",{exact:true}).fill("Q.");
+  await page.getByLabel("Last name",{exact:true}).fill("Cadet");
   await page.getByLabel("Cadet rank",{exact:true}).fill("C/Capt");
   const letter=page.getByRole("region",{name:"Memorandum",exact:true});
   await letter.getByText("SAMPLE Q. CADET, C/Capt, AFROTC",{exact:true}).waitFor();

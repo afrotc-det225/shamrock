@@ -62,7 +62,7 @@ try {
         if(section==="signature") return route.fulfill({json:{
           section,registration:false,writable:true,linked:true,requests:[],events:[],actions:[],
           profile:{personId:"one",firstName:"Sample",lastName:"Cadet",rank:"C/Capt",role:"Training Officer",
-            email:"cadet@example.invalid",phone:"202-555-0100",flightId:"alpha"},
+            email:"cadet@example.invalid",phone:"+1 (202) 555-0100",flightId:"alpha"},
           flights:[{flightId:"alpha",label:"Alpha",squadronId:"blue",squadron:"Blue"}],
           positions:[{id:"job:training",title:"Training Officer",code:"225 CW/XX",parentId:"plans"}],
         }});
@@ -123,7 +123,19 @@ try {
         await nav.getByRole("link",{name:"Signature Block",exact:true}).click();
         await heading("Signature Block").waitFor();
         assert.equal(new URL(page.url()).pathname,"/me/signature-block");
-        await page.getByLabel("Full name, including middle initial").fill("Sample Q. Cadet");
+        assert.equal(await page.getByLabel("First name",{exact:true}).inputValue(),"Sample");
+        assert.equal(await page.getByLabel("Last name",{exact:true}).inputValue(),"Cadet");
+        const phone=page.getByLabel("Phone number",{exact:true});
+        assert.equal(await phone.inputValue(),"+1 (202) 555-0100");
+        assert.equal(await page.getByRole("button",{name:"Copy Email",exact:true}).isDisabled(),true);
+        await page.getByLabel("Middle name or initial",{exact:true}).fill("Quinn");
+        await phone.fill("");
+        await phone.pressSequentially("12025550100");
+        assert.equal(await phone.inputValue(),"+1 (202) 555-0100");
+        await phone.evaluate(el=>el.setSelectionRange(8,8));
+        await phone.press("Backspace");
+        assert.equal(await phone.inputValue(),"+1 (205) 550-100");
+        await phone.fill("12025550100");
         assert.equal(await page.getByLabel("Office symbol",{exact:true}).inputValue(),"225 CW/XX");
         const cards=page.locator(".signature-outputs");
         const cardPosition=()=>cards.evaluate(el=>el.getBoundingClientRect().top-el.closest(".signature-workspace").getBoundingClientRect().top);
@@ -141,6 +153,14 @@ try {
         await toast.getByRole("button",{name:"Dismiss notification"}).click();
         assert(Math.abs(await cardPosition()-beforeCopy)<1,"Dismissing copy feedback keeps the cards in place");
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        await page.getByLabel("Paper date",{exact:true}).fill("2026-09-17");
+        await page.getByRole("button",{name:"Copy Air Force Papers",exact:true}).click();
+        assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),"C/Capt Cadet/225 CW/XX/202-555-0100/sqc/17 Sep 26");
+        await toast.getByRole("button",{name:"Dismiss notification"}).click();
+        await page.getByLabel("Typist’s initials",{exact:true}).fill("R. T.");
+        await page.getByRole("button",{name:"Copy Air Force Papers",exact:true}).click();
+        assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),"C/Capt Cadet/225 CW/XX/202-555-0100/rt/17 Sep 26");
+        await toast.getByRole("button",{name:"Dismiss notification"}).click();
         if (process.env.SHAMROCK_SCREENSHOT_DIR) {
           await page.evaluate(()=>document.querySelector(".workspace").scrollTo(0,0));
           await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/signature-${width}.png`});
