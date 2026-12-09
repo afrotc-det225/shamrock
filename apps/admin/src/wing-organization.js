@@ -79,8 +79,8 @@ function splitTitles(title, roles) {
 
 export function buildWingOrganization(roster, positions = []) {
   const wing=offices(roster);
-  const ops=office("cadre-operations","Operations Officer",["Operations Officer","Ops Officer","Detachment Operations Officer"],"",{children:[wing]});
-  const root=office("detachment","Detachment Commander",["Commander","Detachment Commander"],"",{children:[ops]});
+  const ops=office("cadre-operations","Operations Officer",["Operations Officer","Ops Officer","Detachment Operations Officer"],"AFROTC NER Det 225/DO",{children:[wing]});
+  const root=office("detachment","Detachment Commander",["Commander","Detachment Commander"],"AFROTC NER Det 225/CC",{children:[ops]});
   const nodes=new Map();
   function index(node) {
     nodes.set(node.id,node);

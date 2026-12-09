@@ -372,6 +372,8 @@ When a feature changes, update only the sections that help an operator use, vali
 
 ### Navigation and getting started on the SHAMROCK site
 
+In **Leadership**, select a person in the organization chart or **Job roster** to open their contact card. Rank and AS year appear when recorded. The Detachment Commander and Operations Officer office symbols appear in both Leadership views and their contact cards.
+
 In **Events → Edit event → Attendance roster & schedule details**, Expected cadets lists the active Directory roster. Select a Flight, AS year, graduation class, GMC, or POC to add its members. Select a fully checked group again to remove its members. Individual checkboxes allow exceptions. Editing an event preserves previously recorded eligibility for cadets who have since left the roster.
 
 After profile registration, the personal workspace opens to **My attendance**. The first menu section, **My records**, keeps attendance, excusals, and profile together. **Attendance operations** contains Submit attendance and any authorized Flight or Squadron work. **Wing resources** leads to Wing overview, Cadet directory, Leadership, and Signature Block. An unbookmarked visit to the administrator workspace opens **Wing overview**. The SHAMROCK logo returns to the home page for the current workspace. Old administrator Signature Block bookmarks open the administrator workspace home page.
