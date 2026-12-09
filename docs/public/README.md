@@ -489,6 +489,7 @@ A **duty title** is the name of your job. An **office symbol** is its
 organizational code. If your job has no listed symbol, use your Flight’s
 symbol. Leave the duty title blank when you have no assigned position.
 
-The memorandum signature uses your uppercase name, cadet rank, and AFROTC,
-followed by your duty title when assigned. The memorandum-for-record signature
-uses your uppercase name and office symbol.
+Both memorandum signatures start with `//SIGNED//`. The memorandum signature
+uses your uppercase name, cadet rank, and AFROTC, followed by your duty title
+when assigned. The memorandum-for-record signature uses your uppercase name
+and office symbol.

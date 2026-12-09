@@ -155,8 +155,10 @@ try {
         assert(Math.abs(await cardPosition()-beforeCopy)<1,"Email copy feedback keeps the cards in place");
         assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),
           "//SIGNED//\nSAMPLE Q. CADET, C/Capt, AFROTC\nTraining Officer\n225th AFROTC Cadet Wing\nComm. 202-555-0100");
+        await page.getByRole("button",{name:"Copy Memorandum",exact:true}).click();
+        assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),"//SIGNED//\nSAMPLE Q. CADET, C/Capt, AFROTC\nTraining Officer");
         await page.getByRole("button",{name:"Copy Memorandum for record",exact:true}).click();
-        assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),"SAMPLE Q. CADET\n225 CW/XX");
+        assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),"//SIGNED//\nSAMPLE Q. CADET\n225 CW/XX");
         await toast.getByRole("status").filter({hasText:"Memorandum for record copied."}).waitFor();
         assert(Math.abs(await cardPosition()-beforeCopy)<1,"Memorandum copy feedback keeps the cards in place");
         await toast.getByRole("button",{name:"Dismiss notification"}).click();
