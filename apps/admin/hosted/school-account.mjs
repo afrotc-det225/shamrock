@@ -1,3 +1,4 @@
+import { browserOrigin } from "./public-hostname.mjs";
 export { schoolForEmail } from "../../../.build/v3/packages/domain/src/school-account.js";
 import { EncryptJWT, jwtDecrypt } from "jose";
 import { createHash } from "node:crypto";
@@ -10,7 +11,7 @@ const key = (env) =>
 export function sealSchoolEmail(email, env, tokenHash, identity = {}) {
   return new EncryptJWT({ email, signInEmail:identity.signInEmail||email, method:identity.authMethod||null, verifiedAt:identity.verifiedAt||null, passwordVersion:identity.passwordVersion||null })
     .setProtectedHeader({ alg: "dir", enc: "A256GCM" })
-    .setAudience(env.APP_ORIGIN)
+    .setAudience(browserOrigin(env))
     .setSubject(tokenHash)
     .setExpirationTime("8h")
     .encrypt(key(env));
@@ -19,7 +20,7 @@ export async function readSchoolIdentity(value, env, tokenHash) {
   if (!value || value.length > 1600) return null;
   try {
     const { payload } = await jwtDecrypt(value, key(env), {
-      audience: env.APP_ORIGIN,
+      audience: browserOrigin(env),
       subject: tokenHash,
       keyManagementAlgorithms: ["dir"],
       contentEncryptionAlgorithms: ["A256GCM"],

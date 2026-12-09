@@ -1,3 +1,4 @@
+import { browserOrigin } from "./public-hostname.mjs";
 import { directoryPortrait,profileWithPortrait } from "./directory-photo.mjs";
 import {isWorkspacePath} from "../src/page-url.js";
 import {isUnifiedSite, isProductionSite} from "./site.mjs";
@@ -36,7 +37,7 @@ export default {
     try {
       if (
         (env.ENVIRONMENT !== "staging" && !isProductionSite(env)) ||
-        (!canonical && url.origin !== env.APP_ORIGIN) ||
+        (!canonical && url.origin !== browserOrigin(env)) ||
         url.protocol !== "https:" ||
         (!isUnifiedSite(env) && !env.APP_ORIGIN.includes("staging"))
       )

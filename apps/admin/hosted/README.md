@@ -8,6 +8,41 @@ The fictional regression database is reachable only with its independently verif
 
 The instructions below record the earlier separate-Worker installation for maintainers restoring a rehearsal. Use the configuration above for releases to the current site.
 
+## Public hostname on the domain owner's account
+
+The optional `https://shamrock.afrotc.org/` entrance uses the [hostname Worker](../../hostname-proxy/wrangler.jsonc)
+in the account that owns `afrotc.org`. The two HTTPS hosts have independent
+browser cookies and use their own callbacks. They share the existing directory,
+accounts, sessions store and receipt bindings. Keep the `workers.dev` hostname,
+its sign-in methods and its signed `/v1/` API online for current bookmarks,
+Apps Script and Forms. Leave the app, backend, auth-store and receipt origins
+in the canonical Worker config at their existing values.
+
+1. Identify the deployed SHAMROCK version and bindings before releasing the
+   application Worker. Install the same generated 32-byte hex secret as
+   `HOSTNAME_PROXY_SECRET` in both Workers through private Worker secret
+   bindings. Deploy the existing application Worker with its current resources
+   and the hostname support first. Confirm its old host still works.
+2. Add `https://shamrock.afrotc.org/auth/callback` to the Google OAuth client's
+   authorized redirect URIs. Add `https://shamrock.afrotc.org/auth/microsoft/callback`
+   to the Entra Web app registration when Microsoft is configured. Keep the
+   existing redirect URIs in both providers.
+3. In the account that owns `afrotc.org`, create an OTP-only Access app for
+   `shamrock.afrotc.org/auth/email/callback` with the original school-domain
+   allowlist and the same 15-minute application session described below. Set
+   `PUBLIC_EMAIL_ACCESS_ISSUER` and `PUBLIC_EMAIL_ACCESS_AUD` on the existing
+   SHAMROCK Worker from that app. The new host's email flow is disabled until
+   these are supplied. The original Access app and bindings continue serving
+   the old host.
+4. Deploy the hostname Worker using `apps/hostname-proxy/wrangler.jsonc` in
+   the domain-owning account. Confirm DNS, HTTPS, signed-out denial, onboarding,
+   Google, enabled Microsoft and email callbacks, password sign-in and sign-out
+   on both addresses. Check a read-only signed bridge call through the existing
+   `workers.dev` address before publishing the new public link. Complete a
+   real school-account sign-in before declaring the new hostname ready.
+5. To roll back the new entrance, detach its custom domain from the proxy.
+   The original Worker and bridge address remain reachable throughout.
+
 ## School sign-in (Google and Microsoft)
 
 Google remains at `/auth/login` and `/auth/callback`. Microsoft work/school

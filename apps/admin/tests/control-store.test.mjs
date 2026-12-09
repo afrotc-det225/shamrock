@@ -9,6 +9,7 @@ import { Miniflare, Log, LogLevel } from "miniflare";
 import { ProposalStore } from "../hosted/store.mjs";
 import { changePreview, getPreview } from "../hosted/view-as.mjs";
 import { panelControlStore } from "../hosted/control-store.mjs";
+import { proxySecretHeader, publicOrigin, upstreamOrigin } from "../../hostname-proxy/protocol.mjs";
 
 const root = resolve(import.meta.dirname, "../../..");
 const origin = "https://panel-staging.example.invalid";
@@ -373,5 +374,30 @@ test("canonical production sign-in uses a new store and rejects staging seeds an
   ]) {
     const other = await fixture(t,invalid);
     assert.ok((await other.mf.dispatchFetch(site+"/health")).status >= 400);
+  }
+});
+
+
+test("the deployed panel entry shares its control store across browser addresses", async t => {
+  const secret = "e".repeat(64);
+  const f = await fixture(t, { bindings: {
+    APP_ORIGIN: upstreamOrigin,
+    BACKEND_ORIGIN: upstreamOrigin,
+    BACKEND_SERVICE_NAME: "shamrock",
+    STAGING_DATASET: "real",
+    AUTH_STORE_ORIGIN: origin,
+    HOSTNAME_PROXY_SECRET: secret,
+  } });
+  for (const [browserHost, headers] of [
+    [upstreamOrigin, {}],
+    [publicOrigin, { [proxySecretHeader]: secret }],
+    [upstreamOrigin, { [proxySecretHeader]: "f".repeat(64) }],
+  ]) {
+    const response = await f.mf.dispatchFetch(upstreamOrigin + "/auth/login", {
+      headers, redirect: "manual",
+    });
+    assert.equal(response.status, 303);
+    assert.equal(new URL(response.headers.get("location")).searchParams.get("redirect_uri"),
+      browserHost + "/auth/callback");
   }
 });

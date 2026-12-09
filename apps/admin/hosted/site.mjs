@@ -1,5 +1,6 @@
 // The public origin is distinct from the immutable keys used for existing sessions and receipts.
-export const siteOrigin = "https://shamrock.det225.workers.dev";
+import { upstreamOrigin as siteOrigin } from "../../hostname-proxy/protocol.mjs";
+export { siteOrigin };
 
 export function isProductionSite(env) {
   return env.ENVIRONMENT === "production" && env.APP_ORIGIN === siteOrigin &&

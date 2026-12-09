@@ -2,6 +2,7 @@ import guide from "../README.md";
 const operatorGuide = guide.split("## Operator guide\n")[1].split("## Hosted Assistant")[0].trim();
 import records from "../../worker/src/index.ts";
 import { isUnifiedSite, recordsEnvironment, siteOrigin } from "./site.mjs";
+import { publicHostnameRequest } from "./public-hostname.mjs";
 import handler from "./panel-handler.mjs";
 import { panelControlStore } from "./control-store.mjs";
 export { StagingPanelStore } from "./control-store-object.mjs";
@@ -19,6 +20,11 @@ export default {
       }
       const local = {fetch: upstream => records.fetch(upstream, recordsEnvironment(upstream, env))};
       if (url.pathname.startsWith("/v1/")) return local.fetch(request);
+      const publicRequest = publicHostnameRequest(request, env);
+      if (publicRequest) {
+        request = publicRequest.request;
+        env = publicRequest.env;
+      }
       env = {...env, BACKEND:local};
     }
     if (!url.pathname.startsWith("/api/")) return handler.fetch(request,env,panelControlStore);

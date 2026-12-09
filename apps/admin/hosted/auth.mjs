@@ -1,3 +1,4 @@
+import { browserOrigin } from "./public-hostname.mjs";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { verifyMicrosoftIdentity } from "./microsoft-identity.mjs";
 import {resolveSchoolBinding,assertEmailAliasAvailable} from "./account-identity.mjs";
@@ -166,7 +167,7 @@ export async function session(request, env) {
   return row;
 }
 export async function csrfCheck(request, env, bodySession) {
-  originCheck(request, env.APP_ORIGIN);
+  originCheck(request, browserOrigin(env));
   const value = request.headers.get("x-shamrock-csrf") || "";
   // Compare fixed-size digests in Workers' constant-time primitive.
   if (
@@ -186,7 +187,7 @@ function emailLoginDestination(env,callback) {
   // Clear both Access cookies so recovery and alternate-email verification
   // always let the cadet choose the intended mailbox, without a logout screen.
   const team=env.EMAIL_ACCESS_ISSUER+"/cdn-cgi/access/logout?returnTo="+encodeURIComponent(callback);
-  return env.APP_ORIGIN+"/cdn-cgi/access/logout?returnTo="+encodeURIComponent(team);
+  return browserOrigin(env)+"/cdn-cgi/access/logout?returnTo="+encodeURIComponent(team);
 }
 function signInIntent(value) {
   try {const parsed=JSON.parse(value);return parsed && ["create","reset","settings","add-email","find-account"].includes(parsed.purpose) ? parsed : null;}
@@ -224,7 +225,7 @@ async function accountRoutes(request,env,now) {
   if(!env.PANEL_DB.account || !env.PASSWORD_PEPPER)
     throw new PanelError("PASSWORD_NOT_CONFIGURED","Account settings are temporarily unavailable.",503);
   if(path==="/api/account/login" && request.method==="POST") {
-    originCheck(request,env.APP_ORIGIN);
+    originCheck(request,browserOrigin(env));
     if(!request.headers.get("content-type")?.startsWith("application/json"))throw new PanelError("INVALID_REQUEST","Use the sign-in form.");
     const body=await boundedJson(request,2048);
     const email=typeof body.email==="string" ? body.email.trim().toLowerCase() : "";
@@ -275,7 +276,7 @@ async function accountRoutes(request,env,now) {
       .bind(await sha(state),await sha(browser),"email:"+random(),JSON.stringify({purpose,sourceEmail:current.schoolEmail,
         principal:current.bindingPrincipal||current.principal_id,sessionHash:current.token_hash,verifiedAt:fresh}),Math.min(now+600000,fresh+600000)).run();
     if(!inserted.meta.changes)throw new PanelError("SIGN_IN_LIMIT","Sign-in is busy. Try again shortly.",429);
-    const response=json({url:emailLoginDestination(env,env.APP_ORIGIN+"/auth/email/callback?state="+state)});
+    const response=json({url:emailLoginDestination(env,browserOrigin(env)+"/auth/email/callback?state="+state)});
     response.headers.append("Set-Cookie",setCookie("__Host-shamrock-auth-v2",browser,600));
     return response;
   }
@@ -300,14 +301,14 @@ export async function authRoute(
   if (microsoft && !microsoftReady)
     throw new PanelError("MICROSOFT_NOT_CONFIGURED", "Microsoft sign-in is not configured. Contact your administrator.", 503);
   const clientId = microsoft ? env.MICROSOFT_CLIENT_ID : env.GOOGLE_CLIENT_ID;
-  const callback = env.APP_ORIGIN + (microsoft ? "/auth/microsoft/callback" : "/auth/callback");
+  const callback = browserOrigin(env) + (microsoft ? "/auth/microsoft/callback" : "/auth/callback");
   const providerLabel = microsoft ? "Microsoft" : "Google";
   if (["/auth/login", "/auth/microsoft/login", "/auth/email/login"].includes(url.pathname) && request.method === "GET") {
     const previous = cookie(request, "__Host-shamrock-v2");
     if (/^[A-Za-z0-9_-]{43}$/.test(previous)) {
       try {
         await session(request, env);
-        if(!url.searchParams.has("intent") && url.searchParams.get("reauth")!=="1") return redirect(env.APP_ORIGIN + "/");
+        if(!url.searchParams.has("intent") && url.searchParams.get("reauth")!=="1") return redirect(browserOrigin(env) + "/");
       } catch (error) {
         if (error.code !== "SIGN_IN_REQUIRED") throw error;
       }
@@ -345,7 +346,7 @@ export async function authRoute(
         "Sign-in is busy. Please try again later.",
         429,
       );
-    if (email) return redirect(emailLoginDestination(env,env.APP_ORIGIN + "/auth/email/callback?state=" + state), [
+    if (email) return redirect(emailLoginDestination(env,browserOrigin(env) + "/auth/email/callback?state=" + state), [
       setCookie("__Host-shamrock-auth-v2", browser, 600),
       setCookie("__Host-shamrock-v2", "", 0),
     ]);
@@ -503,7 +504,7 @@ export async function authRoute(
   const account=await accountRoutes(request,env,now);
   if(account)return account;
   if (url.pathname === "/api/session" && request.method === "POST") {
-    originCheck(request, env.APP_ORIGIN);
+    originCheck(request, browserOrigin(env));
     const current = await session(request, env);
     return json({ authenticated: true, hosted: true, cadetWorkspace:!!current.schoolEmail, schoolWingAccess:current.wingAccess===true, schoolLogin:current.principal_id.startsWith("school.") && !current.wingAccess, csrf: current.csrf, guideAccount: await sha("shamrock-onboarding:" + current.principal_id), viewAs: previewResponse(previewFromSession(current)) });
   }
