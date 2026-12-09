@@ -212,13 +212,28 @@ try {
           const add = compose.getByRole("button", {name:"Add event", exact:true});
           assert.deepEqual(await event.locator("optgroup").evaluateAll(groups =>
             groups.map(group => [group.label, group.children.length])), [["Mando PT", 1], ["LLAB", 2]]);
-          const [eventBox, addBox] = await Promise.all([event.boundingBox(), add.boundingBox()]);
+          const [eventBox, addBox, fieldBox, chevronBox] = await Promise.all([
+            event.boundingBox(), add.boundingBox(),
+            compose.locator(".excusal-event-input").boundingBox(),
+            compose.locator(".excusal-event-chevron").boundingBox(),
+          ]);
           assert(addBox.x >= eventBox.x + eventBox.width);
-          assert.equal(addBox.y + addBox.height, eventBox.y + eventBox.height);
+          assert(addBox.x + addBox.width < fieldBox.x + fieldBox.width);
+          assert(addBox.y > fieldBox.y && addBox.y + addBox.height < fieldBox.y + fieldBox.height);
+          assert(chevronBox.x + chevronBox.width < addBox.x);
+          assert.equal(addBox.height, 44);
           await event.selectOption("lab");
-          await add.click();
+          await event.focus();
+          await page.keyboard.press("Tab");
+          assert(await add.evaluate(button => button === document.activeElement));
+          await page.keyboard.press("Enter");
           const second = compose.getByLabel("Event 2", {exact:true});
           assert(await second.evaluate(select => select === document.activeElement));
+          const remove = compose.getByRole("button", {name:"Remove event 2", exact:true});
+          const [removeBox, nextAddBox] = await Promise.all([remove.boundingBox(), add.boundingBox()]);
+          assert.equal(removeBox.y, nextAddBox.y);
+          assert.equal(removeBox.height, 44);
+          assert(removeBox.x + removeBox.width <= nextAddBox.x);
           assert(await second.locator('option[value="lab"]').isDisabled());
           await second.selectOption("pt");
           await add.click();

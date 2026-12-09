@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useMemo } from "react";
+import React, { useEffect, useState, useRef, useMemo, useId } from "react";
 import { compareCadetsForDisplay } from "../../../packages/domain/src/cadet-display-order";
 import { api, logout, eventTypes } from "./api";
 import { Drawer, Empty, Field, Heading, Select, Status, Table } from "./components";
@@ -10,7 +10,7 @@ import WorkspaceShell from "./WorkspaceShell";
 import { ViewAsAccount } from "./ViewAs";
 import {schoolForEmail} from "../../../packages/domain/src/school-account";
 import {personalPages} from "./site-navigation";
-import { ExternalLink, Plus, X } from "lucide-react";
+import { ChevronDown, ExternalLink, Plus, X } from "lucide-react";
 import { attendanceMeanings } from "./AttendanceMatrix";
 import {loadReportDraft, restoreSelections, rosterSignature} from "./report-draft";
 import {Overview} from "./Secondary";
@@ -181,6 +181,7 @@ function EventPicker({events, label, choose, type, setType, eventId}) {
 }
 function ExcusalSubmission({ events, save, disabled }) {
   const [rows, setRows] = useState([{ id: 0, eventId: "" }]);
+  const fieldId = useId();
   const nextRowId = useRef(1);
   const focusRow = useRef(null);
   const eventsById = new Map(events.map(event => [event.eventId, event]));
@@ -223,45 +224,50 @@ function ExcusalSubmission({ events, save, disabled }) {
           <div className="excusal-event-list">
             {rows.map((row, index) => {
               const label = canRemove ? `Event ${index + 1}` : "Event";
+              const id = `${fieldId}-${row.id}`;
               return (
                 <div className="excusal-event-row" key={row.id}>
-                  <Field label={label}>
-                    <select aria-label={label} required value={eventsById.has(row.eventId) ? row.eventId : ""}
-                      ref={select => {
-                        if (select && focusRow.current === row.id) {
-                          select.focus();
-                          focusRow.current = null;
-                        }
-                      }}
-                      onChange={event => {
-                        const eventId = event.target.value;
-                        setRows(current => current.map(item => item.id === row.id ? { ...item, eventId } : item));
-                      }}>
-                      <option value="">{events.length ? "Select an event" : "No events available"}</option>
-                      {eventGroups.map(group => (
-                        <optgroup key={group.type} label={group.label}>
-                          {group.events.map(event => (
-                            <option key={event.eventId} value={event.eventId}
-                              disabled={event.eventId !== row.eventId && selected.has(event.eventId)}>
-                              {event.label}
-                            </option>
-                          ))}
-                        </optgroup>
-                      ))}
-                    </select>
-                  </Field>
-                  {canRemove && (
-                    <button type="button" className="remove-excusal-event" aria-label={`Remove event ${index + 1}`}
-                      title={`Remove event ${index + 1}`} onClick={() => removeEvent(index)}>
-                      <X size={18} aria-hidden="true"/>
-                    </button>
-                  )}
-                  {canAdd && index === rows.length - 1 && (
-                    <button type="button" className="add-excusal-event" aria-label="Add event"
-                      title="Add event" onClick={addEvent}>
-                      <Plus size={18} aria-hidden="true"/>
-                    </button>
-                  )}
+                  <label htmlFor={id}>{label}</label>
+                  <div className="excusal-event-input">
+                    <div className="excusal-event-select">
+                      <select id={id} required value={eventsById.has(row.eventId) ? row.eventId : ""}
+                        ref={select => {
+                          if (select && focusRow.current === row.id) {
+                            select.focus();
+                            focusRow.current = null;
+                          }
+                        }}
+                        onChange={event => {
+                          const eventId = event.target.value;
+                          setRows(current => current.map(item => item.id === row.id ? { ...item, eventId } : item));
+                        }}>
+                        <option value="">{events.length ? "Select an event" : "No events available"}</option>
+                        {eventGroups.map(group => (
+                          <optgroup key={group.type} label={group.label}>
+                            {group.events.map(event => (
+                              <option key={event.eventId} value={event.eventId}
+                                disabled={event.eventId !== row.eventId && selected.has(event.eventId)}>
+                                {event.label}
+                              </option>
+                            ))}
+                          </optgroup>
+                        ))}
+                      </select>
+                      <ChevronDown className="excusal-event-chevron" size={16} aria-hidden="true"/>
+                    </div>
+                    {canRemove && (
+                      <button type="button" className="remove-excusal-event" aria-label={`Remove event ${index + 1}`}
+                        title={`Remove event ${index + 1}`} onClick={() => removeEvent(index)}>
+                        <X size={18} aria-hidden="true"/>
+                      </button>
+                    )}
+                    {canAdd && index === rows.length - 1 && (
+                      <button type="button" className="add-excusal-event" aria-label="Add event"
+                        title="Add event" onClick={addEvent}>
+                        <Plus size={18} aria-hidden="true"/>
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })}
