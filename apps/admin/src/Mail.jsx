@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Empty, Heading, Table } from "./components";
-import { SkeletonStatus, SkeletonTable } from "./LoadingSkeleton";
+import { SkeletonStatus } from "./LoadingSkeleton";
 import { api, displayDate } from "./api";
 
 const statuses = {
@@ -18,6 +18,25 @@ const reasons = {
 };
 
 const defaults = { text: "", state: "", kind: "", from: "", through: "", sort: "newest" };
+
+const headers = ["Subject", "Status", "Recipients", "Last updated"];
+
+function MailLoadingRows() {
+  return Array.from({length:6}, (_, index) => (
+    <tr className="mail-loading-row" key={index}>
+      <td>
+        <span className="skeleton-block"/>
+        <div className="mail-mobile-details">
+          <span className="skeleton-block"/>
+          <span className="skeleton-block"/>
+        </div>
+      </td>
+      <td><span className="skeleton-block mail-status-placeholder"/></td>
+      <td><span className="skeleton-block"/></td>
+      <td><span className="skeleton-block"/></td>
+    </tr>
+  ));
+}
 
 export default function Mail() {
   const [draft, setDraft] = useState(defaults);
@@ -45,7 +64,6 @@ export default function Mail() {
   function open(nextQuery, nextPages = [null]) {
     setError("");
     setLoading(true);
-    setResult(null);
     setActive({ query: nextQuery, pages: nextPages });
   }
 
@@ -119,12 +137,13 @@ export default function Mail() {
           </div>
         </div>
       </form>
-      {loading && <SkeletonStatus label={result ? "Refreshing mail" : "Loading mail"}>
-        {!result && <SkeletonTable columns={4}/>}
-      </SkeletonStatus>}
       {error && <p role="alert">{error}</p>}
-      {result && (messages.length ? (
-        <Table className="mail-table" headers={["Subject", "Status", "Recipients", "Last updated"]}>
+      {loading ? (
+        <SkeletonStatus label="Loading mail">
+          <Table className="mail-table" headers={headers}><MailLoadingRows/></Table>
+        </SkeletonStatus>
+      ) : result && (messages.length ? (
+        <Table className="mail-table" headers={headers}>
           {messages.map(message => {
             const status = statuses[message.state];
             const recipients = (
@@ -153,9 +172,7 @@ export default function Mail() {
             );
           })}
         </Table>
-      ) : (
-        <Empty>No matching mail.</Empty>
-      ))}
+      ) : <Empty>No matching mail.</Empty>)}
       {(pages.length > 1 || result?.nextCursor) && (
         <nav className="mail-pagination" aria-label="Mail pages">
           <button type="button" disabled={loading || pages.length === 1}

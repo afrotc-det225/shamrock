@@ -1966,19 +1966,23 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
   .mail-filters { display: grid; grid-template-columns: repeat(2,minmax(0, 1fr)); }
   .mail-filters .mail-actions { justify-content: flex-end; }
 }
-.mail-table td:first-child {
-  min-width: 12rem;
-  white-space: normal;
-}
-.mail-table td:nth-child(3) { overflow-wrap: anywhere; }
+.mail-table table { table-layout: fixed; }
+.mail-table th:nth-child(2) { width: 20%; }
+.mail-table th:nth-child(3) { width: 25%; }
+.mail-table th:nth-child(4) { width: 16%; }
+.mail-table :is(th, td) { overflow-wrap: anywhere; white-space: normal; }
 .mail-table .status { text-transform: none; white-space: normal; }
 .mail-table td small { white-space: normal; }
 .mail-mobile-details { display: none; }
+.mail-loading-row .skeleton-block { width: 72%; max-width: 14rem; }
+.mail-loading-row:nth-child(even) td:first-child > .skeleton-block { width: 54%; }
+.mail-loading-row .mail-status-placeholder { width: 80%; max-width: 7rem; height: 1.25rem; border-radius: .8rem; }
+.mail-loading-row .mail-mobile-details .skeleton-block { width: 59%; height: .55rem; margin-top: .45rem; }
+.mail-loading-row .mail-mobile-details .skeleton-block + .skeleton-block { width: 44%; }
 @media (max-width: 640px) {
   .mail-table th:nth-child(n+3),
   .mail-table td:nth-child(n+3) { display: none; }
-  .mail-table td:first-child { min-width: 0; }
-  .mail-table td:nth-child(2) { width: 40%; }
+  .mail-table th:nth-child(2) { width: 40%; }
   .mail-mobile-details { display: block; margin-top: .25rem; }
   .mail-mobile-recipients { color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; }
 }

@@ -27,6 +27,11 @@ try {
   const overview = Promise.withResolvers();
   const attendance = Promise.withResolvers();
   const mail = Promise.withResolvers();
+  let mailResponse = mail.promise;
+  const message = {
+    noticeId:"fixture-mail", subject:"Fictional notice", state:"sent",
+    to:[], cc:[], updatedAt:"2026-12-09T12:00:00Z",
+  };
   const assistantCode = Promise.withResolvers();
   let assistantLoads = 0;
   await desktop.route("**/assets/Assistant-*.js", async route => {
@@ -35,8 +40,8 @@ try {
     await route.continue();
   });
   await desktop.route("**/api/mail/search", async route => {
-    await mail.promise;
-    await route.fulfill({json:{messages:[],production:true,deliveryEnabled:true}});
+    const details = await mailResponse;
+    await route.fulfill({json:{production:true,deliveryEnabled:true,...details}});
   });
   await desktop.route("**/api/chat/history", route => route.fulfill({json:{chats:[]}}));
   const manifest = await backend.panelAuthority();
@@ -94,9 +99,48 @@ try {
   await desktop.getByLabel("Ask SHAMROCK").waitFor();
   assert.equal(assistantLoads, 1);
   await tab(desktop,"Mail");
-  await desktop.getByRole("status",{name:"Loading mail",exact:true}).locator(".skeleton-table").waitFor();
-  mail.resolve();
+  const mailLoading = desktop.getByRole("status",{name:"Loading mail",exact:true});
+  const mailRow = desktop.locator(".mail-loading-row").first();
+  const search = desktop.getByRole("searchbox",{name:"Search subject or recipient"});
+  await mailLoading.waitFor();
+  await mailRow.waitFor();
+  assert.equal(await mailRow.locator("td:visible").count(), 4);
+  assert(await search.isEnabled());
+  mail.resolve({messages:[message],nextCursor:"fixture-next"});
+  await desktop.getByText(message.subject,{exact:true}).waitFor();
+
+  const next = Promise.withResolvers();
+  mailResponse = next.promise;
+  await desktop.getByRole("button",{name:"Next",exact:true}).click();
+  await mailRow.waitFor();
+  assert(await desktop.getByRole("button",{name:"Previous",exact:true}).isDisabled());
+  assert.equal(await desktop.getByText(message.subject,{exact:true}).count(), 0);
+  next.resolve({messages:[{...message,subject:"Fictional second page"}]});
+  await desktop.getByText("Fictional second page",{exact:true}).waitFor();
+  assert(await desktop.getByRole("button",{name:"Previous",exact:true}).isEnabled());
+
+  await desktop.setViewportSize({width:390,height:844});
+  const refresh = Promise.withResolvers();
+  mailResponse = refresh.promise;
+  await desktop.getByRole("button",{name:"Refresh",exact:true}).click();
+  await mailRow.waitFor();
+  assert.equal(await mailRow.locator("td:visible").count(), 2);
+  assert.equal(await mailRow.locator(".mail-mobile-details .skeleton-block:visible").count(), 2);
+  assert(await desktop.getByRole("button",{name:"Refresh",exact:true}).isDisabled());
+  assert.equal(await desktop.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  await desktop.screenshot({path:"/tmp/shamrock-mail-skeleton-mobile.png",animations:"disabled"});
+  refresh.resolve({messages:[{...message,subject:"Fictional refreshed notice"}]});
+  await desktop.getByText("Fictional refreshed notice",{exact:true}).waitFor();
+
+  const filtered = Promise.withResolvers();
+  mailResponse = filtered.promise;
+  await search.fill("Fictional");
+  await search.press("Enter");
+  await mailRow.waitFor();
+  assert(await search.isEnabled());
+  filtered.resolve({messages:[]});
   await desktop.getByText("No matching mail.").waitFor();
+  assert.equal(await mailLoading.count(), 0);
 
   const wingTabs = ["Wing overview","Events","Attendance records","Excusal queue","Cadet directory","Leadership",
     "Assistant","Semester planning","Mail","System tools"];
