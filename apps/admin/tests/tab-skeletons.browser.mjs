@@ -26,6 +26,8 @@ try {
 
   const overview = Promise.withResolvers();
   const attendance = Promise.withResolvers();
+  let eventRevisit;
+  let chartRevisit;
   const mail = Promise.withResolvers();
   let mailResponse = mail.promise;
   const message = {
@@ -49,6 +51,7 @@ try {
     const profile = new URL(route.request().url()).searchParams.get("profile");
     if (profile === "overview") await overview.promise;
     if (profile === "attendance") await attendance.promise;
+    if (profile === "events" && eventRevisit) await eventRevisit.promise;
     // Returning a paged view exercises the hosted tab transition instead of the local full snapshot.
     const browse = ["events","access"].includes(profile) ? undefined :
       await backend.post("/v1/admin/panel/browse", {...backend.identity(),profile});
@@ -59,6 +62,7 @@ try {
   await desktop.route("**/api/page", async route =>
     route.fulfill({json:await backend.page(route.request().postDataJSON())}));
   await desktop.route("**/api/wing-charts", async route => {
+    if (chartRevisit) await chartRevisit.promise;
     const result = await (await route.fetch({url:origin+"/api/state"})).json();
     await route.fulfill({json:{dashboard:result.reporting.dashboard,history:[],
       captureKey:"fictional-tab-switch",revision:manifest.revision}});
@@ -92,6 +96,22 @@ try {
   overview.resolve();
   await desktop.locator(".overview-roster").waitFor();
   assert.equal(await desktop.locator(".page-skeleton").count(), 0);
+  await desktop.locator(".attendance-rates").waitFor();
+  eventRevisit = Promise.withResolvers();
+  const eventsRequested = desktop.waitForRequest("**/api/state?profile=events");
+  await tab(desktop,"Events");
+  await eventsRequested;
+  await events.waitFor({timeout:2000});
+  assert.equal(await desktop.locator(".page-skeleton:visible").count(), 0);
+  eventRevisit.resolve();
+  chartRevisit = Promise.withResolvers();
+  const chartsRequested = desktop.waitForRequest("**/api/wing-charts");
+  await tab(desktop,"Wing overview");
+  await chartsRequested;
+  await desktop.locator(".attendance-rates").waitFor({timeout:2000});
+  assert.equal(await desktop.getByRole("status",{name:"Loading Wing charts"}).count(), 0);
+  chartRevisit.resolve();
+
 
   const attendanceRequested = desktop.waitForRequest(request => request.url().endsWith("/api/state?profile=attendance"));
   await tab(desktop,"Attendance records");
@@ -144,6 +164,19 @@ try {
   refresh.resolve({messages:[{...message,subject:"Fictional refreshed notice"}]});
   await desktop.getByText("Fictional refreshed notice",{exact:true}).waitFor();
 
+  const mailRevisit = Promise.withResolvers();
+  mailResponse = mailRevisit.promise;
+  await tab(desktop,"Events");
+  await events.waitFor();
+  const mailRequested = desktop.waitForRequest("**/api/mail/search");
+  await tab(desktop,"Mail");
+  await mailRequested;
+  await desktop.getByText("Fictional refreshed notice",{exact:true}).waitFor({timeout:2000});
+  assert.equal(await mailLoading.count(), 0);
+  assert.equal(await desktop.getByText("Page 2",{exact:true}).count(), 1);
+  mailRevisit.resolve({messages:[{...message,subject:"Fictional returned notice"}]});
+  await desktop.getByText("Fictional returned notice",{exact:true}).waitFor();
+
   const filtered = Promise.withResolvers();
   mailResponse = filtered.promise;
   await search.fill("Fictional");
@@ -175,13 +208,22 @@ try {
     ["My excusals",null,".cadet-compose .cadet-form",".skeleton-fields"],
   ].map(([title, section, ready, skeleton]) => ({title, section, ready, skeleton, gate:Promise.withResolvers()}));
   const directory = Promise.withResolvers();
+  let personalRevisit;
+  let revokeAttendance;
   let holdFlight = false;
   await phone.route("**/api/session", route => route.fulfill({json:{hosted:true,schoolLogin:true,csrf:"fictional"}}));
   let role = "Flight";
   await phone.route("**/api/cadet**", async route => {
     const section = new URL(route.request().url()).searchParams.get("section");
     if (section === "signature") await signature.promise;
-    if (section === "attendance") await personalAttendance.promise;
+    if (section === "attendance") {
+      await personalAttendance.promise;
+      if (personalRevisit) await personalRevisit.promise;
+      if (revokeAttendance) {
+        await revokeAttendance.promise;
+        return route.fulfill({status:403,json:{error:{code:"FORBIDDEN",message:"Attendance access revoked."}}});
+      }
+    }
     if (section === "directory") await directory.promise;
     const widthCheck = widthChecks.find(check => check.section === section && !check.released);
     if (widthCheck && (section !== null || holdFlight)) await widthCheck.gate.promise;
@@ -189,7 +231,7 @@ try {
       flights:[], actions:[], requests:[], events:[], directory:[], leadership:[],
       flightCommander:role === "Flight", squadron:role === "Squadron" ? "Blue" : null,
       overview:{activeCadets:1}, compiled:{history:[]},
-      attendance:[{eventId:"event",label:"Fictional LLAB",eventType:"llab",code:"P"}]}});
+      attendance:[{eventId:"event",label:section === "attendance" && personalRevisit ? "Updated fictional LLAB" : "Fictional LLAB",eventType:"llab",code:"P"}]}});
   });
   await phone.goto(origin + "/me/requests");
   await phone.getByRole("heading",{name:"My excusals",level:1,exact:true}).waitFor();
@@ -208,11 +250,19 @@ try {
   const signatureLoading = await bounds(phone.locator(".page-skeleton .skeleton-fields"));
   signature.resolve();
   matchBounds(signatureLoading, await bounds(phone.locator(".signature-workspace")), "Signature Block");
+  personalRevisit = Promise.withResolvers();
+  const personalRequested = phone.waitForRequest("**/api/cadet?section=attendance");
+  await tab(phone,"My attendance");
+  await personalRequested;
+  await phone.getByText("Fictional LLAB",{exact:true}).waitFor({timeout:2000});
+  assert.equal(await phone.locator(".page-skeleton:visible").count(), 0);
+  personalRevisit.resolve();
+  await phone.getByText("Updated fictional LLAB",{exact:true}).waitFor();
   holdFlight = true;
   for (const check of widthChecks) {
     const { title, ready, skeleton, gate } = check;
-    if (title === "My excusals") {
-      await tab(phone,"My attendance");
+    if (check.section === null) {
+      await phone.goto(origin + "/me/attendance");
       await phone.locator(".personal-events").waitFor();
     }
     await tab(phone,title);
@@ -253,6 +303,13 @@ try {
     await phone.getByText("No attendance corrections awaiting Squadron review.").waitFor();
     assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   }
+  revokeAttendance = Promise.withResolvers();
+  await tab(phone,"My attendance");
+  await phone.locator(".personal-events").waitFor({timeout:2000});
+  revokeAttendance.resolve();
+  await phone.getByRole("alert").filter({hasText:"Attendance access revoked."}).waitFor();
+  assert.equal(await phone.locator(".personal-events").count(), 0);
+
   // A retired or failed optional chunk must leave the other tabs usable.
   await desktop.route("**/assets/Assistant-*.js", route => route.abort());
   await desktop.goto(origin + "/events");
@@ -262,7 +319,7 @@ try {
   await tab(desktop,"Events");
   await events.waitFor();
   assert.deepEqual(errors, []);
-  console.log("PASS: all Wing and cadet tabs at desktop and phone widths, delayed reads, rapid switches, and on-demand Assistant code.");
+  console.log("PASS: all Wing and cadet tabs at desktop and phone widths, cold and warm tab visits, delayed reads, rapid switches, and on-demand Assistant code.");
 } finally {
   await browser?.close();
   await new Promise(resolve => server.close(resolve));

@@ -531,8 +531,13 @@ function Flight({ state, save, disabled }) {
     </>
   );
 }
+const sectionAuthority = state => JSON.stringify([
+  state.profile?.personId, state.linked, state.registration, state.readOnly,
+  state.flightCommander, state.squadron, state.profile?.flightId, state.writable,
+]);
 export default function CadetWorkspace({ session, requireSignIn }) {
   const [loaded, setLoaded] = useState(null),
+    [sections, setSections] = useState(() => new Map()),
     [tab, setTab] = useState(() => pageFromUrl("cadet") || personalHome),
     [error, setError] = useState(""),
     [notice, setNotice] = useWorkspaceNotice(),
@@ -566,7 +571,16 @@ export default function CadetWorkspace({ session, requireSignIn }) {
     const path="/cadet"+(section?"?section="+section:"");
     const read = () => api(path,undefined,{signal});
     const s = await (preview ? retryWorkspaceRequest(read, signal) : read());
-    if(!signal?.aborted && currentSection.current===section){setLoaded({section,state:s});setReadError(null);}
+    if (!signal?.aborted && currentSection.current === section) {
+      setLoaded(s);
+      setSections(previous => {
+        const last = previous.values().next().value;
+        const next = last && sectionAuthority(last) === sectionAuthority(s) ? new Map(previous) : new Map();
+        next.set(section, s);
+        return next;
+      });
+      setReadError(null);
+    }
     return s;
   };
   useEffect(() => {
@@ -581,8 +595,11 @@ export default function CadetWorkspace({ session, requireSignIn }) {
         await load(controller.signal);
       } catch (e) {
         if(controller.signal.aborted || currentSection.current!==section || e.code==="WORKSPACE_SWITCHED") return;
-        if(e.status===401 || e.status===403 || previewEnded(e)) setLoaded(null);
-        if (preview && e.code === "SIGN_IN_REQUIRED") { requireSignIn(); return; }
+        if (e.status === 401 || e.status === 403 || previewEnded(e)) {
+          setLoaded(null);
+          setSections(new Map());
+        }
+        if (e.code === "SIGN_IN_REQUIRED") { requireSignIn(); return; }
         setReadError({section,error:e});
         if (preview && previewEnded(e)) await exitView();
       } finally {
@@ -593,8 +610,9 @@ export default function CadetWorkspace({ session, requireSignIn }) {
     if (preview) window.addEventListener("online",read);
     return () => { controller.abort(); window.removeEventListener("online",read); };
   }, [section, session.viewAs?.status, readAttempt]);
-  const state = loaded?.state;
-  const waiting = loaded?.section !== section;
+  const cached = sections.get(section);
+  const state = cached || loaded;
+  const waiting = !cached;
   const sectionError = readError?.section === section ? readError.error : null;
   useEffect(() => { setNotice(""); }, [tab]);
   async function save(kind, fields, done, savedId) {
@@ -613,13 +631,18 @@ export default function CadetWorkspace({ session, requireSignIn }) {
         await api("/cadet", preview ? {entryAuditId:session.viewAs.entryAuditId, action} : action);
         batch.next++;
       }
-      await load();
+      if (currentSection.current === section) await load();
       pending.current = null;
       done?.();
       if (currentSection.current === section) setNotice("Saved.");
     } catch (e) {
       setError(batch.next && batch.next<batch.actions.length ? batch.next+" of "+batch.actions.length+" saved. "+e.message : e.message);
     } finally {
+      if (batch.next > 0) {
+        const current = currentSection.current;
+        setSections(previous => previous.has(current) ? new Map([[current, previous.get(current)]]) : new Map());
+        if (current !== section) setReadAttempt(n => n + 1);
+      }
       active.current = false;
       setBusy(false);
     }

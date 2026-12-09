@@ -60,7 +60,7 @@ function MailLoadingRows() {
   ));
 }
 
-export default function Mail() {
+export default function Mail({visible = true}) {
   const [draft, setDraft] = useState(defaults);
   const [active, setActive] = useState({ query: defaults, pages: [null] });
   const [result, setResult] = useState(null);
@@ -71,9 +71,10 @@ export default function Mail() {
   const compact = useMediaQuery("(max-width: 1100px)");
 
   useEffect(() => {
+    if (!visible) return;
     const controller = new AbortController();
     api("/mail/search", { ...query, cursor: pages.at(-1) }, { signal: controller.signal }).then(data => {
-      if (!controller.signal.aborted) setResult(data);
+      if (!controller.signal.aborted) { setResult(data); setError(""); }
     }).catch(error => {
       if (controller.signal.aborted) return;
       setResult(null);
@@ -82,7 +83,7 @@ export default function Mail() {
       if (!controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [query, pages, refresh]);
+  }, [query, pages, refresh, visible]);
 
   const open = useCallback((nextQuery, nextPages = [null]) => {
     setError("");
@@ -91,10 +92,10 @@ export default function Mail() {
   }, []);
 
   useEffect(() => {
-    if (draft.text === query.text) return;
+    if (!visible || draft.text === query.text) return;
     const timer = setTimeout(() => open(draft), 400);
     return () => clearTimeout(timer);
-  }, [draft, query.text, open]);
+  }, [draft, query.text, open, visible]);
 
   function update(field, value, apply = false) {
     const next = { ...draft, [field]: value };

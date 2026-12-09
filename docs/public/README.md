@@ -414,7 +414,7 @@ In **View as**, a full Wing administrator can act in an active cadet workspace a
 
 On Attendance records, hover or focus a mark to highlight the cadet and event. Click to select one cell, Shift-click for a rectangle, and Command-click (Mac) or Ctrl-click to toggle individual cells. Shift with an arrow key extends the range. Escape clears it. Use the single-cell action or double-click to open an authorized correction or personal review. Multi-cell selection is local to the page.
 
-When you switch website tabs, the destination shows placeholders for its layout while its records load. The tab becomes usable as soon as its records arrive.
+When you revisit a website tab in the same session, SHAMROCK can show its recent records immediately while checking for updates. Tabs without a recent copy show layout placeholders while their records load. Mail also keeps its current search and results as you switch tabs.
 
 On phones, search, filters, and page actions share one row. On **Events**, the sliders open the semester, type, and sort controls, the calendar opens **Change schedule**, and the plus adds an event. On **Cadet directory**, the columns icon opens the column picker and the plus adds a cadet.
 

@@ -8,8 +8,28 @@ let workspaceEntry;
 let retainedCapture;
 let retainedEvents;
 let retainedState;
+let retainedWingCharts;
 const retainedViews = new Map();
-const revisionOf = data => JSON.stringify([data?.captureKey,data?.manifest?.scope,data?.manifest?.revision,data?.viewAsRevision]);
+function clearWorkspaceReads() {
+  retainedCapture = undefined;
+  retainedEvents = undefined;
+  retainedState = undefined;
+  retainedWingCharts = undefined;
+  retainedViews.clear();
+}
+
+export function cachedWingCharts(captureKey, viewAsRevision, revision) {
+  if (retainedWingCharts?.captureKey === captureKey &&
+      retainedWingCharts?.viewAsRevision === viewAsRevision &&
+      JSON.stringify(retainedWingCharts?.revision) === JSON.stringify(revision)) return retainedWingCharts;
+}
+
+const revisionOf = data => JSON.stringify([data?.captureKey,data?.manifest?.scope,data?.manifest?.generation,data?.manifest?.revision,data?.viewAsRevision]);
+export function cachedWorkspaceState(profile, viewEntry) {
+  const cached = retainedViews.get(profile);
+  if (cached && (cached.viewAs?.entryAuditId || null) === (viewEntry || null)) return cached;
+}
+
 export async function api(path, body, options = {}) {
   const profile = options.profile || "full";
   const previous = path === "/state" ? retainedViews.get(profile) || retainedState : null;
@@ -35,8 +55,7 @@ export async function api(path, body, options = {}) {
   let data = await response.json();
   options.signal?.throwIfAborted();
   if (!response.ok) {
-    if (response.status === 401 || response.status === 403)
-      { retainedCapture = undefined; retainedEvents = undefined; retainedState = undefined; retainedViews.clear(); }
+    if (response.status === 401 || response.status === 403) clearWorkspaceReads();
     const error = new Error(
       data.error?.message || "Unable to complete this request.",
     );
@@ -73,13 +92,11 @@ export async function api(path, body, options = {}) {
       const loaded = data.list || data.overview || data.eventsList ? data : await decodeBrowse(data);
       options.signal?.throwIfAborted();
       retainedState=loaded;
-      retainedViews.set(data.browse.profile, loaded);
+      retainedViews.set(profile, loaded);
       return loaded;
     }
     if (data.viewAs && data.viewAs.status !== "ready") {
-      retainedCapture = undefined;
-      retainedEvents = undefined;
-      retainedState = undefined; retainedViews.clear();
+      clearWorkspaceReads();
       return data;
     }
     if (data.transport === "paged-v1") {
@@ -94,6 +111,7 @@ export async function api(path, body, options = {}) {
           await loadEventsList(data, (nextPath,nextBody)=>api(nextPath,nextBody,{signal:options.signal}),options.onProgress));
         options.signal?.throwIfAborted();
         retainedEvents = {key,eventsList:data.eventsList};
+        retainedViews.set(profile, data);
         return data;
       }
       if (retainedCapture?.key === key)
@@ -105,16 +123,17 @@ export async function api(path, body, options = {}) {
         retainedCapture = { key, snapshot: data.snapshot };
       }
     }
-    return hydrateReporting(data);
+    const loaded = hydrateReporting(data);
+    if (loaded.snapshot) retainedViews.set(profile, loaded);
+    return loaded;
   }
   if(path==="/session" || path==="/view-as") workspaceEntry=data.viewAs?.entryAuditId || "self";
-  if (path === "/view-as") { retainedCapture = undefined; retainedEvents = undefined; retainedState = undefined; retainedViews.clear(); }
+  if (path === "/view-as") clearWorkspaceReads();
+  if (path === "/wing-charts") retainedWingCharts = data;
   return data;
 }
 export async function startSession() {
-  retainedCapture = undefined;
-  retainedEvents = undefined;
-  retainedState = undefined; retainedViews.clear();
+  clearWorkspaceReads();
   const result = await api("/session", {});
   csrf = result.csrf;
   return result;
@@ -216,8 +235,6 @@ export async function logout() {
     const failure = await response.json().catch(() => null);
     throw new Error(failure?.error?.message || "Sign-out did not complete. Please reload.");
   }
-  retainedCapture = undefined;
-  retainedEvents = undefined;
-  retainedState = undefined; retainedViews.clear();
+  clearWorkspaceReads();
   location.assign("/");
 }

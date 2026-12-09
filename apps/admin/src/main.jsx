@@ -3,7 +3,7 @@ import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {leadershipPages, pageLabel} from "./site-navigation";
 import {administratorTours} from "./onboarding";
-import { api, startSession, label, logout } from "./api";
+import { api, cachedWorkspaceState, startSession, label, logout } from "./api";
 import { Drawer, EditorError, EditorSuspended, Heading } from "./components";
 import Events from "./Events";
 import People, {cadetBrowseProfile} from "./People";
@@ -57,6 +57,7 @@ function App() {
     [sync, setSync] = useState("");
   const [routeFamily, setRouteFamily] = useState(workspaceFromUrl);
   const [destination, setDestination] = useState(null);
+  const [openedMail, setOpenedMail] = useState(page === "Mail");
   const [preview, setPreview] = useState(null);
   const [readProgress, setReadProgress] = useState({stage: "Checking access"});
   const pendingAbort = useRef(null);
@@ -259,6 +260,19 @@ function App() {
       document.removeEventListener("visibilitychange", resume);
     };
   }, []);
+  const reportFailure = e => {
+    if (e.code === "SUPERSEDED") return;
+    if (!e.recordReadFailure) pauseAtServiceLimit(e);
+    if (e.code === "SIGN_IN_REQUIRED") requireSignIn();
+    const deniedEdit = ["PERMISSION_MANAGER_REQUIRED","EXCUSAL_DECISION_NOT_AUTHORIZED"].includes(e.code) && !e.recordReadFailure;
+    if (e.code === "SIGN_IN_REQUIRED" || (e.status === 403 && !deniedEdit)) {
+      setData(null);
+      setProposal(null);
+    }
+    if (deniedEdit || ["NATIVE_DROP_REVIEW_REQUIRED","PERMISSION_REFRESH_PENDING"].includes(e.code)) setProposal(null);
+    setErrorSource(e.recordReadFailure ? "read" : "action");
+    setError(e.message);
+  };
   const run = async (fn) => {
     pendingActions.current++;
     setBusy(true);
@@ -266,17 +280,7 @@ function App() {
     try {
       await fn();
     } catch (e) {
-      if (e.code === "SUPERSEDED") return;
-      if (!e.recordReadFailure) pauseAtServiceLimit(e);
-      if (e.code === "SIGN_IN_REQUIRED") requireSignIn();
-      const deniedEdit = ["PERMISSION_MANAGER_REQUIRED","EXCUSAL_DECISION_NOT_AUTHORIZED"].includes(e.code) && !e.recordReadFailure;
-      if (e.code === "SIGN_IN_REQUIRED" || (e.status === 403 && !deniedEdit)) {
-        setData(null);
-        setProposal(null);
-      }
-      if (deniedEdit || ["NATIVE_DROP_REVIEW_REQUIRED","PERMISSION_REFRESH_PENDING"].includes(e.code)) setProposal(null);
-      setErrorSource(e.recordReadFailure ? "read" : "action");
-      setError(e.message);
+      reportFailure(e);
     } finally {
       if (--pendingActions.current === 0) setBusy(false);
     }
@@ -322,12 +326,23 @@ function App() {
       }
     });
   const navigate = (value, fromHistory = false, semester = "latest") => {
+    if (value === "Mail") setOpenedMail(true);
     if (value === "History") setArchiveVersion(fromHistory ? new URL(location.href).searchParams.get("semester") || "latest" : semester);
     if (!fromHistory) writePageUrl("leadership", value, false, semester);
     readIntent.current++;
     if (pendingAbort.current) { pendingAbort.current.superseded = true; pendingAbort.current.abort(); }
     setError("");
     setNotice("");
+    const profile = profileFor(value);
+    const cached = data && !readOutage && !pendingActions.current &&
+      cachedWorkspaceState(profile, preview?.entryAuditId);
+    if (cached) {
+      setDestination(null);
+      setData(cached);
+      setPage(value);
+      void reload(true, profile, value).catch(reportFailure);
+      return;
+    }
     // A tab switch can supersede an in-flight refresh.
     const needsRefresh = !data?.snapshot || pendingRead.current || pendingActions.current > 0;
     if (needsRefresh && (!["History", "Assistant", "System", "Mail"].includes(value) || !data)) {
@@ -335,7 +350,7 @@ function App() {
       setDestination(next);
       setReadProgress(null);
       if (!data) setPage(value);
-      void run(() => reload(true, profileFor(value), value)).finally(() =>
+      void reload(true, profile, value).catch(reportFailure).finally(() =>
         setDestination(current => current === next ? null : current));
     } else {
       setDestination(null);
@@ -543,6 +558,11 @@ function App() {
             <WorkspaceNotice notice={notice} onClear={setNotice}/>
             {switchingPage && <PageSkeleton page={navigationPage} progress={readProgress}/>}
             <div hidden={switchingPage} inert={switchingPage || undefined}>
+              {!preview && mailAvailable && openedMail && (
+                <div hidden={navigationPage !== "Mail"} inert={navigationPage !== "Mail" || undefined}>
+                  <Mail key={JSON.stringify([data.manifest?.scope, data.manifest?.revision?.access])} visible={navigationPage === "Mail" && !outageScreen} />
+                </div>
+              )}
             {blockedPreview ? <section><Heading title="View as unavailable"/><p role="status">{viewAsStatus[preview.status] || "This account cannot be previewed."}</p></section> : !data || (!data.snapshot && !browseReady && !["History", "Assistant", "System", "Mail"].includes(page) && !(page === "Events" && data.eventsList)) ? (
               error ? <button onClick={() =>
                 run(() => { bootstrap.current = null; return reload(true); })
@@ -567,9 +587,8 @@ function App() {
                 {!scoped && page === "Overview" && (
                   <Overview key={JSON.stringify([data.captureKey,data.viewAsRevision])} {...common} />
                 )}{" "}
-                {page === "Mail" && !preview && (mailAvailable
-                  ? <Mail />
-                  : <><h1 className="page-title">Mail</h1><p>Mail is available to Wing administrators.</p></>)}
+                {page === "Mail" && !preview && !mailAvailable &&
+                  <><h1 className="page-title">Mail</h1><p>Mail is available to Wing administrators.</p></>}
                 {!preview && !scoped && page === "System" && (
                   <System {...common} retry={apply} />
                 )}{" "}

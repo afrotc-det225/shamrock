@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import {SkeletonMetrics, SkeletonPlots, SkeletonStatus} from "./LoadingSkeleton";
-import { api } from "./api";
+import { api, cachedWingCharts } from "./api";
 import BirthdayAgenda from "./BirthdayAgenda";
 import { WingCharts, percent, archivedComparisons } from "./WingCharts";
 
@@ -55,7 +55,6 @@ export default function OverviewInsights({
   useEffect(() => {
     if (memberReport || (!overview && !meta?.hosted)) return;
     const controller = new AbortController();
-    setLoaded(null);
     setError("");
     api("/wing-charts", undefined, {
       signal: controller.signal,
@@ -75,7 +74,10 @@ export default function OverviewInsights({
         });
       })
       .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
+        if (!controller.signal.aborted) {
+          if (e.status === 401 || e.status === 403) setLoaded(null);
+          setError(e.message);
+        }
       });
     return () => controller.abort();
   }, [
@@ -87,8 +89,9 @@ export default function OverviewInsights({
     retry,
     context,
   ]);
-  const chartsPending = (overview || meta?.hosted) && !memberReport && loaded?.context !== context && !error;
-  const compiled = memberReport ?? (loaded?.context === context ? loaded : null);
+  const compiled = memberReport ?? (loaded?.context === context ? loaded :
+    cachedWingCharts(captureKey, viewAsRevision, manifest?.revision));
+  const chartsPending = (overview || meta?.hosted) && !compiled && !error;
   const d =
     overview || meta?.hosted ? compiled?.dashboard : reporting?.dashboard;
   const term =

@@ -561,7 +561,17 @@ try {
         "GET /api/cadet?section=report", "GET /api/cadet?section=report-all:lab16", "GET /api/cadet?section=report-all:lab16",
         "POST /api/cadet", "GET /api/cadet?section=report",
       );
-      assert.deepEqual(calls, expectedCalls);
+      if (tabs.length) {
+        // Returning to the cached form can start the draft roster and section
+        // reads in either order. Both must finish before the submission.
+        const draftReads = expectedCalls.lastIndexOf("GET /api/cadet?section=leadership") + 1;
+        const nextAction = expectedCalls.lastIndexOf("POST /api/cadet");
+        assert.deepEqual(calls.slice(0, draftReads), expectedCalls.slice(0, draftReads));
+        assert.deepEqual(calls.slice(draftReads, nextAction).sort(), expectedCalls.slice(draftReads, nextAction).sort());
+        assert.deepEqual(calls.slice(nextAction), expectedCalls.slice(nextAction));
+      } else {
+        assert.deepEqual(calls, expectedCalls);
+      }
       await page.close();
     }
   }
