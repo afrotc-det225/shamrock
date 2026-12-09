@@ -89,7 +89,7 @@ try {
       if (name === "My excusals") {
         await checkHeader("Select My excusals", "3 of 5");
         if (width === 390 && process.env.SHAMROCK_SCREENSHOT_DIR)
-          await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/shamrock-guide-buttons-menu.png`,animations:"disabled"});
+          await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/shamrock-grouped-guide-menu.png`,animations:"disabled"});
       }
       await link.click();
       await heading(name).first().waitFor();
@@ -114,22 +114,28 @@ try {
     await marked(target("attendance-credit"));
     assert.deepEqual(await attendanceTable.boundingBox(), normalTable, "starting a guide keeps the attendance table in place");
     assert.equal(await page.locator("vite-error-overlay").count(), 0);
-    await button("Next").click();
+    if (width === 390) {
+      const firstNext = await button("Next").boundingBox();
+      await page.touchscreen.tap(firstNext.x + firstNext.width / 2, firstNext.y + 2);
+    } else {
+      await button("Next").click();
+    }
     await heading("Request a correction").waitFor();
     await marked(attendanceMark);
     await checkHeader("Request a correction", "2 of 5");
     assert.equal(await guide.getByRole("button").count(), 3);
-    const [back, next, close] = await Promise.all(["Back", "Next", "Close guide"].map(name =>
-      button(name).evaluate(el => {
-        const {width, height} = el.getBoundingClientRect();
-        return {width, height, radius:getComputedStyle(el).borderRadius};
-      })));
-    assert.deepEqual(back, next, "Back and Next use the same button dimensions and corners");
-    assert(back.width >= back.height * 1.5, "text actions have a rectangular shape");
-    assert.equal(close.width, close.height, "icon-only Close has a square target");
-    assert.equal(close.radius, next.radius, "Close uses the same corner radius as the text actions");
+    const [back, next, paint] = await Promise.all([
+      button("Back").boundingBox(),
+      button("Next").boundingBox(),
+      button("Next").locator("span").boundingBox(),
+    ]);
+    const actionGap = next.x - (back.x + back.width);
+    assert(actionGap >= 0 && actionGap <= 8, "Back and Next form one compact group");
+    assert(paint.width < 65 && paint.height <= 32, "the primary button face fits its label");
+    if (width === 390)
+      assert(next.height >= 44 && back.height >= 44 && next.width >= 44 && back.width >= 44, "phone action targets are at least 44px");
     if (process.env.SHAMROCK_SCREENSHOT_DIR)
-      await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/shamrock-guide-buttons-${width}.png`,animations:"disabled"});
+      await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/shamrock-grouped-guide-${width}.png`,animations:"disabled"});
     assert.deepEqual(await attendanceMark.boundingBox(), normalMark, "advancing a guide keeps the actual control in place");
 
     await attendanceMark.click();

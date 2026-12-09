@@ -90,21 +90,21 @@ export default function GettingStarted({account, tours, open, onOpen, onClose, p
     {welcome ? <>
       <p id="getting-started-instruction">Learn where to find the controls you’ll use most.</p>
       <div className="guide-actions">
-        <button onClick={close}>Do this later</button>
-        <button className="primary" onClick={() => start(next)}>{progress[next.id] ? "Resume guide" : "Start guide"}</button>
+        <button onClick={close}><span>Do this later</span></button>
+        <button className="primary" onClick={() => start(next)}><span>{progress[next.id] ? "Resume guide" : "Start guide"}</span></button>
       </div>
     </> : step ? <>
       <p id="getting-started-instruction">{openMenu ? `Find ${pageLabel(step.page)} in the navigation menu.`
         : travel ? `Open the highlighted page to continue.` : step.instruction}</p>
       {(!travel || index > 0) && <div className="guide-actions">
-        {index > 0 && <button className="guide-back" onClick={() => goToStep(index - 1)}>Back</button>}
+        {index > 0 && <button onClick={() => goToStep(index - 1)}><span>Back</span></button>}
         {!travel && (index < tour.steps.length - 1
-          ? <button className="primary" onClick={() => goToStep(index + 1)}>Next</button>
+          ? <button className="primary" onClick={() => goToStep(index + 1)}><span>Next</span></button>
           : <button className="primary" onClick={() => {
             update({deferred:true, [tour.id]: {step:0, complete:true}});
             setActive(null);
             onClose();
-          }}>Finish guide</button>)}
+          }}><span>Finish guide</span></button>)}
       </div>}
     </> : <>
       <p id="getting-started-instruction">{next ? "Choose a guide." : "You’ve completed all guides for this workspace."}</p>

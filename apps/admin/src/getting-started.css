@@ -80,8 +80,6 @@
   line-height: 1.2;
 }
 .coach-layer .getting-started.guide-panel button:hover { background: #edf4fc; }
-.coach-layer .getting-started.guide-panel button.primary { background: var(--navy); color: white; border-color: var(--navy); }
-.coach-layer .getting-started.guide-panel button.primary:hover { background: #1b3b61; }
 .coach-layer .getting-started.guide-panel button.guide-close {
   grid-column: -2;
   width: var(--guide-button-height);
@@ -91,8 +89,32 @@
   background: transparent;
 }
 .coach-layer .getting-started.guide-panel button.guide-close:hover { background: #edf4fc; }
-.guide-actions { display: flex; justify-content: flex-end; align-items: center; gap: .4rem; margin-top: .55rem; }
-.coach-layer .getting-started.guide-panel button.guide-back { margin-inline-end: auto; }
+.guide-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: .3rem;
+  margin-top: .25rem;
+}
+.coach-layer .getting-started.guide-panel .guide-actions button {
+  min-inline-size: var(--guide-button-height);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  -webkit-tap-highlight-color: transparent;
+}
+.guide-actions button > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 30px;
+  padding-inline: .65rem;
+  border-radius: var(--guide-button-radius);
+}
+.guide-actions button:not(.primary):is(:hover, :active) > span { background: #edf4fc; }
+.guide-actions button.primary > span { background: var(--navy); color: white; }
+.guide-actions button.primary:is(:hover, :active) > span { background: #1b3b61; }
 .guide-list { list-style: none; padding: 0; margin: .4rem 0 0; }
 .guide-list li { display: flex; align-items: center; justify-content: space-between; gap: .65rem; border-top: 1px solid var(--border); padding: .3rem 0; font-size: .88rem; line-height: 1.3; }
 .guide-list small { display: block; margin-top: .15rem; color: #385777; }
