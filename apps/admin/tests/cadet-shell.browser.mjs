@@ -87,7 +87,7 @@ try {
           profile: role === "Registration" ? null : {personId:"one", email:role==="Cadet"?"cadet@example.invalid":"cadet@"+"nd.edu", firstName:"Sample", lastName:"Cadet", flightId:"alpha",afsc:"13N – Nuclear and Missile Operations ".repeat(6).trim(),photoLink:"https://drive.google.com/file/d/fictional-photo/view"},
           flights: [{ flightId:"alpha", label:"Alpha" },...(section==="report-all:lab16" ? [{flightId:"bravo",label:"Bravo"}] : [])], events: [
             {eventId:"lab", eventType:"llab", label:"TW-1 LLAB", version:2},
-            {eventId:"pt", eventType:"mando", label:"TW-1 Mando PT", version:3},
+            {eventId:"pt", eventType:"secondary", label:"TW-1 Secondary PT", version:3},
             {eventId:"lab-next", eventType:"llab", label:"TW-2 LLAB", version:4},
           ], actions: role==="Flight" && !section ? [
             {actionId:"flag-example",kind:"flag",personId:"member",person:"Test Cadet",flightId:"alpha",event:"Fictional event",detail:"Check attendance"},
@@ -335,29 +335,41 @@ try {
           const [eventBox, addBox, fieldBox, chevronBox] = await Promise.all([
             event.boundingBox(), add.boundingBox(),
             compose.locator(".excusal-event-input").boundingBox(),
-            compose.locator(".excusal-event-chevron").boundingBox(),
+            compose.locator(".excusal-event-input .excusal-select-chevron").boundingBox(),
           ]);
           assert(addBox.x >= eventBox.x + eventBox.width);
           assert(addBox.x + addBox.width < fieldBox.x + fieldBox.width);
           assert(addBox.y > fieldBox.y && addBox.y + addBox.height < fieldBox.y + fieldBox.height);
           assert(chevronBox.x + chevronBox.width < addBox.x);
           assert.equal(addBox.height, 44);
-          assert.deepEqual(await event.locator('option:not([hidden])').allTextContents(), ["Mando PT", "LLAB"]);
+          assert.equal(await add.locator("svg").evaluate(icon => getComputedStyle(icon).backgroundColor), "rgba(0, 0, 0, 0)");
+          if (width === 1440) {
+            await add.hover();
+            assert.equal(await add.locator("svg").evaluate(icon => getComputedStyle(icon).backgroundColor), "rgb(227, 235, 242)");
+          }
+          const requestedCode = compose.getByRole("combobox", {name:"Requested code", exact:true});
+          const codeChevron = compose.locator(".field .excusal-select-chevron");
+          const [codeBox, codeChevronBox] = await Promise.all([requestedCode.boundingBox(), codeChevron.boundingBox()]);
+          assert(codeBox.x + codeBox.width - codeChevronBox.x - codeChevronBox.width >= 10);
+          assert(await requestedCode.evaluate(select => parseFloat(getComputedStyle(select).paddingRight) >= 32));
+          assert.deepEqual(await event.locator('option:not([hidden])').allTextContents(), ["Secondary PT", "LLAB"]);
           await event.selectOption("type:llab");
           const llab = event.locator('optgroup[label="LLAB events"]');
           assert.deepEqual(await llab.locator("option").allTextContents(), ["TW-1 LLAB", "TW-2 LLAB"]);
           assert.deepEqual(await event.locator('option[value^="event:"]').allTextContents(), ["TW-1 LLAB", "TW-2 LLAB"]);
           assert.equal(await event.inputValue(), "");
+          assert.equal((await event.locator("option[hidden]").textContent()).trim(), "Choose an LLAB event");
           assert(await compose.getByRole("button", {name:"Submit", exact:true}).isDisabled());
           if (process.env.SHAMROCK_SCREENSHOT_DIR) {
             await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/my-excusals-picker-${width}.png`});
           }
-          await event.selectOption("type:mando");
-          assert.deepEqual(await event.locator('option[value^="event:"]').allTextContents(), ["TW-1 Mando PT"]);
+          await event.selectOption("type:secondary");
+          assert.equal((await event.locator("option[hidden]").textContent()).trim(), "Choose a Secondary PT event");
+          assert.deepEqual(await event.locator('option[value^="event:"]').allTextContents(), ["TW-1 Secondary PT"]);
           await event.selectOption("type:llab");
           await event.selectOption("event:lab");
           assert.equal(await event.inputValue(), "event:lab");
-          assert.deepEqual(await event.locator('option:not([hidden])').allTextContents(), ["Mando PT", "LLAB"]);
+          assert.deepEqual(await event.locator('option:not([hidden])').allTextContents(), ["Secondary PT", "LLAB"]);
           await event.focus();
           await page.keyboard.press("Tab");
           assert(await add.evaluate(button => button === document.activeElement));
@@ -367,16 +379,16 @@ try {
           assert.equal(await compose.getByRole("button", {name:"Remove event 1", exact:true}).count(), 0);
           const remove = compose.getByRole("button", {name:"Remove event 2", exact:true});
           const [removeBox, nextAddBox] = await Promise.all([remove.boundingBox(), add.boundingBox()]);
-          assert.equal(removeBox.y, nextAddBox.y);
+          assert.deepEqual(nextAddBox, addBox);
           assert.equal(removeBox.height, 44);
-          assert(removeBox.x + removeBox.width <= nextAddBox.x);
+          assert(removeBox.y > nextAddBox.y + nextAddBox.height);
           await second.selectOption("type:llab");
           assert(await second.locator('option[value="event:lab"]').isDisabled());
           await second.selectOption("event:lab-next");
           await add.click();
           const third = compose.getByRole("combobox", {name:"Event 3", exact:true});
           assert(await third.locator('option[value="type:llab"]').isDisabled());
-          await third.selectOption("type:mando");
+          await third.selectOption("type:secondary");
           await third.selectOption("event:pt");
           assert.equal(await add.count(), 0);
           await remove.click();
