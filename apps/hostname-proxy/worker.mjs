@@ -20,7 +20,12 @@ export default {
 
     try {
       const upstream = new Request(onOrigin(url, upstreamOrigin), request);
-      return await fetch(new Request(upstream, { headers, redirect: "manual", cache: "no-store" }));
+      const response = await fetch(new Request(upstream, { headers, redirect: "manual", cache: "no-store" }));
+      // The application serves its HTML shell for unknown paths. A missing bundle must stay retryable.
+      if (url.pathname.startsWith("/assets/") && response.ok &&
+          response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() === "text/html")
+        return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+      return response;
     } catch {
       return new Response("SHAMROCK is temporarily unavailable.", { status: 502 });
     }
