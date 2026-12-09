@@ -78,7 +78,6 @@ export default function SignatureBlock({workspace,notify}) {
         </div>
         {block.missing.length>0 ? <p>Enter {block.missing.join(", ")} to copy this block.</p>
           : <pre tabIndex={-1}>{block.text}</pre>}
-        {block.help && <small>{block.help}</small>}
       </section>)}
     </div>
   </div>;
