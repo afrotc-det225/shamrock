@@ -68,10 +68,11 @@ const capturedReportMember = `EXISTS(SELECT 1 FROM event_roster_members rm WHERE
   AND rm.version=d.version AND rm.person_id=m.person_id AND rm.flight_id=m.unit_id)`;
 const reportEventAccess = `EXISTS(SELECT 1 FROM event_units offered WHERE offered.event_id=d.event_id AND
   (offered.unit_id=reporter.flight_id OR d.event_type='secondary' OR (d.event_type='mando' AND ${campus("reporter")}<>'')))`;
-const reportMembers = (showAll:boolean) => `FROM directory_profiles reporter CROSS JOIN event_details d
+const reportMembers = (showAll:boolean, reporterByPrincipal = false) => `FROM directory_profiles reporter CROSS JOIN event_details d
   JOIN event_units eu ON eu.event_id=d.event_id JOIN memberships m ON m.unit_id=eu.unit_id AND m.active=1
   JOIN directory_profiles candidate ON candidate.person_id=m.person_id AND candidate.flight_id=m.unit_id
-  WHERE reporter.person_id=? AND reporter.flight_path_status NOT IN ('Inactive','Dropped','Commissioned')
+  WHERE reporter.person_id=${reporterByPrincipal ? '(SELECT p.person_id FROM principals p WHERE p.principal_id=? AND p.active=1)' : '?'}
+  AND reporter.flight_path_status NOT IN ('Inactive','Dropped','Commissioned')
   AND EXISTS(SELECT 1 FROM memberships own WHERE own.person_id=reporter.person_id AND own.unit_id=reporter.flight_id AND own.active=1)
   AND d.event_id=? AND ${current}
   AND EXISTS(SELECT 1 FROM events e WHERE e.event_id=d.event_id AND e.active=1)
@@ -79,6 +80,15 @@ const reportMembers = (showAll:boolean) => `FROM directory_profiles reporter CRO
   AND ${showAll ? reportEventAccess : automaticReportRoster}
   AND (NOT EXISTS(SELECT 1 FROM event_roster_versions v WHERE v.event_id=d.event_id AND v.version=d.version)
     OR ${capturedReportMember})`;
+
+export function secondaryFormReportPermission(principalId:string, eventId:string, flightId:string, presentPersonIds:string[]) {
+  return {
+    sql: `(SELECT COUNT(*) ${reportMembers(false, true)}
+      AND d.event_type='secondary' AND m.unit_id=?
+      AND m.person_id IN (SELECT value FROM json_each(?)))=?`,
+    values:[principalId,eventId,flightId,JSON.stringify(presentPersonIds),presentPersonIds.length],
+  };
+}
 
 function workspaceAction(a:Row){
       let change=null;

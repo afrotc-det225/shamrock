@@ -1,5 +1,5 @@
 import { isEnvironment } from '../../../packages/domain/src/environment.js';
-import { cadetRoute, knownDirectoryEmail } from './cadet-workspace.js';
+import { cadetRoute, knownDirectoryEmail, secondaryFormReportPermission } from './cadet-workspace.js';
 import { delegatePanel, previewCadetWorkspace } from './panel-view-as.js';
 import {attendanceDelta} from './panel-delta.js';
 import { meterPanelReads } from './panel-read-meter.js';
@@ -171,10 +171,19 @@ function membershipGuard(ctx: Context): { sql: string; values: (string | number 
 }
 
 function guardParts(env: Env, command: Command, ctx: Context, scope?: CommandScopeGuard): { sql: string; values: (string | number | null)[] } {
-  const decision=command.operation==='excusal.decide',permission=scope?.memberReport && command.operation==='attendance.report'
-    ? {sql:'EXISTS(SELECT 1 FROM principals p JOIN memberships m USING(person_id) WHERE p.principal_id=? AND p.active=1 AND m.active=1)',values:[command.actor.principalId]}
-    : decision ? (scope?.wingExcusalDecision ? {sql:'1',values:[]} : excusalDecisionPermission(command.actor.principalId,command.payload.requestId,ctx.unitId))
-    : {sql:permissionSql,values:[command.actor.principalId,capability(command),ctx.unitId,submission(command)?ctx.personId:null]};
+  const decision = command.operation === 'excusal.decide';
+  let permission: {sql: string; values: (string | number | null)[]} = decision ? excusalDecisionPermission(command.actor.principalId, command.payload.requestId, ctx.unitId)
+    : {sql:permissionSql, values:[command.actor.principalId, capability(command), ctx.unitId, submission(command) ? ctx.personId : null]};
+  if (command.operation === 'attendance.report') {
+    if (scope?.memberReport) {
+      permission = {sql:'EXISTS(SELECT 1 FROM principals p JOIN memberships m USING(person_id) WHERE p.principal_id=? AND p.active=1 AND m.active=1)',values:[command.actor.principalId]};
+    } else if (command.source.kind === 'form' && command.actor.evidence === 'google-form'
+      && /^child\.[a-f0-9]{64}$/.test(command.source.submissionId) && command.payload.expectedEventVersion !== undefined
+      && command.payload.completeness === 'partial' && command.payload.presentPersonIds.length) {
+      const member = secondaryFormReportPermission(command.actor.principalId, ctx.eventId, ctx.unitId, command.payload.presentPersonIds);
+      permission = {sql:`(${permission.sql} OR ${member.sql})`, values:[...permission.values,...member.values]};
+    }
+  }
   return {
     sql: `${controlSql} AND ${permission.sql} AND ${sourceSql}
       AND NOT EXISTS (SELECT 1 FROM json_each(?) selected WHERE NOT EXISTS
