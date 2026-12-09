@@ -1,4 +1,4 @@
-import {toEastern} from "./time.js";
+import {eventZone} from "./time.js";
 import {buildWingOrganization, normalizePositionTitle, wingJobs} from "./wing-organization.js";
 
 const wingName = "225th AFROTC Cadet Wing";
@@ -8,9 +8,8 @@ export function signatureDetails(workspace) {
   const {profile,flights=[],positions=[]}=workspace ?? {};
   const squadrons=[...new Map(flights.filter(f=>f.squadronId).map(f=>
     [f.squadronId,{squadronId:f.squadronId,label:f.squadron}])).values()];
-  const info={firstName:"",middleName:"",lastName:"",noMiddleName:false,
-    rank:"",dutyTitle:"",officeSymbol:"",phone:"",phoneType:"commercial",email:"",
-    typistInitials:"",paperDate:toEastern(new Date()).slice(0,10)};
+  const info={firstName:"",middleName:"",lastName:"",
+    rank:"",dutyTitle:"",officeSymbol:"",phone:"",phoneType:"commercial",email:""};
   if(!profile) return {info,duties:[],flightSymbol:""};
   const {root}=buildWingOrganization({people:[profile],leadership:[],flights,squadrons},positions);
   const jobs=wingJobs(root);
@@ -62,26 +61,21 @@ function formattedPhone(phone,type,full=false) {
 const initial=value=>value.match(/\p{L}/u)?.[0].toUpperCase() ?? "";
 function signatureName(fields) {
   const first=singleLine(fields.firstName), last=singleLine(fields.lastName);
-  const middle=fields.noMiddleName ? [] : singleLine(fields.middleName).split(" ").map(initial).filter(Boolean);
-  const missing=[!first && "first name",!last && "last name",
-    !fields.noMiddleName && !middle.length && "middle name or initial"].filter(Boolean);
+  const middle=singleLine(fields.middleName).split(" ").map(initial).filter(Boolean);
+  const firstInitial=initial(first), lastInitial=initial(last);
+  const missing=[!firstInitial && "first name",!lastInitial && "last name"].filter(Boolean);
   return {last,missing,
     full:[first,...middle.map(letter=>letter+"."),last].filter(Boolean).join(" ").toUpperCase(),
-    initials:missing.length ? "" : [initial(first),...middle,initial(last)].join("").toLowerCase()};
+    initials:missing.length ? "" : [firstInitial,...middle,lastInitial].join("").toLowerCase()};
 }
 
-export const inferredTypistInitials=fields=>signatureName(fields).initials;
-
-const dateFormatter=new Intl.DateTimeFormat("en-GB",{timeZone:"UTC",day:"2-digit",month:"short",year:"2-digit"});
-function paperDate(value) {
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(value ?? "")) return "";
-  const date=new Date(value+"T00:00:00Z");
-  if(!Number.isFinite(date.getTime()) || date.toISOString().slice(0,10)!==value) return "";
+const dateFormatter=new Intl.DateTimeFormat("en-GB",{timeZone:eventZone,day:"2-digit",month:"short",year:"2-digit"});
+function paperDate(date) {
   const parts=dateFormatter.formatToParts(date);
   return ["day","month","year"].map(key=>parts.find(part=>part.type===key).value.replace("Sept","Sep")).join(" ");
 }
 
-export function signatureBlocks(fields) {
+export function signatureBlocks(fields, now = new Date()) {
   const name=signatureName(fields);
   const rank=singleLine(fields.rank);
   const title=singleLine(fields.dutyTitle);
@@ -91,9 +85,7 @@ export function signatureBlocks(fields) {
   const phoneLine=phone && (fields.phoneType==="dsn" ? "DSN " : "Comm. ")+phone;
   const fullPhone=formattedPhone(fields.phone,fields.phoneType,true);
   const paperPhone=fields.phoneType==="dsn" && fullPhone ? "DSN "+fullPhone : fullPhone;
-  const date=paperDate(fields.paperDate);
-  const typist=singleLine(fields.typistInitials).replace(/[.\s]/g,"").toLowerCase() || name.initials;
-  const identification=[[rank,name.last].filter(Boolean).join(" "),office,paperPhone,typist,date].filter(Boolean).join("/");
+  const identification=[[rank,name.last].filter(Boolean).join(" "),office,paperPhone,name.initials,paperDate(now)].filter(Boolean).join("/");
   const rankedName=[name.full,rank,"AFROTC"].filter(Boolean).join(", ");
   const memo=[rankedName,title].filter(Boolean);
   const electronic=["//SIGNED//",...memo,wingName,phoneLine].filter(Boolean);
@@ -112,8 +104,7 @@ export function signatureBlocks(fields) {
     output("from","Memorandum FROM block",[office,wingName,"211 Pasquerilla Center","Notre Dame, IN 46556-5672"].filter(Boolean),
       [!office && "office symbol"]),
     output("paper","Air Force Papers",[identification],
-      [!rank && "cadet rank",!name.last && "last name",!office && "office symbol",
-        !paperPhone && (fields.phoneType==="dsn" ? "a full 10-digit DSN number" : "a 10-digit commercial number"),
-        !/^\p{L}+$/u.test(typist) && "typist’s initials",!date && "paper date"],"Identification line"),
+      [...identity,!office && "office symbol",
+        !paperPhone && (fields.phoneType==="dsn" ? "a full 10-digit DSN number" : "a 10-digit commercial number")],"Identification line"),
   ];
 }

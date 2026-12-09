@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import {signatureBlocks, signatureDetails, signaturePhoneInput} from "../src/signature-blocks.mjs";
 
 const sample={firstName:"Sample",middleName:"Quinn",lastName:"Cadet",rank:"C/Capt",dutyTitle:"Training Officer",
-  paperDate:"2026-12-09",
   officeSymbol:"225 CW/XX",phone:"+1 (202) 555-0100",phoneType:"commercial",email:"cadet@example.invalid"};
-const blocks=values=>Object.fromEntries(signatureBlocks({...sample,...values}).map(block=>[block.id,block]));
+const blocks=(values, now = new Date("2026-12-09T15:00:00Z")) =>
+  Object.fromEntries(signatureBlocks({...sample,...values}, now).map(block=>[block.id,block]));
 
 test("signature blocks apply the detachment's handwritten and electronic formats",()=>{
   const {email,sss,memo,mfr,from,paper}=blocks();
@@ -50,17 +50,20 @@ test("phone input formats a retyped US number and both DSN lengths",()=>{
   assert.equal(signaturePhoneInput("3125550100","dsn"),"312-555-0100");
 });
 
-test("papers use the POC last name and allow someone else's initials",()=>{
-  assert.equal(blocks({lastName:"de la Cruz",typistInitials:"A. B. C.",phone:"3125550100",
-    phoneType:"dsn",paperDate:"2026-09-17"}).paper.text,"C/Capt de la Cruz/225 CW/XX/DSN 312-555-0100/abc/17 Sep 26");
+test("papers use the cadet’s initials and the current Detachment date",()=>{
+  const beforeMidnight=new Date("2026-09-18T03:59:59Z");
+  const afterMidnight=new Date("2026-09-18T04:00:00Z");
+  assert.equal(blocks({lastName:"de la Cruz",phone:"3125550100",phoneType:"dsn"},beforeMidnight).paper.text,
+    "C/Capt de la Cruz/225 CW/XX/DSN 312-555-0100/sqd/17 Sep 26");
+  assert.match(blocks({},afterMidnight).paper.text,/\/sqc\/18 Sep 26$/);
   assert.deepEqual(blocks({phoneType:"dsn",phone:"5550100"}).paper.missing,["a full 10-digit DSN number"]);
-  assert.deepEqual(blocks({paperDate:"2026-02-30"}).paper.missing,["paper date"]);
+  assert.deepEqual(blocks({firstName:"",lastName:""}).paper.missing,["first name","last name"]);
 });
 
-test("middle names become initials and cadets without one can explicitly omit it",()=>{
-  assert.deepEqual(blocks({middleName:""}).memo.missing,["middle name or initial"]);
+test("middle names become initials when entered and can be left blank",()=>{
   assert.match(blocks({middleName:"Quinn R."}).email.text,/SAMPLE Q\. R\. CADET/);
-  const without=blocks({noMiddleName:true});
+  const without=blocks({middleName:""});
+  assert.deepEqual(without.memo.missing,[]);
   assert.equal(without.memo.text,"SAMPLE CADET, C/Capt, AFROTC\nTraining Officer");
   assert.match(without.paper.text,/\/sc\/09 Dec 26$/);
 });

@@ -475,11 +475,10 @@ for the file columns and Google permission review.
 In the cadet workspace, open **Signature Block** to copy a cadet email, staff summary sheet, memorandum,
 or memorandum-for-record signature. The page also provides the memorandum FROM
 block and the Air Force Papers identification line. First and last names come
-from your cadet profile when available. Enter a middle name or initial, or select
-**I don’t have a middle name**. Type phone digits and SHAMROCK adds punctuation.
-Air Force Papers default to your initials and today's Detachment date. Update
-the initials if someone else typed the paper, and enter the full ten-digit
-number when using DSN. Edits on this page are temporary.
+from your cadet profile when available. The middle name or initial is optional.
+Type phone digits and SHAMROCK adds punctuation. Air Force Papers use your
+initials and today’s date in the Detachment’s time zone. Enter the full
+ten-digit number when using DSN. Edits on this page are temporary.
 
 A **duty title** is the name of your job. An **office symbol** is its
 organizational code. If your job has no listed symbol, use your Flight’s
