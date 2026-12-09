@@ -1432,6 +1432,13 @@ h1.page-title {position:absolute;width:1px;height:1px;margin:0;padding:0;overflo
 .cadet-form fieldset {min-width:0;border:0;padding:0;display:grid;gap:.75rem}
 .cadet-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr));gap:.8rem}
 .cadet-form button {justify-self:start;margin:.5rem .5rem 0 0}
+.excusal-event-list {display:grid;grid-template-columns:minmax(0,1fr) auto auto;row-gap:.75rem}
+.excusal-event-row {display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:end}
+.excusal-event-row .field {grid-column:1;margin:0}
+.excusal-event-row select {min-height:44px}
+.cadet-form .excusal-event-row button {display:grid;place-items:center;width:44px;height:44px;margin:0 0 0 .5rem;padding:0}
+.remove-excusal-event {grid-column:2}
+.add-excusal-event {grid-column:3}
 
 .page-transfer {
   position: fixed;

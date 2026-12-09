@@ -27,7 +27,7 @@ try {
       const flight = squadron === "Gold" ? "Delta" : "Alpha";
       let decision, interrupted=false;
       const page = await browser.newPage({ viewport: { width, height: 850 }, hasTouch:width===390 });
-      const calls = [], errors = [], flags = [], submissions=[];
+      const calls = [], errors = [], flags = [], submissions=[], excusals=[];
       page.on("pageerror", err => errors.push(err.message));
       await page.route("**/api/**", async route => {
         const path = new URL(route.request().url()).pathname;
@@ -43,6 +43,7 @@ try {
             if (preview) assert.equal(body.entryAuditId,"entry");
             decision = action.fields;
           } else if(action.kind==="report") submissions.push(action.fields);
+          else if (action.kind === "excusal") excusals.push(action.fields);
           else flags.push(action.fields.eventId);
           return route.fulfill({json:{ok:true}});
         }
@@ -67,7 +68,11 @@ try {
             {personId:"senior",rank:"C/Capt",firstName:"Senior",lastName:"Sample",asYear:"AS400",flight:"Delta",squadron:"Gold",afsc:"17S",flightPathStatus:"Ready 4/4"}],attendance:section==="attendance"?[{eventId:"llab",label:"TW-1 LLAB",eventType:"llab",version:1,baseVersion:0,code:"A"},{eventId:"lab2",label:"TW-2 LLAB",eventType:"llab",version:2,baseVersion:0,code:"A"}]:[],
           linked: true, writable: true, readOnly:false, registration: role === "Registration",
           profile: role === "Registration" ? null : {personId:"one", email:role==="Cadet"?"cadet@example.invalid":"cadet@"+"nd.edu", firstName:"Sample", lastName:"Cadet", flightId:"alpha",afsc:"13N – Nuclear and Missile Operations ".repeat(6).trim(),photoLink:"https://drive.google.com/file/d/fictional-photo/view"},
-          flights: [{ flightId:"alpha", label:"Alpha" }], events: [], actions: [], queue: (squadron || role==="Flight") ? [{requestId:"example",version:3,personId:"cadet",eventId:"llab",event:"TW-2 LLAB",eventStartAt:"2026-10-14T14:00:00Z",
+          flights: [{ flightId:"alpha", label:"Alpha" }], events: [
+            {eventId:"lab", eventType:"llab", label:"TW-1 LLAB", version:2},
+            {eventId:"pt", eventType:"mando", label:"TW-1 Mando PT", version:3},
+            {eventId:"lab-next", eventType:"llab", label:"TW-2 LLAB", version:4},
+          ], actions: [], queue: (squadron || role==="Flight") ? [{requestId:"example",version:3,personId:"cadet",eventId:"llab",event:"TW-2 LLAB",eventStartAt:"2026-10-14T14:00:00Z",
             personDisplayName:"Test Requester",requestedOutcome:"E",status:decision?.decision || "Submitted",
             submittedAt:"2026-10-10T13:20:00Z",reason:"Fixture scheduling conflict",flightId:"test-flight",capturedFlightLabel:flight,capturedSquadronLabel:squadron},
             ...[["earlier","2026-10-12T14:00:00Z"],["undated",null]].map(([id,eventStartAt])=>({
@@ -202,6 +207,40 @@ try {
         assert((await personal.boundingBox()).y < (await compose.boundingBox()).y);
         assert(await compose.getByRole("heading",{name:"Request an excusal"}).isVisible());
         assert.equal(await compose.getByRole("button", {name:"Submit"}).isEnabled(), true);
+        if (role === "Cadet") {
+          const event = compose.getByLabel("Event", {exact:true});
+          const add = compose.getByRole("button", {name:"Add event", exact:true});
+          assert.deepEqual(await event.locator("optgroup").evaluateAll(groups =>
+            groups.map(group => [group.label, group.children.length])), [["Mando PT", 1], ["LLAB", 2]]);
+          const [eventBox, addBox] = await Promise.all([event.boundingBox(), add.boundingBox()]);
+          assert(addBox.x >= eventBox.x + eventBox.width);
+          assert.equal(addBox.y + addBox.height, eventBox.y + eventBox.height);
+          await event.selectOption("lab");
+          await add.click();
+          const second = compose.getByLabel("Event 2", {exact:true});
+          assert(await second.evaluate(select => select === document.activeElement));
+          assert(await second.locator('option[value="lab"]').isDisabled());
+          await second.selectOption("pt");
+          await add.click();
+          await compose.getByLabel("Event 3", {exact:true}).selectOption("lab-next");
+          assert.equal(await add.count(), 0);
+          await compose.getByRole("button", {name:"Remove event 1", exact:true}).click();
+          const first = compose.getByLabel("Event 1", {exact:true});
+          assert(await first.evaluate(select => select === document.activeElement));
+          assert.equal(await first.inputValue(), "pt");
+          assert.equal(await second.inputValue(), "lab-next");
+          assert(await second.locator('option[value="lab"]').isEnabled());
+          await compose.getByLabel("Reason", {exact:true}).fill("Fixture conflict");
+          if (process.env.SHAMROCK_SCREENSHOT_DIR) {
+            await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/my-excusals-${width}.png`});
+          }
+          await compose.getByRole("button", {name:"Submit", exact:true}).click();
+          await page.getByText("Saved.", {exact:true}).waitFor();
+          assert.deepEqual(excusals, [{
+            events: [{eventId:"pt", version:3}, {eventId:"lab-next", version:4}],
+            outcome:"E", reason:"Fixture conflict",
+          }]);
+        }
         await openNavigation(page);
         await nav.getByRole("link", {name:"My profile"}).click();
         assert.equal(await page.locator('nav [aria-current="page"]').textContent(), "My profile");
@@ -377,7 +416,7 @@ try {
       });
       assert(layout.fits && (width === 390 ? layout.stacked : layout.alongside), JSON.stringify(layout));
       assert.deepEqual(errors, []);
-      assert.deepEqual(calls, ["POST /api/session", "GET /api/cadet",...(preview?["GET /api/cadet"]:[]),...(role==="Flight"?["GET /api/cadet?section=flight","GET /api/cadet?section=flight","GET /api/cadet?section=flight:other","GET /api/cadet?section=excusals","GET /api/cadet"]:[]),...(squadron?["GET /api/cadet?section=excusals","POST /api/cadet","GET /api/cadet?section=excusals","GET /api/cadet"]:[]),...(tabs.length?["GET /api/cadet?section=profile","GET /api/cadet","GET /api/cadet?section=profile","GET /api/cadet?section=attendance","POST /api/cadet","POST /api/cadet","GET /api/cadet?section=attendance","GET /api/cadet?section=report","GET /api/cadet?section=report:lab16","GET /api/cadet?section=directory","GET /api/cadet?section=leadership","GET /api/cadet?section=report","GET /api/cadet?section=report:lab16","GET /api/cadet?section=report:lab16","POST /api/cadet","GET /api/cadet?section=report"]:[])]);
+      assert.deepEqual(calls, ["POST /api/session", "GET /api/cadet",...(preview?["GET /api/cadet"]:[]),...(role==="Flight"?["GET /api/cadet?section=flight","GET /api/cadet?section=flight","GET /api/cadet?section=flight:other","GET /api/cadet?section=excusals","GET /api/cadet"]:[]),...(squadron?["GET /api/cadet?section=excusals","POST /api/cadet","GET /api/cadet?section=excusals","GET /api/cadet"]:[]),...(role==="Cadet"?["POST /api/cadet","GET /api/cadet"]:[]),...(tabs.length?["GET /api/cadet?section=profile","GET /api/cadet","GET /api/cadet?section=profile","GET /api/cadet?section=attendance","POST /api/cadet","POST /api/cadet","GET /api/cadet?section=attendance","GET /api/cadet?section=report","GET /api/cadet?section=report:lab16","GET /api/cadet?section=directory","GET /api/cadet?section=leadership","GET /api/cadet?section=report","GET /api/cadet?section=report:lab16","GET /api/cadet?section=report:lab16","POST /api/cadet","GET /api/cadet?section=report"]:[])]);
       await page.close();
     }
   }
