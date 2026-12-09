@@ -754,39 +754,39 @@ test('report picker scopes LLAB and other by Flight, Mando by campus, and Second
   assert.equal(await f.db.prepare('SELECT COUNT(*) AS n FROM attendance_observations').first('n'),2);
 });
 
-test('the expanded report roster gives Flight leaders a scoped exception for filtered Mando cadets',async t=>{
+test('the expanded report roster bypasses Flight and campus filters for available events',async t=>{
   const f=await fixture(t);
   await f.db.batch([
     f.db.prepare("INSERT INTO adapter_sources VALUES('test','admin-staging-web',1)"),
-    f.db.prepare("UPDATE permission_policy_control SET config_json=?").bind(JSON.stringify({operationalSquadronIds:['blue','gold']})),
     f.db.prepare("UPDATE event_details SET event_type='mando' WHERE event_id='event'"),
     f.db.prepare("UPDATE directory_profiles SET university='Trine University' WHERE person_id IN ('cadet','gold')"),
     f.db.prepare("UPDATE directory_profiles SET university='Valpo' WHERE person_id='other'"),
+    f.db.prepare("DELETE FROM event_roster_members WHERE event_id='event' AND person_id='advisor'"),
   ]);
   const call=(principalId,extra)=>f.send({environment:'local',generation:1,principalId,email:principalId+'@example.invalid',...extra},'/v1/cadet/workspace');
-  const normal=await call('flight',{section:'report:event'});
+  const normal=await call('cadet',{section:'report:event'});
   assert.equal(normal.status,200,JSON.stringify(normal));
-  assert(!normal.body.reportRoster.some(r=>r.personId==='cadet'));
+  assert.deepEqual(normal.body.reportRoster.map(r=>r.personId).sort(),['cadet','gold']);
   assert(!normal.body.reportDirectory);
-  const expanded=await call('flight',{section:'report-all:event'});
+  const expanded=await call('cadet',{section:'report-all:event'});
   assert.equal(expanded.status,200,JSON.stringify(expanded));
-  assert(expanded.body.reportDirectory.some(r=>r.personId==='other'));
-  assert(!expanded.body.reportRoster.some(r=>r.personId==='other'));
-  assert.equal(expanded.body.reportRoster.find(r=>r.personId==='cadet').automatic,0);
-  const ordinary=await call('cadet',{section:'report-all:event'});
-  assert.equal(ordinary.status,200,JSON.stringify(ordinary));
-  assert(ordinary.body.reportDirectory.some(r=>r.personId==='flight'));
-  assert(!ordinary.body.reportRoster.some(r=>r.personId==='flight'));
-  const report=(personId,showAll=true)=>({id:crypto.randomUUID(),kind:'report',fields:{
-    eventId:'event',version:2,rosterVersions:{alpha:1,bravo:1},present:[personId],completeness:'partial',showAll}});
-  assert.equal((await call('cadet',{action:report('flight')})).status,400);
-  assert.equal((await call('flight',{action:report('other')})).status,400);
-  assert.equal((await call('flight',{action:report('cadet',false)})).status,400);
-  const action=report('cadet');
+  assert.equal(expanded.body.reportRoster.find(r=>r.personId==='other').automatic,0);
+  assert.equal(expanded.body.reportRoster.find(r=>r.personId==='flight').automatic,0);
+  assert(expanded.body.reportDirectory.some(r=>r.personId==='advisor'));
+  assert(!expanded.body.reportRoster.some(r=>r.personId==='advisor'));
+  const isolated=await call('cadet',{section:'report-all:bravo-event'});
+  assert.equal(isolated.status,200,JSON.stringify(isolated));
+  assert.deepEqual(isolated.body.reportRoster,[]);
+  const report=(present,fields={})=>({id:crypto.randomUUID(),kind:'report',fields:{
+    eventId:'event',version:2,rosterVersions:{alpha:1,bravo:1},present,completeness:'partial',showAll:true,...fields}});
+  assert.equal((await call('cadet',{action:report(['other'],{showAll:false})})).status,400);
+  assert.equal((await call('cadet',{action:report(['advisor'])})).status,400);
+  assert.equal((await call('cadet',{action:report(['other'],{eventId:'bravo-event',version:1})})).status,400);
+  const action=report(['other','flight']);
   for (let i=0;i<2;i++) {
-    const result=await call('flight',{action});
+    const result=await call('cadet',{action});
     assert.equal(result.status,200,JSON.stringify(result));
   }
-  const observations=await f.db.prepare("SELECT person_id FROM attendance_observations").all();
-  assert.deepEqual(observations.results,[{person_id:'cadet'}]);
+  const observations=await f.db.prepare("SELECT person_id,code FROM attendance_observations ORDER BY person_id").all();
+  assert.deepEqual(observations.results,[{person_id:'flight',code:'P'},{person_id:'other',code:'P'}]);
 });

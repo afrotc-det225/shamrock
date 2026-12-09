@@ -388,7 +388,7 @@ function FlightReport({ state, save, disabled, previewId }) {
   const flight=flightLabels.get(state.profile.flightId);
   function toggleRoster(){
     if(showAll && present.some(id=>eligible.get(id)?.automatic===0)){
-      setDraftNotice("Clear the selections marked “Outside the filtered roster” before returning to the filtered roster.");
+      setDraftNotice("Clear selections outside the default roster before switching back.");
       return;
     }
     setDraftNotice("");setDetails(null);setError("");setShowAll(value=>!value);
@@ -442,15 +442,15 @@ function FlightReport({ state, save, disabled, previewId }) {
           setPresent(ids=>checked ? [...new Set([...ids,r.personId])] : ids.filter(id=>id!==r.personId));
         }}/>
         <span>{r.lastName}, {r.firstName}{showAll && <small className="report-cadet-scope">
-          {[flightLabels.get(r.flightId),!eligible.has(r.personId) ? "Unavailable for this report" :
-            eligible.get(r.personId).automatic===0 ? "Outside the filtered roster" : null].filter(Boolean).join(" · ")}
+          {[flightLabels.get(r.flightId),!eligible.has(r.personId) ? "Not on the event roster" :
+            eligible.get(r.personId).automatic===0 ? "Outside the default roster" : null].filter(Boolean).join(" · ")}
         </small>}</span></label>)}</fieldset>)}
     </> : <Empty>No eligible cadets for this event.</Empty>)}
     {event && <div className="cadet-inline-actions">
       <button className="primary" disabled={disabled || !details || !present.length}>Submit attendance</button>
       <button type="button" disabled={disabled || !roster.length || matches} onClick={storeDraft}>{matches ? "Saved" : savedHere ? "Save changes" : draft ? "Replace saved draft" : "Save for later"}</button>
       <button type="button" aria-pressed={showAll} disabled={disabled || (!details && !error)} onClick={toggleRoster}>
-        {showAll ? "Show filtered roster" : "Show all cadets"}
+        {showAll ? "Show default roster" : "Show all cadets"}
       </button>
     </div>}
     {draftNotice && <p role="status">{draftNotice}</p>}
