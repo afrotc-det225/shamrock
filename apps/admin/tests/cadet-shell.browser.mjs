@@ -68,6 +68,8 @@ try {
         }
         const reportRoster=[["AS100","Able","Tom"],["AS400","Zed","Ron"],["AS400","Able","Zoe"],["AS400","Able","Amy"]]
           .map(([asYear,lastName,firstName],i)=>({asYear,lastName,firstName,personId:"fixture"+i,flightId:"alpha",version:1,automatic:1}));
+        const expandedRoster=[...reportRoster,{personId:"extra",firstName:"Cadet",lastName:"Cross-Flight",
+          flightId:"bravo",asYear:"AS100",version:1,automatic:0}];
         return route.fulfill({ json: {
           section,leadership:[{contactId:"linked-peer",personId:"peer",firstName:"Stale",lastName:"Contact",cellPhone:"obsolete"}],eventsForFlight:[{eventId:"other",label:"Earlier Mando"}],directory:[{personId:"peer",rank:"C/AB",phone:"202-555-0199",role:"Alpha Flight Commander",photoLink:"https://example.org/fictional-photo",firstName:"Directory",lastName:"Peer",asYear:"AS100",flight:"Alpha",squadron:"Blue",flightPathStatus:"Active 3/4",afsc:"13N",university:"Notre Dame"},
             {personId:"senior",rank:"C/Capt",firstName:"Senior",lastName:"Sample",asYear:"AS400",flight:"Delta",squadron:"Gold",afsc:"17S",flightPathStatus:"Ready 4/4"}],attendance:section==="attendance"?[{eventId:"llab",label:"TW-1 LLAB",eventType:"llab",version:1,baseVersion:0,code:"A"},{eventId:"lab2",label:"TW-2 LLAB",eventType:"llab",version:2,baseVersion:0,code:"A"}]:[],
@@ -84,8 +86,8 @@ try {
               requestedOutcome:"E",status:"Approved",submittedAt:"2026-10-11T12:00:00Z",flightId:"test-flight",capturedFlightLabel:flight,capturedSquadronLabel:squadron
             }))] : [],
           requests: [{requestId:"own",event:"TW-3 LLAB",requestedOutcome:"E",reason:"Conflicting lab",status:"Approved",decisionReason:"Reviewed schedule"}], roster: [{name:"Test Cadet",personId:"member",firstName:"Test",lastName:"Cadet",version:1,role:""}], ownFlightCount:4, reportEvents:[{eventId:"lab16",eventType:"llab",label:"TW-16 LLAB"},{eventId:"sec16",eventType:"secondary",label:"TW-16 Secondary"}],
-          reportRoster:["report:lab16","report-all:lab16"].includes(section) ? reportRoster : [],
-          ...(section==="report-all:lab16" ? {reportDirectory:[...reportRoster,{personId:"outside",
+          reportRoster:section==="report-all:lab16" ? expandedRoster : section==="report:lab16" ? reportRoster : [],
+          ...(section==="report-all:lab16" ? {reportDirectory:[...expandedRoster,{personId:"outside",
             lastName:"Outside",firstName:"Cadet",asYear:"AS100",flightId:"bravo"}]} : {}),
           flightCommander:role === "Flight",
           squadron,
@@ -344,8 +346,11 @@ try {
         assert.equal(await page.getByLabel("Entire Flight accounted for").count(),0);
         await page.getByRole("button",{name:"Show all cadets"}).click();
         await page.getByRole("heading",{name:"All active cadets"}).waitFor();
-        assert(await page.getByRole("checkbox",{name:/Outside, Cadet/}).isDisabled());
-        assert.equal(await page.locator(".report-checklist input:checked").count(),3);
+        assert(await page.getByRole("checkbox",{name:/Outside, Cadet.*Not on the event roster/}).isDisabled());
+        await page.getByRole("checkbox",{name:/Cross-Flight, Cadet/}).check();
+        await page.getByRole("button",{name:"Show default roster"}).click();
+        await page.getByText("Clear selections outside the default roster before switching back.").waitFor();
+        assert.equal(await page.locator(".report-checklist input:checked").count(),4);
         await page.getByRole("button",{name:"Save for later"}).click();
         await page.getByRole("button",{name:"Saved",exact:true}).waitFor();
         await openNavigation(page);
@@ -415,11 +420,11 @@ try {
         if(process.env.SHAMROCK_SCREENSHOT_DIR && role==="Cadet")await page.screenshot({path:process.env.SHAMROCK_SCREENSHOT_DIR+"/draft-"+width+".png"});
         await banner.getByRole("button",{name:"Resume draft"}).click();
         await page.getByRole("button",{name:"Saved",exact:true}).waitFor();
-        assert.equal(await page.locator(".report-checklist input:checked").count(),3);
+        assert.equal(await page.locator(".report-checklist input:checked").count(),4);
         await page.getByLabel("Find a cadet").fill("Tom");
         await page.getByRole("button",{name:"Submit attendance",exact:true}).click();
         await page.waitForFunction(()=>!document.querySelector('[name="event"]')?.value);
-        assert.deepEqual(submissions[0].present.sort(),["fixture1","fixture2","fixture3"]);
+        assert.deepEqual(submissions[0].present.sort(),["extra","fixture1","fixture2","fixture3"]);
         assert.equal(submissions[0].completeness,"partial");
         assert.equal(submissions[0].showAll,true);
         assert(await page.evaluate(()=>[localStorage,sessionStorage].every(store=>Object.keys(store).every(k=>!k.startsWith("shamrock.reportDraft.")))));

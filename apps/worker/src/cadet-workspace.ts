@@ -66,10 +66,9 @@ const automaticReportRoster = `(d.event_type='secondary' OR CASE WHEN d.event_ty
   ELSE m.unit_id=reporter.flight_id END)`;
 const capturedReportMember = `EXISTS(SELECT 1 FROM event_roster_members rm WHERE rm.event_id=d.event_id
   AND rm.version=d.version AND rm.person_id=m.person_id AND rm.flight_id=m.unit_id)`;
-const flightReportException = `(m.unit_id=reporter.flight_id AND ${capturedReportMember}
-  AND EXISTS(SELECT 1 FROM flight_hierarchy h JOIN permission_policy_control pc ON pc.enabled=1,
-    json_each(pc.config_json,'$.operationalSquadronIds') op WHERE h.unit_id=reporter.flight_id AND op.value=h.squadron_id))`;
-const reportMembers = (canIncludeFlight:boolean) => `FROM directory_profiles reporter CROSS JOIN event_details d
+const reportEventAccess = `EXISTS(SELECT 1 FROM event_units offered WHERE offered.event_id=d.event_id AND
+  (offered.unit_id=reporter.flight_id OR d.event_type='secondary' OR (d.event_type='mando' AND ${campus("reporter")}<>'')))`;
+const reportMembers = (showAll:boolean) => `FROM directory_profiles reporter CROSS JOIN event_details d
   JOIN event_units eu ON eu.event_id=d.event_id JOIN memberships m ON m.unit_id=eu.unit_id AND m.active=1
   JOIN directory_profiles candidate ON candidate.person_id=m.person_id AND candidate.flight_id=m.unit_id
   WHERE reporter.person_id=? AND reporter.flight_path_status NOT IN ('Inactive','Dropped','Commissioned')
@@ -77,7 +76,7 @@ const reportMembers = (canIncludeFlight:boolean) => `FROM directory_profiles rep
   AND d.event_id=? AND ${current}
   AND EXISTS(SELECT 1 FROM events e WHERE e.event_id=d.event_id AND e.active=1)
   AND candidate.flight_path_status NOT IN ('Inactive','Dropped','Commissioned')
-  AND (${automaticReportRoster}${canIncludeFlight ? ` OR ${flightReportException}` : ""})
+  AND ${showAll ? reportEventAccess : automaticReportRoster}
   AND (NOT EXISTS(SELECT 1 FROM event_roster_versions v WHERE v.event_id=d.event_id AND v.version=d.version)
     OR ${capturedReportMember})`;
 
@@ -307,13 +306,12 @@ export async function readCadetWorkspace(
   const reportIndex = data.length;
   if(section==="report")data.push(db.prepare(`SELECT d.event_id AS eventId,e.label,d.event_type AS eventType,d.version
     FROM event_details d JOIN events e USING(event_id) JOIN directory_profiles reporter ON reporter.person_id=?
-    WHERE ${current} AND e.active=1 AND EXISTS(SELECT 1 FROM event_units eu WHERE eu.event_id=d.event_id AND
-      (eu.unit_id=reporter.flight_id OR d.event_type='secondary' OR (d.event_type='mando' AND ${campus("reporter")}<>'')))
+    WHERE ${current} AND e.active=1 AND ${reportEventAccess}
     ORDER BY d.display_order,d.event_id`).bind(profile.personId));
   if(reportSection(section))data.push(db.prepare(`SELECT m.person_id AS personId,m.unit_id AS flightId,
     candidate.first_name AS firstName,candidate.last_name AS lastName,candidate.as_year AS asYear,
     d.event_id AS eventId,d.event_type AS eventType,d.version,${campus("reporter")} AS campus,
-    ${automaticReportRoster} AS automatic ${reportMembers(allCadets && !!flightCommander)}`)
+    ${automaticReportRoster} AS automatic ${reportMembers(allCadets)}`)
     .bind(profile.personId, section.slice(section.indexOf(":")+1)));
   const directoryIndex=data.length;
   if(allCadets)data.push(db.prepare(`SELECT d.person_id AS personId,d.flight_id AS flightId,
@@ -554,7 +552,6 @@ export async function cadetRoute(
       (f.showAll===true && f.completeness!=="partial")
     )
       throw denied();
-    const canIncludeFlight=f.showAll===true && state.flightCommander;
     const roster=state.reportRoster.filter(r=>r.version===f.version);
     const present=f.present as unknown[];
     const selected=roster.filter(r=>present.includes(r.personId));
@@ -579,7 +576,7 @@ export async function cadetRoute(
       const ids=covered.filter(r=>r.flightId===flightId).map(r=>String(r.personId)).sort();
       const childId=i===0 ? commandId : commandId+"."+i;
       const guard={memberReport:true as const,reportBatch:statements,
-        sql:permissionGuard.sql+` AND (SELECT COUNT(*) ${reportMembers(canIncludeFlight)} AND m.unit_id=? AND m.person_id IN (SELECT value FROM json_each(?)))=?`,
+        sql:permissionGuard.sql+` AND (SELECT COUNT(*) ${reportMembers(f.showAll===true)} AND m.unit_id=? AND m.person_id IN (SELECT value FROM json_each(?)))=?`,
         values:[...permissionGuard.values,p.personId,String(f.eventId),flightId,JSON.stringify(ids),ids.length]};
       receipts.push(await submit(parseCommand({...envelope, commandId:childId,
         source:{...envelope.source,submissionId:!f.rosterVersions && flightIds.length===1 ? childId : childId+"."+signature.slice(0,24)},operation:"attendance.report",
