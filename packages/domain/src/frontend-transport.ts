@@ -17,8 +17,13 @@ export interface FrontendPageManifest {
   effect?:{effectId:string;kind:string};
   scope?:FrontendReadScope;previousTerms?:{termId:string;label:string;sortOrder:number}[];
 }
-export interface BaselinePageKey {personId:string;eventId:string}
-export interface FrontendDataPage {nextBaselineKey?:BaselinePageKey;contractVersion:typeof FRONTEND_PAGE_VERSION;section:FrontendSection;offset:number;nextOffset:number|null;revision:SnapshotRevision;rows:Record<string,unknown>[];scope?:FrontendReadScope;}
+export interface PersonEventPageKey {personId:string;eventId:string}
+export type BaselinePageKey=PersonEventPageKey;
+export interface FrontendDataPage {
+  nextRequestId?:string;
+  nextRosterKey?:PersonEventPageKey;
+  nextBaselineKey?:BaselinePageKey;
+  contractVersion:typeof FRONTEND_PAGE_VERSION;section:FrontendSection;offset:number;nextOffset:number|null;revision:SnapshotRevision;rows:Record<string,unknown>[];scope?:FrontendReadScope;}
 export interface FrontendVerifyPage {contractVersion:typeof FRONTEND_PAGE_VERSION;section:'verify';revision:SnapshotRevision;verified:true;effect?:{effectId:string;kind:string};scope?:FrontendReadScope;}
 export type FrontendPage = FrontendPageManifest|FrontendDataPage|FrontendVerifyPage;
 function check(condition: unknown): asserts condition {
