@@ -324,7 +324,11 @@ test('concurrent invitation claims admit one subject and transaction failure ret
 test("hosted runtime refuses anonymous sessions, spoofed identity, cross-origin writes and wrong host", async (t) => {
   const f = await fixture(t),
     send = (path, init = {}) => f.mf.dispatchFetch(origin + path, init);
-  assert.match((await send("/")).headers.get("content-type"), /^text\/html/);
+  for (const path of ["/", "/mail", "/signature-block"]) {
+    const response = await send(path);
+    assert.match(response.headers.get("content-type"), /^text\/html/);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+  }
   assert.equal((await send("/api/state")).status, 401);
   assert.equal((await send("/api/receipts")).status, 401);
   assert.equal(

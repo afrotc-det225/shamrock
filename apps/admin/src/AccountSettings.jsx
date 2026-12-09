@@ -1,3 +1,4 @@
+import {SkeletonFields, SkeletonStatus} from "./LoadingSkeleton";
 import React,{useEffect,useRef,useState} from "react";
 
 async function accountRequest(path="",body,csrf) {
@@ -35,7 +36,7 @@ export default function AccountSettings() {
   return <dialog className="account-dialog" ref={dialog} aria-labelledby="account-heading" onCancel={()=>{setSetup(false);history.replaceState(null,"",location.pathname);}}>
     <div className="account-dialog-header"><h2 id="account-heading">{setup?"Choose a password":"Account settings"}</h2><button type="button" aria-label="Close account settings" onClick={close}>×</button></div>
     {error&&<p className="error" role="alert">{error}</p>}
-    {!state&&busy&&<p role="status">Loading your account…</p>}
+    {!state&&busy&&<SkeletonStatus label="Loading your account"><SkeletonFields/></SkeletonStatus>}
     {state&&<>
       {!setup&&<section><h3>School email</h3>
         <p className="account-email">{state.email}</p>

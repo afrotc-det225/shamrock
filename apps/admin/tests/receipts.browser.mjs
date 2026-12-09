@@ -31,10 +31,10 @@ try {
     return route.fulfill({ json: { contractVersion: "admin-receipts-v1", receipts: await service.history() } });
   });
   const navigate = title => page.getByRole("navigation").getByRole("link", { name: title, exact: true }).click();
-  await page.goto(`http://127.0.0.1:${server.address().port}`);
+  await page.goto(`http://127.0.0.1:${server.address().port}/events`);
   await page.getByRole("button", { name: "Edit Veterans Day", exact: true }).waitFor();
   assert.equal(receiptCalls, 0, "Events does not fetch saved changes");
-  await navigate("System");
+  await navigate("System tools");
   await page.getByRole("status", { name:"Loading saved changes", exact:true }).waitFor();
   assert.equal(await page.getByText("No saved changes yet.", { exact: true }).count(), 0, "unloaded receipts are not empty history");
   release();

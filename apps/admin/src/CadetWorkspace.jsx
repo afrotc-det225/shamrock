@@ -677,7 +677,7 @@ export default function CadetWorkspace({ session }) {
         </p>
       ) : waiting || fallingBack ? <PageSkeleton page={fallingBack ? page : tab || page}/> : <>
       {state?.registration && !preview && <p className="existing-profile">Already have a SHAMROCK profile? Verify your original school email. <button type="button" onClick={()=>window.dispatchEvent(new Event("shamrock-find-account"))}>Use my existing profile</button></p>}
-      {page !== "Excusals" && page !== "Overview" && page !== "Cadets" && <Heading title={state?.registration ? "Create profile" : pageLabel(page) || "My workspace"} />}
+      {!["Excusals", "Overview", "Cadets", "Leadership"].includes(page) && <Heading title={state?.registration ? "Create profile" : pageLabel(page) || "My workspace"} />}
       {page === "Excusals" && (
         <Excusals
           list={list}

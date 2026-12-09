@@ -47,7 +47,7 @@ try {
     return [x,y,width,height];
   });
   await page.evaluate(() => document.fonts.ready);
-  assert.equal(await page.locator(".mobile-page strong").innerText(),"Attendance");
+  assert.equal(await page.locator(".mobile-page strong").innerText(),"Attendance records");
   assert.equal(await page.locator(".mobile-bar").evaluate(el=>getComputedStyle(el).position),"sticky");
   // Safari can expose the document canvas below its floating address bar.
   const canvasColors = () => page.evaluate(() => [document.documentElement, document.body]
@@ -94,7 +94,7 @@ try {
   await page.getByRole("button",{name:"Open navigation"}).click();
   assert(await page.locator(".mobile-menu").evaluate(el=>el.getBoundingClientRect().bottom >= visualViewport.height));
   assert.deepEqual(await page.locator(".mobile-menu .brand").evaluate(markPositions),before);
-  assert.equal(await page.locator("nav a[aria-current=page]").innerText(),"Attendance");
+  assert.equal(await page.locator("nav a[aria-current=page]").innerText(),"Attendance records");
   await page.getByRole("button",{name:"Close navigation"}).click();
   assert.deepEqual(await canvasColors(),whiteCanvas);
   const flight = page.getByLabel("Flight",{exact:true});

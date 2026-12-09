@@ -1,5 +1,6 @@
 import React from "react";
 import "./loading.css";
+import {pageLabel} from "./site-navigation";
 
 const layouts = {
   Overview: "dashboard",
@@ -20,6 +21,7 @@ const layouts = {
   "Semester planning": "form",
   Assistant: "chat",
   System: "system",
+  Mail: "schedule",
 };
 
 function Lines({count = 3}) {
@@ -62,7 +64,7 @@ export function SkeletonPlots() {
 
 export function PageSkeleton({page, progress, onCancel}) {
   const layout = page ? layouts[page] || "list" : "dashboard";
-  const title = page === "History" ? "Attendance" : page;
+  const title = pageLabel(page === "History" ? "Attendance" : page);
   const columns = ({matrix:7, directory:5, queue:5, "roll-call":2, "personal-attendance":2})[layout] || 4;
   return <section className="page-skeleton" data-layout={layout}>
     <SkeletonStatus label={progress?.stage || (title ? `Loading ${title}` : "Checking access to SHAMROCK")}>

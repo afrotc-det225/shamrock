@@ -1,3 +1,4 @@
+import {SkeletonStatus, SkeletonTable} from "./LoadingSkeleton";
 import React,{useEffect,useRef,useState} from "react";
 import {downloadJson} from "./download-json";
 import {api} from "./api";
@@ -99,7 +100,7 @@ export default function OrganizationCatalog({onClose,onSaved}) {
             <button type="button" onClick={()=>downloadJson("shamrock-catalog-command.json",providerReview)}>Download reviewed command</button>
           </> : <button type="button" className="primary" onClick={apply}>{busy ? "Applying…" : "Apply catalog change"}</button>}
         </div>}
-        {!catalog && !error && <p role="status">Loading Flights and Squadrons…</p>}
+        {!catalog && !error && <SkeletonStatus label="Loading Flights and Squadrons"><SkeletonTable columns={3} rows={4}/></SkeletonStatus>}
         {catalog && !edit && <p>Select a Flight or Squadron to edit its details and reporting line.</p>}
       </div>
     </fieldset>

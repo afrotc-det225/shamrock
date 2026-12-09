@@ -205,6 +205,10 @@ auth domain, application AUD, OTP-only policy and existing session settings.
 Rollback appearance by clearing `login_design`; do not recreate the organization
 or application to change its branding.
 
+### Browser cache policy
+
+The browser can reuse fingerprinted Vite assets under `/assets/` without revalidation. Keep fixed-name assets outside that folder. After a release, check that a fingerprinted JavaScript or CSS response has the immutable cache policy and that the HTML and authenticated API responses still use `no-store`.
+
 ## Archived separate-Worker rehearsal setup
 
 Coordinate with the main migration release owner. Use the existing free Workers

@@ -419,7 +419,7 @@ try {
   await page.setViewportSize({width:390,height:844});
   await page.route("**/api/state*", async route => {
     const request = snapshot.requests[0];
-    const requests = ["Blue","Gold"].map(squadron => ({...request, requestId:squadron, capturedSquadronLabel:squadron,
+    const requests = ["Blue","Gold"].map(squadron => ({...request, requestId:squadron, canDecide:true, capturedSquadronLabel:squadron,
       flightId:squadron, capturedFlightLabel:squadron === "Blue" ? "Alpha" : "Delta", reason:squadron+" request"}));
     await route.fulfill({json:{snapshot:{...snapshot,requests}, reporting:{}, history:[], meta:{hosted:true}}});
   });

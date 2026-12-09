@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Empty, Heading, Table } from "./components";
+import { SkeletonStatus, SkeletonTable } from "./LoadingSkeleton";
 import { api, displayDate } from "./api";
 
 const statuses = {
@@ -64,9 +65,11 @@ export default function Mail() {
           </select>
         </label>
         <button type="button" disabled={loading} onClick={reload}>Refresh</button>
-        {loading && <span role="status">Loading mail…</span>}
       </div>
       {error && <p role="alert">{error}</p>}
+      {loading && <SkeletonStatus label={result ? "Refreshing mail" : "Loading mail"}>
+        {!result && <SkeletonTable columns={4}/>}
+      </SkeletonStatus>}
       {result?.more && <p>Showing the latest {result.messages.length} notices.</p>}
       {result && (messages.length ? (
         <Table className="mail-table" headers={["Subject", "Status", "Recipients", "Last updated"]}>

@@ -48,13 +48,13 @@ try{
   await new Promise(resolve=>setTimeout(resolve,25));
   try{await route.fulfill({json:await host.page(body)});}catch(error){if(!delay)throw error;}
  });
- await page.goto(`http://127.0.0.1:${server.address().port}`);
+ await page.goto(`http://127.0.0.1:${server.address().port}/events`);
  await page.getByRole('status',{name:'Loading events',exact:true}).waitFor();
  assert(await page.locator('.page-skeleton[data-layout=schedule] .skeleton-table').isVisible());
  await page.screenshot({path:'/tmp/shamrock-loading-desktop.png'});
  await page.setViewportSize({width:390,height:844});await page.screenshot({path:'/tmp/shamrock-loading-mobile.png'});
  await page.setViewportSize({width:1440,height:1000});
- await page.evaluate(()=>{const buttons=[...document.querySelectorAll('nav a')];buttons.find(b=>b.textContent==='Cadets').click();buttons.find(b=>b.textContent==='Leadership').click();});
+ await page.evaluate(()=>{const buttons=[...document.querySelectorAll('nav a')];buttons.find(b=>b.textContent==='Cadet directory').click();buttons.find(b=>b.textContent==='Leadership').click();});
  await page.getByRole('button',{name:'Add contact',exact:true}).waitFor();release();
  await page.waitForTimeout(80);
  assert(await page.getByRole('heading',{name:'Leadership',exact:true}).isVisible());
@@ -120,7 +120,7 @@ try{
  assert.deepEqual(await archive.getByRole("rowheader").allTextContents(),["Blair River","Avery North"]);
  assert.deepEqual(await archive.locator("thead th:not([title])").allTextContents(),["Cadet","Overall","LLAB"]);
  assert.deepEqual(await archive.locator("thead th[title]").first().locator("span").allTextContents(),["TW-1","LLAB"]);
- assert.equal(await archive.getByRole("button").count(),0);
+ assert.equal(await archive.getByRole("button").count(),await archive.getByRole("button",{name:"Attendance code key",exact:true}).count());
  await page.getByRole("button",{name:"Filters",exact:true}).click();
  await page.getByLabel("AS year",{exact:true}).selectOption("AS100");
  assert.deepEqual(await archive.getByRole("rowheader").allTextContents(),["Avery North"]);
@@ -148,6 +148,7 @@ try{
  assert.equal(await page.getByRole('navigation').count(),0);
  assert.equal(stateCalls,beforeBootstrap,'no reads before session bootstrap');
  releaseSession();
+ await page.getByRole("button",{name:"Open navigation",exact:true}).waitFor();
  await openNavigation(page);
  await page.getByRole('navigation').getByRole('link',{name:'Leadership',exact:true}).click();
  await page.getByRole('button',{name:'Add contact',exact:true}).waitFor();
@@ -204,7 +205,7 @@ try{
    });
  }
  await openNavigation(page);
- await page.getByRole('navigation').getByRole('link',{name:'Cadets',exact:true}).click();
+ await page.getByRole('navigation').getByRole('link',{name:'Cadet directory',exact:true}).click();
  await page.getByRole('button',{name:'Add cadet'}).waitFor();
  assert.equal(await page.getByLabel('Sort by').locator('option:checked').innerText(),'Default');
  const roster=page.locator('.cadet-roster tbody tr td:first-child button');

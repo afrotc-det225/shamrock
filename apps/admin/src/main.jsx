@@ -1,6 +1,6 @@
 import {WingSignatureBlock} from "./SignatureBlock";
 import {downloadJson} from "./download-json";
-import React, { useEffect, useRef, useState } from "react";
+import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {leadershipPages, pageLabel} from "./site-navigation";
 import {administratorTours} from "./onboarding";
@@ -13,7 +13,7 @@ import Excusals from "./Excusals";
 import AttendancePage from "./AttendancePage";
 import Semester from "./Semester";
 import Mail from "./Mail";
-import { Overview, System, Assistant } from "./Secondary";
+import { Overview, System } from "./Secondary";
 import "@fontsource/libre-franklin/latin-400.css";
 import "@fontsource/libre-franklin/latin-500.css";
 import "@fontsource/libre-franklin/latin-600.css";
@@ -28,6 +28,14 @@ import WorkspaceShell from "./WorkspaceShell";
 import { ViewAsSelector, ViewAsAccount, viewAsStatus } from "./ViewAs";
 import "./style.css";
 import {PageSkeleton} from "./LoadingSkeleton";
+
+const Assistant = lazy(() => import("./Assistant").catch(() => ({
+  default: function AssistantUnavailable() {
+    return <section><Heading title="Assistant"/><p role="alert">Assistant could not load.</p>
+      <button type="button" onClick={() => location.reload()}>Reload SHAMROCK</button></section>;
+  },
+})));
+
 const profileFor = page => page === "Cadets" ? cadetBrowseProfile() : ({
   Leadership:"leadership", Attendance:"attendance", Excusals:"excusals",
   "Semester planning":"semester", Overview:"overview", Events:"events",
@@ -536,7 +544,7 @@ function App() {
                   <System {...common} retry={apply} />
                 )}{" "}
                 {!preview && !scoped && data?.meta.assistantAvailable && page === "Assistant" && (
-                  <Assistant meta={data.meta} />
+                  <Suspense fallback={<PageSkeleton page="Assistant"/>}><Assistant meta={data.meta} /></Suspense>
                 )}
                 {preview && ["Semester planning", "System", "Assistant", "Mail", "Signature Block"].includes(page) && <p>Exit View as to use this page.</p>}
               </React.Fragment>

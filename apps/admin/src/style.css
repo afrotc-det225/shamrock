@@ -1541,9 +1541,8 @@ h1.page-title {position:absolute;width:1px;height:1px;margin:0;padding:0;overflo
 
 .event-schedule {width:100%;container-type:inline-size}
 .event-schedule table {table-layout:fixed}
-.event-schedule th:first-child {width:min(42%,22rem)}
-.event-schedule th:nth-child(2) {width:min(35%,15rem)}
-.event-schedule th:nth-child(3) {width:auto}
+.event-schedule th:nth-child(2) {width:min(35cqi,15rem)}
+.event-schedule th:nth-child(3) {width:min(22cqi,12rem)}
 .event-schedule :is(th,td):nth-child(3) {padding-inline:.65rem}
 .event-schedule th.action-column {width:3.25rem}
 .event-schedule :is(th,td):last-child {padding-inline:.25rem;text-align:right}
