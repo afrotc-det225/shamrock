@@ -68,7 +68,7 @@ export default function Mail({visible = true}) {
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
   const { query, pages } = active;
-  const compact = useMediaQuery("(max-width: 1100px)");
+  const compact = useMediaQuery("(max-width: 1199px)");
 
   useEffect(() => {
     if (!visible) return;
@@ -137,10 +137,10 @@ export default function Mail({visible = true}) {
             <Select label="Sort by" options={sortOptions} value={draft.sort} onChange={value => update("sort", value, true)} />
             {compact && <>{dates}{reset}</>}
           </ToolbarFilters>
-          {!compact && <ToolbarPopover label="Dates" icon={CalendarDays} active={Boolean(draft.from || draft.through)}>
-            <div className="filter-fields">{dates}</div>
-          </ToolbarPopover>}
           <div className="toolbar-actions">
+            {!compact && <ToolbarPopover label="Dates" icon={CalendarDays} active={Boolean(draft.from || draft.through)}>
+              <div className="filter-fields">{dates}</div>
+            </ToolbarPopover>}
             <button type="button" aria-label="Refresh" title="Refresh" disabled={loading} onClick={reload}>
               <RefreshCw size={16} aria-hidden="true" />
               <span>Refresh</span>

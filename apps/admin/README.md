@@ -348,7 +348,9 @@ are unchanged. The third-hour attendance policy is unchanged until a versioned
 configuration workflow and its parity tests are implemented.
 
 The page heading supplies context without a duplicate breadcrumb bar. Desktop
-list controls stay at the top when scrolling. The document owns vertical scrolling, avoiding nested scroll regions on trackpads.
+list controls stay at the top when scrolling. On narrower laptops and tablets,
+**Filters** groups the list options so search and page actions fit on one row.
+The document owns vertical scrolling, avoiding nested scroll regions on trackpads.
 Tables scroll horizontally only when needed, retaining the first identifying
 column. Column headings stick on tables that fit horizontally. On small screens,
 filters scroll normally so they do not consume most of the viewport.
