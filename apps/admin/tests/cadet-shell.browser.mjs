@@ -146,6 +146,7 @@ try {
         await phone.fill("12025550100");
         assert.equal(await page.getByLabel("Office symbol",{exact:true}).inputValue(),"225 CW/XX");
         const cards=page.locator(".signature-outputs");
+        assert.equal(await cards.getByText(/Leave four lines|^Identification line$/).count(),0);
         const cardPosition=()=>cards.evaluate(el=>el.getBoundingClientRect().top-el.closest(".signature-workspace").getBoundingClientRect().top);
         const beforeCopy=await cardPosition();
         await page.getByRole("button",{name:"Copy Email",exact:true}).click();
