@@ -15,7 +15,7 @@ const revisionSql=`SELECT (SELECT COALESCE(MAX(audit_id),0) FROM audit_events) A
 const contactsFrom=`FROM leadership_contacts c WHERE NOT EXISTS(SELECT 1 FROM legacy_operational_adoption_rows r JOIN legacy_operational_adoptions a ON a.adoption_id=r.adoption_id WHERE r.kind='leadership' AND r.target_id=c.contact_id AND a.state<>'complete')`;
 const requestsFrom=`FROM excusal_records r ${excusalScopeJoin} LEFT JOIN audit_events a ON a.command_id=r.last_command_id WHERE r.origin='native' OR EXISTS(SELECT 1 FROM legacy_operational_adoptions l WHERE l.adoption_id=r.legacy_adoption_id AND l.state='complete')`;
 const baselineFrom=`FROM legacy_attendance_baselines b JOIN legacy_import_runs i ON i.import_run_id=b.import_run_id AND i.state='complete'`;
-const eventRosterFrom=`FROM event_roster_members m JOIN event_details d ON d.event_id=m.event_id AND d.version=m.version JOIN event_roster_versions v ON v.event_id=m.event_id AND v.version=m.version`;
+const eventRosterFrom=`FROM event_details d CROSS JOIN event_roster_members m ON m.event_id=d.event_id AND m.version=d.version`;
 const profileColumns=['last_name','first_name','as_year','rank','role','university','email','phone','dorm','cip_broad_area','cip_code','afsc','home_town','home_state','class_year','date_of_birth','flight_path_status','photo_link'];
 const queries:Record<FrontendSection,{select:string;from:string;order:string;limit:number}>={
   people:{select:`d.person_id AS personId,d.version,d.flight_id AS flightId,${profileColumns.map((c,i)=>`d.${c} AS ${DIRECTORY_FIELDS[i]}`).join(',')}`,from:'FROM directory_profiles d',order:'d.person_id',limit:32},
@@ -24,8 +24,8 @@ const queries:Record<FrontendSection,{select:string;from:string;order:string;lim
   squadrons:{select:'squadron_id AS squadronId,label',from:'FROM squadrons',order:'squadron_id',limit:20},
   terms:{select:'term_id AS termId,label,sort_order AS sortOrder,is_current AS isCurrent',from:'FROM terms',order:'sort_order,term_id',limit:20},
   events:{select:`e.event_id AS eventId,d.version,d.term_id AS termId,d.event_type AS eventType,d.training_week AS trainingWeek,d.display_order AS displayOrder,e.label,d.column_label AS columnLabel,d.expected_group AS expectedGroup,d.status,d.start_at AS startAt,d.end_at AS endAt,d.location,d.notes,EXISTS(SELECT 1 FROM event_roster_versions v WHERE v.event_id=e.event_id AND v.version=d.version) AS hasRoster`,from:'FROM events e JOIN event_details d ON d.event_id=e.event_id',order:'d.display_order,e.event_id',limit:32},
-  // Order by the current-event join key so SQLite can stream the roster index;
-  // ordering by its equal member alias makes every page sort the entire roster.
+  // Drive the composite roster index from current event details. The member's
+  // foreign key already requires the corresponding version row.
   eventRosters:{select:'m.event_id AS eventId,m.person_id AS personId',from:eventRosterFrom,order:'d.event_id,m.person_id',limit:512},
   eventFlights:{select:'event_id AS eventId,unit_id AS flightId',from:'FROM event_units',order:'event_id,unit_id',limit:512},
   observations:{select:`'observation:'||o.observation_id AS factId,o.person_id AS personId,o.event_id AS eventId,a.audit_id AS 'order',o.code`,from:'FROM attendance_observations o JOIN attendance_reports r ON r.report_id=o.report_id JOIN audit_events a ON a.command_id=r.command_id',order:'o.observation_id',limit:256},
@@ -53,7 +53,7 @@ function scopedQueries():typeof queries {
   result.terms.from+=' WHERE is_current=1 OR term_id IN(SELECT term_id FROM selected_term)';
   result.events.from+=' WHERE d.term_id=(SELECT term_id FROM selected_term)';
   result.events.order='d.display_order,d.event_id';
-  result.eventRosters.from+=' WHERE m.event_id IN(SELECT event_id FROM scoped_events)';
+  result.eventRosters.from+=' WHERE d.event_id IN(SELECT event_id FROM scoped_events)';
   result.eventFlights.from+=' WHERE event_id IN(SELECT event_id FROM scoped_events)';
   result.observations.from+=' WHERE o.event_id IN(SELECT event_id FROM scoped_events)';
   result.requests.from=`FROM excusal_records r ${excusalScopeJoin} LEFT JOIN audit_events a ON a.command_id=r.last_command_id WHERE (r.origin='native' OR EXISTS(SELECT 1 FROM legacy_operational_adoptions l WHERE l.adoption_id=r.legacy_adoption_id AND l.state='complete')) AND r.event_id IN(SELECT event_id FROM scoped_events)`;
