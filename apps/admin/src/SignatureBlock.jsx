@@ -2,7 +2,8 @@ import React,{useEffect,useId,useState} from "react";
 import {api} from "./api";
 import {Field,Select} from "./components";
 import {ProfileField} from "./ProfileField";
-import {signatureBlocks,signatureDetails} from "./signature-blocks.mjs";
+import SignaturePhoneField from "./SignaturePhoneField";
+import {inferredTypistInitials,signatureBlocks,signatureDetails,signaturePhoneDigits} from "./signature-blocks.mjs";
 import "./signature-block.css";
 
 export function WingSignatureBlock({canPrefill,notify}) {
@@ -50,8 +51,16 @@ export default function SignatureBlock({workspace,notify}) {
     <section className="form-section signature-details" aria-label="Signature details">
       <h2>Signature details</h2>
       <div className="form-grid">
-        <Field label="Full name, including middle initial" value={fields.fullName} maxLength={160}
-          onChange={e=>set("fullName",e.target.value)} autoComplete="name"/>
+        <Field label="First name" value={fields.firstName} maxLength={80}
+          onChange={e=>set("firstName",e.target.value)} autoComplete="given-name"/>
+        <div>
+          <Field label="Middle name or initial" value={fields.middleName} maxLength={80} disabled={fields.noMiddleName}
+            onChange={e=>set("middleName",e.target.value)} autoComplete="additional-name"/>
+          <label className="signature-no-middle"><input type="checkbox" checked={fields.noMiddleName}
+            onChange={e=>set("noMiddleName",e.target.checked)}/> I don’t have a middle name</label>
+        </div>
+        <Field label="Last name" value={fields.lastName} maxLength={80}
+          onChange={e=>set("lastName",e.target.value)} autoComplete="family-name"/>
         <ProfileField field="rank" label="Cadet rank" value={fields.rank} onChange={value=>set("rank",value)}/>
         <Field label="Duty title">
           <input value={fields.dutyTitle} maxLength={160} list={dutyChoices} onChange={e=>setDuty(e.target.value)}
@@ -60,9 +69,13 @@ export default function SignatureBlock({workspace,notify}) {
         </Field>
         <Field label="Office symbol" value={fields.officeSymbol} maxLength={64}
           onChange={e=>set("officeSymbol",e.target.value)} placeholder="Use your Flight’s symbol if your position has none"/>
-        <Select label="Phone type" value={fields.phoneType} onChange={value=>set("phoneType",value)}
+        <Select label="Phone type" value={fields.phoneType} onChange={value=>setFields(previous=>{
+          const digits=signaturePhoneDigits(previous.phone,previous.phoneType);
+          const phone=value==="dsn" && digits.length===11 ? digits.slice(1) : digits;
+          return {...previous,phoneType:value,phone};
+        })}
           options={[{value:"commercial",label:"Commercial"},{value:"dsn",label:"DSN"}]}/>
-        <Field label="Phone number" type="tel" value={fields.phone} onChange={e=>set("phone",e.target.value)} autoComplete="tel"/>
+        <SignaturePhoneField value={fields.phone} type={fields.phoneType} onChange={value=>set("phone",value)}/>
         <Field label="Email address" type="email" value={fields.email} onChange={e=>set("email",e.target.value)} autoComplete="email"/>
       </div>
     </section>
@@ -73,6 +86,12 @@ export default function SignatureBlock({workspace,notify}) {
           <button type="button" disabled={block.missing.length>0} onClick={event=>copy(block,event)}
             aria-label={"Copy "+block.label}>Copy</button>
         </div>
+        {block.id==="paper" && <div className="signature-paper-fields">
+          <Field label="Typist’s initials" value={fields.typistInitials} maxLength={16}
+            placeholder={inferredTypistInitials(fields) || "Enter initials"}
+            onChange={e=>set("typistInitials",e.target.value)}/>
+          <Field label="Paper date" type="date" value={fields.paperDate} onChange={e=>set("paperDate",e.target.value)}/>
+        </div>}
         {block.missing.length>0 ? <p>Enter {block.missing.join(", ")} to copy this block.</p>
           : <pre tabIndex={-1}>{block.text}</pre>}
         {block.help && <small>{block.help}</small>}
