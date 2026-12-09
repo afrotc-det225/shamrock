@@ -13,6 +13,7 @@ import {
   SearchBox,
 } from "./components";
 import { cellStyle, flightColors } from "./roster-colors";
+import { compareFlightLabels } from "./RosterViews";
 import { eventZone } from "./time";
 import { name } from "./api";
 import { currentExcusalRequests } from "./attendance-events.mjs";
@@ -142,7 +143,7 @@ export default function Excusals({
               onChange={setFlight}
               options={[
                 { value: "", label: "All Flights" },
-                ...Array.from(new Map(bySquadron.map(r => [r.flightId, flightName(r)])), ([value,label]) => ({value,label})).sort((a,b)=>a.label.localeCompare(b.label)),
+                ...Array.from(new Map(bySquadron.map(r => [r.flightId, flightName(r)])), ([value,label]) => ({value,label})).sort((a,b)=>compareFlightLabels(a.label,b.label)),
               ]}
             />
             <Select label="Sort by" value={sort} onChange={setSort} options={[

@@ -1,6 +1,6 @@
 import React from "react";
 import { compareAsYearsForDisplay } from "../../../packages/domain/src/cadet-display-order";
-import { alphabetic, textOrder } from "./RosterViews";
+import { alphabetic, compareFlightLabels, textOrder } from "./RosterViews";
 import { Select } from "./components";
 
 export const defaultRosterFilters = { flight: "", year: "", sort: "seniority" };
@@ -32,7 +32,7 @@ export function MatrixRosterFilters({ rows, value, onChange }) {
   const change = key => selected => onChange(previous => ({ ...previous, [key]: selected }));
   return <>
     <Select label="Flight" value={value.flight} onChange={change("flight")}
-      options={[{value:"", label:"All Flights"}, ...options("flight", textOrder)]} />
+      options={[{value:"", label:"All Flights"}, ...options("flight", compareFlightLabels)]} />
     <Select label="AS year" value={value.year} onChange={change("year")}
       options={[{value:"", label:"All AS years"}, ...options("asYear", compareAsYearsForDisplay)]} />
     <Select label="Sort by" value={value.sort} onChange={change("sort")} options={[

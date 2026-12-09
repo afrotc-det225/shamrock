@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { flightColors } from "./roster-colors";
+import { compareFlightLabels } from "./RosterViews";
 import { toEastern } from "./time";
 import { birthdayAgenda, birthdayGroups, calendarWeeks } from "./birthday-agenda.mjs";
 
@@ -40,7 +41,7 @@ export default function BirthdayAgenda({calendar, flights, squadrons, now}) {
     <header><h3 id="wing-birthdays">Wing birthdays</h3>
       <select aria-label="Birthday flight" value={flight} onChange={e => setFlight(e.target.value)}>
         <option value="">All flights</option>
-        {flights.map(f => <option key={f.flightId} value={f.flightId}>{f.label}</option>)}
+        {[...flights].sort((a,b) => compareFlightLabels(a.label, b.label)).map(f => <option key={f.flightId} value={f.flightId}>{f.label}</option>)}
       </select>
     </header>
     <div className="birthday-body">

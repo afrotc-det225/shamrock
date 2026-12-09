@@ -418,6 +418,8 @@ On Attendance records, hover or focus a mark to highlight the cadet and event. C
 
 When you revisit a website tab in the same session, SHAMROCK can show its recent records immediately while checking for updates. Tabs without a recent copy show layout placeholders while their records load. Mail also keeps its current search and results as you switch tabs.
 
+The web app’s Flight filters list Alpha, Bravo, Charlie, Delta, Echo, Foxtrot, and Abroad in that order when available. Any other Flight labels follow in alphabetical order.
+
 On phones, search, filters, and page actions share one row. On **Events**, the sliders open the semester, type, and sort controls, the calendar opens **Change schedule**, and the plus adds an event. On **Cadet directory**, the columns icon opens the column picker and the plus adds a cadet.
 
 In the leadership workspace, **Attendance records → Semester** shows the current matrix and the archived semesters available to your account. Past semesters open as read-only reports. Existing History bookmarks open this same workspace. On phones, **Filters** opens the flight, AS year, and sort controls. The list icon beside the Cadet heading opens the attendance code key in both current and archived matrices.

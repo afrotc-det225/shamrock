@@ -55,6 +55,15 @@ try {
     if (testOverview && ["overview", "attendance"].includes(profile)) {
       overviewRequests.push(profile);
       data.browse = await host.post("/v1/admin/panel/browse", {...host.identity(), profile});
+      if (profile === "overview") {
+        const flights = JSON.parse(data.browse.tables.flights);
+        data.browse.tables.flights = JSON.stringify([
+          ["echo", "Echo", "gold"], ["abroad", "Abroad", "abroad"],
+          ...flights.reverse(),
+          ["delta", "Delta", "gold"], ["foxtrot", "Foxtrot", "gold"],
+          ["charlie", "Charlie", "blue"],
+        ]);
+      }
       data.captureKey = "fictional-overview";
       delete data.captureUnchanged;
     }
@@ -453,6 +462,12 @@ try {
   assert.equal(await attendanceSummary.getByRole("link",{name:/pending excusal/}).count(),0);
   assert.equal(await attendanceSummary.getByText(/below 80% overall/).count(),0);
   const birthdays = page.getByRole("region",{name:"Wing birthdays"});
+  const birthdayFlight = birthdays.getByRole("combobox", {name:"Birthday flight"});
+  assert.deepEqual(await birthdayFlight.locator("option").allTextContents(),
+    ["All flights", "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Abroad"]);
+  await birthdayFlight.selectOption({label:"Bravo"});
+  assert.equal(await birthdayFlight.inputValue(), "bravo");
+  await birthdayFlight.selectOption("");
   assert.equal(await birthdays.locator(".calendar-week button, .birthday-dots").count(),0);
   const month = birthdays.locator(".calendar-month strong");
   const originalMonth = await month.innerText();
