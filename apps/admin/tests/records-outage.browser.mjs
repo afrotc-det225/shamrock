@@ -66,7 +66,7 @@ try {
   }
   unavailable = false;
   await nextRetry(300000, 6);
-  await page.getByRole('button', { name: 'Add event', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Wing overview', exact: true }).waitFor();
   assert.equal(sessions, 1, 'recovery does not reauthenticate');
   await focusBurst();
   await page.waitForTimeout(30);

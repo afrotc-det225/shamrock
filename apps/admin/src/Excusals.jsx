@@ -1,3 +1,4 @@
+import {pageLabel} from "./site-navigation";
 import { ToolbarFilters } from "./ToolbarFilters";
 import React, { useContext, useState } from "react";
 import {
@@ -106,9 +107,10 @@ export default function Excusals({
   return (
     <>
       <section className="page-controls">
-        <Heading title="Excusals" />
+        <Heading title={pageLabel("Excusals")} />
         <div className="toolbar">
           <SearchBox
+            guideTarget="excusal-search"
             placeholder="Find cadet or event"
             value={query}
             onChange={setQuery}

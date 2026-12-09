@@ -2,7 +2,8 @@ import {WingSignatureBlock} from "./SignatureBlock";
 import {downloadJson} from "./download-json";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import {leadershipPages} from "./site-navigation";
+import {leadershipPages, pageLabel} from "./site-navigation";
+import {administratorTours} from "./onboarding";
 import { api, startSession, label, logout } from "./api";
 import { Drawer, EditorError, EditorSuspended, Heading } from "./components";
 import Events from "./Events";
@@ -31,7 +32,7 @@ const profileFor = page => page === "Cadets" ? cadetBrowseProfile() : ({
   History:"access", Assistant:"access", System:"access", "Signature Block":"access",
 }[page] || "full");
 function App() {
-  const [page, setPage] = useState(() => pageFromUrl("leadership") || "Events"),
+  const [page, setPage] = useState(() => pageFromUrl("leadership") || "Overview"),
     [archiveVersion, setArchiveVersion] = useState(() => new URL(location.href).searchParams.get("semester") || "latest"),
     [data, setData] = useState(null),
     [error, setError] = useState(""),
@@ -317,7 +318,7 @@ function App() {
         return;
       }
       if (sessionInfo && !preview && sessionInfo.schoolLogin) return;
-      navigate(pageFromUrl("leadership") || "Events", true);
+      navigate(pageFromUrl("leadership") || "Overview", true);
     };
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
@@ -353,6 +354,8 @@ function App() {
   const browseReady = page === "Cadets" ? ["cadets","cadet-details"].includes(data?.browse?.profile) : data?.browse?.profile === profileFor(page);
   const visiblePages = blockedPreview || (sessionInfo?.hosted && !access) ? [] : leadershipPages(!scoped, preview, data?.meta.assistantAvailable);
   const navigationPage = destination?.page ?? page;
+  const guideAccount = !preview && access?.capabilities.fullSnapshot && access.capabilities.canViewAs && sessionInfo?.guideAccount;
+  const guides = guideAccount ? {account:"administrator."+guideAccount, tours:administratorTours} : null;
   const common = { ...data, propose, busy, readOnly: !!preview && !data?.meta.delegatedEdits, notify: setNotice, refresh: reload, run };
   useEffect(() => {
     if (!signIn) return;
@@ -419,7 +422,7 @@ function App() {
     <div hidden={!!outageScreen} inert={outageScreen ? true : undefined}>
     <EditorSuspended.Provider value={!!outageScreen}>
     <EditorError.Provider value={error}>
-      <WorkspaceShell fullWing={access?.capabilities.fullSnapshot} session={sessionInfo} preview={preview} tabTitle={outageScreen ? "Records unavailable" : navigationPage === "History" ? "Attendance history" : navigationPage} pages={visiblePages} page={navigationPage === "History" ? "Attendance" : navigationPage} navigate={navigate} account={<>
+      <WorkspaceShell fullWing={access?.capabilities.fullSnapshot} session={sessionInfo} preview={preview} guides={guides} tabTitle={outageScreen ? "Records unavailable" : navigationPage === "History" ? "Attendance history" : pageLabel(navigationPage)} pages={visiblePages} page={navigationPage === "History" ? "Attendance" : navigationPage} navigate={navigate} account={<>
       {preview && <ViewAsAccount busy={busy} onExit={() => viewAs(null)} />}
             {!preview && !scoped && data?.meta.viewAsEnabled &&
               <ViewAsSelector people={data.snapshot?.people ?? (["cadets","leadership","cadet-details","semester"].includes(data.browse?.profile) ? data.list.people : null)} onSelect={viewAs} busy={busy} />}
@@ -493,7 +496,7 @@ function App() {
               </div>
             )}
             <WorkspaceNotice notice={notice} onClear={setNotice}/>
-            {destination && data && <span role="status" className="page-transfer">Opening {destination.page}…</span>}
+            {destination && data && <span role="status" className="page-transfer">Opening {pageLabel(destination.page)}…</span>}
             <div inert={destination && data ? true : undefined} aria-busy={!!destination}>
             {blockedPreview ? <div><p>{viewAsStatus[preview.status] || "This account cannot be previewed."}</p>
               {preview.status === "starting" && <button disabled={busy} onClick={()=>viewAs({personId:preview.personId})}>Retry view</button>}</div> : !data || (!data.snapshot && !browseReady && !["History", "Assistant", "System", "Signature Block"].includes(page) && !(page === "Events" && data.eventsList)) ? (

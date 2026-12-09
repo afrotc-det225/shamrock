@@ -124,7 +124,7 @@ export default function Events({ snapshot, eventsList, propose, busy, refresh, r
               options={[{value:"default", label:"Default"}, {value:"type", label:"Type"}]} />
           </ToolbarFilters>
           <div className="toolbar-actions">
-            <button aria-label="Change schedule" title="Change schedule" disabled={readOnly || !term || busy} onClick={() => withEditor(() => setBulk(true))}>
+            <button data-guide-target="change-schedule" aria-label="Change schedule" title="Change schedule" disabled={readOnly || !term || busy} onClick={() => withEditor(() => setBulk(true))}>
               <CalendarClock className="phone-action-icon" size={18} aria-hidden="true" />
               <span>Change schedule</span>
             </button>

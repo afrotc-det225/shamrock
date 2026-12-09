@@ -32,12 +32,13 @@ export function Select({ label, value, onChange, options, ...rest }) {
     </Field>
   );
 }
-export function SearchBox({ value, onChange, placeholder, resultCount }) {
+export function SearchBox({ value, onChange, placeholder, resultCount, guideTarget }) {
   return (
     <label className="search">
       <Search size={17} />
       <input
         aria-label={placeholder}
+        data-guide-target={guideTarget}
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}

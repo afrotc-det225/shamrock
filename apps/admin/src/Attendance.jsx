@@ -1,3 +1,4 @@
+import {pageLabel} from "./site-navigation";
 import {useTableZoom} from "./TableZoom";
 import { ToolbarFilters } from "./ToolbarFilters";
 import React, { useState } from "react";
@@ -86,7 +87,7 @@ export default function Attendance({
   return (
     <>
       <section className="page-controls">
-        <Heading title="Attendance" />
+        <Heading title={pageLabel("Attendance")} />
         <div className="toolbar attendance-toolbar">
           {semesterPicker}
           <SearchBox
