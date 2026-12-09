@@ -99,7 +99,7 @@ try {
   await desktop.getByText("No recent outgoing notices.").waitFor();
 
   const wingTabs = ["Wing overview","Events","Attendance records","Excusal queue","Cadet directory","Leadership",
-    "Assistant","Semester planning","Signature Block","Mail","System tools"];
+    "Assistant","Semester planning","Mail","System tools"];
   for (const width of [1440,390]) {
     await desktop.setViewportSize({width,height:850});
     await desktop.locator(".mobile-bar").waitFor({state:width === 390 ? "visible" : "hidden"});
@@ -136,7 +136,7 @@ try {
   await tab(phone,"Signature Block");
   await phone.locator(".page-skeleton[data-layout=form] .skeleton-fields").waitFor();
   signature.resolve();
-  await phone.getByLabel("Full name, including middle initial").waitFor();
+  await phone.getByLabel("First name",{exact:true}).waitFor();
   assert.equal(await phone.locator(".page-skeleton, .page-transfer, vite-error-overlay").count(), 0);
   const memberTabs = ["My excusals","My attendance","My profile","Submit attendance",
     "Excusal queue","Wing overview","Cadet directory","Leadership","Signature Block"];
