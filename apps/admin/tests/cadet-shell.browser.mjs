@@ -75,7 +75,7 @@ try {
             {personId:"senior",rank:"C/Capt",firstName:"Senior",lastName:"Sample",asYear:"AS400",flight:"Delta",squadron:"Gold",afsc:"17S",flightPathStatus:"Ready 4/4"}],attendance:section==="attendance"?[{eventId:"llab",label:"TW-1 LLAB",eventType:"llab",version:1,baseVersion:0,code:"A"},{eventId:"lab2",label:"TW-2 LLAB",eventType:"llab",version:2,baseVersion:0,code:"A"}]:[],
           linked: true, writable: true, readOnly:false, registration: role === "Registration",
           profile: role === "Registration" ? null : {personId:"one", email:role==="Cadet"?"cadet@example.invalid":"cadet@"+"nd.edu", firstName:"Sample", lastName:"Cadet", flightId:"alpha",afsc:"13N – Nuclear and Missile Operations ".repeat(6).trim(),photoLink:"https://drive.google.com/file/d/fictional-photo/view"},
-          flights: [{ flightId:"alpha", label:"Alpha" }], events: [], actions: role==="Flight" && !section ? [
+          flights: [{ flightId:"alpha", label:"Alpha" },...(section==="report-all:lab16" ? [{flightId:"bravo",label:"Bravo"}] : [])], events: [], actions: role==="Flight" && !section ? [
             {actionId:"flag-example",kind:"flag",personId:"member",person:"Test Cadet",flightId:"alpha",event:"Fictional event",detail:"Check attendance"},
             {actionId:"cell-example",kind:"flag",personId:"member",person:"Test Cadet",flightId:"alpha",event:"Fixture roll call",detail:"I attended roll call",change:{code:"P",squadronId:"blue"}},
           ] : [], queue: (squadron || role==="Flight") ? [{requestId:"example",version:3,personId:"cadet",eventId:"llab",event:"TW-2 LLAB",eventStartAt:"2026-10-14T14:00:00Z",
@@ -346,10 +346,10 @@ try {
         assert.equal(await page.getByLabel("Entire Flight accounted for").count(),0);
         await page.getByRole("button",{name:"Show all cadets"}).click();
         await page.getByRole("heading",{name:"All active cadets"}).waitFor();
-        assert(await page.getByRole("checkbox",{name:/Outside, Cadet.*Not on the event roster/}).isDisabled());
-        await page.getByRole("checkbox",{name:/Cross-Flight, Cadet/}).check();
+        assert(await page.getByRole("checkbox",{name:"Outside, Cadet Bravo",exact:true}).isDisabled());
+        await page.getByRole("checkbox",{name:"Cross-Flight, Cadet Bravo",exact:true}).check();
         await page.getByRole("button",{name:"Show default roster"}).click();
-        await page.getByText("Clear selections outside the default roster before switching back.").waitFor();
+        await page.getByText("Clear the extra selections before switching back.").waitFor();
         assert.equal(await page.locator(".report-checklist input:checked").count(),4);
         await page.getByRole("button",{name:"Save for later"}).click();
         await page.getByRole("button",{name:"Saved",exact:true}).waitFor();

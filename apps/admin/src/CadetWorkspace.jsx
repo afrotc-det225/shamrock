@@ -388,7 +388,7 @@ function FlightReport({ state, save, disabled, previewId }) {
   const flight=flightLabels.get(state.profile.flightId);
   function toggleRoster(){
     if(showAll && present.some(id=>eligible.get(id)?.automatic===0)){
-      setDraftNotice("Clear selections outside the default roster before switching back.");
+      setDraftNotice("Clear the extra selections before switching back.");
       return;
     }
     setDraftNotice("");setDetails(null);setError("");setShowAll(value=>!value);
@@ -441,10 +441,8 @@ function FlightReport({ state, save, disabled, previewId }) {
           const checked=e.currentTarget.checked;
           setPresent(ids=>checked ? [...new Set([...ids,r.personId])] : ids.filter(id=>id!==r.personId));
         }}/>
-        <span>{r.lastName}, {r.firstName}{showAll && <small className="report-cadet-scope">
-          {[flightLabels.get(r.flightId),!eligible.has(r.personId) ? "Not on the event roster" :
-            eligible.get(r.personId).automatic===0 ? "Outside the default roster" : null].filter(Boolean).join(" · ")}
-        </small>}</span></label>)}</fieldset>)}
+        <span>{r.lastName}, {r.firstName}{showAll && flightLabels.has(r.flightId) &&
+          <small className="report-cadet-scope">{flightLabels.get(r.flightId)}</small>}</span></label>)}</fieldset>)}
     </> : <Empty>No eligible cadets for this event.</Empty>)}
     {event && <div className="cadet-inline-actions">
       <button className="primary" disabled={disabled || !details || !present.length}>Submit attendance</button>
