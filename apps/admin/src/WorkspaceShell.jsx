@@ -80,8 +80,8 @@ export default function WorkspaceShell({ workspace="leadership", pages, page, fu
   const other = key && navigation?.key === key ? navigation.value : null;
   const showWingSwitch = workspace === "cadet" && (other ? other.leadership?.full : !preview && session?.schoolWingAccess);
   const personal = workspace === "cadet" ? pages : fullWing !== false ? [] : other?.personal?.registration
-    ? [["My profile",UserRound]] : personalPages(other?.personal);
-  const leadership = workspace === "leadership" ? pages : other?.leadership && !showWingSwitch ? leadershipPages(false,preview).filter(([title])=>title!=="Signature Block") : [];
+    ? [["My profile",UserRound]] : personalPages(other?.personal).filter(([title])=>title!=="Signature Block");
+  const leadership = workspace === "leadership" ? pages : other?.leadership && !showWingSwitch ? leadershipPages(false,preview) : [];
   const openPage = (source,title) => {
     writePageUrl(source,title);
     window.dispatchEvent(new PopStateEvent("popstate"));

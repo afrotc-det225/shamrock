@@ -552,19 +552,19 @@ try {
     });
     await page.goto(origin+"/me/requests");
     const nav=page.getByRole("navigation",{name:"Main navigation"});
-    const checkMenu=async()=>{
+    const checkMenu=async(cadetView)=>{
       await openNavigation(page);
       await nav.getByRole("link",{name:"My profile",exact:true}).waitFor();
       await nav.getByRole("link",{name:"Attendance records",exact:true}).waitFor();
-      assert.deepEqual(await nav.getByRole("link").allTextContents(),[...selfService,"My Flight","Excusal queue","Submit attendance","Attendance records",...wingResources]);
+      assert.deepEqual(await nav.getByRole("link").allTextContents(),[...selfService,"My Flight","Excusal queue","Submit attendance","Attendance records",...(cadetView ? wingResources : wingResources.filter(page => page !== "Signature Block"))]);
     };
     await page.getByRole("heading",{name:"My excusals",level:1,exact:true}).waitFor();
     await page.getByRole("button",{name:"Do this later",exact:true}).click();
-    await checkMenu();
+    await checkMenu(true);
     await nav.getByRole("link",{name:"Attendance records",exact:true}).click();
     await page.getByRole("heading",{name:"Attendance records",level:1}).waitFor();
     assert.equal(new URL(page.url()).pathname,"/attendance");
-    await checkMenu();
+    await checkMenu(false);
     await nav.getByRole("link",{name:"My excusals",exact:true}).click();
     await page.getByRole("heading",{name:"My excusals",level:1,exact:true}).waitFor();
     await page.goBack();
@@ -593,6 +593,7 @@ try {
     assert.equal(sessions,2,"switch keeps the same sign-in");
     assert.equal(await nav.getByRole("link",{name:"My Flight",exact:true}).count(),0);
     assert.equal(await nav.getByRole("link",{name:"My profile",exact:true}).count(),0);
+    assert.equal(await nav.getByRole("link",{name:"Signature Block",exact:true}).count(),0);
     await page.locator(".sidebar-bottom").getByRole("link",{name:"Exit view",exact:true}).click();
     await page.waitForURL("**/me/attendance");
     await openNavigation(page);
@@ -651,6 +652,11 @@ try {
     await page.getByRole("heading",{name:"Wing overview",level:1}).waitFor();
     assert.equal(exits,2,"a view that lost access returns to the administrator workspace");
     assert.equal(await page.getByText("Stale preview").count(),0);
+    await page.goto(origin+"/signature-block");
+    await page.waitForURL("**/overview");
+    await page.getByRole("heading",{name:"Wing overview",level:1}).waitFor();
+    await openNavigation(page);
+    assert.equal(await nav.getByRole("link",{name:"Signature Block",exact:true}).count(),0);
     assert.deepEqual(errors,[]);
     await page.close();
   }

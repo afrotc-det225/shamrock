@@ -1,22 +1,8 @@
-import React,{useEffect,useId,useState} from "react";
-import {api} from "./api";
+import React,{useId,useState} from "react";
 import {Field,Select} from "./components";
 import {ProfileField} from "./ProfileField";
 import {signatureBlocks,signatureDetails} from "./signature-blocks.mjs";
 import "./signature-block.css";
-
-export function WingSignatureBlock({canPrefill}) {
-  const [workspace,setWorkspace]=useState(null);
-  const [pending,setPending]=useState(canPrefill);
-  useEffect(()=>{
-    if(!canPrefill) return;
-    const controller=new AbortController();
-    api("/cadet?section=signature",undefined,{signal:controller.signal}).then(setWorkspace)
-      .catch(()=>{}).finally(()=>{if(!controller.signal.aborted) setPending(false);});
-    return ()=>controller.abort();
-  },[canPrefill]);
-  return pending ? <p role="status">Loading signature details…</p> : <SignatureBlock workspace={workspace}/>;
-}
 
 export default function SignatureBlock({workspace}) {
   const [defaults]=useState(()=>signatureDetails(workspace));

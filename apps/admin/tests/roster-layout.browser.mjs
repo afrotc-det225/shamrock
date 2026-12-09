@@ -453,12 +453,6 @@ try {
     }
     assert.equal(await page.locator("td.excusal-reason").innerText(),"Gold request");
   }
-  await page.goto(`http://127.0.0.1:${server.address().port}/signature-block`);
-  await page.getByRole("heading",{name:"Signature Block",level:1,exact:true}).waitFor();
-  await page.getByLabel("Full name, including middle initial").fill("Sample Q. Cadet");
-  await page.getByLabel("Cadet rank",{exact:true}).fill("C/Capt");
-  const letter=page.getByRole("region",{name:"Memorandum",exact:true});
-  await letter.getByText("SAMPLE Q. CADET, C/Capt, AFROTC",{exact:true}).waitFor();
   console.log("Desktop header positions, roster widths, mobile overflow, Leadership organization, semester planning and private-photo fallback passed.");
 } finally {
   await browser.close();

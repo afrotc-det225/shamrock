@@ -1,4 +1,3 @@
-import {WingSignatureBlock} from "./SignatureBlock";
 import {downloadJson} from "./download-json";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -31,7 +30,7 @@ import "./style.css";
 const profileFor = page => page === "Cadets" ? cadetBrowseProfile() : ({
   Leadership:"leadership", Attendance:"attendance", Excusals:"excusals",
   "Semester planning":"semester", Overview:"overview", Events:"events",
-  History:"access", Assistant:"access", System:"access", Mail:"access", "Signature Block":"access",
+  History:"access", Assistant:"access", System:"access", Mail:"access",
 }[page] || "full");
 function App() {
   const [page, setPage] = useState(() => pageFromUrl("leadership") || "Overview"),
@@ -141,8 +140,7 @@ function App() {
         (value.snapshot?.access || value.manifest?.access) &&
         !(value.snapshot?.access || value.manifest.access).capabilities.fullSnapshot
       ) {
-        const allowed = (nextPage || live.current.page)==="Signature Block" && !value.viewAs ? "Signature Block"
-          : profile === "excusals" ? "Excusals" : "Attendance";
+        const allowed = profile === "excusals" ? "Excusals" : "Attendance";
         setPage(allowed);
         writePageUrl("leadership", allowed, true);
       } else {
@@ -323,7 +321,7 @@ function App() {
     setNotice("");
     // Navigation can supersede the post-save refresh while the old snapshot is still visible.
     const needsRefresh = !data?.snapshot || pendingRead.current || pendingActions.current > 0;
-    if (needsRefresh && (!["History", "Assistant", "System", "Mail", "Signature Block"].includes(value) || !data)) {
+    if (needsRefresh && (!["History", "Assistant", "System", "Mail"].includes(value) || !data)) {
       const next = {page:value};
       setDestination(next);
       if (!data) setPage(value);
@@ -383,7 +381,7 @@ function App() {
     if (!person && result.viewAs) { location.replace("/overview"); return; }
     bootstrap.current = Promise.resolve({...sessionInfo, viewAs:result.viewAs});
     if(result.directoryWorkspace && result.viewAs?.status==="ready"){location.replace("/me");return;}
-    if(person && result.viewAs?.status==="ready" && ["Assistant","System","Semester planning","Mail","Signature Block"].includes(page)){
+    if(person && result.viewAs?.status==="ready" && ["Assistant","System","Semester planning","Mail"].includes(page)){
       location.assign("/attendance");return;
     }
     setPreview(result.viewAs);
@@ -534,7 +532,7 @@ function App() {
             <WorkspaceNotice notice={notice} onClear={setNotice}/>
             {destination && data && <span role="status" className="page-transfer">Opening {pageLabel(destination.page)}…</span>}
             <div inert={destination && data ? true : undefined} aria-busy={!!destination}>
-            {blockedPreview ? <section><Heading title="View as unavailable"/><p role="status">{viewAsStatus[preview.status] || "This account cannot be previewed."}</p></section> : !data || (!data.snapshot && !browseReady && !["History", "Assistant", "System", "Mail", "Signature Block"].includes(page) && !(page === "Events" && data.eventsList)) ? (
+            {blockedPreview ? <section><Heading title="View as unavailable"/><p role="status">{viewAsStatus[preview.status] || "This account cannot be previewed."}</p></section> : !data || (!data.snapshot && !browseReady && !["History", "Assistant", "System", "Mail"].includes(page) && !(page === "Events" && data.eventsList)) ? (
               <section className="loading-panel" aria-busy={!error}>
                 {error ? (
                   <button
@@ -573,7 +571,6 @@ function App() {
                 {!scoped && page === "Overview" && (
                   <Overview key={JSON.stringify([data.captureKey,data.viewAsRevision])} {...common} />
                 )}{" "}
-                {!preview && page === "Signature Block" && <><Heading title="Signature Block"/><WingSignatureBlock canPrefill={!!sessionInfo?.cadetWorkspace}/></>}
                 {page === "Mail" && !preview && (mailAvailable
                   ? <Mail />
                   : <><h1 className="page-title">Mail</h1><p>Mail is available to Wing administrators.</p></>)}
@@ -583,7 +580,7 @@ function App() {
                 {!preview && !scoped && data?.meta.assistantAvailable && page === "Assistant" && (
                   <Assistant meta={data.meta} />
                 )}
-                {preview && ["Semester planning", "System", "Assistant", "Mail", "Signature Block"].includes(page) && <p>Exit View as to use this page.</p>}
+                {preview && ["Semester planning", "System", "Assistant", "Mail"].includes(page) && <p>Exit View as to use this page.</p>}
               </React.Fragment>
             )}
             </div>

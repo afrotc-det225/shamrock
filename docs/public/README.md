@@ -371,7 +371,7 @@ When a feature changes, update only the sections that help an operator use, vali
 
 In **Events → Edit event → Attendance roster & schedule details**, Expected cadets lists the active Directory roster. Select a Flight, AS year, graduation class, GMC, or POC to add its members. Select a fully checked group again to remove its members. Individual checkboxes allow exceptions. Editing an event preserves previously recorded eligibility for cadets who have since left the roster.
 
-After profile registration, the personal workspace opens to **My attendance**. The first menu section, **My records**, keeps attendance, excusals, and profile together. **Attendance operations** contains Submit attendance and any authorized Flight or Squadron work. **Wing resources** leads to Wing overview, Cadet directory, Leadership, and Signature Block. An unbookmarked visit to the administrator workspace opens **Wing overview**. The SHAMROCK logo returns to the home page for the current workspace. Existing page bookmarks still open directly.
+After profile registration, the personal workspace opens to **My attendance**. The first menu section, **My records**, keeps attendance, excusals, and profile together. **Attendance operations** contains Submit attendance and any authorized Flight or Squadron work. **Wing resources** leads to Wing overview, Cadet directory, Leadership, and Signature Block. An unbookmarked visit to the administrator workspace opens **Wing overview**. The SHAMROCK logo returns to the home page for the current workspace. Old administrator Signature Block bookmarks open the administrator workspace home page.
 
 The welcome prompt offers **Start guide** and **Do this later**. To return, select **Getting started** in the account section at the bottom of the sidebar. On a phone, open **Menu** first. Each lesson floats beside the control it describes. When a lesson moves to a different page, follow the highlighted menu links. Open an editor as usual to practice. The guide returns when you close the editor. The lesson title and step count appear in the same row. Select **×** beside the count or press Escape to close the guide. Choose **Finish guide** to mark the guide complete. Users can complete their assigned guides at their own pace and replay them from the menu. The browser remembers progress for each account on that device. New cadets see the guides after they create a profile.
 
@@ -472,7 +472,7 @@ for the file columns and Google permission review.
 
 ### Signature Block
 
-Open **Signature Block** to copy a cadet email, staff summary sheet, memorandum,
+In the cadet workspace, open **Signature Block** to copy a cadet email, staff summary sheet, memorandum,
 or memorandum-for-record signature. The page also provides the memorandum FROM
 block. Review the suggested details from your cadet profile and enter your
 middle initial as needed. Edits on this page are temporary.
