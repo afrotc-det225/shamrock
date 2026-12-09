@@ -1,3 +1,4 @@
+import {mergeGuideProgress, unsavedGuideProgress} from "../guide-progress.mjs";
 import {SchoolAccounts} from "./accounts.mjs";
 import {storeEnvironment, validControlStoreBinding} from "./site.mjs";
 import {repositoryJob} from "./repository-jobs.mjs";
@@ -127,6 +128,17 @@ export class StagingPanelStore extends DurableObject {
   account(input) {
     this.schoolAccounts ??= new SchoolAccounts(this.ctx.storage,this.accountEnv.PASSWORD_PEPPER);
     return this.schoolAccounts.run(input);
+  }
+
+  guideProgress(account, changes) {
+    const key = "guide-progress:v1:" + account;
+    const storage = this.ctx.storage.kv;
+    const saved = storage.get(key) ?? {};
+    if (changes === null) return saved;
+    const progress = mergeGuideProgress(saved, changes);
+    if (Object.keys(unsavedGuideProgress(progress, saved)).length)
+      storage.put(key, progress);
+    return progress;
   }
 
   repositoryJob(input) { return repositoryJob(this.ctx.storage,input,Date.now()); }

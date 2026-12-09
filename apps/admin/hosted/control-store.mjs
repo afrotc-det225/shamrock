@@ -12,8 +12,8 @@ export function panelControlStore(env) {
   if (!validControlStoreBinding(env) || !env.AUTH_STORE?.getByName)
     throw new PanelError("AUTH_STORE_UNAVAILABLE", "Sign-in is temporarily unavailable. Please try again later.", 503);
   const stub = env.AUTH_STORE.getByName(controlStoreName(env.APP_ORIGIN, generation));
-  const call = async (method, value) => {
-    try { return await stub[method](value); }
+  const call = async (method, ...args) => {
+    try { return await stub[method](...args); }
     catch {
       // Provider or SQL details can contain private control-state context.
       throw new PanelError("AUTH_STORE_UNAVAILABLE", "Sign-in is temporarily unavailable. Please try again later.", 503);
@@ -32,6 +32,7 @@ export function panelControlStore(env) {
       if(!result.ok)throw new PanelError(result.code,result.message,result.status);
       return result.value;
     },
+    guideProgress: (account, changes = null) => call("guideProgress", account, changes),
     prepare: sql => statement(sql),
     batch: statements => call("execute", statements.map(({sql, values}) => ({sql, values}))),
     repositoryJob: input => call("repositoryJob",input),

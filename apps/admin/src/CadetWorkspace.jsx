@@ -768,9 +768,13 @@ export default function CadetWorkspace({ session, requireSignIn }) {
     access: { capabilities: { fullSnapshot: false } },
   };
   const tours = preview ? [] : cadetTours(state);
+  const guides = tours.length ? {
+    account:session.guideAccount, legacyAccount:"cadet." + state.profile.personId,
+    remoteProgress:session.guideProgress, tours,
+  } : null;
   return (
     <WorkspaceShell session={session} preview={session.viewAs} onExitView={exitView} exitingView={busy || exiting} onSignOut={!preview ? () => logout().catch(e => setError(e.message)) : undefined} workspace="cadet" pages={pages}
-      guides={tours.length ? {account:"cadet."+state.profile.personId, tours} : null} page={state?.registration ? "Create profile" : waiting ? tab || page : page} navigate={navigate} account={<>
+      guides={guides} page={state?.registration ? "Create profile" : waiting ? tab || page : page} navigate={navigate} account={<>
       {state && !state.writable && <small role="status" className="submission-status">Submissions are paused.</small>}
       <p>
         {name && <strong className="account-name">{name}</strong>}

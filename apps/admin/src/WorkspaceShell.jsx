@@ -38,6 +38,7 @@ export default function WorkspaceShell({ workspace="leadership", pages, page, fu
   }, [workspace,page]);
   const [open, setOpen] = useState(false);
   const [guideOpenFor, setGuideOpenFor] = useState(null);
+  const guideIdentity = guides?.account || guides?.legacyAccount;
   const guideTrigger = useRef(null);
   const mobileTrigger = useRef(null);
   const suspended = useContext(EditorSuspended);
@@ -125,7 +126,7 @@ export default function WorkspaceShell({ workspace="leadership", pages, page, fu
     </nav>
     <div className="sidebar-bottom">
       {guides && !suspended && <button className="workspace-page-link" ref={guideTrigger} data-guide-target="guides" type="button"
-        onClick={() => setGuideOpenFor(guides.account)}><BookOpen size={18} aria-hidden="true"/>Getting started</button>}
+        onClick={() => setGuideOpenFor(guideIdentity)}><BookOpen size={18} aria-hidden="true"/>Getting started</button>}
       {wingSwitch || personalSwitch}
       {preview && <button type="button" className="workspace-page-link" disabled={exitingView} onClick={onExitView}>
         <UserRound size={18} aria-hidden="true"/>Exit view
@@ -163,10 +164,10 @@ export default function WorkspaceShell({ workspace="leadership", pages, page, fu
       </> : <aside className="sidebar">{brand}{links}</aside>}
       <div className="workspace" ref={content}><main>{children}</main></div>
       {drawer}
-      {guides && !suspended && shell && <GettingStarted key={guides.account} {...guides} page={page}
+      {guides && !suspended && shell && <GettingStarted key={guideIdentity} {...guides} page={page}
         root={shell} menuHost={mobile && open ? menu.current : null} mobile={mobile}
-        open={guideOpenFor === guides.account}
-        onOpen={() => setGuideOpenFor(guides.account)}
+        open={guideOpenFor === guideIdentity}
+        onOpen={() => setGuideOpenFor(guideIdentity)}
         onClose={() => {
           menu.current?.close();
           setGuideOpenFor(null);

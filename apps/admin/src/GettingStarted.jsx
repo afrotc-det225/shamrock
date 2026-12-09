@@ -2,30 +2,26 @@ import React, {useEffect, useRef, useState} from "react";
 import {X} from "lucide-react";
 import CoachMark from "./CoachMark";
 import {pageLabel} from "./site-navigation";
+import {useGuideProgress} from "./useGuideProgress";
 import "./getting-started.css";
 
-function readProgress(key) {
-  try {
-    const value = JSON.parse(localStorage.getItem(key));
-    if (value && typeof value === "object") return value;
-  } catch {}
-  return {};
-}
-
-export default function GettingStarted({account, tours, open, onOpen, onClose, page, root, menuHost, mobile}) {
-  const key = "shamrock.onboarding.v1." + account;
-  const [progress, setProgress] = useState(() => readProgress(key));
+export default function GettingStarted({account, legacyAccount, remoteProgress, tours, open, onOpen, onClose, page, root, menuHost, mobile}) {
+  const [progress, update] = useGuideProgress(account, legacyAccount, remoteProgress);
+  const [offerWelcome] = useState(() => !!remoteProgress && !progress.offered);
   const [active, setActive] = useState(null);
+  const [index, setIndex] = useState(0);
   const heading = useRef(null);
   const next = tours.find(tour => !progress[tour.id]?.complete);
   const tour = tours.find(tour => tour.id === active);
-  const savedStep = progress[tour?.id]?.step;
-  const index = tour && Number.isInteger(savedStep) ? Math.max(0, Math.min(tour.steps.length - 1, savedStep)) : 0;
   const step = tour?.steps[index];
 
   const travel = step && page !== step.page;
   const openMenu = travel && mobile && !menuHost;
   const welcome = !open;
+  const showWelcome = offerWelcome && welcome && next && !progress.deferred && !menuHost;
+  useEffect(() => {
+    if (showWelcome && !progress.offered) update({offered:true});
+  }, [showWelcome, progress.offered, update]);
   const selector = travel
     ? openMenu ? '[data-guide-target="menu"]' : `[data-guide-page="${CSS.escape(step.page)}"]`
     : step ? `[data-guide-target="${step.target}"]`
@@ -52,21 +48,18 @@ export default function GettingStarted({account, tours, open, onOpen, onClose, p
     return () => window.removeEventListener("keydown", escape);
   });
 
-  function update(changes) {
-    const saved = {...progress, ...readProgress(key), ...changes};
-    setProgress(saved);
-    try { localStorage.setItem(key, JSON.stringify(saved)); } catch {}
-  }
-
   function start(item) {
     const saved = progress[item.id];
-    update({[item.id]: saved?.complete ? {step:0, complete:true} : saved ?? {step:0, complete:false}});
+    setIndex(saved?.complete ? 0 : Math.min(item.steps.length - 1, saved?.step ?? 0));
+    update({deferred:true, [item.id]: saved ?? {step:0, complete:false}});
     setActive(item.id);
     onOpen();
   }
 
   function goToStep(stepIndex) {
-    update({[tour.id]: {step:stepIndex, complete:progress[tour.id]?.complete === true}});
+    setIndex(stepIndex);
+    if (!progress[tour.id]?.complete)
+      update({[tour.id]: {step:stepIndex, complete:false}});
   }
 
   function close() {
@@ -75,7 +68,7 @@ export default function GettingStarted({account, tours, open, onOpen, onClose, p
     onClose();
   }
 
-  if (welcome && (!next || progress.deferred || menuHost)) return null;
+  if (welcome && !showWelcome) return null;
   // A user who opens the phone menu during a lesson can still use it normally.
   if (menuHost && !travel) return null;
 
@@ -90,7 +83,7 @@ export default function GettingStarted({account, tours, open, onOpen, onClose, p
     {welcome ? <>
       <p id="getting-started-instruction">Learn where to find the controls you’ll use most.</p>
       <div className="guide-actions">
-        <button onClick={close}><span>Do this later</span></button>
+        <button onClick={close}><span>Dismiss</span></button>
         <button className="primary" onClick={() => start(next)}><span>{progress[next.id] ? "Resume guide" : "Start guide"}</span></button>
       </div>
     </> : step ? <>
@@ -113,7 +106,7 @@ export default function GettingStarted({account, tours, open, onOpen, onClose, p
           const status = progress[item.id];
           const action = status?.complete ? "Replay" : status ? "Resume" : "Start";
           return <li key={item.id}>
-            <span>{item.title}<small>{status?.complete ? "Complete" : "Required"}</small></span>
+            <span>{item.title}<small>{status?.complete ? "Complete" : status ? "In progress" : "Available"}</small></span>
             <button aria-label={`${action} ${item.title}`} onClick={() => start(item)}>{action}</button>
           </li>;
         })}
