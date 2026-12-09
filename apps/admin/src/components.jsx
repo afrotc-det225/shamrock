@@ -179,6 +179,7 @@ export function Editor({
 }
 export function Table({ zoom, headers, children, className = "" }) {
   const ref = useRef();
+  const customZoom = zoom && zoom !== 1 ? zoom : undefined;
   useEffect(() => {
     const container = ref.current,
       table = container.querySelector("table");
@@ -200,8 +201,8 @@ export function Table({ zoom, headers, children, className = "" }) {
     return () => observer.disconnect();
   }, []);
   return (
-    <div ref={ref} className={`table-scroll ${className}`} style={{"--table-scale":zoom || 1}}>
-      <table style={{zoom}}>
+    <div ref={ref} className={`table-scroll ${className}`} style={{"--table-scale":customZoom}}>
+      <table style={{zoom:customZoom}}>
         <thead>
           <tr>
             {headers.map((h, index) => (

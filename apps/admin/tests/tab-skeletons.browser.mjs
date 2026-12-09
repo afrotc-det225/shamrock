@@ -297,6 +297,7 @@ try {
     const loading = await bounds(phone.locator(".page-skeleton "+skeleton));
     check.released = true;
     gate.resolve();
+    await phone.locator(".page-skeleton").waitFor({state:"detached"});
     matchBounds(loading, await bounds(phone.locator(ready)), title);
   }
   await phone.evaluate(() => {
