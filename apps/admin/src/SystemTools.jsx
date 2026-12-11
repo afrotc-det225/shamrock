@@ -17,6 +17,12 @@ const outcomes = {
   cancelled: {label:"Cancelled"},
 };
 
+const directoryFailureHints = {
+  PERMISSION_MANAGER_REQUIRED: "Ask a SHAMROCK permission manager to review this change.",
+  PERMISSION_FENCE_REQUIRED: "Have a permission manager apply this change in the protected Directory sheet so SHAMROCK can verify Google access.",
+  DIRECTORY_EMAIL_IN_USE: "That school email is already on another cadet record. Verify the address before trying again.",
+};
+
 function historyTarget(summary) {
   // Older excusal summaries store the request ID as the target. Show the decision to the manager.
   if (summary.title === "Record excusal decision")
@@ -43,6 +49,7 @@ function ChangeHistory({receipt, retry, busy}) {
       {visibleRows.map(row => {
         const outcome = outcomes[row.state] ?? {label:"Status unavailable"};
         const target = historyTarget(row.summary);
+        const hint = directoryFailureHints[row.result?.failureCode] ?? outcome.hint;
         return <li key={row.id}>
           <div className="system-entry-record">
             <strong>{row.summary.title}</strong>
@@ -51,7 +58,7 @@ function ChangeHistory({receipt, retry, busy}) {
           </div>
           <div className="system-entry-outcome">
             <Status>{outcome.label}</Status>
-            {outcome.hint && <small>{outcome.hint}</small>}
+            {hint && <small>{hint}</small>}
           </div>
           {outcome.action && <button type="button" disabled={busy} onClick={() => retry(row)}>{outcome.action}</button>}
         </li>;

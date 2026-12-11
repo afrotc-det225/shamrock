@@ -125,6 +125,20 @@ again on commit and receipt replay, retires the active membership and derived ca
 access, and retains historical attendance. A pending permission refresh may require
 a retry. When managed Google permissions change or the saved policy needs reconciliation,
 a permission manager uses the protected Directory sheet and its publisher verification.
-Reactivation, changes to identity or assignment, and permission management retain
-their existing authority requirements. Cadet Drive membership controls inherited
+Reactivation, assignment changes, and permission management retain their existing
+authority requirements. Cadet Drive membership controls inherited
 visibility independently.
+
+### Correct a cadet’s school email
+
+A full Wing administrator can open **Cadets**, change only **Email** from a
+personal address to a supported school address, and apply the reviewed change
+for a cadet who has no account binding, saved access policy entry, or managed
+leadership role. Use a school address that belongs to that cadet and is unused
+on other records. The correction preserves the existing cadet record and its
+history. The cadet must verify the school address when signing in.
+
+If the record has an account binding or managed access, have a permission
+manager apply the change in the protected **Directory** sheet and review the
+account binding. **System tools → Your change history** shows the follow-up
+for newly rejected Directory changes when the server returns a recognized reason.

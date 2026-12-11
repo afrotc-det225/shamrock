@@ -318,6 +318,25 @@ test("lost write response retries the saved command without duplicate mutation",
   assert.equal(updated.label, "Reviewed rename");
 });
 
+test("Directory rejection history retains a safe failure code", async (t) => {
+  const f = await fixture(t);
+  const {personId, version, flightId, active, ...profile} =
+    (await f.s.snapshot()).people.find(row => row.personId === "cadet-1");
+  const proposal = await f.s.propose("directory.upsert", {
+    personId, expectedVersion: version, flightId, profile: {...profile, email: "fictional.cadet@nd.edu"},
+  });
+  const post = f.backend.post.bind(f.backend);
+  f.backend.post = async (path, input) => {
+    if (path === "/v1/admin/commands")
+      throw new PanelError("PERMISSION_MANAGER_REQUIRED", "Private diagnostic detail", 403);
+    return post(path, input);
+  };
+  await assert.rejects(f.s.apply(proposal.id, true), {code: "PERMISSION_MANAGER_REQUIRED"});
+  const receipt = (await f.s.history()).find(row => row.id === proposal.id);
+  assert.equal(receipt.state, "rejected");
+  assert.deepEqual(receipt.result, {failureCode: "PERMISSION_MANAGER_REQUIRED"});
+});
+
 test("Directory web writes validate changed fields and retain existing historical choices", async (t) => {
   const f = await fixture(t);
   await f.db.prepare("UPDATE directory_profiles SET dorm='Former residence' WHERE person_id='cadet-1'").run();

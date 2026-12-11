@@ -107,6 +107,55 @@ test('dropping an unbound cadet updates roster and audit without a Google fence;
  assert.equal((await f.send(bound)).status,200);
  assert.deepEqual(await f.grants(),[]);
 });
+test('Wing administrators can correct a personal email for an unbound cadet', async t => {
+ const f = await fixture(t);
+ const seed = (personId, email, role = '') => {
+   const c = admin(personId, 0, {...profile(), email, role});
+   return f.send({...c, payload: {...c.payload, personId}});
+ };
+ const existingEmail = 'other@nd.edu';
+ const schoolEmail = 'fictional.cadet@nd.edu';
+ assert.equal((await seed('unbound', 'fictional@example.invalid')).status, 200);
+ assert.equal((await seed('other', existingEmail)).status, 200);
+ assert.equal((await seed('leader', 'fictional.leader@example.invalid', 'Flight Commander')).status, 200);
+ await f.enable();
+ const actor = await wingAdministrator(f);
+ const correct = (id, personId, email = schoolEmail, changes = {}) => {
+   const c = admin(id, 1, {...profile(), role: '', email, ...changes});
+   return {...c, actor, payload: {...c.payload, personId}};
+ };
+ const edit = correct('correct-email', 'unbound');
+ const unauthorized = {...edit, actor: {...actor, principalId: 'cadet'}};
+ assert.equal((await f.send(unauthorized)).body.error.code, 'PERMISSION_MANAGER_REQUIRED');
+ assert.equal((await f.send(correct('other-profile-email', 'unbound', existingEmail))).body.error.code, 'DIRECTORY_EMAIL_IN_USE');
+ assert.equal((await f.send(correct('combined-edit', 'unbound', schoolEmail, {phone: '555-0100'}))).status, 403);
+ assert.equal((await f.send(correct('leader-email', 'leader', schoolEmail, {role: 'Flight Commander'}))).status, 403);
+ assert.equal((await f.send(correct('bound-email', 'cadet-person', schoolEmail, {role: 'Flight Commander'}))).status, 403);
+ await f.db.batch([
+   f.db.prepare("INSERT INTO principals VALUES('other-account','other',1)"),
+   f.db.prepare("INSERT INTO principal_accounts VALUES('other-account',?,'authenticated-confirmation','other')").bind(schoolEmail),
+ ]);
+ assert.equal((await f.send(edit)).status, 403);
+ await f.db.prepare("DELETE FROM principal_accounts WHERE principal_id='other-account'").run();
+ const schoolPrincipal = 'google.' + createHash('sha256').update(schoolEmail).digest('hex');
+ await f.db.prepare("INSERT INTO principals VALUES(?,'other',1)").bind(schoolPrincipal).run();
+ assert.equal((await f.send(edit)).status, 403);
+ await f.db.prepare("DELETE FROM principals WHERE principal_id=?").bind(schoolPrincipal).run();
+ const saved = await f.send(edit);
+ assert.equal(saved.status, 200, JSON.stringify(saved.body));
+ assert.equal(saved.body.result.targetId, 'unbound');
+ assert.deepEqual((await f.send(edit)).body, saved.body);
+ assert.deepEqual(await f.db.prepare("SELECT email,version FROM directory_profiles WHERE person_id='unbound'").first(),
+   {email: schoolEmail, version: 2});
+ assert.equal((await f.db.prepare("SELECT count(*) AS n FROM principals WHERE person_id='unbound'").first()).n, 0);
+ assert.equal((await f.db.prepare("SELECT count(*) AS n FROM admin_audit_events WHERE command_id='correct-email'").first()).n, 1);
+ const receiptUrl = new URL('https://fixture.invalid/v1/admin/commands/correct-email?principalId=wing-admin');
+ assert.deepEqual(await getAdminReceipt(f.env, receiptUrl), saved.body);
+ await f.db.prepare("DELETE FROM admin_grants WHERE principal_id=? AND capability='events.manage'").bind(actor.principalId).run();
+ assert.equal((await f.send(edit)).status, 403);
+ await assert.rejects(getAdminReceipt(f.env, receiptUrl));
+});
+
 test('a status-only drop retires an enrolled cadet’s self grant without requesting a Google sharing change',async t=>{
  const f=await fixture(t);
  const plain={...profile(),role:''};

@@ -326,9 +326,16 @@ export class AdminService {
           : error.status >= 400 && error.status < 500
             ? "rejected"
             : "retryable";
-      await this.store
-        .prepare("UPDATE proposals SET state=? WHERE id=?")
-        .run(state, id);
+      if (command.operation === "directory.upsert" &&
+          ["PERMISSION_MANAGER_REQUIRED", "PERMISSION_FENCE_REQUIRED", "DIRECTORY_EMAIL_IN_USE"].includes(error.code)) {
+        await this.store
+          .prepare("UPDATE proposals SET state=?,result=? WHERE id=?")
+          .run(state, JSON.stringify({ failureCode: error.code }), id);
+      } else {
+        await this.store
+          .prepare("UPDATE proposals SET state=? WHERE id=?")
+          .run(state, id);
+      }
       throw error;
     } finally {
       this.busy.delete(id);
