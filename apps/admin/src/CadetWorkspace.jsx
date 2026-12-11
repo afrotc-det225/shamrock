@@ -511,7 +511,7 @@ function FlightReport({ state, save, disabled, previewId }) {
       <button type="button" aria-label="Discard draft" onClick={()=>forgetDraft(draft)}>Discard</button>
     </div>}
     <EventPicker guideTarget="report-event" label="Attendance event" {...{events,type,setType,eventId,choose}}/>
-    {event && <div className="cadet-inline-actions">
+    {event && <div className="cadet-inline-actions attendance-report-actions">
       <button className="primary" disabled={disabled || !details || !present.length}>Submit attendance</button>
       <button type="button" disabled={disabled || !roster.length || matches} onClick={storeDraft}>{matches ? "Saved" : savedHere ? "Save changes" : draft ? "Replace saved draft" : "Save for later"}</button>
       <button type="button" aria-pressed={showAll} disabled={disabled || (!details && !error)} onClick={toggleRoster}>

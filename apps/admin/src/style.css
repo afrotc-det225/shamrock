@@ -1948,6 +1948,8 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .excusal-queue tbody tr {cursor:pointer}
 .cadet-inline-actions:empty {display:none}
 .cadet-form .cadet-inline-actions > button {margin:.5rem 0 0}
+.cadet-form .attendance-report-actions {margin-block-end:1.25rem}
+.cadet-form .attendance-report-actions > button {margin:0}
 .cadet-form fieldset.report-checklist {gap:0;margin:.5rem 0 1rem}
 .report-checklist label {display:flex;align-items:center;gap:.65rem;min-height:44px;padding-inline:.5rem;cursor:pointer;touch-action:manipulation;user-select:none}
 .report-checklist label + label {border-top:1px solid var(--border)}

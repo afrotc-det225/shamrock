@@ -524,6 +524,9 @@ try {
         const seniors=page.getByRole("group",{name:"AS400",exact:true});
         await seniors.waitFor();
         assert.deepEqual(await formBounds(),pendingBounds,"loading the roster must not move the search or submit controls");
+        const actions = await page.locator(".attendance-report-actions").boundingBox();
+        const rosterHeading = await page.getByRole("heading",{name:"Alpha Flight",exact:true}).boundingBox();
+        assert(rosterHeading.y - (actions.y + actions.height) >= 16, "leave space between the report actions and roster heading");
         assert.deepEqual(await seniors.locator("label").allTextContents(),["Able, Amy","Able, Zoe","Zed, Ron"]);
         assert.deepEqual(await page.locator(".cadet-form legend").allTextContents(),["AS400","AS100"]);
         await seniors.getByLabel("Able, Amy").check();
