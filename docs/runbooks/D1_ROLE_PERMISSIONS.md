@@ -138,7 +138,10 @@ reviewed change. A single verified cadet-only account can be retired when
 managed Google sharing stays the same. SHAMROCK preserves the old verification
 evidence and records the change. The old account loses access when the change
 saves. The cadet signs in by verifying the new school address to reconnect to
-the same record and attendance history.
+the same record and attendance history. A pending identity refresh does not
+block the save when the current Google sharing policy matches the last completed
+publication. If Google sharing is still being verified, review the change again
+after that publication completes.
 
 Multiple bindings, privileged accounts, and changes affecting Google sharing
 require a permission manager to use the protected **Directory** workflow and

@@ -327,7 +327,7 @@ export class AdminService {
             ? "rejected"
             : "retryable";
       if (command.operation === "directory.upsert" &&
-          ["PERMISSION_MANAGER_REQUIRED", "PERMISSION_FENCE_REQUIRED", "DIRECTORY_EMAIL_IN_USE"].includes(error.code)) {
+          ["PERMISSION_MANAGER_REQUIRED", "PERMISSION_FENCE_REQUIRED", "PERMISSION_REFRESH_PENDING", "DIRECTORY_EMAIL_IN_USE"].includes(error.code)) {
         await this.store
           .prepare("UPDATE proposals SET state=?,result=? WHERE id=?")
           .run(state, JSON.stringify({ failureCode: error.code }), id);

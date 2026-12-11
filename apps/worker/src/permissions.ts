@@ -215,17 +215,29 @@ export async function preparePermissionMutation(env: Env, c: AdminCommand, now: 
                     AND NOT EXISTS(SELECT 1 FROM permission_publishers WHERE principal_id=?)`;
                 const account = linked.principalId;
                 const accountArgs = [targetId, account, targetId, oldEmail, account, account, account, account];
-                const applied = "NOT EXISTS(SELECT 1 FROM permission_refresh_jobs WHERE state<>'done')";
-                const stored = await stmt(env.DB, `SELECT policy_json AS json FROM permission_policy_control
-                    WHERE singleton=1 AND version=? AND ${applied} AND (${accountGuard})`, f.version, ...accountArgs).first<{json:string}>();
+                // A pending identity-only publication does not change the already
+                // published Google sharing. Require an exact match with an actual
+                // completed claim, rather than a pending job marked done by coalescing.
+                const googleSharingUnchanged = `json_extract(policy_json,'$.google')=(
+                    SELECT json_extract(frozen_policy_json,'$.google') FROM permission_refresh_jobs
+                    WHERE state='done' AND completed_by_job_id=job_id AND frozen_policy_json IS NOT NULL
+                    ORDER BY version DESC LIMIT 1)
+                    AND NOT EXISTS(SELECT 1 FROM permission_refresh_jobs
+                        WHERE state='leased' AND json_extract(frozen_policy_json,'$.google') IS NOT json_extract(policy_json,'$.google'))`;
+                const stored = await stmt(env.DB, `SELECT policy_json AS json, (${googleSharingUnchanged}) AS googleReady
+                    FROM permission_policy_control WHERE singleton=1 AND version=? AND (${accountGuard})`,
+                    f.version, ...accountArgs).first<{json:string; googleReady:number}>();
                 if (stored && await sha(stored.json) === f.hash) {
                     const accounts = f.accounts.filter(row => row.principalId !== account);
                     const next = buildRolePermissionPolicy({ ...f, accounts, operationalSquadronIds: f.config.operationalSquadronIds });
                     if (permissionCanonical(next.google) === permissionCanonical(priorGoogle) &&
                         permissionCanonical(next.google) === permissionCanonical(JSON.parse(stored.json).google)) {
+                        if (!stored.googleReady)
+                            throw new HttpError(409, 'PERMISSION_REFRESH_PENDING', 'Google access is still being verified. Reload the cadet and try again after the refresh completes.');
                         f.accounts = accounts;
-                        assertion.sql += wingGuard + ` AND (${accountGuard}) AND ${applied}
-                            AND EXISTS(SELECT 1 FROM permission_policy_control WHERE singleton=1 AND enabled=1 AND policy_hash=?)`;
+                        assertion.sql += wingGuard + ` AND (${accountGuard})
+                            AND EXISTS(SELECT 1 FROM permission_policy_control
+                                WHERE singleton=1 AND enabled=1 AND policy_hash=? AND (${googleSharingUnchanged}))`;
                         assertion.values.push(...wingArgs, ...accountArgs, f.hash);
                         return {managerRequired: false, wingCapability: 'directory.correctEmail', assertion, writes: [
                             stmt(env.DB, 'UPDATE principals SET active=0,person_id=NULL WHERE principal_id=?', account),

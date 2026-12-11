@@ -166,13 +166,22 @@ test('Wing school-email replacement retires the old verified account and the new
  const actor = await wingAdministrator(f);
  const email = 'shamrock-fictional-school@nd.edu';
  const correction = {...admin('replace-verified-email', 1, {...plain, email}), actor};
- assert.equal((await f.send(correction)).status, 403);
+ assert.equal((await f.send(correction)).body.error.code, 'PERMISSION_REFRESH_PENDING');
  const claim = (await f.send({...envelope('publisher'),workerId:'worker'},'/v1/admin/permissions/claim')).body.job;
  assert.equal((await f.send({...envelope('publisher'),workerId:'worker',jobId:claim.jobId,claimToken:claim.claimToken},
    '/v1/admin/permissions/ack')).status, 200);
  await f.db.prepare("INSERT INTO admin_grants VALUES('cadet','frontend.read','wing','*')").run();
  assert.equal((await f.send(correction)).status, 403);
  await f.db.prepare("DELETE FROM admin_grants WHERE principal_id='cadet'").run();
+ const pendingEdit = admin('queue-identity-only-refresh', 1, {...plain, phone: '555-0100'});
+ assert.equal((await f.send(pendingEdit)).status, 200);
+ assert.equal((await f.db.prepare("SELECT count(*) AS n FROM permission_refresh_jobs WHERE state='pending'").first()).n, 1);
+ correction.payload.expectedVersion = 2;
+ correction.payload.profile.phone = '555-0100';
+ const published = await f.db.prepare("SELECT frozen_policy_json AS policy FROM permission_refresh_jobs WHERE job_id=?").bind(claim.jobId).first();
+ await f.db.prepare("UPDATE permission_refresh_jobs SET frozen_policy_json=json_set(frozen_policy_json,'$.google.excusalViewers',json_array('fictional-viewer@example.invalid')) WHERE job_id=?").bind(claim.jobId).run();
+ assert.equal((await f.send(correction)).body.error.code, 'PERMISSION_REFRESH_PENDING');
+ await f.db.prepare("UPDATE permission_refresh_jobs SET frozen_policy_json=? WHERE job_id=?").bind(published.policy,claim.jobId).run();
  const saved = await f.send(correction);
  assert.equal(saved.status, 200, JSON.stringify(saved.body));
  assert.deepEqual((await f.send(correction)).body, saved.body);
