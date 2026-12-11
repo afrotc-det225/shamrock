@@ -15,7 +15,7 @@ import { retryWorkspaceRequest } from "./workspace-retry";
 import {schoolForEmail} from "../../../packages/domain/src/school-account";
 import {pageLabel, personalHome, personalPages} from "./site-navigation";
 import {cadetTours} from "./onboarding";
-import { ChevronDown, ExternalLink, Plus, Settings, X } from "lucide-react";
+import { ExternalLink, Plus, Settings, X } from "lucide-react";
 import { attendanceMeanings } from "./AttendanceMatrix";
 import {loadReportDraft, restoreSelections, rosterSignature} from "./report-draft";
 import {Overview} from "./Secondary";
@@ -237,7 +237,6 @@ function ExcusalEventPicker({ id, groups, type, value, selected, onChange, selec
           </>
         ) : typeOptions}
       </select>
-      <ChevronDown className="excusal-select-chevron" size={16} aria-hidden="true"/>
     </div>
   );
 }
@@ -326,7 +325,6 @@ function ExcusalSubmission({ events, save, disabled }) {
               <select aria-label="Requested code" name="outcome" defaultValue="E">
                 {["P", "T", "E", "ES", "MED"].map(code => <option key={code}>{code}</option>)}
               </select>
-              <ChevronDown className="excusal-select-chevron" size={16} aria-hidden="true"/>
             </div>
           </Field>
           <Field label="Reason">
@@ -494,6 +492,8 @@ function FlightReport({ state, save, disabled, previewId }) {
   const savedHere=draft && draft.eventId===eventId;
   const matches=savedHere && details && draft.roster===signature && !draft.complete && (draft.showAll===true)===showAll
     && JSON.stringify(draft.present)===JSON.stringify([...present].sort());
+  const draftAction = matches ? "Saved" : savedHere ? "Save changes" : draft ? "Replace saved draft" : "Save for later";
+  const rosterAction = showAll ? "Show default roster" : "Show all cadets";
   return <section><form className="cadet-form" onSubmit={e=>{
     e.preventDefault();
     if(disabled || !event || !roster.length || !present.length)return;
@@ -512,10 +512,17 @@ function FlightReport({ state, save, disabled, previewId }) {
     </div>}
     <EventPicker guideTarget="report-event" label="Attendance event" {...{events,type,setType,eventId,choose}}/>
     {event && <div className="cadet-inline-actions attendance-report-actions">
-      <button className="primary" disabled={disabled || !details || !present.length}>Submit attendance</button>
-      <button type="button" disabled={disabled || !roster.length || matches} onClick={storeDraft}>{matches ? "Saved" : savedHere ? "Save changes" : draft ? "Replace saved draft" : "Save for later"}</button>
-      <button type="button" aria-pressed={showAll} disabled={disabled || (!details && !error)} onClick={toggleRoster}>
-        {showAll ? "Show default roster" : "Show all cadets"}
+      <button className="primary" aria-label="Submit attendance" disabled={disabled || !details || !present.length}>
+        <span className="attendance-action-full">Submit attendance</span>
+        <span className="attendance-action-short">Submit</span>
+      </button>
+      <button type="button" aria-label={draftAction} disabled={disabled || !roster.length || matches} onClick={storeDraft}>
+        <span className="attendance-action-full">{draftAction}</span>
+        <span className="attendance-action-short">{matches ? "Saved" : draft && !savedHere ? "Replace" : "Save"}</span>
+      </button>
+      <button type="button" aria-label={rosterAction} aria-pressed={showAll} disabled={disabled || (!details && !error)} onClick={toggleRoster}>
+        <span className="attendance-action-full">{rosterAction}</span>
+        <span className="attendance-action-short">{showAll ? "Default" : "All cadets"}</span>
       </button>
     </div>}
     {error && <p role="alert">{error} <button type="button" onClick={()=>{setError("");retry(n=>n+1);}}>Retry</button></p>}

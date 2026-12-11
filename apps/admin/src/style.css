@@ -335,6 +335,26 @@ textarea {
   min-height: 100px;
   resize: vertical;
 }
+select:not([multiple]) {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%2342556a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right var(--select-chevron-inset, .85rem) center;
+  background-size: var(--select-chevron-size, 1rem);
+  padding-inline-end: calc(var(--select-chevron-inset, .85rem) + var(--select-chevron-size, 1rem) + var(--select-chevron-gap, .55rem));
+  text-overflow: ellipsis;
+}
+select:not([multiple]):dir(rtl) {
+  background-position: left var(--select-chevron-inset, .85rem) center;
+}
+:is(.chart-panel header, .semester-picker, .excusal-actions) select {
+  --select-chevron-inset: .55rem;
+  --select-chevron-size: .85rem;
+  --select-chevron-gap: .3rem;
+}
+@media (forced-colors: active) {
+  select:not([multiple]) {appearance:auto;background-image:none;padding-inline-end:.65rem}
+}
 input[type="checkbox"] {
   width: 16px;
   min-height: 16px;
@@ -1359,7 +1379,8 @@ html:has(dialog:modal) {
 .chart-legend li {display:flex;align-items:center;gap:.3rem;font-size:.8rem}
 .chart-legend i {width:.65rem;height:.65rem;border-radius:2px}
 .chart-panel header {align-items:baseline;flex-wrap:wrap}
-.chart-panel header select,.chart-panel header button {min-height:1.9rem;font-size:.8rem;width:auto;padding:.28rem .55rem}
+.chart-panel header select,.chart-panel header button {min-height:1.9rem;font-size:.8rem;width:auto;padding-block:.28rem;padding-inline-start:.55rem}
+.chart-panel header button {padding-inline-end:.55rem}
 .roster-bars li {display:grid;grid-template-columns:4.5rem 1fr 2rem;align-items:center;gap:.65rem;font-size:.82rem;margin:.55rem 0}
 .roster-bars i {display:block;height:.9rem;border-radius:0 3px 3px 0}
 .roster-bars li>div {border-left:1px solid #b7c2d0;background:#f4f6f8}
@@ -1523,23 +1544,13 @@ h1.page-title {position:absolute;width:1px;height:1px;margin:0;padding:0;overflo
   background:white;
 }
 .excusal-event-input:focus-within {border-color:#658cbf}
-.excusal-select {position:relative;flex:1;min-width:0}
+.excusal-select {flex:1;min-width:0}
 .excusal-select select {
-  appearance:none;
   display:block;
   min-height:44px;
-  padding:9px 2.3rem 9px .85rem;
-  text-overflow:ellipsis;
+  padding-inline-start:.85rem;
 }
-.excusal-event-input select {border:0;background:transparent}
-.excusal-select-chevron {
-  position:absolute;
-  top:50%;
-  right:.75rem;
-  transform:translateY(-50%);
-  pointer-events:none;
-  color:#42556a;
-}
+.excusal-event-input select {border:0;background-color:transparent}
 .cadet-form .excusal-event-input > button {
   flex:none;
   width:44px;
@@ -1696,7 +1707,8 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .excusal-actions {display:var(--decision-layout,flex);grid-template-columns:repeat(var(--decision-columns,4),minmax(0,1fr));align-items:center;flex-wrap:wrap;gap:.3rem}
 .excusal-actions [data-decision="Withdrawn"] {display:var(--secondary-decision,none);color:#5b4115;background:#fff9eb;border-color:#d0bd8c}
 .excusal-actions [data-decision="Superseded"] {display:var(--secondary-decision,none);color:#493366;background:#f7f4fb;border-color:#c9bcd9}
-.excusal-actions :is(button,select) {min-width:0;min-height:2.2rem;width:auto;padding:.29rem .45rem;font-size:.81rem;font-weight:600;border-radius:.35rem}
+.excusal-actions :is(button,select) {min-width:0;min-height:2.2rem;width:auto;padding-block:.29rem;padding-inline-start:.45rem;font-size:.81rem;font-weight:600;border-radius:.35rem}
+.excusal-actions button {padding-inline-end:.45rem}
 .excusal-actions select {display:var(--decision-menu,inline-block);width:5.5em;flex:none;background-color:white;color:#415468}
 .excusal-actions [data-decision="Approved"] {color:#175838;background:#e8f4ed;border-color:#a7c9b6}
 .excusal-actions [data-decision="Denied"] {color:#802f39;background:#fff;border-color:#d7bac0}
@@ -1885,12 +1897,7 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
   .page-controls .attendance-toolbar {margin-bottom:.65rem}
   .attendance-toolbar > .semester-picker > span {display:none}
   .page-controls .attendance-toolbar > .semester-picker {flex:0 1 auto;min-width:0;max-width:45%}
-  .attendance-toolbar .semester-picker {position:relative}
-  .semester-picker select {appearance:none;min-width:0;height:44px;padding:.3rem 1.65rem .3rem .55rem}
-  .attendance-toolbar .semester-picker::after {
-    content:"";position:absolute;right:.65rem;top:calc(50% - 4px);width:6px;height:6px;
-    border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);pointer-events:none;
-  }
+  .semester-picker select {min-width:0;height:44px;padding-block:.3rem;padding-inline-start:.55rem}
 }
 @media (max-width:640px) {
   .attendance-matrix {--name-width:clamp(128px,36vw,152px);--rate-width:49px;--event-width:49px}
@@ -1950,6 +1957,23 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .cadet-form .cadet-inline-actions > button {margin:.5rem 0 0}
 .cadet-form .attendance-report-actions {margin-block-end:1.25rem}
 .cadet-form .attendance-report-actions > button {margin:0}
+.attendance-action-short {display:none}
+@media (max-width:640px) {
+  .cadet-form .attendance-report-actions {
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    align-items:stretch;
+  }
+  .cadet-form .attendance-report-actions > button {
+    justify-self:stretch;
+    min-width:0;
+    min-height:48px;
+    padding:.625rem .75rem;
+    overflow-wrap:anywhere;
+  }
+  .attendance-action-full {display:none}
+  .attendance-action-short {display:inline}
+}
 .cadet-form fieldset.report-checklist {gap:0;margin:.5rem 0 1rem}
 .report-checklist label {display:flex;align-items:center;gap:.65rem;min-height:44px;padding-inline:.5rem;cursor:pointer;touch-action:manipulation;user-select:none}
 .report-checklist label + label {border-top:1px solid var(--border)}

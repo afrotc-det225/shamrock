@@ -334,15 +334,13 @@ try {
         if (role === "Cadet") {
           const event = compose.getByRole("combobox", {name:"Event", exact:true});
           const add = compose.getByRole("button", {name:"Add event", exact:true});
-          const [eventBox, addBox, fieldBox, chevronBox] = await Promise.all([
+          const [eventBox, addBox, fieldBox] = await Promise.all([
             event.boundingBox(), add.boundingBox(),
             compose.locator(".excusal-event-input").boundingBox(),
-            compose.locator(".excusal-event-input .excusal-select-chevron").boundingBox(),
           ]);
           assert(addBox.x >= eventBox.x + eventBox.width);
           assert(addBox.x + addBox.width < fieldBox.x + fieldBox.width);
           assert(addBox.y > fieldBox.y && addBox.y + addBox.height < fieldBox.y + fieldBox.height);
-          assert(chevronBox.x + chevronBox.width < addBox.x);
           assert.equal(addBox.height, 44);
           assert.equal(await add.locator("svg").evaluate(icon => getComputedStyle(icon).backgroundColor), "rgba(0, 0, 0, 0)");
           if (width === 1440) {
@@ -350,10 +348,17 @@ try {
             assert.equal(await add.locator("svg").evaluate(icon => getComputedStyle(icon).backgroundColor), "rgb(227, 235, 242)");
           }
           const requestedCode = compose.getByRole("combobox", {name:"Requested code", exact:true});
-          const codeChevron = compose.locator(".field .excusal-select-chevron");
-          const [codeBox, codeChevronBox] = await Promise.all([requestedCode.boundingBox(), codeChevron.boundingBox()]);
-          assert(codeBox.x + codeBox.width - codeChevronBox.x - codeChevronBox.width >= 10);
-          assert(await requestedCode.evaluate(select => parseFloat(getComputedStyle(select).paddingRight) >= 32));
+          for (const picker of [event, requestedCode]) {
+            const {appearance,backgroundImage,inset,textGap} = await picker.evaluate(select => {
+              const style = getComputedStyle(select);
+              const inset = Number(style.backgroundPositionX.match(/([\d.]+)px\)?$/)?.[1]);
+              return {appearance:style.appearance,backgroundImage:style.backgroundImage,inset,
+                textGap:parseFloat(style.paddingInlineEnd) - inset - parseFloat(style.backgroundSize)};
+            });
+            assert.equal(appearance,"none");
+            assert.match(backgroundImage,/data:image\/svg\+xml/);
+            assert(inset >= 10 && textGap >= 6,"leave room on both sides of the chevron");
+          }
           assert.deepEqual(await event.locator('option:not([hidden])').allTextContents(), ["Secondary PT", "LLAB"]);
           await event.selectOption("type:llab");
           const llab = event.locator('optgroup[label="LLAB events"]');
@@ -524,9 +529,33 @@ try {
         const seniors=page.getByRole("group",{name:"AS400",exact:true});
         await seniors.waitFor();
         assert.deepEqual(await formBounds(),pendingBounds,"loading the roster must not move the search or submit controls");
-        const actions = await page.locator(".attendance-report-actions").boundingBox();
+        const reportActions = page.locator(".attendance-report-actions");
+        const actions = await reportActions.boundingBox();
         const rosterHeading = await page.getByRole("heading",{name:"Alpha Flight",exact:true}).boundingBox();
         assert(rosterHeading.y - (actions.y + actions.height) >= 16, "leave space between the report actions and roster heading");
+        const checkPhoneActions = async labels => {
+          for (const phoneWidth of [390, 320]) {
+            await page.setViewportSize({width:phoneWidth,height:850});
+            await page.evaluate(() => document.fonts.ready);
+            const buttons = await reportActions.getByRole("button").evaluateAll(elements => elements.map(button => {
+              const {top,left,right,height} = button.getBoundingClientRect();
+              const label = button.querySelector(".attendance-action-short");
+              const text = document.createRange();
+              text.selectNodeContents(label);
+              const bounds = text.getBoundingClientRect();
+              return {top,left,right,height,label:label.textContent,lines:text.getClientRects().length,
+                inlinePadding:Math.min(bounds.left-left,right-bounds.right)};
+            }));
+            assert.deepEqual(buttons.map(button => button.label), labels);
+            assert(buttons.every(button => button.top === buttons[0].top), "keep all report actions on one row");
+            assert(buttons.every(button => button.left >= 0 && button.right <= phoneWidth && button.height >= 48),
+              "keep report actions readable and tappable within the viewport");
+            assert(buttons.every(button => button.lines === 1 && button.inlinePadding >= 10),
+              "keep each label on one line with breathing room on both sides");
+          }
+          await page.setViewportSize({width,height:850});
+        };
+        if (width === 390) await checkPhoneActions(["Submit","Save","All cadets"]);
         assert.deepEqual(await seniors.locator("label").allTextContents(),["Able, Amy","Able, Zoe","Zed, Ron"]);
         assert.deepEqual(await page.locator(".cadet-form legend").allTextContents(),["AS400","AS100"]);
         await seniors.getByLabel("Able, Amy").check();
@@ -551,6 +580,7 @@ try {
         const outside=page.locator(".report-checklist label").filter({hasText:"Outside, Cadet"});
         const crossFlight=page.locator(".report-checklist label").filter({hasText:"Cross-Flight, Cadet"});
         await crossFlight.waitFor();
+        if (width === 390) await checkPhoneActions(["Submit","Save","Default"]);
         for(const row of [outside,crossFlight]) assert.deepEqual(await row.locator("small").allTextContents(),["Bravo"]);
         assert(await outside.getByRole("checkbox").isDisabled());
         await crossFlight.getByRole("checkbox").check();
