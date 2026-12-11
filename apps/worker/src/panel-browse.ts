@@ -6,6 +6,7 @@ import {panelContextFromRows,readPanelContext, authorityStatements, panelSection
 import {scopeCte, semesterQueries, directoryCatalogQuery, leadershipCatalogQuery} from './frontend-transport.js';
 import {baselineRevisionSql} from './corrections.js';
 import {HttpError} from './http-error.js';
+import {explicitWingAdministratorSql} from './permission-grants.js';
 import {excusalDecisionRowPermission} from './excusal-scope.js';
 type Env = {DB:D1Database;ENVIRONMENT:string;GENERATION:string};
 type Query = {select:string;from:string;order:string};
@@ -33,13 +34,19 @@ export async function browsePanel(env:Env, identity:{environment:string;generati
     const result=await env.DB.batch<Record<string,unknown>>([
       ...authorityStatements(env,identity.principalId),
       env.DB.prepare('SELECT '+q.select+' '+q.from+' WHERE d.person_id=?').bind(recordId ?? null),
+      env.DB.prepare(`SELECT a.email, a.evidence, p.active FROM principals p
+        LEFT JOIN principal_accounts a USING(principal_id)
+        WHERE p.person_id=? AND (${explicitWingAdministratorSql('?')})
+        ORDER BY p.principal_id LIMIT 6`).bind(recordId ?? null, identity.principalId),
+      env.DB.prepare(`SELECT (${explicitWingAdministratorSql('?')}) AS allowed`).bind(identity.principalId),
     ]);
-    const {access,control,revision}=await panelContextFromRows(result.slice(0,-1).map(r=>r.results),identity.principalId);
+    const {access,control,revision}=await panelContextFromRows(result.slice(0,-3).map(r=>r.results),identity.principalId);
     if(!access.capabilities.fullSnapshot) throw error('NOT_AUTHORIZED',403);
     if(!recordId) throw error('INVALID_PANEL_REQUEST',400);
     const fields=['personId','version','flightId',...DIRECTORY_FIELDS];
-    const people=JSON.stringify(result[result.length-1].results.map(row=>fields.map(field=>row[field])));
-    return {profile,scope:{termId:String(control.termId),currentTermId:String(control.termId)},revision,tables:{people} as Record<string,string|number|null>};
+    const people=JSON.stringify(result.at(-3)!.results.map(row=>fields.map(field=>row[field])));
+    const bindings=result.at(-1)?.results[0]?.allowed === 1 ? JSON.stringify(result.at(-2)?.results ?? []) : null;
+    return {profile,scope:{termId:String(control.termId),currentTermId:String(control.termId)},revision,tables:{people,bindings} as Record<string,string|number|null>};
   }
   const authority = await readPanelContext(env,identity.principalId);
   const {first,access,control,revision} = authority;

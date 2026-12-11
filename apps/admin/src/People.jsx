@@ -59,7 +59,7 @@ export default function People({
   const toolsRef = useRef(null);
   const latestOpen = useRef(0);
   const [destination,setDestination] = useState(null);
-  const complete = snapshot || browse?.profile === "cadet-details";
+  const complete = snapshot;
   const open = (row, field) => {
     if (readOnly || member) return;
     const request = ++latestOpen.current;
@@ -70,13 +70,15 @@ export default function People({
     };
     if (!row || complete || leadership) return show(row);
     const detailed = extended?.binding===binding && extended.people.find(p=>p.personId===row.personId);
-    if (detailed) return show(detailed);
+    if (detailed && !browse) return show(detailed);
     return run(async () => {
       const view=await api("/cadets/editor?id="+encodeURIComponent(row.personId));
       const [values]=JSON.parse(view.tables.people);
       if (!values || values[0]!==row.personId || values.length!==DIRECTORY_FIELDS.length+3)
         throw Error("This record changed. Reload the page.");
-      show(Object.fromEntries(["personId","version","flightId",...DIRECTORY_FIELDS].map((key,i)=>[key,values[i]])));
+      const person = Object.fromEntries(["personId","version","flightId",...DIRECTORY_FIELDS].map((key,i)=>[key,values[i]]));
+      if (view.tables.bindings) person.signInBindings = JSON.parse(view.tables.bindings);
+      show(person);
     });
   };
   useEffect(()=>{
@@ -377,6 +379,15 @@ export default function People({
           )}
           {!leadership && (
             <>
+              {Array.isArray(original?.signInBindings) && <div className="notice">
+                <strong>SHAMROCK sign-in</strong>
+                {original.signInBindings.length
+                  ? <ul>{original.signInBindings.map((account, index) => <li key={index}>
+                    {account.email || "Roster identity"} · {account.active ? (account.evidence ? "Verified" : "Unverified") : "Inactive"}
+                  </li>)}</ul>
+                  : <p>No sign-in account is linked.</p>}
+                <p>To replace a cadet’s sign-in address, change only Email and review the save. The previous verified account loses access when the change saves. The cadet must verify the new school address to sign in.</p>
+              </div>}
               <Select
                 name="flight"
                 label="Flight"

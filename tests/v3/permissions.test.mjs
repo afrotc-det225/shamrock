@@ -135,11 +135,11 @@ test('Wing administrators can correct a personal email for an unbound cadet', as
    f.db.prepare("INSERT INTO principals VALUES('other-account','other',1)"),
    f.db.prepare("INSERT INTO principal_accounts VALUES('other-account',?,'authenticated-confirmation','other')").bind(schoolEmail),
  ]);
- assert.equal((await f.send(edit)).status, 403);
+ assert.equal((await f.send(edit)).body.error.code, 'DIRECTORY_EMAIL_IN_USE');
  await f.db.prepare("DELETE FROM principal_accounts WHERE principal_id='other-account'").run();
  const schoolPrincipal = 'google.' + createHash('sha256').update(schoolEmail).digest('hex');
  await f.db.prepare("INSERT INTO principals VALUES(?,'other',1)").bind(schoolPrincipal).run();
- assert.equal((await f.send(edit)).status, 403);
+ assert.equal((await f.send(edit)).body.error.code, 'DIRECTORY_EMAIL_IN_USE');
  await f.db.prepare("DELETE FROM principals WHERE principal_id=?").bind(schoolPrincipal).run();
  const saved = await f.send(edit);
  assert.equal(saved.status, 200, JSON.stringify(saved.body));
@@ -154,6 +154,42 @@ test('Wing administrators can correct a personal email for an unbound cadet', as
  await f.db.prepare("DELETE FROM admin_grants WHERE principal_id=? AND capability='events.manage'").bind(actor.principalId).run();
  assert.equal((await f.send(edit)).status, 403);
  await assert.rejects(getAdminReceipt(f.env, receiptUrl));
+});
+
+test('Wing school-email replacement retires the old verified account and the new address links after verification', async t => {
+ const f = await fixture(t);
+ const plain = {...profile(), role:''};
+ assert.equal((await f.send(admin('seed', 0, plain))).status, 200);
+ const bind = f.configure();
+ await f.fence(bind, 0, true);
+ assert.equal((await f.send(bind, '/v1/admin/permissions/commands')).status, 200);
+ const actor = await wingAdministrator(f);
+ const email = 'shamrock-fictional-school@nd.edu';
+ const correction = {...admin('replace-verified-email', 1, {...plain, email}), actor};
+ assert.equal((await f.send(correction)).status, 403);
+ const claim = (await f.send({...envelope('publisher'),workerId:'worker'},'/v1/admin/permissions/claim')).body.job;
+ assert.equal((await f.send({...envelope('publisher'),workerId:'worker',jobId:claim.jobId,claimToken:claim.claimToken},
+   '/v1/admin/permissions/ack')).status, 200);
+ await f.db.prepare("INSERT INTO admin_grants VALUES('cadet','frontend.read','wing','*')").run();
+ assert.equal((await f.send(correction)).status, 403);
+ await f.db.prepare("DELETE FROM admin_grants WHERE principal_id='cadet'").run();
+ const saved = await f.send(correction);
+ assert.equal(saved.status, 200, JSON.stringify(saved.body));
+ assert.deepEqual((await f.send(correction)).body, saved.body);
+ assert.deepEqual(await f.db.prepare("SELECT active,person_id FROM principals WHERE principal_id='cadet'").first(),
+   {active:0, person_id:null});
+ assert.equal((await f.db.prepare("SELECT email FROM principal_accounts WHERE principal_id='cadet'").first()).email, plain.email);
+ assert.equal((await f.db.prepare("SELECT count(*) n FROM principals WHERE person_id='cadet-person'").first()).n, 0);
+ assert.equal((await f.db.prepare(`SELECT count(*) n FROM ${effectiveAccessGrants} WHERE principal_id='cadet'`).first()).n, 0);
+
+ const principalId = 'google.' + createHash('sha256').update(email).digest('hex');
+ const enrollment = {...correction, commandId:'verified-school', operation:'directory.enroll',
+   actor:{principalId, evidence:'google-form'}, source:{kind:'form', resourceKey:'directory-form', submissionId:'verified-school', revision:1},
+   payload:{flightId:'alpha', verifiedEmail:email, profile:{...plain, email, rank:'C/AB'}}};
+ const linked = await f.send(enrollment);
+ assert.equal(linked.status, 200, JSON.stringify(linked.body));
+ assert.equal(linked.body.result.targetId, 'cadet-person');
+ assert.equal((await f.db.prepare("SELECT person_id FROM principals WHERE principal_id=?").bind(principalId).first()).person_id, 'cadet-person');
 });
 
 test('a status-only drop retires an enrolled cadet’s self grant without requesting a Google sharing change',async t=>{

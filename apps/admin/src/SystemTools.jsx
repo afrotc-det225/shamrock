@@ -20,7 +20,7 @@ const outcomes = {
 const directoryFailureHints = {
   PERMISSION_MANAGER_REQUIRED: "Ask a SHAMROCK permission manager to review this change.",
   PERMISSION_FENCE_REQUIRED: "Have a permission manager apply this change in the protected Directory sheet so SHAMROCK can verify Google access.",
-  DIRECTORY_EMAIL_IN_USE: "That school email is already on another cadet record. Verify the address before trying again.",
+  DIRECTORY_EMAIL_IN_USE: "That school email is already on another account or cadet record. Verify the address before trying again.",
 };
 
 function historyTarget(summary) {

@@ -424,11 +424,13 @@ Every active cadet can open **Cadet directory** for a read-only wing directory w
 
 In **View as**, a full Wing administrator can act in an active cadet workspace and submit authorized attendance, excusal and directory edits. Receipts identify the effective account and reference the administrator’s audited entry. A unique active Directory assignment supports delegated edits before the cadet’s first sign-in. The administrator’s action does not verify ownership of the cadet’s Google account. Cadets using a personal address can add their school address under **My profile → Contact email** and ask a Directory administrator to update their sign-in. The normal write pause applies.
 
-In the Wing administrator workspace, open **Cadets**, change only **Email** to
-the cadet’s school address, and apply the reviewed change. This works for cadets
-without an account binding or managed access. The cadet verifies the school
-address at sign-in. For an existing account or managed access, a permission
-manager reviews the change in the protected **Directory** sheet.
+In the Wing administrator workspace, open **Cadets** and check **SHAMROCK sign-in**
+in the cadet’s editor. Change only **Email** to the cadet’s school address and
+apply the reviewed change. A single verified cadet-only account can be retired
+when managed Google sharing stays the same. The cadet verifies the new school
+address at sign-in to reconnect to the same profile. For multiple bindings,
+privileged accounts, or managed Google sharing changes, a permission manager
+reviews the change through the protected **Directory** workflow.
 
 On Attendance records, hover or focus a mark to highlight the cadet and event. Click to select one cell, Shift-click for a rectangle, and Command-click (Mac) or Ctrl-click to toggle individual cells. Shift with an arrow key extends the range. Escape clears it. Use the single-cell action or double-click to open an authorized correction or personal review. Multi-cell selection is local to the page.
 

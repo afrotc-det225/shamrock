@@ -522,6 +522,12 @@ test('a cold Wing viewer uses private storage and replays a correction; a Flight
     const target=JSON.parse(picker.tables.people)[0][0];
     const detail=await panelBrowse(env,{environment:'local',generation:1,principalId:'owner',profile:'directory-editor',recordId:target});
     assert.deepEqual(JSON.parse(detail.tables.people).map(r=>r[0]),[target]);
+    assert.equal(detail.tables.bindings,null);
+    await f.db.prepare("INSERT INTO admin_grants VALUES('owner','directory.manage','wing','*'),('owner','leadership.manage','wing','*'),('owner','attendance.correct','wing','*')").run();
+    const bindingDetails=await panelBrowse(env,{environment:'local',generation:1,principalId:'owner',profile:'directory-editor',recordId:target});
+    const expectedBindings=(await f.db.prepare("SELECT a.email,a.evidence,p.active FROM principals p LEFT JOIN principal_accounts a USING(principal_id) WHERE p.person_id=? ORDER BY p.principal_id").bind(target).all()).results;
+    assert.equal(expectedBindings.length,1);
+    assert.deepEqual(JSON.parse(bindingDetails.tables.bindings),expectedBindings);
     const event=JSON.parse(editor.tables.events)[0][0];
     const single=await panelBrowse(env,{environment:'local',generation:1,principalId:'owner',profile:'event-editor',recordId:event});
     for(const table of ['eligible','eventFlights']) assert.deepEqual(JSON.parse(single.tables[table]),JSON.parse(editor.tables[table]).filter(r=>r[0]===event));

@@ -130,7 +130,7 @@ export async function preparePermissionMutation(env: Env, c: AdminCommand, now: 
     const f = await facts(env);
     let managerRequired = false;
     let statusOnly = false;
-    let schoolEmailCorrection: string | null = null;
+    let schoolEmailCorrection: { oldEmail: string; email: string; priorGoogle: RolePermissionPolicy['google'] } | null = null;
     let priorPolicy: RolePermissionPolicy | undefined;
     const extra: D1PreparedStatement[] = [];
     if (c.operation === 'directory.upsert') {
@@ -141,12 +141,15 @@ export async function preparePermissionMutation(env: Env, c: AdminCommand, now: 
         if (statusOnly && !operationallyActive(p.profile) && f.accounts.some(a => a.personId === targetId))
             priorPolicy = buildRolePermissionPolicy({ ...f, operationalSquadronIds: f.config.operationalSquadronIds });
         if (prior && prior.flightId === p.flightId && prior.email !== p.profile.email &&
-            !schoolForEmail(prior.email) && schoolForEmail(p.profile.email) &&
+            schoolForEmail(p.profile.email) &&
             DIRECTORY_FIELDS.every(key => key === 'email' || prior[key] === p.profile[key])) {
             const flight = f.flights.find(row => row.flightId === prior.flightId);
             const squadron = f.squadrons.find(row => row.squadronId === flight?.squadronId);
             if (!directoryLeadershipRole(prior.role, flight?.label ?? '', squadron?.label ?? ''))
-                schoolEmailCorrection = p.profile.email;
+                schoolEmailCorrection = {
+                    oldEmail: prior.email.toLowerCase(), email: p.profile.email,
+                    priorGoogle: buildRolePermissionPolicy({ ...f, operationalSquadronIds: f.config.operationalSquadronIds }).google,
+                };
         }
         f.people = f.people.filter(x => x.personId !== p.personId);
         f.people.push({ ...p.profile, personId: p.personId, flightId: p.flightId, version: p.expectedVersion + 1, active: operationallyActive(p.profile) });
@@ -174,24 +177,63 @@ export async function preparePermissionMutation(env: Env, c: AdminCommand, now: 
     }
     const assertion = sourceGuard(f);
     if (schoolEmailCorrection) {
+        const {oldEmail, email, priorGoogle} = schoolEmailCorrection;
+        const destinationHash = await sha(email);
         const wing = explicitWingAdministratorSql('?');
-        // Existing identity bindings and retained policies require the protected
-        // Directory workflow. A roster-only correction never creates an account.
-        const destinationHash = await sha(schoolEmailCorrection);
-        const unbound = `NOT EXISTS(SELECT 1 FROM principals WHERE person_id=? OR principal_id IN (?,?))
-            AND NOT EXISTS(SELECT 1 FROM principal_accounts WHERE email=?)
-            AND NOT EXISTS(SELECT 1 FROM role_permission_members WHERE source_kind='directory' AND source_id=?)
-            AND NOT EXISTS(SELECT 1 FROM permission_policy_control, json_each(policy_json,'$.accounts') account
-                WHERE singleton=1 AND json_extract(account.value,'$.personId')=?)`;
-        const args = [c.actor.principalId, targetId, `google.${destinationHash}`, `school.${destinationHash}`, schoolEmailCorrection, targetId, targetId];
-        if ((await stmt(env.DB, `SELECT (${wing} AND ${unbound}) AS allowed`, ...args).first<{allowed:number}>())?.allowed) {
-            const available = 'NOT EXISTS(SELECT 1 FROM directory_profiles WHERE lower(email)=? AND person_id<>?)';
-            const emailArgs = [schoolEmailCorrection, targetId];
-            if (!(await stmt(env.DB, `SELECT (${available}) AS allowed`, ...emailArgs).first<{allowed:number}>())?.allowed)
-                throw new HttpError(409, 'DIRECTORY_EMAIL_IN_USE', 'That school email is already on another cadet record. Verify the address before trying again.');
-            assertion.sql += ` AND (${wing}) AND (${unbound}) AND (${available})`;
-            assertion.values.push(...args, ...emailArgs);
-            return {managerRequired: false, wingCapability: 'directory.correctEmail', assertion, writes: []};
+        const available = `NOT EXISTS(SELECT 1 FROM directory_profiles WHERE lower(email)=? AND person_id<>?)
+            AND NOT EXISTS(SELECT 1 FROM principals WHERE principal_id IN (?,?))
+            AND NOT EXISTS(SELECT 1 FROM principal_accounts WHERE email=?)`;
+        const emailArgs = [email, targetId, `google.${destinationHash}`, `school.${destinationHash}`, email];
+        const authority = await stmt(env.DB, `SELECT (${wing}) AS wing, (${available}) AS available`,
+            c.actor.principalId, ...emailArgs).first<{wing:number; available:number}>();
+        if (authority?.wing) {
+            if (!authority.available)
+                throw new HttpError(409, 'DIRECTORY_EMAIL_IN_USE', 'That school email is already on another SHAMROCK account or cadet record.');
+            const wingGuard = ` AND (${wing}) AND (${available})`;
+            const wingArgs = [c.actor.principalId, ...emailArgs];
+            const unbound = `NOT EXISTS(SELECT 1 FROM principals WHERE person_id=?)
+                AND NOT EXISTS(SELECT 1 FROM role_permission_members WHERE source_kind='directory' AND source_id=?)
+                AND NOT EXISTS(SELECT 1 FROM permission_policy_control, json_each(policy_json,'$.accounts') account
+                    WHERE singleton=1 AND json_extract(account.value,'$.personId')=?)`;
+            const unboundArgs = [targetId, targetId, targetId];
+            if ((await stmt(env.DB, `SELECT (${unbound}) AS allowed`, ...unboundArgs).first<{allowed:number}>())?.allowed) {
+                assertion.sql += wingGuard + ` AND (${unbound})`;
+                assertion.values.push(...wingArgs, ...unboundArgs);
+                return {managerRequired: false, wingCapability: 'directory.correctEmail', assertion, writes: []};
+            }
+
+            // Retire a single verified cadet-only account. Keep evidence and audit
+            // attached to the old principal; only the cadet can verify the new address.
+            const linked = f.accounts.find(account => account.personId === targetId && account.active && account.email === oldEmail);
+            if (linked) {
+                const accountGuard = `(SELECT count(*) FROM principals WHERE person_id=?)=1
+                    AND EXISTS(SELECT 1 FROM principals p JOIN principal_accounts a USING(principal_id)
+                        WHERE p.principal_id=? AND p.person_id=? AND p.active=1 AND a.email=?)
+                    AND NOT EXISTS(SELECT 1 FROM admin_grants WHERE principal_id=?)
+                    AND NOT EXISTS(SELECT 1 FROM access_grants WHERE principal_id=? AND (capability<>'excusal.submit' OR subject_scope<>'self'))
+                    AND NOT EXISTS(SELECT 1 FROM permission_managers WHERE principal_id=?)
+                    AND NOT EXISTS(SELECT 1 FROM permission_publishers WHERE principal_id=?)`;
+                const account = linked.principalId;
+                const accountArgs = [targetId, account, targetId, oldEmail, account, account, account, account];
+                const applied = "NOT EXISTS(SELECT 1 FROM permission_refresh_jobs WHERE state<>'done')";
+                const stored = await stmt(env.DB, `SELECT policy_json AS json FROM permission_policy_control
+                    WHERE singleton=1 AND version=? AND ${applied} AND (${accountGuard})`, f.version, ...accountArgs).first<{json:string}>();
+                if (stored && await sha(stored.json) === f.hash) {
+                    const accounts = f.accounts.filter(row => row.principalId !== account);
+                    const next = buildRolePermissionPolicy({ ...f, accounts, operationalSquadronIds: f.config.operationalSquadronIds });
+                    if (permissionCanonical(next.google) === permissionCanonical(priorGoogle) &&
+                        permissionCanonical(next.google) === permissionCanonical(JSON.parse(stored.json).google)) {
+                        f.accounts = accounts;
+                        assertion.sql += wingGuard + ` AND (${accountGuard}) AND ${applied}
+                            AND EXISTS(SELECT 1 FROM permission_policy_control WHERE singleton=1 AND enabled=1 AND policy_hash=?)`;
+                        assertion.values.push(...wingArgs, ...accountArgs, f.hash);
+                        return {managerRequired: false, wingCapability: 'directory.correctEmail', assertion, writes: [
+                            stmt(env.DB, 'UPDATE principals SET active=0,person_id=NULL WHERE principal_id=?', account),
+                            ...await policyWrites(env, f, c.commandId, c.actor.principalId, now),
+                        ]};
+                    }
+                }
+            }
         }
     }
     if (managerRequired) {
