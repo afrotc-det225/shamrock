@@ -72,7 +72,7 @@ async function priorReceipt(env: AdminEnv, c: AdminCommand, hash: string): Promi
   const rows = await env.DB.batch<Record<string, unknown>>([
     stmt(env.DB, `SELECT payload_hash AS hash,receipt_json AS receipt,actor_id AS actorId,capability,scopes_json AS scopes,
    source_kind AS sourceKind,source_resource AS sourceResource,target_id AS targetId,operation,EXISTS(SELECT 1 FROM permission_command_requirements pr WHERE pr.command_id=admin_commands.command_id) AS managerRequired,
-   CASE WHEN capability='directory.drop' THEN (${explicitWingAdministratorSql('admin_commands.actor_id')}) ELSE 0 END AS wingAdmin FROM admin_commands WHERE command_id=?`, c.commandId),
+   CASE WHEN capability IN ('directory.drop','directory.correctEmail') THEN (${explicitWingAdministratorSql('admin_commands.actor_id')}) ELSE 0 END AS wingAdmin FROM admin_commands WHERE command_id=?`, c.commandId),
     stmt(env.DB, `SELECT (${control()}) AS allowed`, env.ENVIRONMENT, Number(env.GENERATION)),
     stmt(env.DB, `SELECT active,person_id AS personId FROM principals WHERE principal_id=?`, c.actor.principalId),
     stmt(env.DB, `SELECT capability,scope_kind AS kind,scope_key AS scope FROM ${effectiveAdminGrants} WHERE principal_id=?`, c.actor.principalId),
@@ -90,7 +90,7 @@ async function priorReceipt(env: AdminEnv, c: AdminCommand, hash: string): Promi
   }[];
   const relevant = grants.filter(g => g.capability === row.capability);
   let authorized: boolean;
-  if (row.capability === 'directory.drop') authorized = !!row.wingAdmin;
+  if (row.capability === 'directory.drop' || row.capability === 'directory.correctEmail') authorized = !!row.wingAdmin;
   else if (['directory.selfUpdate','directory.enroll'].includes(row.operation)) authorized = rows[2].results[0]?.personId === row.targetId;
   else authorized = relevant.some(g => g.kind === 'wing' && g.scope === '*') ||
     (scopes.length > 0 && scopes.every(s => relevant.some(g => g.kind === 'flight' && g.scope === s)));
@@ -313,7 +313,7 @@ export async function acceptAdminCommand(env: AdminEnv, input: unknown, director
       stmt(env.DB, `INSERT INTO command_assertions(command_id,ok) VALUES(?,(${auth.sql}) AND (${condition}))`, c.commandId, ...auth.values, ...conditionValues),
       stmt(env.DB, `INSERT INTO command_registry VALUES(?,'admin')`, c.commandId),
       ...identityWrites,
-      stmt(env.DB, `INSERT INTO admin_commands VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, c.commandId, hash, c.actor.principalId, c.operation, targetId, permissionChange?.wingDrop ? 'directory.drop' : capability, JSON.stringify(scopes), c.source.kind, c.source.resourceKey, c.source.submissionId, c.source.revision, now, JSON.stringify(receipt)),
+      stmt(env.DB, `INSERT INTO admin_commands VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, c.commandId, hash, c.actor.principalId, c.operation, targetId, permissionChange?.wingCapability ?? capability, JSON.stringify(scopes), c.source.kind, c.source.resourceKey, c.source.submissionId, c.source.revision, now, JSON.stringify(receipt)),
       ...writes,
       ...(permissionChange?.writes ?? []),
       stmt(env.DB, `INSERT INTO admin_audit_events(command_id,actor_id,actor_evidence,operation,target_id,accepted_at,before_json,after_json) VALUES(?,?,?,?,?,?,?,?)`, c.commandId, c.actor.principalId, c.actor.evidence, c.operation, targetId, now, JSON.stringify(before), JSON.stringify(c.payload)),
@@ -457,7 +457,7 @@ export async function getAdminReceipt(env: AdminEnv, url: URL): Promise<unknown>
   WHERE c.command_id=? AND c.actor_id=? AND p.active=1 AND ${control()}
   AND (NOT EXISTS(SELECT 1 FROM permission_command_requirements pr WHERE pr.command_id=c.command_id) OR EXISTS(SELECT 1 FROM permission_managers pm WHERE pm.principal_id=c.actor_id AND pm.active=1)) AND
   EXISTS(SELECT 1 FROM adapter_sources s WHERE s.source_kind=c.source_kind AND s.resource_key=c.source_resource AND s.active=1) AND (
-   (c.capability='directory.drop' AND (${explicitWingAdministratorSql('p.principal_id')})) OR
+   (c.capability IN ('directory.drop','directory.correctEmail') AND (${explicitWingAdministratorSql('p.principal_id')})) OR
    (c.operation IN ('directory.selfUpdate','directory.enroll') AND p.person_id=c.target_id) OR
    EXISTS(SELECT 1 FROM ${effectiveAdminGrants} g WHERE g.principal_id=c.actor_id AND g.capability=c.capability AND g.scope_kind='wing' AND g.scope_key='*') OR
    (json_array_length(c.scopes_json)>0 AND NOT EXISTS(SELECT 1 FROM json_each(c.scopes_json) s WHERE NOT EXISTS(
