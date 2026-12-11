@@ -21,6 +21,7 @@ An isolated D1 redesign is under development alongside the current Apps Script s
 - AI workflow and conventions: `docs/AI_CONTRIBUTION_GUIDE.md`
 - System invariants/spec (internal): `docs/system/SYSTEM_SPEC.md`
 - Operator runbook (internal): `docs/runbooks/OPERATOR_RUNBOOK.md`
+- [Production website releases](docs/runbooks/WEBSITE_RELEASES.md)
 - AI feature-change checklist: `docs/ai/FEATURE_CHANGE_CHECKLIST.md`
 - AI task brief template: `docs/ai/TASK_BRIEF_TEMPLATE.md`
 - Commit and PR guidelines: `docs/ai/COMMIT_AND_PR_GUIDELINES.md`
