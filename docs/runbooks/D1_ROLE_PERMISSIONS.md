@@ -129,16 +129,18 @@ Reactivation, assignment changes, and permission management retain their existin
 authority requirements. Cadet Drive membership controls inherited
 visibility independently.
 
-### Correct a cadet’s school email
+### Review a cadet’s sign-in account and correct the school email
 
-A full Wing administrator can open **Cadets**, change only **Email** from a
-personal address to a supported school address, and apply the reviewed change
-for a cadet who has no account binding, saved access policy entry, or managed
-leadership role. Use a school address that belongs to that cadet and is unused
-on other records. The correction preserves the existing cadet record and its
-history. The cadet must verify the school address when signing in.
+Full Wing administrators can open **Cadets**, select the cadet, and review
+their current bindings under **SHAMROCK sign-in**. To replace the address,
+change only **Email** to an unused supported school address, then apply the
+reviewed change. A single verified cadet-only account can be retired when
+managed Google sharing stays the same. SHAMROCK preserves the old verification
+evidence and records the change. The old account loses access when the change
+saves. The cadet signs in by verifying the new school address to reconnect to
+the same record and attendance history.
 
-If the record has an account binding or managed access, have a permission
-manager apply the change in the protected **Directory** sheet and review the
-account binding. **System tools → Your change history** shows the follow-up
-for newly rejected Directory changes when the server returns a recognized reason.
+Multiple bindings, privileged accounts, and changes affecting Google sharing
+require a permission manager to use the protected **Directory** workflow and
+review the account bindings. **System tools → Your change history** shows
+follow-up instructions for recognized server rejections.
