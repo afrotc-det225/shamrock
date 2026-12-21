@@ -32,6 +32,12 @@ stable event-question IDs. Its review marker is
 `OPTIONAL_UNVALIDATED_CHECKBOX_AND_SUBMIT_SECTIONS_REVIEWED`. The excluded Flight
 labels explicitly include `Abroad` for the current detachment policy.
 
+Cadets waiting for a semester Flight assignment stay active in the Directory.
+A null Flight removes them from every Attendance Form roster, including
+crosstown and Secondary PT. An unknown Flight ID still blocks publication.
+After assignment, verify their new Flight's choices and future event rosters.
+If a required selector has no choices, keep intake closed until populated.
+
 For every active Flight and AS year in the coherent D1 snapshot, the planner
 keeps an existing cohort question or adds its missing counterpart. New Flight
 sections append at the end; new cohort questions insert within their existing
