@@ -146,7 +146,7 @@ export class AdminService {
                     ?.lastName,
               status: p.flightPathStatus,
               asYear: p.asYear,
-              flight: snapshot.flights?.find(f => f.flightId === p.flightId)?.label ?? p.flightId,
+              flight: snapshot.flights?.find(f => f.flightId === p.flightId)?.label ?? p.flightId ?? "Unassigned",
               rank: p.rank,
               appointment: p.role,
             })),
@@ -154,6 +154,11 @@ export class AdminService {
           ...(events
             ? [{ field: "Events to create", value: events.length }]
             : [{ field: "Training weeks", value: plan.schedule.weeks }]),
+          ...(plan.flightPlan ? [{field:"Semester names and exclusions",value:[
+            ...plan.flightPlan.flights.map(f=>({flight:snapshot.flights?.find(x=>x.flightId===f.id)?.label || f.id,
+              name:f.label || "Catalog name",status:f.omit?"Omitted":"Included"})),
+            ...plan.flightPlan.squadrons.map(s=>({squadron:snapshot.squadrons?.find(x=>x.squadronId===s.id)?.label || s.id,name:s.label})),
+          ]}] : []),
           ...(plan.organization ? [{field:"Wing organization",value:"Replace the cadet staff chart at activation with "+plan.organization.positions.length+" reviewed positions and office settings."}] : []),
           { field: "Schedule", value: plan.schedule },
         ],

@@ -62,8 +62,9 @@ export default function OrganizationCatalog({onClose,onSaved}) {
   const old=edit && (flight ? catalog.flights.find(f=>f.flightId===edit.key) : catalog.squadrons.find(s=>s.squadronId===edit.key));
   const squadLabel=id=>catalog?.squadrons.find(s=>s.squadronId===id)?.label;
   const lockedName=!flight && ["blue","gold"].includes(old?.label.toLowerCase());
-  return <Drawer title="Flights and Squadrons" onClose={close}>
-    <fieldset className="organization-editor" disabled={busy || !catalog}>
+  return <Drawer modal title="Permanent Flight and Squadron catalog" onClose={close}>
+    <p className="catalog-warning">Changes here affect the current semester. For temporary names and exclusions, use Plan Flights and Squadrons.</p>
+    <fieldset className="organization-editor permanent-catalog" disabled={busy || !catalog}>
       <div className="organization-map" aria-label="Squadrons and their Flights">
         {catalog?.squadrons.map(s=><React.Fragment key={s.squadronId}>
           <button type="button" aria-pressed={edit?.key===s.squadronId} onClick={()=>start("squadron",s)}>{s.label} Squadron</button>
@@ -80,6 +81,7 @@ export default function OrganizationCatalog({onClose,onSaved}) {
           <h3>{edit.version ? "Edit" : "Add"} {flight ? "Flight" : "Squadron"}</h3>
           <Field label="Name" value={edit.label} required maxLength={120} disabled={lockedName}
             onChange={e=>update({label:e.target.value})}/>
+          {lockedName && <p>Blue and Gold identify the excusal queues. Use a semester name in the planner to change how this Squadron appears in Leadership.</p>}
           {flight && <Select label="Squadron" value={edit.squadronId} required
             options={catalog.squadrons.map(s=>({value:s.squadronId,label:s.label}))} onChange={squadronId=>update({squadronId})}/>}
           {flight && !!edit.version && <label><input type="checkbox" checked={edit.active} onChange={e=>update({active:e.target.checked})}/> Active Flight</label>}

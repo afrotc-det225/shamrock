@@ -517,10 +517,22 @@ lines from duty descriptions and, when selected, the diagrams. Reading diagrams
 sends the displayed chart images, including names and ranks, to OpenAI. You
 can turn this off when the OPLAN has a positions table.
 
-Open **Preview reporting lines** and choose any office to edit it.
-Resolve uncertain matches, check vacancies and previous titles, then choose
-**Add assignments to plan** and **Preview draft chart**. Changes take effect
-when you activate the reviewed semester. See the
+Select any position in the **Leadership** preview or job roster to correct
+it. Highlights show issues and source notes. Check the suggested match,
+search the Directory or leave the position vacant.
+
+Open **Flights** in the preview or start with **Plan Flights and Squadrons**
+without uploading a file. New semesters start with no previous Flight
+assignments. Flight duties in the OPLAN, spreadsheet placements and individual
+exceptions can supply new ones. Use **Edit Flights and Squadrons** to change
+semester display names or exclude a Flight. **Balance unassigned** fills
+the smallest Flights first. Drag a cadet to move them or select two cadets
+in different Flights to swap. Use **Undo** to reverse a board change.
+
+Check the unassigned list before choosing **Add assignments to plan**.
+Cadets without a Flight stay active in the Directory but need a Flight to
+use the cadet workspace, attendance and excusals. Assignments take effect
+at semester activation. See the
 [web organization workflow](../runbooks/D1_ORGANIZATIONAL_CATALOG.md#web-leadership-and-semester-planning)
 for catalog changes, file formats and Google permission review.
 

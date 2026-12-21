@@ -22,3 +22,20 @@ test('semester cohort suggestions follow term direction and hold special classif
    ['hold',years.slice(0,5)]
  ]) assert.deepEqual(years.map(year=>semesterAsYear(year,direction)),[...firstFive,...years.slice(5)]);
 });
+
+test('semester display names and exclusions keep catalog IDs, validate conflicts and limit event scopes',()=>{
+ const draft=plan();
+ draft.kind='semester';
+ draft.flightPlan={flights:[{id:'bravo',label:'Falcon',omit:true}],squadrons:[{id:'blue',label:'Sky'}]};
+ const snapshot={people:[{...profile(),personId:'person',version:1,active:true,flightId:'alpha'}],terms:[{termId:'current',sortOrder:1,isCurrent:true}],
+   diagnostics:[],squadrons:[{squadronId:'blue',label:'Blue'}],flights:['alpha','bravo'].map(flightId=>({flightId,label:flightId,squadronId:'blue'}))};
+ const valid=parseTransitionPlan(draft);
+ assert.deepEqual(valid.flightPlan,draft.flightPlan);
+ assert.deepEqual(prepareTransition(valid,snapshot).events[0].flightIds,['alpha']);
+ for (const patch of [{id:'absent'},{label:'ALPHA'},{id:'alpha'}]) {
+   const bad=structuredClone(draft);
+   Object.assign(bad.flightPlan.flights[0],patch);
+   assert.throws(()=>prepareTransition(parseTransitionPlan(bad),snapshot));
+ }
+ assert.throws(()=>parseTransitionPlan({...draft,kind:'academic-year'}));
+});

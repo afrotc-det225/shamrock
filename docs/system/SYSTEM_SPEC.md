@@ -14,7 +14,12 @@ Web semester plans can include a versioned Wing organization. Preparation and
 activation require current Wing edit authority and the reviewed chart version.
 Activation records the new chart revision and Directory changes atomically
 after archive verification. An imported cadet staff chart preserves cadre
-offices and the operational Squadron and Flight catalog. Uploads and AI output
+offices and the operational Squadron and Flight catalog. Semester display
+names and excluded Flights belong to the reviewed term. Active cadets may
+have a null Flight through explicit semester review. The planner clears old
+Flight placements by default. Unassigned cadets remain in the Directory and
+are excluded from event membership and attendance choices. Existing Flight
+access requirements still apply. Uploads and AI output
 are draft evidence only. See [semester import](../runbooks/D1_ORGANIZATIONAL_CATALOG.md#import-a-semester).
 
 ### Hosted Assistant software changes

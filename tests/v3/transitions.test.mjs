@@ -112,7 +112,12 @@ const withChart=()=>({...plan(),organization:{expectedVersion:0,positions:[
  {id:"job:coordinator",title:"Coordinator",parentId:"wing",code:"CW/C"},
 ]}});
 test("semester organization waits for the protected archive and activates once with the roster",async t=>{
- const f=await fixture(t), p=await prepared(f,withChart());
+ const f=await fixture(t), proposal=withChart();
+ proposal.kind="semester";
+ proposal.flightPlan={flights:[{id:"alpha",label:"Aurora",omit:false}],squadrons:[{id:"blue",label:"Sky"}]};
+ const p=await prepared(f,proposal);
+ const chart=async()=>{const res=await f.send(identity,"/v1/admin/wing-organization");assert.equal(res.status,200,JSON.stringify(res.body));return res.body;};
+ assert.equal((await chart()).flightPlan,undefined);
  assert.equal(await f.count("wing_organization_revisions"),0);
  await archived(f,p);
  assert.equal(await f.count("wing_organization_revisions"),0);
@@ -125,6 +130,7 @@ test("semester organization waits for the protected archive and activates once w
  assert.equal(row.term_id,"next");
  assert.equal(row.actor_id,"admin");
  assert.deepEqual(JSON.parse(row.positions_json),withChart().organization.positions);
+ assert.deepEqual((await chart()).flightPlan,proposal.flightPlan);
 });
 test("a concurrent chart edit or lost edit access prevents all semester activation writes",async t=>{
  for(const sql of [
@@ -139,4 +145,21 @@ test("a concurrent chart edit or lost edit access prevents all semester activati
    assert.equal(await f.count("transition_people_history"),0);
    assert.equal((await f.db.prepare("SELECT term_id FROM terms WHERE is_current=1").first()).term_id,"current");
  }
+});
+
+test('a semester can clear Flight membership without changing history or deactivating the cadet',async t=>{
+ const f=await fixture(t), proposal=plan();
+ proposal.kind='semester';
+ Object.assign(proposal.people[0],{role:'',flightId:null});
+ const p=await prepared(f,proposal);
+ assert.equal((await f.db.prepare('SELECT flight_id FROM directory_profiles').first()).flight_id,'alpha');
+ const archive=await archived(f,p);
+ assert.equal(archive.claim.snapshot.people[0].flightId,'alpha');
+ const accepted=await f.send(next('transition.accept',p));
+ assert.equal(accepted.status,200,JSON.stringify(accepted.body));
+ assert.deepEqual(await f.db.prepare('SELECT flight_id,flight_path_status FROM directory_profiles').first(),{flight_id:null,flight_path_status:'Active 3/4'});
+ assert.equal((await f.db.prepare('SELECT active FROM memberships').first()).active,0);
+ assert.equal((await f.db.prepare('SELECT flight_id FROM term_roster_snapshots').first()).flight_id,'alpha');
+ assert.equal(await f.count('event_roster_members'),0);
+ assert.equal(await f.count('events'),6);
 });

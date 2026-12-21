@@ -4,7 +4,7 @@ import { effectiveAdminGrants } from './permission-grants.js';
 
 import {parseWingPositions, type Position} from '../../../packages/domain/src/wing-positions.js';
 interface Env { DB: D1Database; ENVIRONMENT: string; GENERATION: string }
-type Revision = { version: number; termId: string; positions: Position[]; canEdit: boolean };
+type Revision = { version: number; termId: string; positions: Position[]; canEdit: boolean; flightPlan?: import('../../../packages/domain/src/transitions.js').TransitionPlan['flightPlan'] };
 const id = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(v);
 const invalid = (): never => { throw new HttpError(400, 'INVALID_ORGANIZATION', 'Review the job titles, office symbols and reporting lines.'); };
 const conflict = (): never => { throw new HttpError(409, 'ORGANIZATION_CHANGED', 'The organization or semester changed. Reload it before saving.'); };
@@ -13,6 +13,8 @@ const manage = `EXISTS(SELECT 1 FROM ${effectiveAdminGrants} g WHERE g.principal
     AND g.capability='directory.manage' AND g.scope_kind='wing' AND g.scope_key='*')`;
 const validBinding = 'EXISTS(SELECT 1 FROM system_control WHERE singleton=1 AND environment=? AND generation=?)';
 const currentTerm = '(SELECT term_id FROM terms WHERE is_current=1)';
+export const currentFlightPlanSql = `(SELECT json_extract(plan_json,'$.flightPlan') FROM term_transitions
+    WHERE target_term_id=${currentTerm} AND state IN ('publishing','complete') LIMIT 1)`;
 const maxVersion = 'COALESCE((SELECT MAX(version) FROM wing_organization_revisions WHERE generation=?),0)';
 
 // A semester revision must pass the same edit and version checks as a direct chart edit.
@@ -28,14 +30,16 @@ export async function wingOrganization(env: Env, input: unknown, write: boolean)
     const generation = req.generation as number;
     if (!write) {
         const row = await env.DB.prepare(`WITH binding(actor) AS (VALUES(?))
-            SELECT ${currentTerm} AS termId, ${manage} AS canEdit, r.version, r.positions_json AS positions
+            SELECT ${currentTerm} AS termId, ${manage} AS canEdit, r.version, r.positions_json AS positions,
+            ${currentFlightPlanSql} AS flightPlan
             FROM (SELECT 1) LEFT JOIN wing_organization_revisions r ON r.generation=? AND r.version=${maxVersion}
             WHERE ${validBinding} AND ${wingPanelReadSql(actorSql)}`)
             .bind(req.principalId, generation, generation, env.ENVIRONMENT, generation)
-            .first<{termId:string;canEdit:number;version:number|null;positions:string|null}>();
+            .first<{termId:string;canEdit:number;version:number|null;positions:string|null;flightPlan:string|null}>();
         if (!row) throw new HttpError(403, 'NOT_AUTHORIZED', 'Current Wing access is required.');
         if (!row.termId) return conflict();
-        return {termId:row.termId, canEdit:!!row.canEdit, version:row.version ?? 0, positions:JSON.parse(row.positions ?? '[]')};
+        return {termId:row.termId, canEdit:!!row.canEdit, version:row.version ?? 0, positions:JSON.parse(row.positions ?? '[]'),
+            ...(row.flightPlan ? {flightPlan:JSON.parse(row.flightPlan)} : {})};
     }
     const authority = await env.DB.prepare(`WITH binding(actor) AS (VALUES(?))
         SELECT (${validBinding} AND ${wingPanelReadSql(actorSql)}) AS allowed, ${manage} AS canEdit`)

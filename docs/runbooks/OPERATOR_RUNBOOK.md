@@ -217,7 +217,16 @@ Post-deploy validation checklist:
 ### 5.6 Semester and academic-year transition
 
 For the D1 web panel, follow [Import a semester](D1_ORGANIZATIONAL_CATALOG.md#import-a-semester)
-to preview the OPLAN and Flight spreadsheet and verify activation. The workbook
+to preview the OPLAN, plan Flight assignments and verify activation.
+Publish and verify the dedicated [managed Forms](D1_MANAGED_FORMS.md)
+adapter that handles empty Flight assignments before the web release.
+Test the planner with a partial roster, inspect unassigned counts and verify
+a move, a swap and Undo. Close the preview without preparing a transition
+during production smoke checks. Verify the current term and roster did not
+change. Keep the compatible Forms publisher in place if reverting the web
+release while any active cadets lack a Flight.
+
+The workbook
 instructions below apply to the legacy system.
 
 Use the backend/admin workbook SHAMROCK menu:

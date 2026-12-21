@@ -37,8 +37,22 @@ test('a new Flight adds two native sections, freezes Submit continuations, and r
 test('old response editions retain the original cohort bindings after a newer cohort is created',()=>{
  const f=fixture(),old=planNativeFormPublication(f);f.snapshot.people.push({...person,personId:'two',asYear:'AS150'});const newer=planNativeFormPublication(f);assert.notEqual(old.edition.editionId,newer.edition.editionId);assert.equal(old.edition.attendanceRules[0].presentQuestions.length,1);assert.equal(newer.edition.attendanceRules[0].presentQuestions.length,2);
 });
-test('layout rejects uncovered unassigned cadets, changed templates, conflicting IDs and bounded growth',()=>{
- const f=fixture();f.snapshot.people[0]={...person,flightId:null};assert.throws(()=>planNativeFormPublication(f),e=>e.code==='forms_layout');
+test('an unassigned cadet leaves all attendance choices and returns only with a new Flight',()=>{
+ const f=fixture(), previous=planNativeFormPublication(f);
+ f.snapshot.people[0]={...person,flightId:null};
+ const cleared=planNativeFormPublication({...f,current:previous.expectedAfter,previousEdition:previous.edition});
+ assert(!Object.values(cleared.edition.references).some(r=>r.kind==='person'));
+ assert.deepEqual(cleared.edition.attendanceScopes.secondary,[]);
+ assert.deepEqual(cleared.edition.attendanceScopes.other,[]);
+ f.snapshot.people.push({...person,personId:'two'});
+ const mixed=planNativeFormPublication({...f,current:cleared.expectedAfter,previousEdition:cleared.edition});
+ const ids=new Set(Object.values(mixed.edition.references).filter(r=>r.kind==='person').map(r=>r.personId));
+ assert.deepEqual([...ids],['two']);
+ f.snapshot.people[0].flightId='alpha';
+ assert(Object.values(planNativeFormPublication(f).edition.references).some(r=>r.kind==='person'&&r.personId==='one'));
+});
+test('layout rejects unknown Flight IDs, changed templates, conflicting IDs and bounded growth',()=>{
+ const f=fixture();f.snapshot.people[0]={...person,flightId:'absent'};assert.throws(()=>planNativeFormPublication(f),e=>e.code==='forms_layout');
  const changed=fixture();changed.current.items.find(i=>i.itemId==='i-present-mando').questionItem.question.required=true;assert.throws(()=>planNativeFormPublication(changed),e=>e.code==='forms_layout');
  const collision=fixture();grow(collision);assert.throws(()=>planNativeFormPublication({...collision,signer:{...signer,sha256:()=> 'a'.repeat(64)}}),e=>e.code==='forms_layout');
  const large=fixture();for(let i=0;i<75;i++)large.snapshot.people.push({...person,personId:`new-${i}`,asYear:`AS${1000+i}`});assert.throws(()=>planNativeFormPublication(large),e=>e.code==='forms_layout');

@@ -167,7 +167,7 @@ columns. Add `Reports To` with the exact parent appointment title when the file
 covers several branches. Newly imported positions without a parent are added
 under the selected position. Review the draft reporting lines and save.
 
-Use **Semester planning → Manage Flights and Squadrons** to create or rename
+Use **Semester planning → Permanent catalog changes** to create or rename
 catalog entries and to reassign a Flight to another Squadron. Review the exact
 change and reason. When native permissions are enabled, download the reviewed
 command and apply it through the private native permission-manager workflow
@@ -201,25 +201,34 @@ on Blue and Gold names and retiring referenced Flights still apply.
    and ranks. The source files stay in the browser. Disable chart reading to
    use tables and text alone. A diagram-only OPLAN requires chart reading.
    If unavailable, try a smaller chart or use a table and add missing jobs.
-5. Open **Preview reporting lines** to inspect the hierarchy before finishing
-   the matches. Choose an office to edit it, or jump to the first correction
-   from the review summary. If an initial differs, confirm the identity with
-   the administrator who issued the roster. A shared surname alone does not
-   resolve conflicting initials. Check **Source notes** against the original. The table supplies the primary
-   appointments. Diagrams can add missing offices and suggest corrections
-   for duplicated Flight symbols. Written reporting lines and diagram
-   connectors inform the hierarchy. Check suggested parents, symbols, shared
-   jobs, ranks and vacancies. Use **Needs correction** to resolve uncertain
-   names, inconsistent Flights or ranks, duplicates and reporting loops.
-   Match abbreviated names to active cadets or leave a seat vacant. Add or
-   skip a position as needed. Keep the Wing Commander position even if vacant.
-6. Review who keeps their Flight and who has no new duty. By default, an OPLAN
-   clears the listed previous titles at activation. Uncheck that option to keep
-   them. Confirm the review and **Add assignments to plan**. Inspect **Preview
-   draft chart** and **Job roster**. Individual overrides take priority.
+5. Use the full **Leadership** preview and job roster. Select a highlighted
+   office or jump to a correction from the summary. **Review** lists source
+   notes and problems. Check titles, reporting lines, vacancies, ranks and
+   shared duties. The positions table takes priority. Diagrams can supply
+   additional positions and resolve repeated Flight symbols. Check conflicting
+   initials with the roster owner before choosing a match. Search for the cadet
+   or leave the position vacant. Keep the Wing Commander position even if vacant.
+   Check the list of previous titles the OPLAN will clear at activation.
+6. Open **Flights** or use **Plan Flights and Squadrons** without files.
+   Start with an empty Flight roster each semester. The OPLAN can place
+   Flight officers and a spreadsheet can supply some or all other placements.
+   Use **Edit Flights and Squadrons** for semester names in Leadership and
+   to exclude Flights from the plan. Excluding a Flight returns its cadets to
+   Unassigned and hides its OPLAN positions. Reinclude it to restore the jobs.
+   Catalog names continue to identify attendance, permissions and excusal
+   queues. Check the number of cadets by AS year in each Flight.
+   **Balance unassigned** places remaining active cadets into the smallest
+   included Flights, using AS year to break ties. It skips Abroad and keeps
+   existing placements. Drag or select a cadet to move them. Select another
+   cadet in a different Flight to swap, or choose **Move here**. Use **Undo**
+   for board changes. Edit locked placements at their source in the OPLAN
+   preview or individual exceptions. Exceptions take priority.
+   Check unassigned cadets before continuing. They stay active but require a
+   Flight to use the cadet workspace, attendance and excusals. Confirm the
+   review, choose **Add assignments to plan** and inspect the draft chart.
    **Review imported assignments** reopens the draft. **Remove import** drops
-   it while keeping individual overrides. Reloading before preparation discards
-   the browser draft.
+   the draft and keeps individual exceptions. Reloading before preparation
+   discards the browser draft.
 7. Review the schedule, progression and commissioning exceptions. Prepare the
    semester and wait for archive verification. For Google permission updates,
    use the reviewed activation command and private permission manager as above.
@@ -229,6 +238,9 @@ on Blue and Gold names and retiring referenced Flights still apply.
 
 Use fictional data to rehearse a DOCX containing a vacancy and a shared duty
 with an XLSX roster. Confirm unresolved names block adding the draft. Check
+a partial file leaves other cadets unassigned. Rename a Squadron, exclude
+a Flight, balance, swap two cadets and undo. Check the total against the
+active Directory and verify that locked duties stay assigned. Confirm
 that preparation leaves the current chart unchanged and activation adds one
 revision for the new term. Verify the new reporting lines, vacancies and
 multiple appointments in Leadership. Cadre offices remain in place.

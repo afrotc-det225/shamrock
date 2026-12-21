@@ -40,6 +40,7 @@ export interface TransitionPlan {
     reviewReason: string;
     people: TransitionPersonChange[];
     schedule: TermSchedule;
+    flightPlan?: { flights: {id:string;label:string;omit:boolean}[]; squadrons: {id:string;label:string}[] };
     organization?: {expectedVersion:number; positions:Position[]};
 }
 function invalid(path: string, message = 'Invalid reviewed transition plan.'): never { throw new DomainError('INVALID_COMMAND', message, path); }
@@ -66,9 +67,29 @@ function meeting(value: unknown, path: string): MeetingSchedule {
     return { weekday: integer(r.weekday, path, 0, 6), hour: integer(r.hour, path, 0, 23),
         minute: integer(r.minute, path, 0, 59), durationMinutes: integer(r.durationMinutes, path, 1, 1440) };
 }
+function parseFlightPlan(value:unknown): NonNullable<TransitionPlan['flightPlan']> {
+    const plan=object(value,['flights','squadrons'],'flightPlan');
+    if(!Array.isArray(plan.flights) || !Array.isArray(plan.squadrons) || plan.flights.length>50 || plan.squadrons.length>20)
+        return invalid('flightPlan');
+    const label=(v:unknown)=>text(v,'flightPlan',48,false);
+    return {
+        flights:plan.flights.map(value=>{
+            const f=object(value,['id','label','omit'],'flightPlan');
+            if(typeof f.omit!=='boolean') return invalid('flightPlan');
+            return {id:adminIdentifier(f.id),label:label(f.label),omit:f.omit};
+        }),
+        squadrons:plan.squadrons.map(value=>{
+            const s=object(value,['id','label'],'flightPlan');
+            return {id:adminIdentifier(s.id),label:label(s.label)};
+        }),
+    };
+}
+
 export function parseTransitionPlan(value: unknown): TransitionPlan {
+    const hasFlightPlan=!!value && typeof value==='object' && Object.hasOwn(value,'flightPlan');
     const hasOrganization = !!value && typeof value === 'object' && Object.hasOwn(value, 'organization');
-    const p = object(value, ['transitionId', 'kind', 'sourceTermId', 'targetTerm', 'policyVersion', 'reviewReason', 'people', 'schedule', ...(hasOrganization ? ['organization'] : [])], 'plan');
+    const p = object(value, ['transitionId', 'kind', 'sourceTermId', 'targetTerm', 'policyVersion', 'reviewReason', 'people', 'schedule', ...(hasFlightPlan ? ['flightPlan'] : []), ...(hasOrganization ? ['organization'] : [])], 'plan');
+    if (hasFlightPlan && p.kind!=='semester') return invalid('flightPlan');
     const org = hasOrganization ? object(p.organization, ['expectedVersion','positions'], 'organization') : null;
     const t = object(p.targetTerm, ['termId', 'label', 'sortOrder'], 'targetTerm');
     const s = object(p.schedule, ['firstSunday', 'firstTrainingWeek', 'weeks', 'mando', 'llab'], 'schedule');
@@ -89,7 +110,7 @@ export function parseTransitionPlan(value: unknown): TransitionPlan {
         const result = { personId, expectedVersion: integer(r.expectedVersion, 'expectedVersion', 1, Number.MAX_SAFE_INTEGER),
             asYear: r.asYear as DirectoryRecord['asYear'], rank: text(r.rank, 'rank', 240, false), role: text(r.role, 'role', 240, false),
             flightId: r.flightId === null ? null : adminIdentifier(r.flightId), flightPathStatus: r.flightPathStatus as DirectoryRecord['flightPathStatus'] };
-        if (operationallyActive(result) && result.flightId === null)
+        if (p.kind !== 'semester' && operationallyActive(result) && result.flightId === null)
             return invalid('flightId', 'An operational cadet needs an explicit Flight.');
         return result;
     });
@@ -101,6 +122,7 @@ export function parseTransitionPlan(value: unknown): TransitionPlan {
     return { transitionId: adminIdentifier(p.transitionId), kind: p.kind, sourceTermId: adminIdentifier(p.sourceTermId),
         targetTerm: { termId, label: text(t.label, 'targetTerm.label'), sortOrder: integer(t.sortOrder, 'sortOrder', 0, 1000000) },
         policyVersion: TRANSITION_POLICY, reviewReason: text(p.reviewReason, 'reviewReason', 1000), people,
+        ...(hasFlightPlan ? {flightPlan:parseFlightPlan(p.flightPlan)} : {}),
         ...(org ? {organization: {expectedVersion:integer(org.expectedVersion,'organization.expectedVersion',0,Number.MAX_SAFE_INTEGER-1),
             positions:parseWingPositions(org.positions)}} : {}),
         schedule: { firstSunday, firstTrainingWeek: integer(s.firstTrainingWeek, 'firstTrainingWeek', 1, 99), weeks: integer(s.weeks, 'weeks', 1, 20), mando: meeting(s.mando, 'mando'), llab: meeting(s.llab, 'llab') } };
@@ -159,7 +181,24 @@ export function prepareTransitionRoster(plan: TransitionPlan, snapshot: Frontend
     const people = snapshot.people.map(person => { const change = changes.get(person.personId); return change ? { ...person, ...change, version: person.version + 1, active: operationallyActive(change) } : person; });
     if (people.some(p => p.flightId && !snapshot.flights.some(f => f.flightId === p.flightId && f.squadronId)))
         return invalid('flightId');
-    const flights = snapshot.flights.filter(f => f.squadronId && operationalFlight(f.label)).map(f => f.flightId);
+    const omitted=new Set(plan.flightPlan?.flights.filter(f=>f.omit).map(f=>f.id));
+    if (plan.flightPlan) {
+        const check=(base:{id:string;label:string}[],edits:{id:string;label:string}[])=>{
+            const names=new Map(base.map(item=>[item.id,item.label]));
+            if(new Set(edits.map(e=>e.id)).size!==edits.length) return invalid('flightPlan');
+            for(const edit of edits) {
+                if(!names.has(edit.id)) return invalid('flightPlan','A Flight or Squadron has changed. Reload the catalog.');
+                if(edit.label) names.set(edit.id,edit.label);
+            }
+            if(new Set([...names.values()].map(label=>label.toLowerCase())).size!==names.size)
+                return invalid('flightPlan','Use distinct Flight and Squadron names.');
+        };
+        check(snapshot.flights.map(f=>({id:f.flightId,label:f.label})),plan.flightPlan.flights);
+        check(snapshot.squadrons.map(s=>({id:s.squadronId,label:s.label})),plan.flightPlan.squadrons);
+        if(people.some(p=>p.active && p.flightId && omitted.has(p.flightId)))
+            return invalid('flightPlan','Reassign cadets in omitted Flights.');
+    }
+    const flights = snapshot.flights.filter(f => f.squadronId && operationalFlight(f.label) && !omitted.has(f.flightId)).map(f => f.flightId);
     if (!flights.length)
         return invalid('schedule', 'At least one operational Flight is required.');
     const eligible = people.filter(p => p.active && p.flightId && flights.includes(p.flightId)).map(p => p.personId);

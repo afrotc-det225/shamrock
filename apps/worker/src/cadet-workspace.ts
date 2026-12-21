@@ -1,3 +1,4 @@
+import {currentFlightPlanSql} from "./wing-organization.js";
 import { panelSource } from '../../../packages/domain/src/environment.js';
 // The school sign-in and an administrator's audited preview use the same Directory read model.
 import {
@@ -233,15 +234,27 @@ export async function readCadetWorkspace(
     if (rosterSection) {
       const peerQuery = db.prepare(`SELECT d.person_id AS personId,d.first_name AS firstName,
     d.last_name AS lastName,d.as_year AS asYear,d.rank,d.role,d.university,d.phone,d.photo_link AS photoLink,COALESCE((SELECT email FROM directory_contact_emails c WHERE c.person_id=d.person_id),d.email) AS email,d.class_year AS classYear,d.afsc,d.cip_broad_area AS cipBroadArea,d.cip_code AS cipCode,d.flight_path_status AS flightPathStatus,u.label AS flight,s.label AS squadron
-    FROM directory_profiles d JOIN memberships m ON m.person_id=d.person_id AND m.unit_id=d.flight_id AND m.active=1
-    JOIN organizational_units u ON u.unit_id=d.flight_id
+    FROM directory_profiles d LEFT JOIN memberships m ON m.person_id=d.person_id AND m.unit_id=d.flight_id AND m.active=1
+    LEFT JOIN organizational_units u ON u.unit_id=d.flight_id
     LEFT JOIN flight_hierarchy h ON h.unit_id=u.unit_id LEFT JOIN squadrons s ON s.squadron_id=h.squadron_id
-    WHERE d.flight_path_status NOT IN ('Inactive','Dropped','Commissioned')`);
+    WHERE d.flight_path_status NOT IN ('Inactive','Dropped','Commissioned')
+    AND (m.active=1 OR (d.flight_id IS NULL AND EXISTS(
+      SELECT 1 FROM transition_people_history h JOIN term_transitions t USING(transition_id)
+      WHERE h.person_id=d.person_id AND t.state IN ('publishing','complete') AND t.kind='semester'
+      AND json_extract(h.after_json,'$.flightId') IS NULL
+      AND t.target_term_id=(SELECT term_id FROM terms WHERE is_current=1))))`);
       const queries=[peerQuery];
       if(section==="leadership") queries.push(db.prepare(`SELECT ${leadershipCatalogQuery.select} ${leadershipCatalogQuery.from}
         AND c.active=1 AND (c.person_id IS NULL OR EXISTS (SELECT 1 FROM directory_profiles d
           JOIN memberships m ON m.person_id=d.person_id AND m.unit_id=d.flight_id AND m.active=1
           WHERE d.person_id=c.person_id AND d.flight_path_status NOT IN ('Inactive','Dropped','Commissioned')))`));
+      // Use the same saved chart and stable catalog identities as the Wing page.
+      // Do not expose transition payloads, revisions or editor permissions.
+      if(section==="leadership") queries.push(
+        db.prepare(`SELECT (SELECT positions_json FROM wing_organization_revisions WHERE generation=? ORDER BY version DESC LIMIT 1) AS positions,
+          ${currentFlightPlanSql} AS flightPlan`).bind(Number(env.GENERATION)),
+        db.prepare("SELECT u.unit_id AS flightId,u.label,h.squadron_id AS squadronId FROM organizational_units u JOIN flight_hierarchy h ON h.unit_id=u.unit_id ORDER BY u.unit_id"),
+        db.prepare("SELECT squadron_id AS squadronId,label FROM squadrons ORDER BY squadron_id"));
       const result = await db.batch<Row>([...queries,...fence]);
       const checked=result.slice(queries.length);
       if (JSON.stringify(first)!==JSON.stringify(checked.map(r=>r.results)))
@@ -251,7 +264,12 @@ export async function readCadetWorkspace(
         const {personId,contactId,version,active,officePhone,officeLocation,reportsTo}=contact;
         return {personId,contactId,version,active,officePhone,officeLocation,reportsTo};
       }) : undefined;
-      rosterData={directory:result[0].results,...(contacts ? {leadership:contacts} : {})};
+      const saved=contacts && result[2].results[0];
+      rosterData={directory:result[0].results,...(saved ? {leadership:contacts,organization:{
+        positions:JSON.parse(String(saved.positions ?? "[]")),
+        flightPlan:saved.flightPlan ? JSON.parse(String(saved.flightPlan)) : undefined,
+        flights:result[3].results,squadrons:result[4].results,
+      }} : {})};
     }
     let flightHome;
     if(flightSection(section)){

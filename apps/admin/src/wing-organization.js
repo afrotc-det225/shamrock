@@ -20,12 +20,12 @@ function offices(roster) {
   function flightOffice(f,sq) {
     const letter={alpha:"A",bravo:"B",charlie:"C",delta:"D",echo:"E",foxtrot:"F"}[normalize(f.label)];
     const symbol=sq && letter ? sq.label+" Sq/DO"+letter : "";
-    return office(f.flightId,f.label+" Flight",[f.label+" Flight Commander"],symbol,{
+    return office(f.flightId,(f.displayLabel || f.label)+" Flight",[f.label+" Flight Commander"],symbol,{
       flight:true,deputy:deputy([f.label+" Deputy Flight Commander",f.label+" Flight Deputy Commander"],symbol),
     });
   }
   const sortedFlights=[...roster.flights].sort((a,b)=>a.label.localeCompare(b.label));
-  const operations=roster.squadrons.map(sq=>office(sq.squadronId,sq.label+" Squadron",
+  const operations=roster.squadrons.map(sq=>office(sq.squadronId,(sq.displayLabel || sq.label)+" Squadron",
     [sq.label+" Squadron Commander"],sq.label+" Sq/CC",{
       tone:normalize(sq.label),deputy:deputy([sq.label+" Deputy Squadron Commander",sq.label+" Squadron Deputy Commander"]),
       children:sortedFlights.filter(f=>f.squadronId===sq.squadronId).map(f=>flightOffice(f,sq)),
@@ -197,7 +197,11 @@ export function buildWingOrganization(roster, positions = []) {
       } else slots.add(child(homeFlight(),title).assigned);
     }
     if(!titles.length) {
-      if(person.personId) slots.add(homeFlight().team);
+      if(person.personId) {
+        const home=homeFlight();
+        if(!flight) home.flight=true;
+        slots.add(home.team);
+      }
       else staff.push(person);
     }
     for(const slot of slots) slot.push(person);

@@ -830,7 +830,7 @@ export default function CadetWorkspace({ session, requireSignIn }) {
       )}
       {page==="Overview" && state.overview && <Overview overview={state.overview} memberReport={state.compiled}
         birthdayCalendar={state.birthdayCalendar} birthdayFlights={state.birthdayFlights} birthdaySquadrons={state.birthdaySquadrons}/>}
-      {page==="Leadership" && <CadetDirectory rows={state.directory} contacts={state.leadership}/>}
+      {page==="Leadership" && <CadetDirectory rows={state.directory} contacts={state.leadership} organization={state.organization}/>}
       {page==="Cadets" && <CadetDirectory rows={state.directory}/>}
       {page==="Signature Block" && <SignatureBlock key={state.profile.personId} workspace={state} notify={setNotice}
         onMiddleNameSaved={middleName=>setSections(previous=>{

@@ -1,4 +1,5 @@
 import LeadershipChart from "./LeadershipChart";
+import {semesterCatalog} from "./flight-plan.mjs";
 import OrganizationCatalog from "./OrganizationCatalog";
 import { zoneLabel } from "./time";
 import React, { lazy, Suspense, useState } from "react";
@@ -60,23 +61,30 @@ export default function Semester({
   const outcome = year => rules[year] ?? (year === "AS400" && direction === "spring-fall"
     ? "Commissioned" : semesterAsYear(year, direction));
   const assignments=imported?.assignments || {};
-  const drafts={...assignments};
+  const drafts=Object.fromEntries(Object.entries(assignments).filter(([,change])=>change.role!==undefined || change.rank!==undefined));
   for (const [id,patch] of Object.entries(changes)) drafts[id]={...drafts[id],...patch};
   const activeCounts = new Map();
-  const planned = [];
-  for (const p of s.people) {
-    const active = operationallyActive(p);
-    if (active) activeCounts.set(p.asYear, (activeCounts.get(p.asYear) || 0) + 1);
-    const next = active ? outcome(p.asYear) : p.asYear;
-    const commissioning = next === "Commissioned";
-    const entry = {personId:p.personId, expectedVersion:p.version, asYear:commissioning ? p.asYear : next,
-      rank:p.rank, role:p.role, flightId:p.flightId, flightPathStatus:commissioning ? "Commissioned" : p.flightPathStatus, ...drafts[p.personId]};
-    if (["asYear","flightId","flightPathStatus","role","rank"].some(key => entry[key] !== p[key])) planned.push(entry);
+  for (const p of s.people) if (operationallyActive(p))
+    activeCounts.set(p.asYear,(activeCounts.get(p.asYear)||0)+1);
+  // Use the same projection for import review, exceptions and the reviewed payload.
+  // An old Flight is never the fallback in a new semester.
+  function project(imports) {
+    return {...s,people:s.people.map(p=>{
+      const active=operationallyActive(p);
+      const next=active ? outcome(p.asYear) : p.asYear;
+      const commissioning=next==="Commissioned";
+      const draft={...p,asYear:commissioning ? p.asYear : next,
+        flightPathStatus:commissioning ? "Commissioned" : p.flightPathStatus,
+        flightId:active ? null : p.flightId,...imports[p.personId],...changes[p.personId]};
+      return {...draft,active:operationallyActive(draft)};
+    })};
   }
-  const nextRoster={...s,leadership:[],people:s.people.map(p=>{
-    const next=planned.find(row=>row.personId===p.personId) || p;
-    return {...p,...next,active:operationallyActive(next)};
-  })};
+  const nextRoster=semesterCatalog(project(assignments),imported?.flightPlan);
+  const unassigned=nextRoster.people.filter(p=>p.active && !p.flightId);
+  const planned=nextRoster.people.flatMap(({personId,asYear,rank,role,flightId,flightPathStatus},i)=>{
+    const p=s.people[i], entry={personId,expectedVersion:p.version,asYear,rank,role,flightId,flightPathStatus};
+    return ["asYear","flightId","flightPathStatus","role","rank"].some(key=>entry[key]!==p[key]) ? [entry] : [];
+  });
   const matches = search.trim() ? s.people.filter(p => !drafts[p.personId] &&
     name(p).toLowerCase().includes(search.trim().toLowerCase())).slice(0, 12) : [];
   const change = (p, key, value) => setChanges(previous => ({
@@ -99,6 +107,7 @@ export default function Semester({
         policyVersion: meta.transitionPolicy,
         reviewReason: `Prepare ${title}`,
         people: planned,
+        ...(imported?.flightPlan && (imported.flightPlan.flights.length || imported.flightPlan.squadrons.length) ? {flightPlan:imported.flightPlan} : {}),
         ...(imported?.organization ? {organization:imported.organization} : {}),
         schedule: {
           firstSunday: first,
@@ -116,14 +125,24 @@ export default function Semester({
       />
       <section className="form-section">
         <h2>Wing organization</h2>
-        {imported ? <p role="status">Imported changes for {Object.keys(assignments).length} cadets{imported.organization ? " and a new Wing chart" : ""}. Individual exceptions take priority. Nothing changes until activation.</p>
-          : <p>Start with the OPLAN and a Flight roster. Review the matches, then add them to this semester.</p>}
+        {imported ? <p role="status">Planned assignments for {Object.keys(assignments).length} cadets{imported.organization ? " and a new Wing chart" : ""}. Individual exceptions take priority. Nothing changes until activation.</p>
+          : <p>Upload the OPLAN, a Flight roster or both. Review the draft before adding it to this semester.</p>}
+        <p>Flights start unassigned. New assignments come from Flight duties in the OPLAN, the roster or individual exceptions.</p>
+        {!!unassigned.length && <details className="semester-unassigned">
+          <summary>{unassigned.length} {unassigned.length===1?"cadet":"cadets"} without a Flight in this plan</summary>
+          <p>These cadets stay listed in the Directory. They need a Flight for cadet workspace access, attendance and excusals.</p>
+          <p>{unassigned.map(name).join(", ")}</p>
+        </details>}
         <div className="section-actions">
           <button className="primary" type="button" onClick={()=>setImporting(true)}>{imported ? "Review imported assignments" : "Import OPLAN and assignments"}</button>
           {imported?.organization && <button type="button" aria-expanded={showChart} onClick={()=>setShowChart(!showChart)}>{showChart?"Hide draft chart":"Preview draft chart"}</button>}
           {imported && <button type="button" onClick={()=>{setImported(null);setShowChart(false);}}>Remove import</button>}
-          {meta.hosted && <button type="button" onClick={()=>setCatalogOpen(true)}>Manage Flights and Squadrons</button>}
+          <button type="button" onClick={()=>setImporting("flights")}>Plan Flights and Squadrons</button>
         </div>
+        {meta.hosted && <details><summary>Permanent catalog changes</summary>
+          <p>Use the planner for semester names and exclusions. Adding a new Flight or Squadron to the permanent catalog changes the current organization immediately.</p>
+          <button type="button" onClick={()=>setCatalogOpen(true)}>Manage permanent catalog</button>
+        </details>}
       </section>
       {showChart && imported?.organization && <LeadershipChart roster={nextRoster} query={chartSearch}
         onQueryChange={setChartSearch} draftPositions={imported.organization.positions}/>}
@@ -131,9 +150,9 @@ export default function Semester({
         notify("Catalog changes saved.");
         void refresh?.(true);
       }}/>}
-      {importing && <Suspense fallback={<p role="status">Opening import…</p>}><SemesterImport snapshot={s} meta={meta} target={title} initial={imported?.review}
-        onClose={()=>setImporting(false)} onApply={({assignments,organization},review)=>{
-          setImported({assignments,organization,review});
+      {importing && <Suspense fallback={<p role="status">Opening import…</p>}><SemesterImport snapshot={s} project={project} overrides={changes} startFlights={importing==="flights"} meta={meta} target={title} initial={imported?.review}
+        onClose={()=>setImporting(false)} onApply={({assignments,organization,flightPlan},review)=>{
+          setImported({assignments,organization,flightPlan,review});
           setChartSearch("");
           setDirty(true);
           setImporting(false);
@@ -318,12 +337,12 @@ export default function Semester({
         </section>
         <section className="form-section">
           <h2>Individual exceptions</h2>
-          <p>Add a cadet to change their AS year, Flight or appointment.</p>
+          <p>Use the Flight planner for moves and swaps. Add a cadet here to override their AS year, Flight or appointment.</p>
           <Field label="Find a cadet" type="search" value={search} onChange={e => setSearch(e.target.value)} />
           {search.trim() && !matches.length && <p>No matching cadets to add.</p>}
           {matches.length > 0 && <div className="section-actions">
             {matches.map(p => <button key={p.personId} type="button" onClick={() => {
-              setChanges(previous => ({...previous, [p.personId]:{asYear:p.asYear, flightPathStatus:p.flightPathStatus}}));
+              setChanges(previous => ({...previous, [p.personId]:{}}));
               setSearch(""); setDirty(true);
             }}>Add {name(p)} ({p.asYear}, {s.flights.find(f => f.flightId === p.flightId)?.label || "Unassigned"})</button>)}
           </div>}
@@ -357,9 +376,9 @@ export default function Semester({
                       onChange={(v) => change(p, "flightId", v || null)}
                       options={[
                         { value: "", label: "Unassigned" },
-                        ...s.flights.map((f) => ({
+                        ...nextRoster.flights.map((f) => ({
                           value: f.flightId,
-                          label: f.label,
+                          label: f.displayLabel,
                         })),
                       ]}
                     />
@@ -393,6 +412,7 @@ export default function Semester({
         </section>
         <section className="form-section">
           {!!commissioning.length && <p className="error">Check the Flight Path for {commissioning.map(row=>name(s.people.find(p=>p.personId===row.personId))).join(", ")}. Commissioning cadets have new appointments.</p>}
+          {!!unassigned.length && <p><strong>{unassigned.length} {unassigned.length===1?"cadet will have no Flight":"cadets will have no Flight"} at activation.</strong> They need a Flight for cadet workspace access, attendance and excusals.</p>}
           <button className="primary" disabled={busy || !current || !!commissioning.length}>
             Review semester plan
           </button>

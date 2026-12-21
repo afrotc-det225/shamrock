@@ -301,7 +301,10 @@ export function mergeAssignments(snapshot,rows,jobs,settings,clearOld=false) {
   }
   const outgoing=jobs.length?people.filter(p=>p.role && !changes.get(p.personId)?.role):[];
   if(clearOld) for(const p of outgoing) changes.set(p.personId,{...changes.get(p.personId),role:""});
+  // Make removals explicit, including for spreadsheet rows without a Flight.
   const missing=people.filter(p=>!changes.get(p.personId)?.flightId);
+  for (const p of missing) if(p.flightId)
+    changes.set(p.personId,{...changes.get(p.personId),flightId:null});
   const problem=jobs.length && !occupied.has("wing") ? "Include a Cadet Wing Commander position, even if vacant." :
     positions.length>160 ? "Use no more than 160 positions." :
     jobs.length && !settings?.canEdit ? "Wing organization edit access is required." : "";

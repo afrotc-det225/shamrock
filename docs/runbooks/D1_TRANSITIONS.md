@@ -16,6 +16,21 @@ and only the person changes actually approved. Each change carries the person's
 current Directory version and complete proposed AS year, rank, role, Flight and
 Flight Path status. A missing person in the change list is preserved.
 
+The web semester planner explicitly clears previous Flight placements for active
+cadets without a new placement. A reviewed semester person change can carry
+`flightId: null` while active. The previous roster stays archived. Unassigned
+cadets have no event memberships or attendance form choices and need a Flight
+for personal workspace and excusal access. Assign them before training. Active
+academic-year changes still require a Flight.
+
+The optional semester `flightPlan` stores Flight edits (catalog ID, display
+label and omission flag) and Squadron edits (catalog ID and display label).
+Labels default to the catalog name. Validate IDs and distinct names, keep an
+operational Flight and move all active cadets off excluded Flights. Exclusions
+also apply to the planned training events. Leadership reads the activated
+term's settings during publication and after completion. Operational routing,
+catalog names and history remain unchanged.
+
 The optional `organization` contains the expected chart version and reviewed
 positions (up to 160 entries and 44,000 serialized bytes, within the existing
 command limit). A semester marker on the Wing root replaces prior cadet staff

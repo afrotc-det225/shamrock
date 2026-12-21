@@ -110,7 +110,7 @@ export function expandAttendanceLayout(snapshot: FormCatalogSnapshot, configured
   };
   const activeFlights = snapshot.flights.filter(f => !layout.excludedFlightLabels.includes(f.label));
   const flightIds = activeFlights.map(f => f.flightId), allFlightIds = snapshot.flights.map(f => f.flightId);
-  if (snapshot.people.some(p => p.active && (p.flightId === null || !allFlightIds.includes(p.flightId)))) fail('An active cadet needs a reportable Flight before publication.');
+  if (snapshot.people.some(p => p.active && p.flightId !== null && !allFlightIds.includes(p.flightId))) fail('An assigned Flight is missing from the catalog.');
   const universities = [...new Set(layout.mando.crosstown.flatMap(c => c.universities))];
   const selector = (questionId: string) => binding.choices.find(c => c.questionId === questionId) ?? fail('A reviewed Flight selector is missing.');
   const mando = selector(layout.mando.scopeQuestionId), llab = selector(layout.llab.scopeQuestionId);

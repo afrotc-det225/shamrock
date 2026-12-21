@@ -243,3 +243,16 @@
   .organization-editor { grid-template-columns: minmax(0, 1fr); }
   .organization-map { max-height: 34vh; }
 }
+
+/* Keep catalog changes separate from semester-only planning. */
+.drawer:has(.permanent-catalog) {inset:0;margin:auto;width:min(65rem,96vw);height:fit-content;max-height:94dvh;border:0;border-radius:.7rem}
+.catalog-warning {margin:0 1.7rem 1rem;padding:.85rem;background:#fff7e5;color:#724913;line-height:1.45}
+.permanent-catalog {grid-template-columns:minmax(14rem,2fr) minmax(0,3fr);gap:1.5rem;padding:0 1.5rem 1.5rem}
+.permanent-catalog .organization-map button {display:flex;justify-content:start;min-height:42px}
+.permanent-catalog .organization-map button[aria-pressed="true"] {background:#e6f1ec;color:#165039}
+.permanent-catalog .organization-fields {min-width:0}
+.permanent-catalog .organization-fields .fields {margin:0;padding-top:1rem}
+@media(max-width:620px) {
+  .permanent-catalog {grid-template-columns:1fr;padding:0 1rem 1rem;gap:.5rem}
+  .permanent-catalog .organization-map {max-height:26dvh}
+}

@@ -3,11 +3,13 @@ import {buildWingOrganization, filterWingOrganization, wingJobs} from "./wing-or
 import {api, name} from "./api";
 import {SearchBox, Table} from "./components";
 import {ArrowLeft, Settings2} from "lucide-react";
+import {semesterCatalog} from "./flight-plan.mjs";
 import ContactCard from "./ContactCard";
 import "./leadership-chart.css";
 import OrganizationEditor from "./OrganizationEditor";
 
 const SelectContact=createContext(null);
+const ReviewPosition=createContext(null);
 
 function Occupants({people,position}) {
   const select=useContext(SelectContact);
@@ -18,21 +20,23 @@ function Occupants({people,position}) {
 }
 
 function Office({node,onFocus,focused=false}) {
-  const deputy=node.deputy;
+  const deputy=node.deputy, review=useContext(ReviewPosition);
+  const primaryEdit=review?.(node.id,node);
+  const deputyEdit=deputy && review?.(node.id+":deputy",deputy);
   return <div className="command-office" data-tone={node.tone} data-office={node.id}>
-    <div className="command-primary">
+    {primaryEdit || <div className="command-primary">
       {node.code && <small className="office-symbol">{node.code}</small>}
       {onFocus ? <button className="office-focus" onClick={onFocus} aria-label={"Focus on "+node.title}>
         {node.title}
       </button> : <strong>{node.title}</strong>}
       <Occupants people={node.assigned} position={node.id}/>
       {!node.assigned.length && !node.contextOnly && <span className="office-unassigned">No assignment recorded</span>}
-    </div>
-    {deputy && (deputy.assigned.length>0 || (deputy.code && !node.filtered)) && <div className="command-deputy">
+    </div>}
+    {deputyEdit || (deputy && (deputy.assigned.length>0 || (deputy.code && !node.filtered)) && <div className="command-deputy">
       <b>Deputy</b> <Occupants people={deputy.assigned} position={node.id+":deputy"}/>
       {!deputy.assigned.length && <span className="office-unassigned">No assignment recorded</span>}
       {deputy.code && <small className="office-symbol">{deputy.code}</small>}
-    </div>}
+    </div>)}
     {focused && node.flight ? null : node.flight && node.team.length>0 ? <details className="flight-members" key={!!node.filtered} open={node.filtered || undefined}>
       <summary>Cadets ({node.team.length})</summary><Occupants people={node.team}/>
     </details> : node.team.length>0 && <div className="command-team"><Occupants people={node.team}/></div>}
@@ -168,7 +172,7 @@ function CadreCommand({commander,ops,hasWing,onFocus}) {
   </>;
 }
 
-export default function LeadershipChart({roster,query="",onQueryChange,contactAction,onEdit,hosted,draftPositions}) {
+export default function LeadershipChart({roster,query="",onQueryChange,contactAction,onEdit,hosted,draftPositions,reviewPosition}) {
   const [settings,setSettings]=useState(null), [settingsError,setSettingsError]=useState("");
   const [editing,setEditing]=useState(false), [view,setView]=useState("chart");
   const [attempt,retry]=useState(0);
@@ -183,7 +187,9 @@ export default function LeadershipChart({roster,query="",onQueryChange,contactAc
     });
     return ()=>controller.abort();
   },[hosted,attempt]);
-  const {root,records}=useMemo(()=>buildWingOrganization(roster,draftPositions ?? settings?.positions),[roster,settings,draftPositions]);
+  const {root,records}=useMemo(()=>buildWingOrganization(
+    (settings?.flightPlan || roster.flightPlan) ? semesterCatalog(roster,settings?.flightPlan || roster.flightPlan) : roster,
+    draftPositions ?? settings?.positions ?? roster.positions),[roster,settings,draftPositions]);
   const jobs=useMemo(()=>wingJobs(root),[root]);
   const branches=useMemo(()=>{
     const index=new Map();
@@ -216,7 +222,7 @@ export default function LeadershipChart({roster,query="",onQueryChange,contactAc
   const focusOps=selected?.id==="cadre-operations";
   const ops=focusOps ? tree : tree?.children?.find(n=>n.id==="cadre-operations");
   const wingTree=selected && !focusOps ? tree : ops?.children?.find(n=>n.id==="wing");
-  return <SelectContact.Provider value={selectContact}><section className="wing-organization" aria-label="Cadet Wing organization">
+  return <ReviewPosition.Provider value={reviewPosition}><SelectContact.Provider value={selectContact}><section className="wing-organization" aria-label="Cadet Wing organization">
     <header className="org-heading">
       <h2>Cadet Wing Organization</h2>
       <div className="org-search">
@@ -244,7 +250,7 @@ export default function LeadershipChart({roster,query="",onQueryChange,contactAc
     {settingsError && <p role="status">Saved organization details are unavailable. <button onClick={()=>retry(n=>n+1)}>Retry</button></p>}
     {view==="jobs" ? <Table className="org-job-roster" headers={["Duty title","Office symbol","Assigned to"]}>
       {jobs.filter(job=>[job.title,job.code,...job.people.map(name)].some(value=>value.toLowerCase().includes(needle)))
-        .map(job=><tr key={job.id}><td>{job.title}</td><td>{job.code || "—"}</td>
+        .map(job=><tr key={job.id}><td>{reviewPosition?.(job.id,job,true) || job.title}</td><td>{job.code || "—"}</td>
           <td>{job.people.length ? <Occupants people={job.people} position={job.id}/> : "Vacant"}</td></tr>)}
     </Table> : tree ? <div key={JSON.stringify([selected?.id,!!needle])} className="org-canvas" data-full={!selected && !needle}
       data-focus={selected && !needle ? (focusOps ? "operations-officer" : selected.id==="wing" ? "wing" : "branch") : undefined} aria-label={selected?.title || "Wing chain of command"}>
@@ -256,8 +262,8 @@ export default function LeadershipChart({roster,query="",onQueryChange,contactAc
     </div> : <p role="status">No matching people or offices.</p>}
   </section>
     {editing && <OrganizationEditor roster={roster} settings={settings} onClose={()=>setEditing(false)}
-      onSave={result=>{setSettings(result);setEditing(false);}}/>}
+      onSave={result=>{setSettings({...settings,...result});setEditing(false);}}/>}
     {contact && <ContactCard contact={contact} dutyTitle={selectedJob?.title} officeSymbol={symbols.join(", ")} flight={roster.flights.find(f=>f.flightId===contact.flightId)?.label}
       onClose={()=>selectContact(null)} onEdit={onEdit}/>}
-  </SelectContact.Provider>;
+  </SelectContact.Provider></ReviewPosition.Provider>;
 }

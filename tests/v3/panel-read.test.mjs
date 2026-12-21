@@ -590,6 +590,10 @@ test('campus enrollment, personal excusal, Flight review and duties use the veri
     const organization=(await chart()).body;
     assert.deepEqual(organization.directory,peers);
     assert(Array.isArray(organization.leadership));
+    assert.deepEqual(organization.organization.positions,[]);
+    assert(organization.organization.flights.some(flight=>flight.flightId==="alpha"));
+    assert(organization.organization.squadrons.some(s=>s.squadronId==="blue"));
+    assert.equal(organization.organization.canEdit,undefined);
     assert(organization.leadership.every(contact=>contact.active && (!contact.personId || peers.some(peer=>peer.personId===contact.personId))));
     for (const peer of peers) assert.deepEqual(Object.keys(peer).sort(),["afsc","asYear","cipBroadArea","cipCode","classYear","email","firstName","flight","flightPathStatus","lastName","personId","phone","photoLink","rank","role","squadron","university"]);
     const self=(await route()).body;assert(self.linked);assert.equal(self.squadron,null);assert.equal(self.queue.length,0);
