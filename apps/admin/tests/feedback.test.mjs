@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {fixture,assignment,row,opportunity} from "./feedback-fixture.mjs";
-import {matchCadet} from "../src/feedback-photo.js";
+import {matchCadet,rosterCandidates} from "../src/feedback-photo.js";
 import {suggestedPlan} from "../training-objectives.mjs";
 
 const photo=Buffer.from("ffd8ffe000104a46494600010100000100010000ffd9","hex");
@@ -68,6 +68,7 @@ test("transcription is a draft only. Restricted Drive archive precedes a reviewe
   await assert.rejects(call("cadet",scan,photo),{status:403});
   await assert.rejects(call("eval",scan,Buffer.from("bad")),{status:400});
   const {rows}=await call("eval",scan,photo);
+  assert.equal(rows[0].flight,"Alpha");
   assert.deepEqual(rows[0].objectives,["3.5"]);
   const {people}=await call("eval");
   assert.equal(matchCadet(people,"Lake"),"");
@@ -141,4 +142,22 @@ test("LLAB planners and OGV deconflict POC against the same revision without sha
   env.OGV_TERM_ID="fall";
   assert.equal((await call("planner")).labs.length,0);
   assert.equal((await call("ogv")).lead,false);
+});
+
+test("local roster lookup accepts written initials but leaves ambiguous or conflicting rows for review",()=>{
+  const a={personId:"a",firstName:"Jamie",lastName:"Reed",flight:"Alpha"};
+  const b={personId:"b",firstName:"Riley",lastName:"Reed",flight:"Bravo"};
+  const c={personId:"c",firstName:"Jordan",lastName:"Reed",flight:"Bravo"};
+  for (const name of ["C/ J. Reed","reed, J.","(J) Reed","Reed, Jamie","Jamie Reed"])
+    assert.equal(matchCadet([a,b],name,"Alpha Flight"),"a");
+  assert.equal(matchCadet([a,b],"Reed","Alpha"),"");
+  assert.equal(matchCadet([a,c],"J. Reed","Alpha"),"");
+  assert.equal(matchCadet([a],"Reed","Bravo"),"");
+  assert.equal(matchCadet([a],"Reed","[?]"),"");
+  assert.equal(matchCadet([a],"Reed [?]"),"");
+  assert.equal(matchCadet([a],"Reedley"),"");
+  assert.equal(matchCadet([a],"Reed","Flight Alpha"),"a");
+  assert.equal(matchCadet([a],"R. Reed"),"");
+  assert.deepEqual(rosterCandidates([a,b,c],"Reed, J."),[a,c]);
+  assert.equal(matchCadet([{...a,lastName:"O'Neil"}],"J O’Neil"),"a");
 });

@@ -3,7 +3,7 @@ import {Camera, ImagePlus, Plus, Trash2, ZoomIn} from "lucide-react";
 import {maxEntries,maxPhotos,maxPhotoBytes,observationProblem} from "../training-objectives.mjs";
 import {Select,Drawer} from "./components";
 import {EntryEditor,labKey,labOptions} from "./FeedbackFields";
-import {Worksheet} from "./FeedbackPlans";
+import {Worksheet} from "./FeedbackWorksheet";
 import {preparePhoto,matchCadet} from "./feedback-photo";
 
 const blankRow=()=>({key:crypto.randomUUID(),comment:"",personId:"",objectives:[]});
@@ -70,7 +70,7 @@ export default function FeedbackSubmission({board,labs,post,save}) {
       if (!alive.current) return;
       patch(key,{preview});
       const {rows}=board.scan ? await post({kind:"scan",...labKey(lab)},photo.jpeg) : {rows:[]};
-      const parsed=rows.map(row=>({...blankRow(),...row,personId:row.uncertain ? "" : matchCadet(board.people,row.name)}));
+      const parsed=rows.map(row=>({...blankRow(),...row,personId:row.uncertain ? "" : matchCadet(board.people,row.name,row.flight)}));
       patch(key,{loading:false,rows:parsed.length ? parsed : [blankRow()],
         warning:!rows.length && board.scan ? "No written comments found. Check the photo and type the feedback." : ""});
     } catch(e) {
@@ -132,7 +132,7 @@ export default function FeedbackSubmission({board,labs,post,save}) {
           <button disabled={locked || parsing} onClick={()=>files.current.click()}><ImagePlus size={17}/>Upload photos</button>
         </>}
         <button disabled={locked || parsing} onClick={()=>change(list=>[...list,{key:crypto.randomUUID(),rows:[blankRow()]}])}><Plus size={16}/>Type feedback</button>
-        <Worksheet lab={lab}/>
+        <Worksheet key={lab.eventId} lab={lab} people={board.people}/>
       </div>
       <p className="fb-subtle">{!board.archive ? "Photo uploads are unavailable until OGV connects a restricted Drive folder."
         : (board.scan ? "OpenAI reads each photo as soon as you select it. " : "Type the comments from each photo. ")+

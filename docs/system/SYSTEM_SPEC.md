@@ -55,7 +55,11 @@ Both use the same LLAB revision to reject conflicting edits. Staffing alone
 does not confirm a suggested opportunity. A change during transcription
 requires the current evaluator grant and current TOs at publication. Publishing and corrections recheck write gates and
 versions in the same transaction as the change. Original photos live in a
-restricted OGV Drive folder. Transcription drafts remain outside D1. Feedback
+restricted OGV Drive folder. The GPT-5.4 transcription request includes a
+reduced photo and the LLAB’s TO codes. The browser uses its authorized roster
+for print selection and recipient matching. No roster list is sent to the
+model. Printed names and Flights remain visible on the photo. Print groups
+and transcription drafts remain outside D1. Feedback
 is excluded from workbook publication, assistant chat, attendance and mail.
 See [the operating procedure](../runbooks/TRAINING_FEEDBACK.md).
 

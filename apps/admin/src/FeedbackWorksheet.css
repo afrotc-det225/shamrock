@@ -1,0 +1,54 @@
+.fb-print {display:none}
+@page feedback-sheet {size:letter; margin:.45in .5in}
+@media print {
+  body:has(> .fb-print) > :not(.fb-print),body:has(> .fb-print) dialog::backdrop {display:none !important}
+  body > .fb-print {display:block; width:100%; color:#111; page:feedback-sheet; font:10.5pt/1.2 Arial,sans-serif}
+  .fb-print section {height:9.9in; break-inside:avoid; display:grid; grid-template-rows:auto auto auto 1fr}
+  .fb-print section + section {break-before:page}
+  .fb-print h2 {font:700 14pt/1.2 Arial,sans-serif; margin:0}
+  .fb-print p {margin:5pt 0}
+  .fb-print dl {display:grid; grid-template-columns:36pt 1fr; gap:2pt 3pt; margin:2pt 0 7pt; font-size:9pt}
+  .fb-print dt {font-weight:bold}
+  .fb-print dd {margin:0}
+  .fb-print table {border-collapse:collapse; table-layout:fixed; height:100%; width:100%}
+  .fb-print :is(th,td) {
+    position:static; border:1px solid #444; color:#111; background:white; padding:4pt; text-align:left;
+    font-size:9pt; text-transform:none; letter-spacing:normal; white-space:normal; overflow-wrap:anywhere;
+  }
+  .fb-print h2 small {float:right; font:10pt Arial,sans-serif; margin:3pt 0 0 6pt}
+  .fb-print th:first-child {width:22%}
+  .fb-print th:nth-child(2) {width:11%}
+  .fb-print th:nth-child(3) {width:10%}
+  .fb-print tbody tr {height:11%}
+  .fb-print td {vertical-align:middle}
+  .fb-print td:first-child {font-weight:bold}
+}
+
+.drawer[open]:has(> .fb-picker) {display:flex; flex-direction:column; width:min(100vw,500px); height:100dvh; max-height:100dvh}
+.fb-picker {display:flex; flex-direction:column; flex:1; min-height:0; padding:0 24px}
+.fb-picker h3 {border-top:2px solid var(--gold); padding-top:16px; font-size:1rem; line-height:1.4; margin:0}
+.fb-picker p {margin:6px 0 14px; color:var(--muted); line-height:1.45; font-size:.92rem}
+.fb-picker-filters {display:grid; grid-template-columns:1.4fr 1fr; align-items:end; gap:10px}
+.fb-picker-filters :is(.search,.field) {margin:0; width:100%; min-width:0}
+.fb-picker-filters :is(.search,select) {min-height:43px}
+.fb-picker-filters .field > span {position:absolute; clip-path:inset(50%)}
+.fb-picker-actions,.fb-picker-footer {display:flex; gap:6px; align-items:center; justify-content:space-between; flex-wrap:wrap}
+.fb-picker-actions button {color:var(--green); background:transparent; border:0; padding:6px 0; min-height:44px}
+.fb-pick-list {overflow:auto; min-height:0; flex:1; border-top:1px solid var(--border); overscroll-behavior:contain}
+.fb-pick-list label {display:flex; align-items:center; padding:10px; gap:12px; cursor:pointer; border-bottom:1px solid var(--border); line-height:1.4; overflow-wrap:anywhere}
+.fb-pick-list label:has(:checked) {background:#eaf4ef}
+.fb-pick-list input {flex:none; margin:0; width:18px; height:18px; accent-color:var(--green)}
+.fb-pick-list span:first-of-type {flex:1; font-weight:600}
+.fb-pick-list small,.fb-pick-list span:last-child {display:block; font-weight:450; color:#526479; font-size:.88rem}
+.fb-pick-list span:last-child {max-width:40%}
+.fb-picker-footer {font-size:.88rem; font-weight:550}
+.fb-picker-footer button {min-height:44px}
+@media (max-width:540px) {
+  .fb-picker {padding:0 14px}
+  .drawer .fb-picker-footer {padding:12px 14px max(12px,env(safe-area-inset-bottom))}
+  .fb-picker-footer button {padding:10px}
+}
+@media screen and (max-height:560px) {
+  .drawer[open]:has(> .fb-picker) {display:block}
+  .fb-pick-list {overflow:visible}
+}

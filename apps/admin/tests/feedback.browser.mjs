@@ -11,6 +11,17 @@ const evidence=process.env.SHAMROCK_QA_DIR;
 let user="ogv";
 const page=await browser.newPage({viewport:{width:1280,height:880}});
 page.setDefaultTimeout(45000);
+await page.addInitScript(()=>{window.print=()=>{window.printRequested=true;};});
+const picker=page.getByRole("dialog",{name:"Evaluation sheets"});
+const printed=page.locator(".fb-print");
+const paper=async name=>{
+  await page.emulateMedia({media:"print"});
+  await printed.waitFor({state:"visible"});
+  assert.equal(await picker.isVisible(),false);
+  assert.ok(await printed.locator("section").evaluateAll(pages=>pages.every(p=>p.scrollHeight<=p.clientHeight+1)));
+  if (evidence) await page.pdf({path:evidence+"/"+name+".pdf",format:"Letter",preferCSSPageSize:true});
+  await page.emulateMedia({media:"screen"});
+};
 const errors=[];
 page.on("pageerror",e=>errors.push(e.message));
 page.on("console",m=>{if (["warning","error"].includes(m.type())) errors.push(m.text().slice(0,160));});
@@ -36,7 +47,12 @@ await page.route("**/*",async route=>{
       assert.equal(body.personIdForSession,user);
       assert.equal(body.termId,"spring");
     }
-    return json(await f.call(user,body,header ? req.postDataBuffer() : undefined));
+    const data=await f.call(user,body,header ? req.postDataBuffer() : undefined);
+    // Exercise a second printed page without adding real accounts or assignments.
+    if (user==="eval" && !body) for (let i=0;i<3;i++) data.people.push({
+      ...data.people[0],personId:"paper-"+i,firstName:["June","Lee","Alexandra"][i],lastName:"Winter-Springfield",
+    });
+    return json(data);
   } catch(e) {
     errors.push(e.message);
     return route.fulfill({status:400,json:{error:{message:"Fixture failure."}}});
@@ -81,7 +97,32 @@ try {
   await page.locator(".to-matrix th[data-selected=true] button span").waitFor({state:"detached"});
   await page.evaluate(()=>window.scrollTo(0,0));
   await shot("llab-plan");
-  if (evidence) await page.pdf({path:evidence+"/blank-sheet.pdf",format:"Letter",preferCSSPageSize:true});
+  await button("Print sheets").click();
+  await picker.waitFor();
+  assert.deepEqual(await printed.locator("thead th").allTextContents(),["Last, first","Flight","TOs","Observation and feedback"]);
+  assert.equal(await printed.locator("tbody tr").count(),9);
+  assert.equal(await printed.locator("tbody").textContent(),"");
+  await button("Print blank sheet").click();
+  assert.equal(await page.evaluate(()=>window.printRequested),true);
+  await paper("blank-sheet");
+  await picker.getByLabel("Flight",{exact:true}).selectOption("alpha");
+  await button("Select all (3)").click();
+  await picker.getByLabel("Flight",{exact:true}).selectOption("bravo");
+  await picker.getByLabel("Find a cadet").fill("lake");
+  await picker.getByRole("checkbox",{name:/Lake, Riley/}).check();
+  await button("Review selected (4)").click();
+  assert.equal(await picker.getByRole("checkbox").count(),4);
+  assert.equal(await printed.locator("tbody tr").count(),9);
+  assert.deepEqual(await printed.locator("tbody tr").first().locator("td").allTextContents(),["Lake, Jordan","Alpha","",""]);
+  assert.equal(await printed.locator("tbody tr").nth(1).textContent(),"Lake, RileyBravo");
+  assert.doesNotMatch(await printed.textContent(),/Sample|Planner|Example/);
+  await shot("print-selection");
+  await page.evaluate(()=>{window.printRequested=false;});
+  await button("Print selected").click();
+  assert.equal(await page.evaluate(()=>window.printRequested),true);
+  await paper("group-sheet");
+  await picker.getByRole("button",{name:"Close editor"}).click();
+  assert.equal(await printed.locator("tbody").textContent(),"");
   await button("AFROTCI table").click();
   assert.equal(await page.locator(".to-reference tbody tr:has(td)").count(),30);
   await shot("reference");
@@ -93,17 +134,32 @@ try {
   await button("Edit TW-22").click();
   await page.getByLabel("TO 3.5 BC",{exact:true}).waitFor();
   await shot("mobile-debrief");
+  await button("Print sheets").click();
+  await picker.waitFor();
+  await picker.getByRole("button",{name:"Close editor"}).click();
+  await page.getByLabel("TO 3.5 BC",{exact:true}).waitFor();
   await button("Cancel").click();
   await shot("mobile-matrix");
   await open("eval",390);
   await button("Submit feedback").click();
   await shot("mobile-submit");
+  await button("Print sheets").click();
+  await button("Select all (10)").click();
+  assert.equal(await printed.locator("section").count(),2);
+  assert.equal(await printed.locator("section").last().locator("tbody tr").first().textContent(),"Winter-Springfield, AlexandraBravo");
+  await paper("two-sheets");
+  await button("Review selected (10)").click();
+  await button("Clear selection").click();
+  await picker.getByRole("checkbox",{name:/Reed, Jamie/}).check();
+  await picker.getByRole("checkbox",{name:/Lake, Riley/}).check();
+  await shot("print-mobile");
+  await picker.getByRole("button",{name:"Close editor"}).click();
   const image=await page.evaluate(()=>{
     const canvas=document.createElement("canvas");
     canvas.width=600;canvas.height=500;
     const ctx=canvas.getContext("2d");
     ctx.fillStyle="white";ctx.fillRect(0,0,600,500);
-    ctx.fillStyle="black";ctx.font="24px sans-serif";ctx.fillText("Reed   3.5   Clear brief",30,60);
+    ctx.fillStyle="black";ctx.font="24px sans-serif";ctx.fillText("J. Reed  Alpha   3.5   Clear brief",30,60);
     ctx.fillText("Lake   3.1   Ask for input",30,160);
     return canvas.toDataURL("image/jpeg").split(",")[1];
   });
@@ -126,7 +182,15 @@ try {
   await button("Close editor").click();
   await button("Next incomplete comment").click();
   assert.ok(await cadets.last().evaluate(e=>e===document.activeElement));
-  await cadets.last().selectOption("other");
+  const candidates=page.getByRole("group",{name:"Possible roster matches"});
+  assert.equal(await candidates.getByRole("button").count(),2);
+  await shot("possible-matches");
+  await cadets.first().selectOption("other");
+  await page.getByText(/Flight differs from the roster/).waitFor();
+  await cadets.first().selectOption("cadet");
+  assert.equal(await page.getByText(/Flight differs from the roster/).count(),0);
+  await candidates.getByRole("button",{name:/Lake, Riley/}).click();
+  assert.equal(await cadets.last().inputValue(),"other");
   await page.locator(".fb-row textarea").first().fill("You explained the mission clearly and gave each team a specific task. Next time, ask for a readback before the team starts.");
   await page.getByLabel(/I checked each recipient/).check();
   await button("Publish 2 comments").click();

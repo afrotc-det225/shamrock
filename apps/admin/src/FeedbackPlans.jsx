@@ -1,6 +1,6 @@
 import React, {useEffect, useRef, useState} from "react";
-import {createPortal} from "react-dom";
-import {Printer, X} from "lucide-react";
+import {Worksheet} from "./FeedbackWorksheet";
+import {X} from "lucide-react";
 import {Drawer, Empty, SearchBox, Select} from "./components";
 import {byCode, labLabel, labOptions, labKey} from "./FeedbackFields";
 import {eventZone} from "./time";
@@ -19,28 +19,7 @@ const definitions={
   P2:"Perform with a spot check", P3:"Perform accurately and teach others",
 };
 
-export function Worksheet({lab}) {
-  // Keep long plans readable by printing an extra sheet for each group of TOs.
-  const pages=[], assigned=[...lab.codes].sort();
-  for (let i=0;i<assigned.length;i+=7) pages.push(assigned.slice(i,i+7));
-  return <>
-    <button type="button" onClick={()=>window.print()}><Printer size={16}/>Print blank sheet</button>
-    {createPortal(<div className="fb-print">{pages.map((group,index)=>
-      <section key={index}>
-        <h2>LLAB feedback · {labLabel(lab)}{pages.length>1 && " · "+(index+1)+"/"+pages.length}</h2>
-        <p>Evaluator ____________________________________   Date _______________</p>
-        <dl>{group.map(code=><React.Fragment key={code}>
-          <dt>TO {code}</dt><dd>{objectiveDetails[code]}</dd>
-        </React.Fragment>)}</dl>
-        <table>
-          <thead><tr><th>#</th><th>Last, first · Flight</th><th>TOs</th><th>Observation and feedback</th></tr></thead>
-          <tbody>{Array.from({length:9},(_,i)=><tr key={i}><th scope="row">{i+1}</th><td/><td/><td/></tr>)}</tbody>
-        </table>
-      </section>)}</div>,document.body)}
-  </>;
-}
-
-function PlanEditor({lab,code,level,writable,save,close}) {
+function PlanEditor({lab,people,code,level,writable,save,close}) {
   const [plan,setPlan]=useState(()=>code && !lab.opportunities[code] && writable
     ? {...lab.opportunities,[code]:{}} : lab.opportunities);
   const [busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -113,7 +92,7 @@ function PlanEditor({lab,code,level,writable,save,close}) {
     <footer>
       {error && <p role="alert" className="error">{error}</p>}
       <div className="actions">
-        {!!printable.length && <Worksheet lab={{...lab,codes:printable}}/>}
+        {!!printable.length && <Worksheet lab={{...lab,codes:printable}} people={people}/>}
         <button disabled={busy} onClick={cancel}>{writable ? "Cancel" : "Close"}</button>
         {writable && <button className="primary" disabled={busy} onClick={submit}>
           {busy ? "Saving…" : "Save LLAB plan"}
@@ -247,7 +226,7 @@ export default function FeedbackPlans({board,labs,save}) {
         <div className="to-bar to-lab">
           <Select label="LLAB" value={lab.eventId} onChange={setEvent} options={labOptions(labs)}/>
           <button onClick={()=>edit(lab)}>{board.writable ? "Edit plan" : "View plan"}</button>
-          {!!lab.codes.length && !editing && <Worksheet lab={lab}/>}
+          {!!lab.codes.length && !editing && <Worksheet key={lab.eventId} lab={lab} people={board.people}/>}
         </div>
         <div className="to-bar">
           <div className="to-switch" role="group" aria-label="Classification">
@@ -261,6 +240,6 @@ export default function FeedbackPlans({board,labs,save}) {
         {assigned.length ? <Matrix labs={labs} active={lab} rows={assigned} level={level} edit={edit}/>
           : <Empty>No assigned objectives match these filters.</Empty>}
       </>}
-    {editing && <PlanEditor {...editing} writable={board.writable} level={level} save={save} close={()=>setEditing(null)}/>}
+    {editing && <PlanEditor {...editing} people={board.people} writable={board.writable} level={level} save={save} close={()=>setEditing(null)}/>}
   </section>;
 }

@@ -60,3 +60,6 @@ dialog.drawer:has(.fb-zoom) {width:min(960px,100vw); overflow:auto}
   .fb-codes label {padding:9px 0}
   .fb-actions button {padding:10px}
 }
+.fb-read-flight {display:block; font-size:.92em}
+.fb-candidates {display:flex; gap:6px; flex-wrap:wrap; margin:0 0 12px}
+.fb-candidates button {min-height:40px; white-space:normal; overflow-wrap:anywhere; text-align:left}

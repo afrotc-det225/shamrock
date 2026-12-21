@@ -31,10 +31,11 @@ unchanged. The hosted feature is off until the operator enables it.
    created through that OAuth application. Check folder metadata, permission
    listing, creation, and checksum readback under that exact grant. Keep
    sign-in OAuth separate. No browser receives the storage credential.
-5. Photo selection starts transcription with the existing `ASSISTANT_KEY`,
-   model and spending controls. Each scan uses one three-slot reservation.
-   The image copy includes handwriting and names. No roster, account list or
-   chat history accompanies it. The request sets `store: false`. Set
+5. Photo selection starts transcription with GPT-5.4 (`gpt-5.4-2026-03-05`).
+   Verify access to this model on the existing `ASSISTANT_KEY` project.
+   Chat keeps its own model. Scans still use one three-slot reservation each.
+   The image includes handwritten or preprinted names and Flights. No separate
+   roster, account list or chat history accompanies it. The request sets `store: false`. Set
    `FEEDBACK_AI=0` to keep photo intake with manual entry. Missing Drive
    configuration leaves typed submission available. If a configured Drive
    upload fails, publication stops with the draft still on the page.
@@ -64,17 +65,29 @@ unchanged. The hosted feature is off until the operator enables it.
   preserve the opportunity decisions and leave suggestions unconfirmed.
   A planner who is also assigned to evaluate gets submission access for
   that LLAB. Planner duties alone grant no access to other cadets’ comments.
-- **Print blank sheet** includes the assigned AFROTCI wording and nine
-  numbered rows for names, Flight, TOs and comments. Use another sheet for
-  overflow. Long lists split into groups of up to seven TOs per page.
+- From **LLAB plans**, the plan editor or **Submit feedback**, choose the
+  LLAB and open **Print sheets**. With no selections, **Print blank sheet**
+  leaves nine writing rows. For known groups, filter by Flight or search by
+  name. Select individuals or use **Select all** for the displayed results.
+  Changing filters keeps earlier selections. Use **Review selected** to check
+  the group, then **Print selected**. Close the picker to clear the group.
+  Selections apply to printing only and grant no access or duties.
+- Each Letter page has separate name, Flight, TO and feedback columns. The
+  roster continues after nine cadets. If there are more than seven TOs, each
+  group gets a page per set of seven with the assigned AFROTCI wording.
+  Keep printed sheets and saved PDFs with authorized evaluators and OGV.
 - Assigned POC and OGV can open **Submit feedback**. Collect specific observations
   for one cadet per row. Choose the LLAB and take or upload up to ten JPEG, PNG,
   WebP or HEIC photos, up to 12 MB each. Keep the entire page visible. Sheets may
   mix Flights. The browser prepares a smaller JPEG for transcription and retains
   the original file for upload. A draft remains in the current page only.
-- Compare each draft against its image. Resolve unclear or duplicate names using
-  the full name, Flight and AS year. Replace unreadable text, expand shorthand,
-  check the assigned TOs and remove unrelated names. Add missing rows manually.
+- Compare each draft against its image. The browser checks current roster
+  names, including a surname with a first initial in either order. It preselects
+  only a unique, unflagged match with no conflicting Flight. Choose among
+  possible matches or use the full cadet list for uncertain names, shared
+  surnames or a Flight mismatch. Check the full name, Flight and AS year.
+  Replace unreadable text, expand shorthand, check the assigned TOs and
+  remove unrelated names. Add missing rows manually.
   **Next incomplete comment** jumps to missing fields. Common unreadable-text
   markers, standalone absence notes and short evaluator attribution notes
   require correction or removal. Check all entries, even unflagged ones.
@@ -114,7 +127,11 @@ Before operational intake, rehearse on an isolated site with a fictional photo.
    View as. Move a fictional cadet and verify the former commander loses access.
 3. Use separate OGV and planner accounts. Assign a POCIC, walkthrough and
    evaluator to one LLAB. Verify no double booking or stale save is accepted.
-   Check the AFROTCI reference, the printed sheet and the coverage totals.
+   Check the AFROTCI reference and coverage totals. Print blank and mixed-Flight
+   sheets, including a tenth cadet on a second page. Verify that closing the
+   picker clears names. Scan a sheet with a blank preprinted row, an initial,
+   a duplicate surname and a conflicting Flight. Confirm ambiguous or conflicting
+   rows need a manual choice and no blank row becomes feedback.
 4. Retry a submission, withdraw an entry, revoke an assignment and save a
    debrief. Verify no duplicates, no access after revocation, and no change to
    attendance totals. Confirm new semester views start empty.

@@ -58,10 +58,13 @@ function service(mf,db,users,execute) {
     if (url.endsWith("/responses")) {
       provider.scans++;
       const input=JSON.parse(options.body);
-      if (input.store!==false || input.instructions.includes("Reed") || !input.input[0].content[0].image_url.startsWith("data:image/jpeg;base64,")) throw Error();
+      if (input.model!=="gpt-5.4-2026-03-05" || input.store!==false || /Reed|Jamie|Alpha|Bravo/.test(input.instructions) ||
+          input.input.length!==1 || input.input[0].content.length!==1 ||
+          !input.input[0].content[0].image_url.startsWith("data:image/jpeg;base64,") ||
+          !input.text.format.schema.properties.rows.items.required.includes("flight")) throw Error();
       return Response.json({status:"completed",output:[{type:"message",content:[{type:"output_text",
-        text:JSON.stringify({rows:[{name:"Reed",comment:"Clear brief",objectives:["3.5","8.2"],uncertain:false},
-          {name:"Lake",comment:"Ask for input",objectives:["3.1"],uncertain:true}]})}]}]});
+        text:JSON.stringify({rows:[{name:"J. Reed",flight:"Alpha",comment:"Clear brief",objectives:["3.5","8.2"],uncertain:false},
+          {name:"Lake",flight:"",comment:"Ask for input",objectives:["3.1"],uncertain:true}]})}]}]});
     }
     if (url.endsWith("/token")) return Response.json({access_token:"fixture"});
     if (url.includes("/permissions?")) return Response.json({permissions:[{type:provider.public ? "anyone" : "user"}]});

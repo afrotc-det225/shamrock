@@ -38,10 +38,16 @@ a comment for the full TO. Flight Commanders can choose **My Flight** and filter
 by cadet or LLAB, including cadets with no comments yet. Only OGV can open the
 original mixed-flight sheets through SHAMROCK.
 
+OGV and assigned evaluators can open **Print sheets** for an LLAB. Print
+a blank sheet or select cadets across Flights, review the group and print
+their names and Flights. Closing the picker clears the selection.
+
 In **Submit feedback**, assigned evaluators can take photos, upload several
 sheets or type observations. With transcription enabled, selecting a photo
-sends a smaller copy to OpenAI. Check each name, TO and comment against the
-sheet before publishing. Feedback appears immediately on refresh. Ask OGV
+sends a smaller copy to OpenAI, including any names and Flights on the page.
+SHAMROCK matches names against the roster in your browser. Choose a recipient
+for unclear or conflicting matches. Check each name, TO and comment against
+the sheet before publishing. Feedback appears immediately on refresh. Ask OGV
 to correct or withdraw errors. **Staffing** shows POC by week. OGV assigns
 evaluators and LLAB planners assign POCIC, walkthroughs and supporting duties.
 OGV uses **LLAB plans** for the TO matrix, AFROTCI table, semester coverage

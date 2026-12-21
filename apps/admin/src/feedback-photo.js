@@ -26,11 +26,29 @@ export async function preparePhoto(file) {
   } finally {bitmap.close();}
 }
 
-const normalized=name=>name.toLowerCase().trim().replace(/^c\//,"").replace(/[,\s]+/g," ");
-export function matchCadet(people, name) {
+const normalized=value=>value.toLowerCase().trim().replace(/^c\/\s*/,"").replace(/[’‘]/g,"'")
+  .replace(/[.,()\s]+/g," ").trim();
+const flightKey=value=>normalized(value).replace(/^flight | flight$/g,"");
+
+// Keep ambiguous matches visible for review. A Flight label may contradict a
+// name, but must never silently break a tie between two cadets.
+export function rosterCandidates(people, name) {
   const key=normalized(name);
-  if (!key || key.includes("?")) return "";
-  const matches=people.filter(p=>[p.lastName,p.firstName+" "+p.lastName,p.lastName+" "+p.firstName]
-    .some(candidate=>normalized(candidate)===key));
-  return matches.length===1 ? matches[0].personId : "";
+  if (!key || key.includes("?")) return [];
+  return people.filter(p=>{
+    const last=normalized(p.lastName), first=normalized(p.firstName);
+    return last && (key===last || [first,first[0]].some(given=>given &&
+      (key===given+" "+last || key===last+" "+given)));
+  });
+}
+
+export function flightConflict(cadet, flight="") {
+  if (!cadet || !flight.trim()) return false;
+  const key=flightKey(flight);
+  return !key || key!==flightKey(cadet.flight);
+}
+
+export function matchCadet(people, name, flight="") {
+  const matches=rosterCandidates(people,name);
+  return matches.length===1 && !flightConflict(matches[0],flight) ? matches[0].personId : "";
 }
