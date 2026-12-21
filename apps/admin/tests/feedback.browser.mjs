@@ -25,6 +25,22 @@ const paper=async name=>{
 const errors=[];
 page.on("pageerror",e=>errors.push(e.message));
 page.on("console",m=>{if (["warning","error"].includes(m.type())) errors.push(m.text().slice(0,160));});
+const saved=()=>page.getByText("Saved on this device",{exact:true}).waitFor();
+const restored=()=>page.getByText("Draft restored",{exact:true}).waitFor();
+const cleared=()=>page.locator(".fb-draft-state").waitFor({state:"detached"});
+const records=()=>page.evaluate(async()=>{
+  const db=await new Promise((resolve,reject)=>{
+    const open=indexedDB.open("shamrock-feedback");
+    open.onsuccess=()=>resolve(open.result);
+    open.onerror=()=>reject(open.error);
+  });
+  const tx=db.transaction(["drafts","photos"]);
+  const drafts=tx.objectStore("drafts").getAll(),photos=tx.objectStore("photos").getAll();
+  await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=reject;});
+  db.close();
+  return {drafts:drafts.result.length,photos:photos.result.length,
+    sealed:[...drafts.result.map(d=>d.payload),...photos.result].every(p=>p.iv.length===12 && p.data instanceof ArrayBuffer)};
+});
 const button=name=>page.getByRole("button",{name,exact:true});
 const shot=async name=>{
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
@@ -187,8 +203,8 @@ try {
   assert.match(await printed.locator("section").first().textContent(),/Reed, JamieBravo/);
   await page.evaluate(()=>window.dispatchEvent(new Event("afterprint")));
   await transfer("alpha");
-  const saved=(await f.call("ogv")).labs.find(l=>l.eventId==="llab");
-  await f.assign(saved.evaluators,saved.version);
+  const savedPlan=(await f.call("ogv")).labs.find(l=>l.eventId==="llab");
+  await f.assign(savedPlan.evaluators,savedPlan.version);
   await page.evaluate(()=>{window.printRequested=false;});
   await button("Print all sheets").click();
   await page.getByText(/Refresh feedback before printing/).waitFor();
@@ -252,8 +268,14 @@ try {
   await page.evaluate(()=>window.scrollTo(0,0));
   await shot("evaluation-review");
   await page.setViewportSize({width:390,height:880});
-  page.once("dialog",d=>d.dismiss());
-  await button("Received").click();
+  await page.locator(".fb-row textarea").first().fill("Edited after transcription");
+  await saved();
+  await page.reload();
+  await restored();
+  assert.equal(await page.locator(".fb-row textarea").first().inputValue(),"Edited after transcription");
+  assert.equal(f.provider.scans,1);
+  assert.equal(f.provider.uploads,0);
+  assert.deepEqual(await records(),{drafts:1,photos:1,sealed:true});
   await button("Evaluator sheet 1 Enlarge photo").click();
   await button("Zoom in").click();
   await page.locator(".fb-zoom.expanded").waitFor();
@@ -276,7 +298,9 @@ try {
   assert.match(await editor.innerText(),/Jamie Reed[\s\S]*Riley Lake/);
   await button("Publish 2 comments").click();
   await page.getByText("Published 2 comments.").waitFor();
+  await cleared();
   assert.equal(f.provider.uploads,1);
+  assert.deepEqual(await records(),{drafts:0,photos:0,sealed:true});
   await open("commander",1280);
   await button("My Flight").click();
   await page.getByLabel("Cadet",{exact:true}).selectOption("cadet");
@@ -313,15 +337,26 @@ try {
   await button("Next incomplete comment").click();
   assert.ok(await text.evaluate(e=>e===document.activeElement));
   await target.uncheck();
+  await cleared();
   assert.equal(await llab.isDisabled(),false);
-  await text.fill(message);
+  await page.context().setOffline(true);
+  await text.pressSequentially(message);
   await group.getByText("Choose a TO").waitFor();
-  assert.ok(await llab.isDisabled());
+  await saved();
+  await page.context().setOffline(false);
+  await page.reload();
+  await restored();
+  assert.equal(await text.inputValue(),message);
+  assert.equal(await llab.isDisabled(),false);
   await button("Next incomplete comment").click();
   assert.ok(await goals.locator("input").first().evaluate(e=>e===document.activeElement));
   await target.check();
-  page.once("dialog",d=>d.dismiss());
+  await saved();
   await button("Received").click();
+  await button("Submit feedback").click();
+  await restored();
+  assert.equal(await text.inputValue(),message);
+  assert.equal(await target.isChecked(),true);
   await shot("typed-desktop");
   await page.setViewportSize({width:390,height:880});
   await shot("typed-mobile");
@@ -333,8 +368,25 @@ try {
   await button("Back to edit").click();
   assert.equal(await text.inputValue(),message);
   await button("Review 1 comment").click();
+  // Simulate losing the response after D1 has committed. A restored retry
+  // must use the same receipt, even in a new page.
+  await page.evaluate(()=>{
+    const send=window.fetch;
+    window.fetch=async (url,options)=>{
+      const result=await send(url,options);
+      if (url==="/api/feedback" && options?.method==="POST" && result.ok) throw Error("Lost reply.");
+      return result;
+    };
+  });
+  await button("Publish 1 comment").click();
+  await editor.getByText("Lost reply.").waitFor();
+  await page.reload();
+  await restored();
+  assert.equal(await editor.count(),0);
+  await button("Review 1 comment").click();
   await button("Publish 1 comment").click();
   await page.getByText("Published 1 comment.").waitFor();
+  await cleared();
   assert.equal(await text.inputValue(),"");
   assert.equal(await target.isChecked(),false);
   assert.equal(f.provider.scans,scans);
@@ -349,13 +401,34 @@ try {
   await button("Submit feedback").click();
   assert.equal(await group.count(),0);
   await selectLab();
-  assert.equal(await group.locator("textarea").count(),2);
+  await text.fill("This draft belongs to OGV.");
+  await saved();
   await llab.selectOption("lab-20");
-  assert.equal(await group.count(),0);
   await button("Type feedback").click();
+  assert.equal(await group.count(),0);
   await page.getByLabel("Cadet",{exact:true}).selectOption("cadet");
+  await page.locator(".fb-row textarea").fill("Separate one-time comment");
+  await saved();
+  assert.deepEqual(await records(),{drafts:2,photos:0,sealed:true});
+  await open("eval",390);
+  await button("Submit feedback").click();
+  assert.equal(await text.inputValue(),"");
+  await open("ogv",390);
+  await restored();
+  assert.equal(await llab.inputValue(),"lab-20");
+  assert.equal(await page.locator(".fb-row textarea").inputValue(),"Separate one-time comment");
+  assert.equal(await page.getByLabel("Cadet",{exact:true}).inputValue(),"cadet");
   await button("Remove").click();
+  await cleared();
+  await selectLab();
+  await restored();
+  assert.equal(await text.inputValue(),"This draft belongs to OGV.");
+  page.once("dialog",d=>d.accept());
+  await button("Discard draft").click();
+  await cleared();
+  assert.equal(await text.inputValue(),"");
   assert.equal(await llab.isDisabled(),false);
+  assert.deepEqual(await records(),{drafts:0,photos:0,sealed:true});
   // Force two pages per evaluator through the objective limit.
   const current=(await f.call("ogv")).labs.find(l=>l.eventId==="llab");
   const opportunities=Object.fromEntries(Array.from({length:8},(_,i)=>["1."+(i+1),{BC:"planned"}]));
@@ -371,7 +444,7 @@ try {
   ]);
   await paper("multi-page-groups");
   assert.deepEqual(errors,[]);
-  console.log(origin+"/me/feedback","passed LLAB assignments, evaluation groups, batch printing, paperless and photo review, publication, Flight and cadet scopes, correction and reload");
+  console.log(origin+"/me/feedback","passed LLAB assignments, evaluation groups, batch printing, offline autosave, draft isolation, photo recovery, paperless and photo review, publication, Flight and cadet scopes, correction and reload");
 } catch(e) {
   console.error(e.message,errors,await page.locator("body").innerText().then(s=>s.slice(-750)));
   throw e;

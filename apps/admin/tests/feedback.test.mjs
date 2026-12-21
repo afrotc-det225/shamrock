@@ -282,3 +282,18 @@ test("paperless feedback is scoped to the signed-in evaluator's current group an
   assert.equal((await call("cadet")).entries.length,1);
   assert.equal((await call("other")).entries.length,0);
 });
+
+test("only current submitters receive their own LLAB draft keys",async t=>{
+  const {call,assign,env,dispose}=await fixture();t.after(dispose);
+  await assign(["eval","deputy"]);
+  const key=async actor=>(await call(actor)).labs[0]?.draft;
+  const draft=await key("eval");
+  assert.ok(draft?.key && draft?.scope);
+  assert.deepEqual(await key("eval"),draft);
+  for (const actor of ["ogv","deputy"]) assert.notEqual((await key(actor)).key,draft.key);
+  for (const actor of ["commander","cadet","planner"]) assert.equal(await key(actor),undefined);
+  await assign(["deputy"],1);
+  assert.equal(await key("eval"),undefined);
+  env.PANEL_DB.feedbackDraftKeys=async()=>{throw Error("Unavailable");};
+  assert.equal(await key("deputy"),undefined);
+});

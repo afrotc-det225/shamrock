@@ -42,7 +42,11 @@ unchanged. The hosted feature is off until the operator enables it.
    upload fails, publication stops with the draft still on the page.
 6. Enable `FEEDBACK_ENABLED=1` with the matching panel and Worker. Use the
    [hosted site release procedure](../../apps/admin/hosted/README.md). Changes
-   to the legacy Apps Script deployment are unnecessary.
+   to the legacy Apps Script deployment are unnecessary. The private panel
+   control store creates a separate draft root on first use. Preserve its
+   key-value storage across updates. Replacing that store or its generation
+   can make existing phone drafts unreadable. No new D1 migration is needed
+   for autosave. Keep feedback response bodies and keys out of logs.
 
 ## LLAB operations
 
@@ -110,7 +114,8 @@ unchanged. The hosted feature is off until the operator enables it.
 - For paper sheets open **Photos**. Take or upload up to ten JPEG, PNG,
   WebP or HEIC photos, up to 12 MB each. Keep the entire page visible. Sheets may
   mix Flights. The browser prepares a smaller JPEG for transcription and retains
-  the original file for upload. A draft remains in the current page only.
+  the original file for upload. Draft photos stay encrypted in this browser
+  until publication, discard or expiry.
 - Compare each draft against its image. The browser checks current roster
   names, including a surname with a first initial in either order. It preselects
   only a unique, unflagged match with no conflicting Flight. Choose among
@@ -125,9 +130,8 @@ unchanged. The hosted feature is off until the operator enables it.
   no automatic equivalence to TOs.
 - **Review** shows only the comments about to be published. Check the names,
   Flights, TOs and wording. Choose **Back to edit** or **Publish** for up to
-  120 comments together. Drafts are local to the open page. If assignments
-  change while typing, preserve the unsent observations securely before
-  reloading and confirming the new assignments.
+  120 comments together. If assignments change while typing, reopen the saved
+  draft to check current recipients and TOs before publishing.
   Delivery to the cadet and current Flight Commander is immediate on refresh.
   No email goes out. Evaluators do not gain permission to browse recipients'
   feedback. OGV opens **OGV records → Correct** to check the restricted original,
@@ -143,6 +147,29 @@ unchanged. The hosted feature is off until the operator enables it.
 - Cadets see the newest LLAB first, with all comments grouped under each
   event. Select the topic beneath a comment to see the number and wording.
   Flight Commanders and OGV can filter by cadet and LLAB.
+
+## Resume a draft
+
+- Each edit starts a save in the current browser, including partial comments,
+  TO selections, additional cadets and photo corrections. The open editor can
+  save during a network interruption. Wait for **Saved on this device** before
+  closing. Reopening and publishing require a connection and current access.
+- On the same site and browser, sign in to the same account and open
+  **My feedback**. The newest available draft opens automatically. Select
+  other drafts in the LLAB menu. Restoring a photo does not run transcription
+  again. If a scan was interrupted, choose **Retry scan** or enter it manually.
+- Check assignment warnings. A cadet who left the group cannot receive the
+  old group row. Review and remove that note to continue. Select current TOs
+  for any unfinished rows. A draft never publishes automatically.
+- If **Changes not saved** appears, keep the page open. Check browser storage
+  and retry. If another tab has a newer draft, review that tab before using
+  **Reload draft** to replace local edits. A failed publish keeps the draft.
+  Retry unchanged feedback after a lost response to reuse the same receipt.
+- **Discard draft** asks for confirmation. It and a successful publication
+  clear the current LLAB draft and its local originals. Drafts do not sync
+  across devices. Clearing browser data, storage eviction or closing a private
+  window may erase them. A draft check removes records idle for 30 days.
+  Replacing the control store cannot restore a lost local copy.
 
 ## Validation and recovery
 
@@ -177,7 +204,12 @@ Before operational intake, rehearse on an isolated site with a fictional photo.
    without a photo. Confirm no transcription or Drive upload occurred.
    Move a cadet to a different group during a second draft and verify the
    stale group row prevents publication of the entire batch.
-6. Retry a submission, withdraw an entry, revoke an assignment and save a
+6. Type offline in the open editor, reconnect and reopen a saved partial
+   draft. Verify text and TOs survive a browser restart. Restore a corrected
+   photo without another scan. Switch accounts and LLABs to check isolation.
+   Verify discarding one draft leaves the others intact. Check that an older
+   tab cannot overwrite newer edits and that publication clears its draft.
+7. Retry a submission, withdraw an entry, revoke an assignment and save a
    debrief. Verify no duplicates, no access after revocation, and no change to
    attendance totals. Confirm new semester views start empty.
 

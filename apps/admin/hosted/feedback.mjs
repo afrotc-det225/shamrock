@@ -76,7 +76,7 @@ function assignedGroup(lab,me) {
   return lab.canSubmit && lab.groups.find(group=>group.evaluators.includes(me.personId));
 }
 
-async function board({db,me,lead,planner,commander,labs,term,guard,writable}, env) {
+async function board({db,actor,me,lead,planner,commander,labs,term,guard,writable}, env) {
   const evaluator=labs.some(l=>l.canSubmit);
   const query=[db.prepare(guard.sql).bind(...guard.args)];
   const roster=lead || planner || evaluator || commander;
@@ -111,6 +111,16 @@ async function board({db,me,lead,planner,commander,labs,term,guard,writable}, en
   if (!results[0].results.length) throw denied();
   const people=roster ? results[1].results.map(p=>({...p,eligible:(lead || planner) && POC.includes(p.asYear)})) : [];
   const active=new Set(people.map(p=>p.personId));
+  // Scope keys only to grants resolved by this read, never caller-supplied IDs.
+  const assigned=labs.filter(l=>l.canSubmit);
+  const drafts=new Map();
+  if (assigned.length && env.PANEL_DB?.feedbackDraftKeys) {
+    const scopes=assigned.map(l=>hash(JSON.stringify([actor,me.personId,term.termId,l.eventId])));
+    const keys=await env.PANEL_DB.feedbackDraftKeys(scopes).catch(()=>[]);
+    assigned.forEach((lab,i)=>{
+      if (keys[i]) drafts.set(lab.eventId,{scope:scopes[i],key:keys[i]});
+    });
+  }
   return {
     me:me.personId,term:{termId:term.termId,label:term.label},lead,planner,writable,
     flight:commander ? {id:me.flightId,label:term.flight} : null,
@@ -119,7 +129,8 @@ async function board({db,me,lead,planner,commander,labs,term,guard,writable}, en
       const group=assignedGroup(plan,me);
       const visible=lead ? plan : {...lab,...(planner ? {roles,evaluators} : {}),
         codes:lab.canSubmit ? Object.keys(opportunities) : []};
-      return group ? {...visible,myGroup:{label:group.label,cadets:group.cadets.filter(id=>active.has(id))}} : visible;
+      return {...visible,...(drafts.has(lab.eventId) ? {draft:drafts.get(lab.eventId)} : {}),
+        ...(group ? {myGroup:{label:group.label,cadets:group.cadets.filter(id=>active.has(id))}} : {})};
     }),
     people,scan:evaluator && canScan(env),archive:evaluator && canArchive(env),
     entries:results.at(-1).results.map(row=>({...row,objectives:JSON.parse(row.objectives)})),

@@ -76,8 +76,23 @@ reduced photo and the LLAB’s TO codes. The browser uses its authorized roster
 for print selection and recipient matching. No roster list is sent to the
 model. Printed names and Flights remain visible on the photo. One-time print
 selections, generated print pages and transcription drafts remain outside D1.
-Saved OGV groups remain in plan history. Feedback
-is excluded from workbook publication, assistant chat, attendance and mail.
+Saved OGV groups remain in plan history. Feedback is excluded from workbook
+publication, assistant chat, attendance and mail.
+
+On an authorized feedback read, the Worker derives opaque draft scopes from
+the authenticated principal, person, term and each LLAB with submission
+access. The private panel control store keeps one random draft root in its
+existing key-value storage. HMAC-SHA256 derives a separate key for each scope.
+Only the authorized scoped keys are returned to that browser in the uncached
+response. The browser keeps keys in memory and encrypts draft content with
+Web Crypto AES-GCM and a fresh IV for each write. IndexedDB holds encrypted
+text and originals separately. Edits save immediately and compare revisions
+in the same transaction as the write. A stale tab cannot replace a newer
+revision. The saved revision doubles as the publication request ID for
+unchanged retries. Only **Publish** writes feedback to D1. Drafts and their
+originals are removed together on discard or successful publication. The
+browser prunes records idle for 30 days when checking for drafts. Recovery
+needs the same site, browser storage, control store and current grant.
 See [the operating procedure](../runbooks/TRAINING_FEEDBACK.md).
 
 ## 2. Supported Baseline

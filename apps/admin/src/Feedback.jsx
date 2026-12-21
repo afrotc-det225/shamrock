@@ -1,10 +1,11 @@
-import React, {useEffect, useState} from "react";
+import React, {useCallback, useEffect, useRef, useState} from "react";
 import {ExternalLink, Pencil, RefreshCw} from "lucide-react";
 import {api} from "./api";
 import {Drawer, Empty, Select} from "./components";
 import {SkeletonStatus,SkeletonTable} from "./LoadingSkeleton";
 import {objectives,objectiveDetails} from "../training-objectives.mjs";
 import FeedbackSubmission from "./FeedbackSubmission";
+import {savedLabs} from "./feedback-storage";
 import FeedbackPlans from "./FeedbackPlans";
 import FeedbackStaffing from "./FeedbackStaffing";
 import "./feedback.css";
@@ -87,12 +88,27 @@ function Records({board,mode,save}) {
 
 export default function Feedback({personId}) {
   const [board,setBoard]=useState(null),[error,setError]=useState(""),[revision,reload]=useState(0);
-  const [mode,setMode]=useState("Received"),[message,setMessage]=useState("");
+  const [mode,setMode]=useState(""),[message,setMessage]=useState("");
+  const [saved,setSaved]=useState(()=>new Map());
+  const published=useRef(false);
+  const remember=useCallback((event,hasDraft)=>setSaved(previous=>{
+    if (hasDraft && previous.has(event) && previous.get(event)===Math.max(...previous.values())) return previous;
+    const next=new Map(previous);
+    if (hasDraft) next.set(event,Date.now());
+    else next.delete(event);
+    return next;
+  }),[]);
   useEffect(()=>{
     const controller=new AbortController();
     setError("");
-    api("/feedback",undefined,{signal:controller.signal}).then(data=>{
+    api("/feedback",undefined,{signal:controller.signal}).then(async data=>{
       if (data.me!==personId) throw Error("Your account changed. Reload SHAMROCK.");
+      if (data.labs.some(l=>l.draft)) {
+        const times=await savedLabs(data.labs).catch(()=>new Map());
+        if (controller.signal.aborted) return;
+        setSaved(times);
+        setMode(current=>current || (times.size ? "Submit feedback" : "Received"));
+      }
       setBoard(data);
     }).catch(e=>{if (!controller.signal.aborted) {setBoard(null);setError(e.message);}});
     return ()=>controller.abort();
@@ -108,6 +124,11 @@ export default function Feedback({personId}) {
   const post=(body,sheet)=>api("/feedback",{...body,termId:board.term.termId,personIdForSession:personId},{sheet});
   const save=async body=>{
     const receipt=await post(body);
+    if (body.kind==="publish") {
+      published.current=true;
+      setMessage("Published "+receipt.published+(receipt.published===1 ? " comment." : " comments."));
+      return;
+    }
     if (body.kind==="groups") {
       // Keep the LLAB selected and use the saved revision before allowing another edit.
       try {
@@ -121,8 +142,7 @@ export default function Feedback({personId}) {
       }
       return;
     }
-    setMessage(({plan:"LLAB plan saved.",staffing:"Staffing saved.",correct:"Correction published.",withdraw:"Feedback withdrawn.",
-      publish:"Published "+receipt.published+(receipt.published===1 ? " comment." : " comments.")})[body.kind]);
+    setMessage(({plan:"LLAB plan saved.",staffing:"Staffing saved.",correct:"Correction published.",withdraw:"Feedback withdrawn."})[body.kind]);
     if (["staffing","plan"].includes(body.kind)) window.scrollTo(0,0);
     reload(r=>r+1);
   };
@@ -132,9 +152,15 @@ export default function Feedback({personId}) {
       {selected!=="Submit feedback" && <button aria-label="Refresh feedback"
         onClick={()=>{setMessage("");setBoard(null);reload(r=>r+1);}}><RefreshCw size={16}/>Refresh</button>}</header>
     {tabs.length>1 && <nav aria-label="Feedback views">{tabs.map(tab=><button key={tab}
-      aria-pressed={selected===tab} onClick={()=>{setMode(tab);setMessage("");}}>{tab}</button>)}</nav>}
+      aria-pressed={selected===tab} onClick={()=>{
+        // Refresh records after the editor has cleared the published draft.
+        if (published.current && tab!==selected) {
+          published.current=false;setBoard(null);reload(r=>r+1);
+        }
+        setMode(tab);setMessage("");
+      }}>{tab}</button>)}</nav>}
     {message && <p role="status" className="fb-success">{message}</p>}
-    {selected==="Submit feedback" ? <FeedbackSubmission board={board} labs={assigned} post={post} save={save}/>
+    {selected==="Submit feedback" ? <FeedbackSubmission board={board} labs={assigned} post={post} save={save} saved={saved} remember={remember}/>
       : selected==="Staffing" ? <FeedbackStaffing board={board} labs={labs} save={save}/>
       : selected==="LLAB plans" ? <FeedbackPlans board={board} labs={labs} save={save}/>
       : <Records key={selected} board={board} mode={selected} save={save}/>}

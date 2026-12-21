@@ -29,6 +29,16 @@ await build({
   }}],
 });
 
+test("feedback key derivation is stable and scoped in the private control store",async t=>{
+  const f=await fixture(t);
+  const scopes=[hash("one"),hash("two")];
+  const keys=await (await f.request({draftScopes:scopes})).json();
+  assert.equal(Buffer.from(keys[0],"base64").length,32);
+  assert.notEqual(keys[0],keys[1]);
+  assert.deepEqual(await (await f.request({draftScopes:scopes.reverse()})).json(),keys.reverse());
+  assert.notEqual((await f.request({draftScopes:["invalid"]})).status,200);
+});
+
 test("newer idle reports preserve confirmed publication and failure times",async t=>{
   const f=await fixture(t);
   const report=async (at,state,reason=null)=>{

@@ -4,7 +4,7 @@ import {storeEnvironment, validControlStoreBinding} from "./site.mjs";
 import {repositoryJob} from "./repository-jobs.mjs";
 import { reserve } from "./openai-assistant.mjs";
 import { DurableObject } from "cloudflare:workers";
-import { createHash } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import baseSchema from "./schema.sql";
 import previewSchema from "./migrations/0002_view_as.sql";
 import intentSchema from "./migrations/0003_preview_intents.sql";
@@ -128,6 +128,18 @@ export class StagingPanelStore extends DurableObject {
   account(input) {
     this.schoolAccounts ??= new SchoolAccounts(this.ctx.storage,this.accountEnv.PASSWORD_PEPPER);
     return this.schoolAccounts.run(input);
+  }
+
+  // A dedicated root for on-device drafts. Never return the root or store feedback here.
+  feedbackDraftKeys(scopes) {
+    if (!Array.isArray(scopes) || !scopes.every(sha)) fail();
+    const storage=this.ctx.storage.kv, name="feedback-drafts:v1";
+    let root=storage.get(name);
+    if (!root) {
+      root=randomBytes(32).toString("hex");
+      storage.put(name,root);
+    }
+    return scopes.map(scope=>createHmac("sha256",root).update(scope).digest("base64"));
   }
 
   guideProgress(account, changes) {

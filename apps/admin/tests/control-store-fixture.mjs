@@ -12,6 +12,7 @@ export default {
     try {
       const input = await request.json();
       const db = panelControlStore(env);
+      if (input.draftScopes) return Response.json(await db.feedbackDraftKeys(input.draftScopes));
       if (input.reserve) return Response.json(await db.reserveAssistant());
       if (input.publisherReport) {
         await db.recordPublisherReport(input.publisherReport);

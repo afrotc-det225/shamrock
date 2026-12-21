@@ -93,7 +93,7 @@ dialog.drawer:has(.fb-zoom) {width:min(960px,100vw); overflow:auto}
 .fb-targets svg {color:var(--green); margin-left:auto}
 .fb-progress {position:sticky; z-index:3; bottom:0; background:white; padding:12px 0 max(12px,env(safe-area-inset-bottom));
   border-top:1px solid var(--border); justify-content:flex-end}
-.fb-progress strong {color:#704700; margin-right:auto}
+.fb-progress strong {color:#704700}
 .fb-confirm h3 {color:var(--navy); margin:0 0 8px}
 .fb-confirm article {padding:16px 0; overflow-wrap:anywhere}
 .fb-confirm article+article {border-top:1px solid var(--border)}
@@ -114,4 +114,15 @@ dialog.drawer:has(.fb-zoom) {width:min(960px,100vw); overflow:auto}
   .fb-progress .primary {width:100%}
   .drawer .fb-confirm-actions {padding:14px 16px max(14px,env(safe-area-inset-bottom))}
   .fb-confirm-actions .actions {flex-wrap:wrap}
+}
+.fb-draft-state,.fb-draft-state span {display:flex; align-items:center; gap:6px; color:#42536b; font-size:.92rem}
+.fb-draft-state {margin-right:auto}
+.fb-draft-state button {padding:6px; min-width:34px; min-height:34px; background:transparent; border:0}
+.fb-draft-state button:hover {background:#edf2f4}
+.fb-draft-state[data-error=true] span {color:#88391b; font-weight:600}
+@media(max-width:640px) {
+  .fb-progress {gap:4px 10px; padding-top:4px}
+  .fb-progress strong {margin-right:auto}
+  .fb-draft-state {width:100%; justify-content:space-between}
+  .fb-draft-state button {min-height:38px; min-width:40px}
 }

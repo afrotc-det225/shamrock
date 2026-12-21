@@ -1,9 +1,11 @@
 import React, {useEffect, useRef, useState} from "react";
-import {Camera, ImagePlus, Plus, Trash2, ZoomIn} from "lucide-react";
+import {Camera, Check, ImagePlus, Plus, Trash2, ZoomIn} from "lucide-react";
 import {maxEntries,maxPhotos,maxPhotoBytes,observationProblem} from "../training-objectives.mjs";
 import {Select,Drawer} from "./components";
 import {EntryEditor,labKey,labOptions} from "./FeedbackFields";
 import {AssignedCadets,ReviewFeedback,commentCount,started} from "./FeedbackDraft";
+import {openDraft} from "./feedback-storage";
+import {useFeedbackAutosave} from "./useFeedbackAutosave";
 import {Worksheet} from "./FeedbackWorksheet";
 import {preparePhoto,matchCadet} from "./feedback-photo";
 
@@ -11,20 +13,46 @@ const blankRow=()=>({key:crypto.randomUUID(),comment:"",personId:"",objectives:[
 const valid=row=>row.personId && row.comment.trim() && row.objectives.length && !observationProblem(row.comment);
 const accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif";
 
-export default function FeedbackSubmission({board,labs,post,save}) {
-  const [event,setEvent]=useState(labs.length===1 ? labs[0].eventId : "");
-  const [sheets,setSheets]=useState([]),[busy,setBusy]=useState(""),[error,setError]=useState("");
+export default function FeedbackSubmission(props) {
+  const {board,labs,saved}=props;
+  const [event,setEvent]=useState(()=>{
+    const latest=labs.filter(l=>saved.has(l.eventId)).sort((a,b)=>saved.get(b.eventId)-saved.get(a.eventId))[0];
+    return latest?.eventId || (labs.length===1 ? labs[0].eventId : "");
+  });
+  const [loaded,setLoaded]=useState(null);
+  const [attempt,reopen]=useState(0);
+  const lab=labs.find(l=>l.eventId===event);
+  useEffect(()=>{
+    let active=true;
+    openDraft(lab,board).catch(()=>({unavailable:true})).then(initial=>{
+      if (active) setLoaded({event,initial});
+    });
+    return ()=>{active=false;};
+  },[event,board,attempt]);
+  if (loaded?.event!==event) return <p role="status">Opening feedback…</p>;
+  function reloadDraft() {
+    if (!window.confirm("Replace your edits with the saved draft?")) return;
+    setLoaded(null);reopen(n=>n+1);
+  }
+  return <SubmissionEditor key={event} {...props} event={event} setEvent={setEvent} lab={lab}
+    initial={loaded.initial} reloadDraft={reloadDraft}/>;
+}
+
+function SubmissionEditor({board,labs,lab,event,setEvent,post,save,saved,remember,initial,reloadDraft}) {
+  const [sheets,setSheets]=useState(initial.sheets || []),[busy,setBusy]=useState(""),[error,setError]=useState("");
   const [reviewing,setReviewing]=useState(false),[zoom,setZoom]=useState(null);
-  const [drafts,setDrafts]=useState(()=>new Map());
+  const [drafts,setDrafts]=useState(()=>initial.drafts || new Map());
   const [photos,setPhotos]=useState(false);
   const [expanded,setExpanded]=useState(false);
   const camera=useRef(),files=useRef(),request=useRef(),alive=useRef(true);
-  const lab=labs.find(l=>l.eventId===event);
   const assigned=new Set(lab?.myGroup?.cadets);
   const people=board.people.filter(p=>assigned.has(p.personId));
   // Only started rows participate in validation, navigation protection and publication.
   const direct=people.map(p=>drafts.get(p.personId)).filter(row=>row && started(row));
-  const dirty=!!direct.length || !!sheets.length;
+  const detached=[...drafts.values()].filter(row=>!assigned.has(row.personId) && started(row));
+  const dirty=!!direct.length || !!sheets.length || !!detached.length;
+  const {storage}=initial;
+  const {status,pending,unsafe,retry}=useFeedbackAutosave({storage,event,drafts,sheets,dirty,remember});
   const all=[...direct,...sheets.flatMap(s=>s.rows)];
   const missing=all.filter(row=>!valid(row));
   function nextIncomplete() {
@@ -39,17 +67,17 @@ export default function FeedbackSubmission({board,labs,post,save}) {
   const parsing=sheets.some(s=>s.loading);
   const locked=!!busy || !board.writable;
   const empty=sheets.filter(s=>!s.rows.length && !s.loading).length;
-  const ready=!!all.length && all.length<=maxEntries && !missing.length && !empty && !parsing;
+  const ready=!detached.length && !!all.length && all.length<=maxEntries && !missing.length && !empty && !parsing;
   useEffect(()=>{
     alive.current=true;
     return ()=>{alive.current=false;};
   },[]);
   useEffect(()=>{
-    if (!dirty) return;
+    if (!unsafe && !busy) return;
     const warn=e=>{e.preventDefault();e.returnValue="";};
     const preventLoss=e=>{
       if (!e.target.closest(".workspace-page-link, .feedback nav button[aria-pressed=false]") || e.metaKey || e.ctrlKey || e.shiftKey) return;
-      if (busy || !window.confirm("Discard the feedback draft and leave this page?")) {
+      if (busy || !window.confirm("Leave before these changes are saved?")) {
         e.preventDefault();
         e.stopPropagation();
       }
@@ -60,8 +88,12 @@ export default function FeedbackSubmission({board,labs,post,save}) {
       window.removeEventListener("beforeunload",warn);
       document.removeEventListener("click",preventLoss,true);
     };
-  },[dirty,busy]);
+  },[unsafe,busy]);
 
+  function discard() {
+    if (!window.confirm("Discard this LLAB draft, including any attached photos?")) return;
+    setDrafts(new Map());setSheets([]);setError("");request.current=null;
+  }
   function editAssigned(row) {
     setError("");
     setDrafts(previous=>new Map(previous).set(row.personId,row));
@@ -110,9 +142,11 @@ export default function FeedbackSubmission({board,labs,post,save}) {
     }
   }
   async function publish() {
-    if (!reviewing || !ready || locked) return;
+    if (!reviewing || !ready || locked || pending || status==="conflict") return;
     setError("");
     try {
+      setBusy("Publishing feedback…");
+      if (storage) await storage.check();
       const rows=direct.map(row=>({...row,fromGroup:true})),archived=new Set();
       for (const [index,sheet] of sheets.entries()) {
         let photoId=null;
@@ -125,7 +159,8 @@ export default function FeedbackSubmission({board,labs,post,save}) {
         for (const {personId,objectives,comment} of sheet.rows) rows.push({photoId,personId,objectives,comment});
       }
       const signature=JSON.stringify([event,rows]);
-      if (request.current?.signature!==signature) request.current={signature,id:crypto.randomUUID()};
+      if (request.current?.signature!==signature) request.current={signature,
+        id:(!unsafe && storage?.revision) || crypto.randomUUID()};
       setBusy("Publishing feedback…");
       await save({kind:"publish",id:request.current.id,...labKey(lab),reviewed:true,rows});
       setSheets([]);setDrafts(new Map());setReviewing(false);request.current=null;
@@ -135,9 +170,9 @@ export default function FeedbackSubmission({board,labs,post,save}) {
   }
   return <section className="fb-submit">
     <div className="fb-toolbar">
-      <Select label="LLAB" value={event} disabled={locked || dirty} onChange={id=>{
-        setEvent(id);setDrafts(new Map());setPhotos(false);setError("");
-      }} options={[{value:"",label:"Choose an assigned LLAB"},...labOptions(labs)]}/>
+      <Select label="LLAB" value={event} disabled={locked || unsafe || parsing} onChange={setEvent}
+        options={[{value:"",label:"Choose an assigned LLAB"},...labOptions(labs).map(option=>
+          saved.has(option.value) && option.value!==event ? {...option,label:option.label+" (Draft)"} : option)]}/>
       {!!lab?.codes.length && <div className="fb-actions fb-tools">
         {board.archive && <button aria-expanded={photos} onClick={()=>setPhotos(!photos)}>
           <Camera size={17}/>Photos
@@ -148,7 +183,17 @@ export default function FeedbackSubmission({board,labs,post,save}) {
         <Worksheet key={lab.eventId} lab={lab} people={board.people}/>
       </div>}
     </div>
-    {lab && (!lab.codes.length ? <p>Waiting for OGV to add training objectives.</p> : <>
+    {lab && (initial.unavailable || !lab.draft) && <p role="alert" className="fb-check">Autosave unavailable. Reopen My feedback to retry.</p>}
+    {initial.changed && dirty && <p className="fb-check">Assignments changed. Check recipients and TOs.</p>}
+    {detached.map(row=><div className="fb-check" key={row.personId}>
+      <b>Cadet no longer in your group</b><p>{row.comment}</p>
+      <button disabled={locked} onClick={()=>{
+        if (!window.confirm("Remove this unassigned comment?")) return;
+        const next=new Map(drafts);next.delete(row.personId);setDrafts(next);
+      }}>Remove comment</button>
+    </div>)}
+    {lab && !lab.codes.length && <p>Waiting for OGV to add training objectives.</p>}
+    {lab && (!!lab.codes.length || dirty) && <>
       {board.archive && photos && <div className="fb-actions fb-photos">
         <input hidden type="file" aria-label="Camera" accept={accept} capture="environment" ref={camera} onChange={e=>addPhotos(e.target)}/>
         <input hidden type="file" aria-label="Evaluation sheets" accept={accept} multiple ref={files} onChange={e=>addPhotos(e.target)}/>
@@ -185,17 +230,25 @@ export default function FeedbackSubmission({board,labs,post,save}) {
         </fieldset>;
       })}
       {!!people.length && <AssignedCadets lab={lab} people={people} drafts={drafts} update={editAssigned} locked={locked}/>}
-      {dirty && <div className="fb-actions fb-progress">
-        {parsing ? <span role="status">Reading photos…</span> :
+    </>}
+    {(dirty || unsafe) && <div className="fb-actions fb-progress">
+        <div className="fb-draft-state" data-error={status==="conflict" || status==="failed"}>
+          <span role="status">{status==="conflict" ? "Newer draft in another tab" :
+            status==="failed" ? "Changes not saved" : pending ? "Saving…" :
+            <><Check size={16}/>{status==="restored" ? "Draft restored" : "Saved on this device"}</>}</span>
+          {status==="failed" && storage && <button onClick={retry}>Retry</button>}
+          {status==="conflict" ? <button onClick={reloadDraft}>Reload draft</button> :
+            dirty && <button disabled={locked || pending || parsing} onClick={discard} aria-label="Discard draft" title="Discard draft"><Trash2 size={15}/></button>}
+        </div>
+        {!!lab?.codes.length && !detached.length && dirty && (parsing ? <span role="status">Reading photos…</span> :
           all.length>maxEntries ? <span role="alert">Limit of {maxEntries} comments</span> :
           !ready ? <>
             <strong role="status">{missing.length ? missing.length+" incomplete" : empty+" empty "+(empty===1 ? "sheet" : "sheets")}</strong>
             <button onClick={nextIncomplete}>{missing.length ? "Next incomplete comment" : "Check sheet"}</button>
-          </> : <button className="primary" disabled={locked} onClick={()=>setReviewing(true)}>Review {commentCount(all.length)}</button>}
-      </div>}
-      {reviewing && <ReviewFeedback lab={lab} people={board.people} rows={all} busy={busy} error={error} publish={publish}
+          </> : <button className="primary" disabled={locked || pending || status==="conflict"} onClick={()=>setReviewing(true)}>Review {commentCount(all.length)}</button>)}
+    </div>}
+    {reviewing && <ReviewFeedback lab={lab} people={board.people} rows={all} busy={busy} error={error} publish={publish}
         close={()=>{if (!busy) {setReviewing(false);setError("");}}}/>}
-    </>)}
     {zoom && <Drawer title="Evaluator sheet" modal onClose={()=>{setZoom(null);setExpanded(false);}}>
       <button onClick={()=>setExpanded(!expanded)}>{expanded ? "Fit photo" : "Zoom in"}</button>
       <img className={expanded ? "fb-zoom expanded" : "fb-zoom"} onClick={()=>setExpanded(!expanded)} src={zoom} alt="Original evaluator sheet"/>

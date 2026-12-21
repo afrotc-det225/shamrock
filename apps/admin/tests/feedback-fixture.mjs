@@ -52,7 +52,8 @@ export async function seedFeedback(db,environment="local") {
 function service(mf,db,users,execute) {
   const env={DB:db,ENVIRONMENT:"local",GENERATION:"1",OGV_PERSON_IDS:"ogv",LLAB_PLANNER_PERSON_IDS:"planner",OGV_TERM_ID:"spring",
     OGV_DRIVE_FOLDER:"fictional",OGV_DRIVE_CLIENT_ID:"fixture",OGV_DRIVE_CLIENT_SECRET:"fixture",
-    OGV_DRIVE_REFRESH_TOKEN:"fixture",ASSISTANT_KEY:"fixture",PANEL_DB:{reserveAssistant:async()=>true}};
+    OGV_DRIVE_REFRESH_TOKEN:"fixture",ASSISTANT_KEY:"fixture",PANEL_DB:{reserveAssistant:async()=>true,
+      feedbackDraftKeys:async scopes=>scopes.map(scope=>createHash("sha256").update("fictional-"+scope).digest("base64"))}};
   const provider={restricted:true,scans:0,uploads:0};
   const send=async(url,options)=>{
     if (url.endsWith("/responses")) {

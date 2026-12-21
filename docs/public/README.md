@@ -54,7 +54,14 @@ automatically. Your group appears with each cadet’s name and Flight. Type next
 to the cadets you observed and select their TOs. Leave other rows blank.
 Use **Add cadet** for another observation or **Type feedback** if you have
 no group. Select **Review** to see each recipient and comment before **Publish**.
-Typed feedback stays on the page until you publish or leave.
+
+Feedback saves automatically as you type. Wait for **Saved on this device**
+before closing your phone. Reopen **My feedback** with the same account,
+browser and site to resume your latest draft. The LLAB menu marks other
+drafts. Incomplete notes, TOs, photos and edits stay private until you publish.
+A draft is removed when published or discarded, or after 30 days of inactivity
+on the next draft check. Clearing site data or leaving private browsing can
+erase it sooner. Drafts do not sync across devices.
 
 For paper sheets, open **Photos** to take a picture or upload several images.
 With transcription enabled, selecting a photo
