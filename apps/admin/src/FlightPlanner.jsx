@@ -1,4 +1,4 @@
-import React,{useState} from "react";
+import React,{useEffect,useRef,useState} from "react";
 import {ArrowRightLeft,Check,GripVertical,LockKeyhole,Plus,RotateCcw,Scale,Undo2,UserMinus,X} from "lucide-react";
 import {name} from "./api";
 import {Drawer,Field,SearchBox} from "./components";
@@ -28,12 +28,70 @@ function composition(people) {
   return [...counts].sort(([a],[b])=>compareAsYearsForDisplay(a,b));
 }
 
+// Track the whole dialog during a cadet drag, including the fixed header and
+// footer. Dragover events can be infrequent while the pointer stays still.
+function useDragScroll(dragging) {
+  const planner=useRef(null);
+  useEffect(()=>{
+    if(!dragging)return;
+    const scroller=planner.current.closest(".semester-import");
+    const dialog=scroller.closest("dialog");
+    const bar=scroller.querySelector(".review-bar");
+    const jumps=planner.current.querySelector(".flight-jumps");
+    let frame=0,last=0,speed=0;
+    function stop() {
+      cancelAnimationFrame(frame);
+      frame=0;
+    }
+    function scroll(now) {
+      frame=0;
+      const limit=scroller.scrollHeight-scroller.clientHeight;
+      if(speed<0 ? scroller.scrollTop<1 : scroller.scrollTop>limit-1)return;
+      scroller.scrollTop+=speed*Math.max(0,Math.min(now-last,32));
+      last=now;
+      frame=requestAnimationFrame(scroll);
+    }
+    function track({clientY}) {
+      const bounds=scroller.getBoundingClientRect();
+      const shortcuts=jumps?.getBoundingClientRect();
+      const top=Math.max(bounds.top,bar.getBoundingClientRect().bottom,
+        shortcuts && shortcuts.top<=bounds.top+1 ? shortcuts.bottom : 0);
+      const edge=Math.min(96,(bounds.bottom-top)/5);
+      const distance=Math.min(clientY-top,bounds.bottom-clientY);
+      if(edge<=0 || distance>=edge)return stop();
+      const depth=1-Math.max(0,distance)/edge;
+      speed=(clientY<top+edge?-1:1)*(.12+.88*depth*depth);
+      if(!frame) {
+        last=performance.now();
+        frame=requestAnimationFrame(scroll);
+      }
+    }
+    function leave(e) {
+      if(!dialog.contains(e.relatedTarget))stop();
+    }
+    // Capture before individual Flight and command seat drop handlers.
+    dialog.addEventListener("dragenter",track,true);
+    dialog.addEventListener("dragover",track,true);
+    dialog.addEventListener("dragleave",leave,true);
+    window.addEventListener("blur",stop);
+    return ()=>{
+      stop();
+      dialog.removeEventListener("dragenter",track,true);
+      dialog.removeEventListener("dragover",track,true);
+      dialog.removeEventListener("dragleave",leave,true);
+      window.removeEventListener("blur",stop);
+    };
+  },[dragging]);
+  return planner;
+}
+
 export default function FlightPlanner({snapshot,projection,board,locked,commit,undo,canUndo,jobs,edit,overrides}) {
   const {roster,seats,leaders,blocked}=projection;
   const {plan,moves,commands={},exclusions={}}=board;
   const [query,setQuery]=useState(""),[year,setYear]=useState(""),[byName,setByName]=useState(false);
   const [settings,setSettings]=useState(false),[outside,setOutside]=useState(false);
   const [picker,setPicker]=useState(null),[dragging,setDragging]=useState(""),[over,setOver]=useState("");
+  const planner=useDragScroll(dragging);
   const all=[...roster.people].sort(byName?alphabetic:compareCadetsForDisplay);
   const active=all.filter(p=>!blocked.has(p.personId));
   const excluded=all.filter(p=>blocked.has(p.personId));
@@ -202,7 +260,7 @@ export default function FlightPlanner({snapshot,projection,board,locked,commit,u
     el.scrollIntoView({block:"start"});
   }
   const largest=Math.max(1,...flights.map(f=>inFlight(f.flightId).length));
-  return <div className="flight-planner">
+  return <div ref={planner} className="flight-planner">
     <div className="planner-tools">
       <SearchBox type="search" placeholder="Find a cadet" value={query} onChange={setQuery}/>
       <div className="plan-options" role="group" aria-label="Sort cadets">

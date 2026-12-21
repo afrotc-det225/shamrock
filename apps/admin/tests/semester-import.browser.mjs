@@ -67,6 +67,8 @@ try {
     }));
     await route.fulfill({response,json:{...data,snapshot:{...snapshot,people,flights},reporting:{}}});
   });
+  large.on("pageerror",e=>errors.push(e.message));
+  large.on("console",m=>{if(["warning","error"].includes(m.type()))errors.push(m.text());});
   await large.goto(url);
   const largeAction=name=>large.getByRole("button",{name,exact:true});
   await largeAction("Plan Flights and Squadrons").click();
@@ -79,6 +81,62 @@ try {
   await largeAction("Balance unassigned (90)").click();
   await largeAction("Balance unassigned (0)").waitFor();
   assert.equal(await large.locator(".flight-pile .plan-member").count(),90);
+
+  // Hold a real drag still near each edge. The browser's own scrolling
+  // doesn't reach across the fixed dialog header or footer.
+  const scroller=large.locator(".semester-import");
+  const bounds=await scroller.boundingBox();
+  const center=bounds.y+bounds.height/2;
+  const alpha=large.getByRole("region",{name:"Alpha Flight"});
+  const delta=large.getByRole("region",{name:"Delta Flight"});
+  const offset=()=>scroller.evaluate(el=>el.scrollTop);
+  async function startDrag(row) {
+    const {x,y,width,height}=await row.boundingBox();
+    const name=await row.getAttribute("aria-label");
+    const mid=x+width/2;
+    await large.mouse.move(mid,y+height/2);
+    await large.mouse.down();
+    await large.mouse.move(mid+12,y+height/2,{steps:4});
+    return {mid,name};
+  }
+  async function checkStopped() {
+    const before=await offset();
+    await large.evaluate(async()=>{
+      for(let n=0;n<3;n++)await new Promise(done=>requestAnimationFrame(done));
+    });
+    assert.equal(await offset(),before);
+  }
+  const down=await startDrag(alpha.locator(".plan-member").first());
+  await large.mouse.move(down.mid,bounds.y+bounds.height-38);
+  await large.waitForFunction(()=>document.querySelector(".semester-import").scrollTop>180,null,{timeout:5000});
+  await large.mouse.move(down.mid,center);
+  await checkStopped();
+  await large.mouse.move(down.mid,bounds.y+bounds.height+15);
+  await large.waitForFunction(()=>{
+    const el=document.querySelector(".semester-import");
+    return el.scrollTop+el.clientHeight>=el.scrollHeight-1;
+  },null,{timeout:5000});
+  await large.mouse.move(down.mid,center);
+  await large.mouse.up();
+  await delta.getByRole("button",{name:down.name,exact:true}).waitFor({timeout:3000});
+  if(process.env.SHAMROCK_QA_DIR)await large.screenshot({path:process.env.SHAMROCK_QA_DIR+"/drag-to-gold.png"});
+  const up=await startDrag(delta.locator(".plan-member").nth(7));
+  await large.mouse.move(up.mid,bounds.y-15);
+  await large.waitForFunction(()=>document.querySelector(".semester-import").scrollTop<1,null,{timeout:5000});
+  await large.mouse.move(up.mid,center+90);
+  await large.mouse.up();
+  await alpha.getByRole("button",{name:up.name,exact:true}).waitFor({timeout:3000});
+  if(process.env.SHAMROCK_QA_DIR)await large.screenshot({path:process.env.SHAMROCK_QA_DIR+"/drag-to-blue.png"});
+  const cancelled=await startDrag(alpha.locator(".plan-member").first());
+  await large.mouse.move(cancelled.mid,bounds.y+bounds.height-30);
+  await large.waitForFunction(()=>document.querySelector(".semester-import").scrollTop>120,null,{timeout:5000});
+  await large.keyboard.press("Escape");
+  await large.mouse.up();
+  await checkStopped();
+  assert.equal(await alpha.locator(".plan-member").count(),15);
+  assert.equal(await delta.locator(".plan-member").count(),15);
+  assert.equal(await large.evaluate(()=>window.scrollY),0);
+
   for(const width of [1280,390,320]) {
     await large.setViewportSize({width,height:800});
     assert(await listsFit());

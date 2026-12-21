@@ -249,6 +249,9 @@ does not remove the shared copy.
    existing placements. Check Flight order from Alpha through Foxtrot. Filter
    by AS year or sort by last name. Select a cadet for destinations, **Swap**
    or **Exclude this semester**. Dragging to a Flight changes membership.
+   On a long roster, drag a cadet toward the bottom edge to scroll down
+   to the next Squadron. Check the reverse direction at the top edge.
+   Verify that scrolling stops in the middle, on drop and on cancellation.
    Selecting or dropping on **Commander** or **Deputy** fills a vacancy.
    Confirm that named OPLAN seats and spreadsheet command duties appear
    once. A column-per-Flight roster can label rows FLT/CC and FLT/CD or

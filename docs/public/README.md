@@ -549,9 +549,11 @@ Scroll the board to see each complete list. On phones, Squadron shortcuts
 appear above long unassigned and excluded lists.
 
 Drag a cadet onto a Flight or select the cadet to move, swap or exclude
-them. Use **Commander** or **Deputy** to fill a vacancy by name or by
-dragging. Removing a duty leaves the cadet in that Flight. Correct locked
-appointments in the OPLAN or individual exceptions.
+them. While dragging, move toward the top or bottom of the board to
+scroll. The closer you get to the edge, the faster it scrolls. Move back
+toward the center to stop. Use **Commander** or **Deputy** to fill a
+vacancy by name or by dragging. Removing a duty leaves the cadet in that
+Flight. Correct locked appointments in the OPLAN or individual exceptions.
 
 **Excluded** separates inactive, dropped, commissioning and abroad cadets
 from the unassigned pool. Choose **Abroad**, **Inactive** or **Other** to
