@@ -18,7 +18,8 @@ test('daily notices preserve commander/deputy routing and leave attendance evide
   assert.deepEqual(x, before); assert.equal(notice.kind, 'event-day');
   assert.deepEqual(notice.to, ['commander@example.invalid']); assert.deepEqual(notice.cc, ['deputy@example.invalid']);
   assert.match(notice.body, /Pending excusal requests \(1\)\n  • Cadet One/);
-  assert.match(notice.body, /Attendance not yet marked \(1\)\n  • Cadet Two/);
+  assert.match(notice.body, /Alpha Flight has 2 cadets on the roster for TW-10 LLAB\./);
+  assert.doesNotMatch(notice.body, /Cadet Two|not yet marked|submit/i);
   assert.doesNotMatch(notice.body, /perfect attendance|all cadets are present|None recorded|Approved excusals/);
   const [legacy] = planScheduledNotices({ ...x, template: 1 });
   assert.equal(legacy.key, notice.key);
@@ -33,7 +34,7 @@ test('cancelled/inactive events and secondary PT do not generate event-day messa
   }
 });
 
-test('morning email names only routed leaders, shows exceptions once and shortens a blank roster', () => {
+test('morning email shows the roster size and exceptions without a roll call reminder', () => {
   const x = fixture(), flight = x.flights[0];
   flight.commander.lastName = 'Example';
   flight.deputy.lastName = 'Sample';
@@ -43,19 +44,42 @@ test('morning email names only routed leaders, shows exceptions once and shorten
   })));
   const [notice] = planScheduledNotices(x);
   assert.equal(notice.subject, 'TW-10 LLAB Attendance (Alpha Flight)');
-  assert.match(notice.body, /^Good morning C\/Example and C\/Sample,\n\nPlease submit Alpha Flight’s attendance after TW-10 LLAB\./);
+  assert.match(notice.body, /^Good morning C\/Example and C\/Sample,\n\nAlpha Flight has 14 cadets on the roster for TW-10 LLAB\./);
   assert.equal(notice.body.match(/Cadet One/g).length, 1);
-  assert.match(notice.body, /Cadet Two/);
-  assert.match(notice.body, /12 cadets haven’t been marked yet/);
-  assert.doesNotMatch(notice.body, /status summary|Unmarked 0|workers\.dev/);
+  assert.doesNotMatch(notice.body, /Cadet Two|marked|submit|status summary|Unmarked 0|workers\.dev/i);
   assert.match(notice.body, /https:\/\/shamrock\.afrotc\.org\/me\/flight\n\nVery respectfully,\nSHAMROCK Automations$/);
+  const [late] = planScheduledNotices({ ...x, now: '2026-11-06T20:01:00Z' });
+  assert.match(late.body, /12 cadets haven’t been marked yet/);
+  assert.doesNotMatch(late.body, /submit|Unmarked 0/i);
   delete flight.commander;
   x.attendance[2].code = 'P';
-  const [partial] = planScheduledNotices(x);
-  assert.match(partial.body, /^Good morning C\/Sample,/);
-  assert.match(partial.body, /Unmarked 1/);
-  assert.doesNotMatch(partial.body, /C\/Example|haven’t been marked/);
+  const [early] = planScheduledNotices(x);
+  assert.match(early.body, /^Good morning C\/Sample,/);
+  assert.doesNotMatch(early.body, /C\/Example|Unmarked 1|marked yet|submit/i);
+  const [partial] = planScheduledNotices({ ...x, now: '2026-11-06T20:01:00Z' });
+  assert.match(partial.body, /Attendance not yet marked \(12\)[\s\S]*Unmarked 1/);
+  assert.doesNotMatch(partial.body, /C\/Example|submit/i);
   assert.match(planScheduledNotices({ ...x, attendance: [] })[0].body, /roster is empty/);
+});
+
+test('Mando PT and LLAB list known exceptions through the start time without treating blanks as attendance', () => {
+  for (const type of ['Mando PT', 'LLAB']) {
+    const x = fixture();
+    Object.assign(x.events[0], { type, label: type });
+    x.attendance = ['E', 'R', null, 'A', 'U'].map((code, i) => ({
+      ...x.attendance[0], code, pendingRequest: false, personId: 'p' + i, lastName: String(i),
+    }));
+    for (const now of [x.now, x.events[0].startsAt]) {
+      const [notice] = planScheduledNotices({ ...x, now });
+      assert.ok(notice.body.includes(`Alpha Flight has 5 cadets on the roster for ${type}.`));
+      assert.match(notice.body, /Approved excusals \(1\)\n  • Cadet 0\n\nPending excusal requests \(1\)\n  • Cadet 1/);
+      assert.match(notice.body, /Absent \(1\)\n  • Cadet 3\n\nUnexcused \(1\)\n  • Cadet 4/);
+      assert.doesNotMatch(notice.body, /Cadet 2|marked|submit|present/i);
+    }
+    const [clear] = planScheduledNotices({ ...x, attendance: [x.attendance[2]] });
+    assert.ok(clear.body.includes(`1 cadet on the roster for ${type}. No excusals, pending requests or absences to report.`));
+    assert.doesNotMatch(clear.body, /Cadet 2|marked|submit|present/i);
+  }
 });
 
 test('missing commander falls back to deputy; missing both leaves a visible blocked intent', () => {

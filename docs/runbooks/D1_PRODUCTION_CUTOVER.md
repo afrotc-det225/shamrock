@@ -211,6 +211,9 @@ window or recorded action. A deputy receiving a Flight message alone should
 see only their name. Check a decision with a written note and one without.
 Automatic web and spreadsheet descriptions stay in the audit record.
 Compare an event-day list and a Sunday closeout with the Flight roster.
+Through the event start time, confirm the roster total includes excused
+cadets, pending requests appear separately and blank marks stay hidden.
+Check that the email gives no instructions on when to submit attendance.
 Check that each list shows first and last names in surname order and that
 each Sunday event appears once with counts for each applicable outcome.
 Older queued messages keep their saved format, including the earlier hostname

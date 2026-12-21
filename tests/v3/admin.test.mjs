@@ -1056,7 +1056,10 @@ test('upcoming notification facts follow the refreshed event version without rea
   assert.equal((await f.send(revised(event))).status,200);
   assert.deepEqual((await f.db.prepare("SELECT version,flight_id FROM event_roster_members WHERE event_id='future-notice' ORDER BY version").all()).results,[{version:1,flight_id:'alpha'},{version:2,flight_id:'bravo'}]);
   const context=await readNotificationContext(f.env,'admin',recipe);assert.deepEqual(context.eventRosterFlights,[{eventId:'future-notice',personId:'person-a',flightId:'bravo'}]);
-  const notices=planFromSnapshot(context,recipe);assert.doesNotMatch(notices.find(n=>n.scopeId==='alpha').body,/Cadet Example/);assert.match(notices.find(n=>n.scopeId==='bravo').body,/Attendance not yet marked \(1\)\n  • Cadet Example/);
+  const notices=planFromSnapshot(context,recipe);
+  assert.match(notices.find(n=>n.scopeId==='alpha').body,/roster is empty/);
+  assert.match(notices.find(n=>n.scopeId==='bravo').body,/1 cadet on the roster/);
+  assert.doesNotMatch(notices.find(n=>n.scopeId==='bravo').body,/Cadet Example|submit|not yet marked/i);
 });
 test('scoped reads reject a changed audit revision or revoked reader between catalog selection and facts',async t=>{
   const f=await notificationFixture(t);let batches=0;
