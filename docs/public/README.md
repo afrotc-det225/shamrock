@@ -521,7 +521,8 @@ Only saved edits are available to other admins.
 To import files, open **Import OPLAN and assignments**. Download the
 OPLAN from Google Docs as Microsoft Word (.docx) and choose it alongside the
 Flight assignments (.xlsx, .csv or .tsv). Use Name and Flight columns or one
-column per Flight. You can also import either file alone.
+column per Flight. You can also import either file alone. Choose **Match
+columns** to adjust how the spreadsheet headings map to Directory fields.
 
 **Preview assignments** combines the Cadet Wing Positions tables, reporting
 lines from duty descriptions and, when selected, the diagrams. Reading diagrams
@@ -532,7 +533,10 @@ fields. The uploaded files and diagrams stay out of the draft.
 
 Select any position in the **Leadership** preview or job roster to correct
 it. Highlights show issues and source notes. Check the suggested match,
-search the Directory or leave the position vacant.
+search the Directory or leave the position vacant. **Review** shows
+corrections and previous duty titles together. Open **Wing diagram** or
+**Flight diagram** to zoom in on an uploaded chart. Select **Flight roster**
+in Leadership to see everyone in that Flight.
 
 Open **Flights** in the preview or start with **Plan Flights and Squadrons**
 without uploading a file. New semesters start with no previous Flight
@@ -541,6 +545,8 @@ exceptions can supply new ones. Use **Edit Flights and Squadrons** to change
 semester display names or exclude a Flight. Flights run from Alpha through
 Foxtrot. The colors and AS year order match the Directory. Filter by year
 or switch to **Last name** to scan the whole roster alphabetically.
+Scroll the board to see each complete list. On phones, Squadron shortcuts
+appear above long unassigned and excluded lists.
 
 Drag a cadet onto a Flight or select the cadet to move, swap or exclude
 them. Use **Commander** or **Deputy** to fill a vacancy by name or by

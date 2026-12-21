@@ -56,6 +56,36 @@ try {
     semesterRead=true;
     await route.fulfill({response,status:200,json:data});
   });
+  // Exercise the same layout with more rows than can fit on a single screen.
+  const large=await browser.newPage({viewport:{width:1280,height:800}});
+  await large.route("**/api/state*",async route=>{
+    const response=await route.fetch(),data=await response.json();
+    const snapshot=await service.snapshot();
+    const people=Array.from({length:90},(_,i)=>({...snapshot.people[i%4],personId:"sample-"+i,lastName:"Sample "+i,role:""}));
+    const flights=["Charlie","Alpha","Bravo","Foxtrot","Echo","Delta"].map(label=>({
+      label,flightId:label.toLowerCase(),squadronId:/^[ABC]/.test(label)?"blue":"gold",
+    }));
+    await route.fulfill({response,json:{...data,snapshot:{...snapshot,people,flights},reporting:{}}});
+  });
+  await large.goto(url);
+  const largeAction=name=>large.getByRole("button",{name,exact:true});
+  await largeAction("Plan Flights and Squadrons").click();
+  await largeAction("Balance unassigned (90)").waitFor({timeout:12000});
+  const listsFit=()=>large.locator(".flight-members-list").evaluateAll(lists=>
+    lists.length===7 && lists.every(list=>list.scrollHeight<=list.clientHeight+1));
+  assert(await listsFit());
+  assert.deepEqual(await large.locator(".flight-pile h4").allTextContents(),
+    ["Alpha","Bravo","Charlie","Delta","Echo","Foxtrot"].map(f=>f+" Flight"));
+  await largeAction("Balance unassigned (90)").click();
+  await largeAction("Balance unassigned (0)").waitFor();
+  assert.equal(await large.locator(".flight-pile .plan-member").count(),90);
+  for(const width of [1280,390,320]) {
+    await large.setViewportSize({width,height:800});
+    assert(await listsFit());
+    await large.locator(".flight-pile .plan-member").last().scrollIntoViewIfNeeded();
+    assert(await large.locator(".semester-import").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  }
+  await large.close();
   await page.goto(url);
   const button=name=>page.getByRole("button",{name,exact:true});
   await page.getByLabel("First training-week Sunday").fill("2027-01-10");
@@ -100,6 +130,14 @@ try {
   await page.getByLabel("Search cadets").fill("Hayes");
   await button("Assign Taylor Hayes").click();
   await button("Alpha Flight Deputy, Taylor Hayes").waitFor();
+  const alphaCard=draft.getByRole("region",{name:"Alpha Flight",exact:true});
+  await button("Add cadet to Alpha Flight").hover();
+  const gaps=await alphaCard.evaluate(card=>{
+    const box=s=>card.querySelector(s).getBoundingClientRect();
+    return [box(".member-add").top-box(".flight-slots").bottom,box(".flight-composition").top-box(".member-add").bottom];
+  });
+  assert(gaps.every(n=>n>=5));
+  if(process.env.SHAMROCK_QA_DIR) await alphaCard.screenshot({path:process.env.SHAMROCK_QA_DIR+"/padded-flight.png"});
   await button("Remove Alpha Flight Deputy").click();
   await button("Assign Alpha Flight Deputy").waitFor();
   await button("Undo").click();
@@ -158,15 +196,25 @@ try {
   await dialog.getByLabel("OPLAN",{exact:true}).setInputFiles({
     name:"Diagram.png",mimeType:"image/png",buffer:Buffer.from(noisy.split(",")[1],"base64"),
   });
-  await dialog.getByText("View chart from OPLAN").click();
+  await button("Wing diagram").click();
   const image=await dialog.locator("img").getAttribute("src");
   assert(image.startsWith("data:image/jpeg;base64,"));
   assert(validChartImage(image));
+  await button("Zoom in").click();
+  await page.getByText("200%",{exact:true}).waitFor();
+  await page.keyboard.press("Escape");
   await button("Remove OPLAN").click();
   await dialog.getByLabel("Flight assignments",{exact:true}).setInputFiles({
     name:"Roster.csv",mimeType:"text/csv",buffer:Buffer.from(",Alpha,Bravo,Key:\nFLT/CC,Morgan,J. Reed,100s"),
   });
   await page.getByText("Roster.csv").waitFor();
+  await button("Match columns").click();
+  await page.getByRole("radio",{name:"Flight, Skip",exact:true}).check();
+  await page.getByRole("dialog",{name:"Match columns"}).getByRole("button",{name:"Cancel"}).click();
+  await button("Match columns").click();
+  assert(await page.getByRole("radio",{name:"Flight, Flight",exact:true}).isChecked());
+  await screenshot("matching-columns");
+  await button("Apply columns").click();
   await button("Preview assignments").click();
   await page.getByText("Check short name").first().waitFor();
   await button("Flights 2 unassigned").click();
@@ -179,11 +227,32 @@ try {
   await button("Back").click();
   await button("Remove spreadsheet").click();
   // A drop on a vacant OPLAN seat must change that seat, not just membership.
-  const vacant=documentXml.replace("LLAB Operations Advising Team","Alpha Flight Commander");
+  const vacant=documentXml.replace("LLAB Operations Advising Team","Alpha Flight Commander").replace("J. Reed","TBD")
+    .replace("</w:body>",'<w:p><w:t>Wing organizational chart</w:t><w:blip embed="a"/></w:p>'+
+      '<w:p><w:t>Flight organizational chart</w:t><w:blip embed="b"/></w:p></w:body>');
+  const relations='<Relationships><Relationship Id="a" Target="media/chart.jpg"/>'+
+    '<Relationship Id="b" Target="media/chart.jpg"/></Relationships>';
   await dialog.getByLabel("OPLAN",{exact:true}).setInputFiles({...doc,name:"Vacancy.docx",
-    buffer:Buffer.from(zipSync({"word/document.xml":strToU8(vacant)}))});
+    buffer:Buffer.from(zipSync({"word/document.xml":strToU8(vacant),
+      "word/_rels/document.xml.rels":strToU8(relations),"word/media/chart.jpg":Buffer.from(image.split(",")[1],"base64")}))});
   await page.getByText("Vacancy.docx").waitFor();
+  await button("Flight diagram").waitFor();
+  const readDiagram=page.getByLabel(/Read the Wing and Flight diagrams/);
+  if(await readDiagram.count()) await readDiagram.uncheck();
   await button("Preview assignments").click();
+  await page.getByRole("button",{name:/^Review [0-9]/}).click();
+  await dialog.getByRole("heading",{name:"Corrections and source notes"}).waitFor();
+  await dialog.locator(".previous-duties").getByText("Jordan Reed").waitFor();
+  assert.equal(await dialog.locator("details,summary").count(),0);
+  await screenshot("assignment-review");
+  await page.setViewportSize({width:390,height:844});
+  await page.getByRole("dialog",{name:/Assignment Review/}).getByRole("button",{name:"Add assignments to plan"}).waitFor();
+  await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+  await screenshot("assignment-review-mobile");
+  await button("Flight diagram").click();
+  await page.getByRole("img",{name:"Flight diagram from the OPLAN"}).waitFor();
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({width:1366,height:900});
   await button("Flights 4 unassigned").click();
   await alex.dragTo(button("Assign Alpha Flight Commander"));
   await button("Alpha Flight Commander, Alex Morgan").waitFor();
@@ -301,6 +370,8 @@ try {
   assert.equal((await local.db.prepare("SELECT COUNT(*) AS n FROM wing_organization_revisions").first()).n,0);
   await button("Leadership").click();
   await shot("mobile");
+  await button("View Aurora Flight roster").click();
+  await page.locator(".org-roster-branch").getByText(/Casey Brooks/).waitFor();
   await page.getByLabel("I checked the assignments",{exact:false}).check();
   await button("Add assignments to plan").click();
   await page.setViewportSize({width:1366,height:900});

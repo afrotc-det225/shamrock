@@ -204,7 +204,8 @@ does not remove the shared copy.
    whole OPLAN (up to 12 MB). SHAMROCK reads the Cadet Wing Positions tables,
    including continued tables and grouped Flight officers, and looks for
    reporting statements in numbered duty descriptions. Check the semester
-   and expand **View chart from OPLAN** to verify the detected diagrams.
+   and open **Wing diagram** or **Flight diagram** to verify each image.
+   Zoom in for small labels and close the viewer to return to the import.
    A separate PNG or JPEG of the Wing diagram also works.
 3. Choose the Flight spreadsheet. Use the first visible worksheet of an XLSX
    (up to 4 MB), or CSV or TSV (up to 512 KB). Use one header and up to 2,000
@@ -214,7 +215,8 @@ does not remove the shared copy.
    suggests a match for review. Select the cadet name to change it. Duplicate
    surnames require a choice. Full names or Cadet ID reduce manual checks.
    Squadron checks the Flight’s parent. Duty title adds appointments. Repeated rows must agree on Flight.
-   Check **Match spreadsheet columns** for other headings. Export calculated
+   Choose **Match columns** to adjust how headings map to fields.
+   Select a column or **Skip** for each field and choose **Apply columns**. Export calculated
    values to CSV if formulas have no saved results.
 4. Select **Preview assignments**. With chart reading enabled, only the
    displayed Wing and optional Flight diagrams go to OpenAI, including names
@@ -228,7 +230,10 @@ does not remove the shared copy.
    additional positions and resolve repeated Flight symbols. Check conflicting
    initials with the roster owner before choosing a match. Search for the cadet
    or leave the position vacant. Keep the Wing Commander position even if vacant.
-   Check the list of previous titles the OPLAN will clear at activation.
+   **Review** shows previous duty titles beside the corrections, or below
+   them on a phone. Check the list before clearing those titles. Source
+   diagrams remain available during the original import session.
+   In Leadership use **Flight roster** to open the full list of cadets.
 6. Open **Flights** or use **Plan Flights and Squadrons** without files.
    Start with an empty Flight roster each semester. The OPLAN can place
    Flight officers and a spreadsheet can supply some or all other placements.
@@ -236,7 +241,9 @@ does not remove the shared copy.
    to exclude Flights from the plan. Excluding a Flight returns its cadets to
    Unassigned and hides its OPLAN positions. Reinclude it to restore the jobs.
    Catalog names continue to identify attendance, permissions and excusal
-   queues. Check the number of cadets by AS year in each Flight.
+   queues. Check the number of cadets by AS year in each Flight. Scroll
+   the board to see the last member in each roster. On phones use the
+   Squadron shortcuts to bypass a long unassigned or excluded list.
    **Balance unassigned** places remaining active cadets into the smallest
    included Flights, using AS year to break ties. It skips Abroad and keeps
    existing placements. Check Flight order from Alpha through Foxtrot. Filter

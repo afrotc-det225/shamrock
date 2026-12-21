@@ -1,7 +1,8 @@
 import React,{useMemo,useState} from "react";
-import {FileText,Sheet,TriangleAlert,Plus,NotebookText} from "lucide-react";
-import {Drawer,Field,Select,Table} from "./components";
+import {FileText,Sheet,TriangleAlert,Plus,NotebookText,Image,ZoomIn,ZoomOut,Check} from "lucide-react";
+import {Drawer,Field,Table} from "./components";
 import {api,name} from "./api";
+import {alphabetic} from "./RosterViews";
 import {importFields,previewSemesterRows} from "./semester-import.mjs";
 import {activePeople,draftOffices,mergeAssignments} from "./oplan.mjs";
 import {DraftActions} from "./SemesterDraft";
@@ -14,10 +15,55 @@ import "./semester-import.css";
 const labels={personId:"Cadet ID",cadet:"Full name",firstName:"First name",lastName:"Last name",
   flight:"Flight",squadron:"Squadron",role:"Duty title"};
 const quantity=(n,unit)=>n+" "+unit+(n===1?"":"s");
+function Diagrams({doc}) {
+  const [source,setSource]=useState(null),[zoom,setZoom]=useState(1);
+  if(!doc?.image && !doc?.flightImage)return null;
+  return <div className="source-tools">
+    {[["Wing diagram",doc.image],["Flight diagram",doc.flightImage]].map(([title,image])=>image ?
+      <button key={title} type="button" onClick={()=>{setZoom(1);setSource({title,image});}}>
+        <Image size={16} aria-hidden="true"/>{title}
+      </button> : null)}
+    {source && <Drawer modal title={source.title} onClose={()=>setSource(null)}>
+      <div className="diagram-view">
+        <div className="diagram-zoom">
+          <button type="button" aria-label="Zoom out" disabled={zoom===1} onClick={()=>setZoom(zoom-1)}><ZoomOut size={18}/></button>
+          <output>{zoom*100}%</output>
+          <button type="button" aria-label="Zoom in" disabled={zoom===5} onClick={()=>setZoom(zoom+1)}><ZoomIn size={18}/></button>
+        </div>
+        <div className="diagram-canvas" data-fit={zoom===1} tabIndex={0}><img alt={source.title+" from the OPLAN"} src={source.image} style={{width:zoom*100+"%"}}/></div>
+      </div>
+    </Drawer>}
+  </div>;
+}
+
+function ColumnMatcher({file,mapping,close,apply}) {
+  const [next,setNext]=useState(mapping);
+  const columns=["Skip",...file.headers.map((label,i)=>label || "Column "+(i+1))];
+  return <Drawer modal title="Match columns" onClose={close}>
+    <div className="column-matcher">
+      <table>
+        <thead><tr><th scope="col">Field</th>{columns.map((label,i)=><th key={i} scope="col">{label}</th>)}</tr></thead>
+        <tbody>{Object.keys(importFields).map(field=><tr key={field}>
+          <th scope="row">{labels[field]}</th>
+          {columns.map((label,i)=><td key={i}><label>
+            <input type="radio" name={field} aria-label={labels[field]+", "+label} checked={next[field]===i-1}
+              onChange={()=>setNext({...next,[field]:i-1})}/>
+          </label></td>)}
+        </tr>)}</tbody>
+      </table>
+    </div>
+    <footer className="actions">
+      <button type="button" onClick={close}>Cancel</button>
+      <button type="button" className="primary" onClick={()=>apply(next)}>Apply columns</button>
+    </footer>
+  </Drawer>;
+}
+
 export default function SemesterImport({snapshot,meta,onApply,onClose,target,initial,project,overrides,startFlights,draft,saveDraft,formDirty}) {
   const [file,setFile]=useState(initial?.file),[doc,setDoc]=useState(initial?.doc);
   const [error,setError]=useState(""),[mapping,setMapping]=useState(initial?.mapping||{});
   const [settings,setSettings]=useState(initial?.settings);
+  const [matching,setMatching]=useState(false);
   const [review,setReview]=useState(!!initial || startFlights),[reading,setReading]=useState("");
   const [chart,setChart]=useState(initial?.chart),[useChart,setUseChart]=useState(initial?.useChart??!!meta.assistantAvailable);
   const [flightChart,setFlightChart]=useState(initial?.flightChart);
@@ -186,26 +232,30 @@ export default function SemesterImport({snapshot,meta,onApply,onClose,target,ini
             <FileText aria-hidden="true"/>
             {doc ? <h3>OPLAN</h3> : <Field label="OPLAN" type="file" accept=".docx,.png,.jpg,.jpeg" disabled={!!reading} onChange={e=>load(e,true)}/>}
             {doc ? <><strong>{doc.filename}</strong><p>{doc.term && <span>{doc.term} </span>}{positionCount ? quantity(positionCount,"position") : "Chart only"}</p>
-              <button disabled={!!reading} onClick={()=>remove(true)}>Remove OPLAN</button></> :
+              <div className="source-tools"><Diagrams doc={doc}/>
+                <button disabled={!!reading} onClick={()=>remove(true)}>Remove OPLAN</button></div></> :
               <p>Word document (.docx) or chart image (PNG, JPEG)</p>}
           </div>
           <div className="import-upload">
             <Sheet aria-hidden="true"/>
             {file ? <h3>Flight assignments</h3> : <Field label="Flight assignments" type="file" accept=".xlsx,.csv,.tsv" disabled={!!reading} onChange={e=>load(e,false)}/>}
             {file ? <><strong>{file.filename}</strong><p>{quantity(file.data.length,"row")}{file.sheet && " from "+file.sheet}</p>
-              <button disabled={!!reading} onClick={()=>remove(false)}>Remove spreadsheet</button></> :
+              <div className="source-tools">
+                <button type="button" disabled={!!reading} onClick={()=>setMatching(true)}>Match columns</button>
+                <button disabled={!!reading} onClick={()=>remove(false)}>Remove spreadsheet</button>
+              </div></> :
               <p>Excel, CSV or TSV with Name and Flight columns, or one column per Flight.</p>}
           </div>
         </div>
         {doc?.image && <>
-          <details><summary>View chart from OPLAN</summary><img src={doc.image} alt="Wing chart from the selected OPLAN"/>{doc.flightImage && <img src={doc.flightImage} alt="Flight diagram from the selected OPLAN"/>}</details>
           {meta.assistantAvailable ? <label className="import-check"><input type="checkbox" checked={useChart} disabled={!!reading || !doc.positions.length}
             onChange={e=>{setJobs([]);setUseChart(e.target.checked);}}/>Read the {doc.flightImage?"Wing and Flight diagrams":"Wing diagram"} with OpenAI. Sends chart images with names and ranks.</label> :
             <p>Chart reading is unavailable for this account. {doc.positions.length?"Review the positions table and duty descriptions.":"This OPLAN needs chart reading."}</p>}
         </>}
-        {file && <details><summary>Match spreadsheet columns</summary><div className="import-grid">{Object.keys(importFields).map(field=><Select key={field} label={labels[field]}
-          disabled={!!reading} value={String(mapping[field])} options={[{value:"-1",label:"Skip column"},...file.headers.map((label,index)=>({value:String(index),label:label || "Column "+(index+1)}))]}
-          onChange={value=>{setCorrections({});setMapping({...mapping,[field]:Number(value)});}}/>)}</div></details>}
+        {file && matching && <ColumnMatcher file={file} mapping={mapping} close={()=>setMatching(false)} apply={next=>{
+          if(next!==mapping){setCorrections({});setMapping(next);}
+          setMatching(false);
+        }}/>}
         {error && <p className="error" role="alert">{error}</p>}
         {reading && <p role="status">{reading}</p>}
       </> : <>
@@ -229,8 +279,8 @@ export default function SemesterImport({snapshot,meta,onApply,onClose,target,ini
             {file && <span>{quantity(rows.length,"spreadsheet row")}</span>}
             {!!result.errors.size && <span className="import-block">{result.errors.size} to fix</span>}
           </div>
-          {firstIssue ? <button className="import-jump" type="button" onClick={()=>edit(firstIssue)}>Review {firstIssue.title || "position"} →</button> :
-            rows.some(r=>r.error) && <button type="button" onClick={()=>setTab("sheet")}>Review spreadsheet errors →</button>}
+          {firstIssue && tab!=="review" ? <button className="import-jump" type="button" onClick={()=>edit(firstIssue)}>Review {firstIssue.title || "position"} →</button> :
+            tab!=="sheet" && rows.some(r=>r.error) && <button type="button" onClick={()=>setTab("sheet")}>Review spreadsheet errors →</button>}
         </div>
         {!!jobs.filter(excluded).length && <p className="import-note">{quantity(jobs.filter(excluded).length,"position")} excluded with their Flight. Reinclude the Flight to restore them.</p>}
         {tab==="leadership" && doc && <>
@@ -250,16 +300,21 @@ export default function SemesterImport({snapshot,meta,onApply,onClose,target,ini
           </Table>
         </div>}
         {tab==="review" && doc && <div className="source-review">
-          {!!result.outgoing.length && <details><summary>Previous duty titles ({result.outgoing.length})</summary>
-            {result.outgoing.map(p=><p key={p.personId}><strong>{name(p)}</strong> {p.role}</p>)}</details>}
-          {doc.image && <details><summary>Check the source diagram</summary><img src={doc.image} alt="Wing chart from the selected OPLAN"/>{doc.flightImage && <img src={doc.flightImage} alt="Flight diagram from the selected OPLAN"/>}</details>}
-          <h3>Corrections and source notes</h3>
-          {!reviewJobs.length && <p>No positions flagged for review.</p>}
-          {reviewJobs.map(job=><button type="button" className="review-line" disabled={excluded(job)} key={jobs.indexOf(job)} onClick={()=>{
-            if(job.skip){setVerified(false);setJobs(jobs.map(j=>j===job?{...j,skip:false}:j));}else edit(job);
-          }}>
-            <strong>{job.title}</strong><span className={result.errors.has(job)?"import-block":""}>{excluded(job)?"Excluded with its Flight":job.skip?"Restore skipped position":result.errors.get(job) || job.notes.join(" ") || "Check the Flight."}</span>
-          </button>)}
+          <section className="review-notes">
+            <div className="review-heading"><h3>Corrections and source notes</h3><Diagrams doc={doc}/></div>
+            {!reviewJobs.length && <p className="review-complete"><Check size={17}/>No corrections needed</p>}
+            {reviewJobs.map(job=><button type="button" className="review-line" disabled={excluded(job)} key={jobs.indexOf(job)} onClick={()=>{
+              if(job.skip){setVerified(false);setJobs(jobs.map(j=>j===job?{...j,skip:false}:j));}else edit(job);
+            }}>
+              <strong>{job.title}</strong><span className={result.errors.has(job)?"import-block":""}>{excluded(job)?"Excluded with its Flight":job.skip?"Restore skipped position":result.errors.get(job) || job.notes.join(" ") || "Check the Flight."}</span>
+            </button>)}
+          </section>
+          {!!result.outgoing.length && <section className="previous-duties">
+            <h3>Previous duty titles <span>{result.outgoing.length}</span></h3>
+            <dl>{[...result.outgoing].sort(alphabetic).map(p=><div key={p.personId}>
+              <dt>{name(p)}</dt><dd>{p.role}</dd>
+            </div>)}</dl>
+          </section>}
         </div>}
       </>}
     </div>

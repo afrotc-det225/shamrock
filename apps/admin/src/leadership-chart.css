@@ -105,8 +105,9 @@
 .cadre-main > .cadre-reports > .org-rail {position:relative;width:50%;margin-left:50%}
 .cadre-main .cadre-reports .command-office {max-width:none}
 .focused-cadre {max-width:calc(2 * var(--office-width));margin-inline:auto}
-.flight-members {border-top:1px solid #ccd7df;padding:.2rem .4rem}
-.flight-members summary {padding:.3rem 0;font-size:.8rem}
+.command-office .flight-members {width:100%;white-space:normal;border:0;border-top:1px solid #ccd7df;border-radius:0;padding:.6rem .35rem;font-size:.84rem;background:#f5f8fb;color:var(--navy)}
+.command-office .flight-members:hover {background:#e3effa}
+.command-office .flight-members span {color:var(--green);font-variant-numeric:tabular-nums}
 @container (width > 44rem) {
   .org-canvas > .org-fork[data-tier="1"] {max-width:var(--ideal-fork-width);margin-inline:auto}
   .org-canvas .org-fork[data-tier="1"] {display:grid;grid-template-columns:var(--branches)}

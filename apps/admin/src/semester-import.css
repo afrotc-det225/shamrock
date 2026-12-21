@@ -1,12 +1,9 @@
 .semester-import {overflow-wrap:anywhere;line-height:1.5}
-.semester-import img {width:100%;background:white}
 .semester-import h3,.semester-import p:first-child {margin-top:0}
-.semester-import details {padding:.7rem 0}
-.semester-import summary {padding:.35rem 0}
 .import-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:1rem;margin:1rem 0}
 .import-grid .field {margin:0}
 .import-upload {padding:1.15rem;border:1px solid var(--border);border-radius:7px}
-.import-upload svg {color:var(--green);margin-bottom:.5rem}
+.import-upload > svg {color:var(--green);margin-bottom:.5rem}
 .import-upload p,.import-edit p {font-size:.93rem;color:#47596d;margin:.65rem 0}
 .import-upload strong {display:block;margin-top:.75rem}
 .import-upload input {font-size:.88rem;padding:.5rem}
@@ -54,7 +51,49 @@ body:has(.semester-import,.assignment-editor){overflow:hidden}
 .org-job-roster .review-job {text-align:left}
 .org-job-roster .review-flag {display:inline-flex;margin-left:.5rem}
 .review-line {display:grid;grid-template-columns:minmax(12rem,1fr) 2fr;width:100%;text-align:left;border:0;border-bottom:1px solid var(--border);padding:1rem .45rem;font-weight:400}
-.source-review {max-width:76rem;margin:auto}
+.source-tools,.review-heading,.diagram-zoom,.review-complete {display:flex;align-items:center;flex-wrap:wrap;gap:.55rem}
+.import-upload .source-tools {margin-top:.9rem}
+.import-upload .source-tools .source-tools {margin:0}
+.source-tools button {font-size:.94rem;min-height:40px}
+.source-review {display:grid;gap:clamp(1rem,3vw,3rem);margin:1.4rem auto;align-items:start}
+.source-review:has(.previous-duties) {grid-template-columns:minmax(0,1.65fr) minmax(20rem,1fr)}
+.source-review h3 {margin:0;color:var(--navy);font-size:1.18rem}
+.review-heading {justify-content:space-between;min-height:42px;padding-bottom:.75rem;border-bottom:2px solid var(--border)}
+.review-complete {color:var(--green);margin:1rem 0}
+.previous-duties {background:#f5f8fb;border:1px solid var(--border);border-radius:.55rem;padding:.9rem 1.1rem}
+.previous-duties h3 {display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding-bottom:.75rem}
+.previous-duties h3 span {font-size:.9rem;background:#e2ebf2;padding:.15rem .55rem;border-radius:.3rem}
+.previous-duties dl {margin:0}
+.previous-duties dl div {border-top:1px solid var(--border);padding:.65rem 0}
+.previous-duties dl div:last-child {padding-bottom:.1rem}
+.previous-duties dt {font-weight:650;color:var(--navy)}
+.previous-duties dd {color:#455f76;margin:.1rem 0 0;font-size:.94rem}
+.drawer[open]:has(.diagram-view,.column-matcher) {display:grid;grid-template-rows:auto minmax(0,1fr) auto;inset:0;margin:auto;width:min(94vw,66rem);height:fit-content;max-height:92dvh;border:0;border-radius:.75rem;overflow:hidden;padding:0}
+.drawer[open]:has(.diagram-view) {width:min(96vw,100rem);height:94dvh;max-height:94dvh;grid-template-rows:auto minmax(0,1fr)}
+.drawer:has(.diagram-view,.column-matcher)::backdrop {background:#0a203d66}
+.drawer:has(.diagram-view,.column-matcher)>header {padding:1rem 1.2rem;align-items:center}
+.drawer:has(.diagram-view,.column-matcher)>header h2 {font-size:1.25rem;margin:0}
+.diagram-view {display:grid;grid-template-rows:auto minmax(0,1fr);min-width:0;min-height:0}
+.diagram-zoom {justify-content:center;gap:1rem;padding:.55rem;background:#f5f8fb}
+.diagram-zoom output {text-align:center;min-width:4ch;font-weight:600}
+.diagram-canvas,.column-matcher {overflow:auto;min-width:0;overscroll-behavior:contain}
+.diagram-canvas img {display:block;max-width:none;height:auto}
+.diagram-canvas[data-fit=true] img {height:100%;object-fit:contain}
+.column-matcher table {width:100%;border-collapse:separate;border-spacing:0;min-width:0}
+.column-matcher th,.column-matcher td {padding:0;text-align:center;border-bottom:1px solid var(--border);background:white}
+.column-matcher th {text-transform:none;letter-spacing:normal;padding:.6rem .8rem;font-size:.92rem;color:var(--navy);min-width:5rem;max-width:16rem;white-space:normal;overflow-wrap:anywhere}
+.column-matcher th:first-child {position:sticky;left:0;text-align:left;min-width:7rem;border-right:1px solid var(--border)}
+.column-matcher thead th {position:sticky;top:0;z-index:1;background:#edf3f7}
+.column-matcher thead th:first-child {z-index:2}
+.column-matcher label {display:grid;place-items:center;min-height:44px;cursor:pointer}
+.column-matcher label:hover,.column-matcher label:has(:checked) {background:#e6f1ec}
+.column-matcher input {width:1.1rem;height:1.1rem;accent-color:var(--green);cursor:pointer}
+.drawer:has(.column-matcher) footer.actions {position:static;padding:1rem;display:flex;justify-content:space-between}
+@media(max-width:900px) {
+  .source-review:has(.previous-duties) {grid-template-columns:minmax(0,1fr)}
+  .review-heading {align-items:start;gap:.8rem}
+  .review-line {gap:.3rem}
+}
 .drawer:has(.assignment-editor) {--pad:1.6rem;width:min(46rem,96vw);max-height:92dvh}
 .assignment-editor section {border-top:1px solid var(--border);padding:1rem 0}
 .assignment-editor section h3 {margin:0 0 .8rem;font-size:1rem}
@@ -126,7 +165,9 @@ body:has(.semester-import,.assignment-editor){overflow:hidden}
 .year-filter button:hover {box-shadow:0 0 0 1px var(--navy)}
 .flight-board {display:grid;grid-template-columns:minmax(16rem,1fr) minmax(0,3fr);gap:1.4rem;align-items:start}
 .flight-pool,.flight-pile {border:1px solid var(--border);border-radius:.55rem;min-width:0;background:#f4f7fa}
-.flight-pool {position:sticky;top:4.25rem;overflow:hidden}
+.flight-board > .flight-pool,.flight-board > .squadron-list {position:sticky;top:4.25rem;min-width:0}
+.flight-pool {overflow:clip}
+.flight-jumps {display:none}
 .pool-tabs {display:flex;border-bottom:1px solid var(--border)}
 .pool-tabs button {flex:1;padding:.7rem .3rem;border:0;border-radius:0;color:#51657b;background:#edf2f6;gap:.4rem;font-size:.93rem}
 .pool-tabs button[aria-pressed=true] {background:white;box-shadow:inset 0 -3px var(--green);color:var(--green)}
@@ -138,25 +179,25 @@ body:has(.semester-import,.assignment-editor){overflow:hidden}
 .plan-squadron h3:after {content:"";flex:1;border-top:1px solid;opacity:.25;align-self:center}
 .plan-squadron h3 span {font-size:.88rem;font-weight:500}
 .plan-squadron > div {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.8rem}
-.flight-pile {padding:.48rem;align-self:start;scroll-margin-top:7rem}
+.flight-pile {display:grid;gap:.42rem;padding:.5rem;align-self:start;scroll-margin-top:7rem}
 .flight-pile:focus {outline:2px solid var(--squad);outline-offset:2px}
 .flight-sizes button {display:grid;grid-template-columns:minmax(4rem,1fr) 2fr 2ch;gap:.7rem;align-items:center;width:100%;background:white;border:0;font-size:.93rem;text-align:left;padding:.75rem .6rem;margin-bottom:.2rem}
 .flight-sizes button:hover {background:#e3effa}
 .size-bars {display:flex;height:.8rem;border-radius:3px;overflow:hidden;background:#edf1f5}
 .command-seat[data-conflict=true] {border:1px solid #ae4924;background:#fff3e6}
-.flight-pile header {margin:-.5rem -.5rem .5rem;padding:.55rem .85rem;display:flex;align-items:center;justify-content:space-between;border-radius:.5rem .5rem 0 0}
+.flight-pile header {margin:-.5rem -.5rem 0;padding:.55rem .85rem;display:flex;align-items:center;justify-content:space-between;border-radius:.5rem .5rem 0 0}
 .flight-pile h4 {margin:0;color:inherit;font-size:1.03rem}
 .flight-pile header b {font-variant-numeric:tabular-nums}
-.flight-slots {display:grid;gap:.36rem}
+.flight-slots {display:grid;gap:.42rem}
 .flight-pile .open-seat,.flight-pile .member-add {width:100%;justify-content:space-between;font-size:.9rem;padding:.6rem .65rem;min-height:45px}
 .flight-pile .open-seat {border:1px dashed #a1b3c1;color:#445f77;background:#ffffffad}
 .flight-pile .open-seat[data-issue=true] {background:#fff5e3;color:#884700}
-.flight-pile .member-add {background:none;color:var(--navy);border:none}
+.flight-pile .member-add {background:none;color:var(--navy);border:none;min-height:36px}
 .flight-pile .member-add:hover,.flight-pile .open-seat:hover,.flight-picker button:hover {background:#e1edf6;color:var(--navy)}
-.flight-pile .member-add {min-height:36px}
+.flight-pile .flight-members-list:empty {display:none}
 .flight-slots button:disabled {opacity:1;color:inherit}
-.flight-members-list {max-height:36dvh;overflow:auto;display:grid;gap:.24rem}
-.flight-pool .flight-members-list {max-height:calc(100dvh - 22rem);min-height:7rem;padding:.45rem}
+.flight-members-list {display:grid;gap:.24rem;grid-template-columns:minmax(0,1fr)}
+.flight-pool .flight-members-list {padding:.45rem}
 .flight-members-list p {text-align:center;color:#52697c;font-size:.9rem;margin:.75rem 0}
 .flight-members-list .plan-member,.command-seat,.excluded-cadet {background:white;border:1px solid #dce4eb;border-radius:5px;width:100%;font-size:.9rem;min-width:0;padding:.36rem .43rem;min-height:37px;justify-content:flex-start;gap:.3rem;font-weight:500;text-align:left}
 .flight-members-list .plan-member[draggable=true] {cursor:grab}
@@ -172,8 +213,8 @@ body:has(.semester-import,.assignment-editor){overflow:hidden}
 .command-seat button:first-child {flex:1;min-width:0;justify-content:flex-start}
 .command-seat button:nth-child(2),.excluded-cadet button {padding:.35rem;min-width:29px}
 .command-seat button:nth-child(2):hover,.excluded-cadet button:hover {background:#e4edf5}
-.flight-composition {gap:.24rem;flex-wrap:wrap;margin:0 .05rem .45rem}
-.flight-composition span {font-size:.73rem;line-height:1.2;padding:.23rem .33rem;border-radius:3px}
+.flight-composition {gap:.32rem;flex-wrap:wrap;padding:0 .2rem .15rem}
+.flight-composition span {font-size:.76rem;line-height:1.2;padding:.25rem .4rem;border-radius:3px}
 .flight-composition span b {margin-left:.25rem}
 .flight-board [data-target=true] {background:#d8eee4;outline:2px solid var(--green);outline-offset:1px}
 .flight-board button:focus-visible {outline-offset:-2px}
@@ -194,8 +235,10 @@ body:has(.semester-import,.assignment-editor){overflow:hidden}
 .flight-choices button {width:100%;border:0;border-bottom:1px solid var(--border);justify-content:space-between}
 @media(max-width:760px) {
   .flight-board {grid-template-columns:1fr;gap:1rem}
-  .flight-pool {position:static}
-  .flight-pool .flight-members-list {max-height:28dvh}
+  .flight-board > .flight-pool,.flight-board > .squadron-list {position:static;scroll-margin-top:4rem}
+  .flight-jumps {display:flex;position:sticky;top:-1px;z-index:1;gap:.4rem;background:white;padding:.5rem 0;border-bottom:1px solid var(--border);overflow:auto}
+  .flight-jumps button {flex:1;font-size:.9rem;min-height:38px;padding:.5rem;white-space:nowrap}
+  .plan-squadron {scroll-margin-top:4rem}
   .planner-tools {gap:.45rem}
   .planner-tools .plan-options {flex:auto}
   .planner-tools button {font-size:.87rem}

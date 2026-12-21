@@ -460,8 +460,8 @@ try {
     return route.fulfill({json:{providerReview:change}});
   });
   await page.goto(`http://127.0.0.1:${server.address().port}/semester`);
-  await page.getByRole("button",{name:"Manage Flights and Squadrons"}).click();
-  const hierarchy=page.getByRole("dialog",{name:"Flights and Squadrons"});
+  await page.getByRole("button",{name:"Permanent catalog"}).click();
+  const hierarchy=page.getByRole("dialog",{name:"Permanent Flight and Squadron catalog"});
   await hierarchy.getByRole("button",{name:"Alpha Flight",exact:true}).click();
   await hierarchy.getByLabel("Squadron",{exact:true}).selectOption("gold");
   await hierarchy.getByLabel("Reason for change").fill("Fictional semester rollover");
@@ -470,12 +470,12 @@ try {
   await hierarchy.getByRole("button",{name:"Apply catalog change",exact:true}).click();
   await hierarchy.getByRole("button",{name:"Download reviewed command",exact:true}).waitFor();
   await hierarchy.getByRole("button",{name:"Done",exact:true}).click();
-  await page.getByRole("button",{name:"Import assignments",exact:true}).click();
-  const assignments=page.getByRole("dialog",{name:"Import semester assignments"});
-  await assignments.getByLabel("Assignment file").setInputFiles({
+  await page.getByRole("button",{name:"Import OPLAN and assignments",exact:true}).click();
+  const assignments=page.locator("dialog:has(.semester-import)");
+  await assignments.getByLabel("Flight assignments",{exact:true}).setInputFiles({
     name:"assignments.csv",mimeType:"text/csv",buffer:Buffer.from("Name,Flight,Squadron,Appointment\nSample Cadet 0,Alpha,Blue,Sample Planning Officer"),
   });
-  await assignments.getByRole("button",{name:"Preview 1 row",exact:true}).click();
+  await assignments.getByRole("button",{name:"Preview assignments",exact:true}).click();
   await assignments.getByText("Ready",{exact:true}).waitFor();
   await assignments.getByRole("button",{name:"Add assignments to plan",exact:true}).click();
   assert.equal(await page.getByLabel("Duty title for Sample Cadet 0",{exact:true}).inputValue(),"Sample Planning Officer");

@@ -40,7 +40,7 @@ export default function FlightPlanner({snapshot,projection,board,locked,commit,u
   const available=p=>!locked.has(p.personId) && !leaders.has(p.personId);
   const remaining=active.filter(p=>!p.flightId && available(p));
   const flights=roster.flights.filter(f=>!isAbroad(f)).sort(flightOrder);
-  const squadrons=[...roster.squadrons].sort(squadOrder);
+  const squadrons=roster.squadrons.filter(s=>flights.some(f=>f.squadronId===s.squadronId)).sort(squadOrder);
   const styles=f=>cellStyle(flightColors(f.label,squadrons.find(s=>s.squadronId===f.squadronId)?.label));
   const inFlight=id=>active.filter(p=>(p.flightId||null)===id);
   const visible=p=>(!year || p.asYear===year) && matches(p,query);
@@ -196,6 +196,11 @@ export default function FlightPlanner({snapshot,projection,board,locked,commit,u
   }
   const unassigned=inFlight(null);
   const pool=(outside?excluded:unassigned).filter(visible);
+  function jump(id) {
+    const el=document.getElementById("plan-"+id);
+    el.focus({preventScroll:true});
+    el.scrollIntoView({block:"start"});
+  }
   const largest=Math.max(1,...flights.map(f=>inFlight(f.flightId).length));
   return <div className="flight-planner">
     <div className="planner-tools">
@@ -225,7 +230,11 @@ export default function FlightPlanner({snapshot,projection,board,locked,commit,u
       {(year || query) && <button type="button" onClick={()=>{setYear("");setQuery("");}}><X size={15}/>Clear</button>}
     </div>
     <div className="flight-board">
-      <section className="flight-pool" aria-label={outside?"Excluded":"Unassigned"} {...(outside?{}:drop(null))}>
+      {pool.length>8 && <nav className="flight-jumps" aria-label="Jump to roster">
+        <button type="button" onClick={()=>jump("pool")}>{outside?"Excluded":"Unassigned"}</button>
+        {squadrons.map(s=><button type="button" key={s.squadronId} onClick={()=>jump("sq-"+s.squadronId)}>{s.displayLabel}</button>)}
+      </nav>}
+      <section className="flight-pool" id="plan-pool" tabIndex={-1} aria-label={outside?"Excluded":"Unassigned"} {...(outside?{}:drop(null))}>
         <div className="pool-tabs">
           <button type="button" aria-pressed={!outside} onClick={()=>{setOutside(false);setYear("");}}>Unassigned <b>{unassigned.length}</b></button>
           <button type="button" aria-pressed={outside} onClick={()=>{setOutside(true);setYear("");}}>Excluded <b>{excluded.length}</b></button>
@@ -242,10 +251,7 @@ export default function FlightPlanner({snapshot,projection,board,locked,commit,u
             {flights.map(f=>{
               const members=inFlight(f.flightId).filter(visible);
               return <button type="button" key={f.flightId} aria-label={"Show "+flightName(f)+", "+members.length}
-                onClick={()=>{
-                  const el=document.getElementById("plan-"+f.flightId);
-                  el.focus({preventScroll:true});el.scrollIntoView({block:"start"});
-                }}>
+                onClick={()=>jump(f.flightId)}>
                 <span>{f.displayLabel}</span>
                 <span className="size-bars">{composition(members).map(([y,n])=>
                   <i key={y} title={y+", "+n} style={{width:n/largest*100+"%",...cellStyle(yearColors(y))}}/>)}</span>
@@ -255,11 +261,10 @@ export default function FlightPlanner({snapshot,projection,board,locked,commit,u
           </div>}
         </div>
       </section>
-      <div>{squadrons.map(s=>{
+      <div className="squadron-list">{squadrons.map(s=>{
         const groupFlights=flights.filter(f=>f.squadronId===s.squadronId);
         const size=active.filter(p=>groupFlights.some(f=>f.flightId===p.flightId)).length;
-        if(!groupFlights.length)return null;
-        return <section key={s.squadronId} className="plan-squadron" data-tone={s.label.toLowerCase()}>
+        return <section key={s.squadronId} id={"plan-sq-"+s.squadronId} tabIndex={-1} className="plan-squadron" data-tone={s.label.toLowerCase()}>
           <h3>{s.displayLabel} Squadron <span>{size} {size===1?"cadet":"cadets"}</span></h3>
           <div>{groupFlights.map(group)}</div>
         </section>;

@@ -37,9 +37,10 @@ function Office({node,onFocus,focused=false}) {
       {!deputy.assigned.length && <span className="office-unassigned">No assignment recorded</span>}
       {deputy.code && <small className="office-symbol">{deputy.code}</small>}
     </div>)}
-    {focused && node.flight ? null : node.flight && node.team.length>0 ? <details className="flight-members" key={!!node.filtered} open={node.filtered || undefined}>
-      <summary>Cadets ({node.team.length})</summary><Occupants people={node.team}/>
-    </details> : node.team.length>0 && <div className="command-team"><Occupants people={node.team}/></div>}
+    {focused && node.flight ? null : node.flight && node.team.length>0 && !node.filtered && onFocus ?
+      <button type="button" className="flight-members" aria-label={"View "+node.title+" roster"} onClick={onFocus}>
+        Flight roster <span>{node.team.length}</span>
+      </button> : node.team.length>0 && <div className="command-team"><Occupants people={node.team}/></div>}
   </div>;
 }
 
