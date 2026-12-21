@@ -298,6 +298,29 @@ test('original Form setup reuses the captured trigger IDs and refuses open Forms
  triggers.pop();triggers[0]={...triggers[0],getUniqueId:()=>'replaced'};
  assert.throws(()=>runtime.adoptClosedOriginals(),/recorded binding/);
 });
+test('production can resume choice publication from a verified idle checkpoint without pausing intake',()=>{
+ const {f,pin,runtime}=originalFixture();
+ pin.publicationEnabled=true;
+ f.config.enabled=true;
+ const state=f.fx.files['state-file'].value;
+ for(const b of f.config.forms) state.published[b.key]=formReadFingerprint(f.fx.forms[b.formId]);
+ const props=f.services.PropertiesService.getScriptProperties();
+ props.setProperty(FORMS_PROPERTIES.pause,'true');
+ state.originalAccepting={attendance:true,excusals:true,directory:true};
+ control(f,'resume-publication',1);
+ assert.throws(()=>runtime.refresh(),{code:'forms_control'});
+ delete state.originalAccepting;
+ control(f,'resume-publication',2);
+ f.fx.files['intake-file'].value.entries.newSubmission={};
+ f.fx.claim=false;
+ assert.deepEqual(runtime.refresh(),{status:'idle'});
+ assert.equal(props.getProperty(FORMS_PROPERTIES.pause),'false');
+ assert.notEqual(props.getProperty(FORMS_PROPERTIES.intakePause),'true');
+ assert(Object.values(f.fx.open).every(Boolean));
+ props.setProperty(FORMS_PROPERTIES.pause,'true');
+ assert.deepEqual(runtime.refresh(),{status:'disabled'});
+});
+
 test('original link Form dispatch uses verified, post-cutover responses and preserves sharing',()=>{
  const {f,source,runtime,event}=originalFixture();
  source.createTime='2026-11-06T11:55:00Z';

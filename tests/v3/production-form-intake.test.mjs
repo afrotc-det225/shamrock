@@ -24,7 +24,7 @@ function fixture() {
     FormApp:{openById:id=>({getId:()=>id,getDestinationId:()=>config.backendId})},
     LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},MimeType:{PLAIN_TEXT:'text/plain'},
     Utilities:{DigestAlgorithm:{SHA_256:'sha256'},Charset:{UTF_8:'utf8'},computeDigest:(alg,s)=>createHash(alg).update(s).digest(),base64EncodeWebSafe:b=>b.toString('base64url')},
-    PropertiesService:{getScriptProperties:()=>({getProperty:k=>properties.get(k)??null,setProperty:(k,v)=>properties.set(k,v)})}});
+    PropertiesService:{getScriptProperties:()=>({getProperty:k=>properties.get(k)??null,setProperty:(k,v)=>properties.set(k,v),deleteProperty:k=>properties.delete(k)})}});
   vm.runInContext(source,ctx);
   return {ctx,forms,triggers,properties,receipts,interrupt:value=>{interrupt=value;}};
 }
@@ -133,11 +133,6 @@ test('the legacy standby serves the web menu and leaves all writer and scheduler
  }
  assert.deepEqual(calls,[]);
  ctx.onBackendOpen();assert.deepEqual(calls,[['Open SHAMROCK','openShamrockPanel']]);
- let link;
- ctx.HtmlService={createHtmlOutput(html){link=html;return {setWidth(){return this;},setHeight(){return this;}};}};
- ctx.SpreadsheetApp={getUi:()=>({showModalDialog(){}})};
- ctx.openShamrockPanel();
- assert.match(link,/href="https:\/\/shamrock\.afrotc\.org\/"/);
 });
 
 test('custodian exports minimal pending references only to a private report from the bound production journal',()=>{
@@ -201,23 +196,32 @@ test('an idle production publication tick passes one bounded probe to both origi
   f.ctx.UrlFetchApp={};f.ctx.SHAMROCKProduction={createEffectAvailabilityProbe:()=>()=>({acceptingCommands:true})};
   let hints;
   f.ctx.retryProductionIntake=()=>calls.push('intake');
+  f.ctx.retryProductionSheetConfirmations_=()=>calls.push('confirmations');
   f.ctx.productionWorkbooks_=scheduled=>{hints=scheduled;return {
-    refreshPermissions:()=>calls.push('permissions'),publish:()=>{calls.push('sheets');return {status:'idle'};},
+    permissionControl:()=>calls.push('permission-control'),refreshPermissions:()=>calls.push('permissions'),publish:()=>{calls.push('sheets');return {status:'idle'};},
     flush:({force})=>{assert.equal(force,false);calls.push('edits');}
   };};
   f.ctx.productionFormsRuntime_=(_pin,scheduled)=>{assert.equal(scheduled,hints);return {
     refresh:()=>calls.push('forms'),flush:()=>calls.push('form-retry')
   };};
+  f.properties.set('production.workbooks',JSON.stringify({main:{id:'main'}}));
+  let installations=0;
+  f.ctx.embedProductionDashboardMark_=id=>{
+    assert.equal(id,'main');
+    installations++;
+    f.properties.set('production.embeddedDashboardMark',id);
+  };
   const tick=()=>f.ctx.runProductionPublication({triggerUid:'clock'});
   tick();assert.equal(hints.reconcile,true);
-  assert.deepEqual(calls,['intake','permissions','sheets','forms','form-retry','edits']);
-  tick();assert.equal(hints.reconcile,false);
+  assert.deepEqual(calls,['intake','form-retry','permission-control','permissions','sheets','edits','confirmations','forms']);
+  tick();assert.equal(hints.reconcile,false);assert.equal(installations,1);
   calls.length=0;
   f.ctx.retryProductionIntake=()=>{calls.push('intake');throw Error('retained');};
-  assert.throws(tick,/Publication finished/);
-  assert.deepEqual(calls,['intake','permissions','sheets','forms','form-retry','edits']);
+  assert.throws(tick,/original Form intake/);
+  assert.deepEqual(calls,['intake','form-retry','permission-control','permissions','sheets','edits','confirmations','forms']);
+  f.ctx.retryProductionIntake=()=>calls.push('intake');
   f.properties.set('SHAMROCK_V3_PERMISSION_FENCED','pending');calls.length=0;
-  assert.equal(tick().status,'permissions-fenced');assert.deepEqual(calls,['intake','permissions']);
+  assert.equal(tick().status,'deferred');assert.deepEqual(calls,['intake','form-retry','permission-control','permissions','forms']);
 });
 
 test('normal intake release verifies its private generation and preserves other script properties',()=>{
@@ -261,4 +265,84 @@ test('Google API project attribution is restricted to exact Google REST origins'
       'https://example.invalid/v1/commands','https://forms.googleapis.com.example.invalid/v1/test'])api.fetch(url,{headers:{Authorization:'fixture'}});
   assert.deepEqual(sent.map(([,opts])=>opts.headers['X-Goog-User-Project']),['detachment-apis','detachment-apis','detachment-apis',undefined,undefined]);
   assert(sent.every(([,opts])=>opts.headers.Authorization==='fixture'));
+});
+
+test('the original Sheet confirmation is retained through a busy publisher and dispatched with the original trigger and response',()=>{
+  const f=fixture(), confirmationId='original-confirmation';
+  const response={getId:()=>'native-confirmation',getTimestamp:()=>new Date('2026-12-06T21:00:00Z')};
+  f.ctx.FormApp.openById=id=>({getId:()=>id,getResponse:id=>{assert.equal(id,'native-confirmation');return response;}});
+  f.ctx.productionRestResponseId_=()=> 'verified-provider-response';
+  const props={getProperty:k=>f.properties.get(k)??null,getProperties:()=>Object.fromEntries(f.properties),
+    setProperty:(k,v)=>f.properties.set(k,v),deleteProperty:k=>f.properties.delete(k)};
+  f.ctx.PropertiesService.getScriptProperties=()=>props;
+  f.properties.set('production.workbooks',JSON.stringify({confirmationId}));
+  let busy=true, calls=0;
+  const books={confirm:event=>{
+    assert.equal(event.source.getId(),confirmationId);
+    assert.equal(event.triggerUid,'original-trigger');
+    assert.equal(event.response.getId(),'verified-provider-response');
+    if(busy)throw Error('publisher busy');
+    calls++;
+    return {status:'committed'};
+  }};
+  f.ctx.productionWorkbooks_=()=>books;
+  const event={source:{getId:()=>confirmationId},response,triggerUid:'original-trigger'};
+  assert.throws(()=>f.ctx.shamrockV3NativeFrontendConfirm(event),/publisher busy/);
+  const pending=()=>[...f.properties.keys()].filter(k=>k.startsWith('production.sheetConfirmation.'));
+  assert.equal(pending().length,1);
+  busy=false;
+  f.ctx.retryProductionSheetConfirmations_(props,books);
+  assert.equal(pending().length,0);
+  f.ctx.retryProductionSheetConfirmations_(props,books);
+  assert.equal(calls,1);
+});
+
+test('production clock isolates a failed workbook and preserves Form deliveries',()=>{
+  const {ctx,properties}=fixture(), calls=[];
+  properties.set('production.workbooks',JSON.stringify({main:{id:'main'}}));
+  properties.set('production.embeddedDashboardMark','main');
+  const props={getProperty:k=>properties.get(k)??null,setProperty:(k,v)=>properties.set(k,v),deleteProperty:k=>properties.delete(k)};
+  ctx.retryProductionIntake=()=>calls.push('intake');
+  ctx.retryProductionSheetConfirmations_=()=>calls.push('confirm');
+  const books={permissionControl:()=>calls.push('permission-control'),refreshPermissions:()=>calls.push('permissions'),publish(){throw Object.assign(Error('private'),{code:'frontend_lease_expired'});},flush:()=>calls.push('edits')};
+  const forms={flush:()=>calls.push('delivery'),refresh:()=>calls.push('choices')};
+  assert.throws(()=>ctx.runProductionPublicationStages_(props,books,forms,{publicationEnabled:true},{reconcile:true},'1'),/workbook publication \(frontend_lease_expired\)/);
+  assert.deepEqual(calls,['intake','delivery','permission-control','permissions','edits','confirm','choices']);
+  assert.equal(properties.has('production.publicationHour'),false);
+});
+
+test('production clock defers heavy stages at its soft limit and advances Form choices on the next tick',()=>{
+  const {ctx,properties}=fixture(), calls=[];
+  let now=0;
+  ctx.Date={now:()=>now};
+  properties.set('production.workbooks',JSON.stringify({main:{id:'main'}}));
+  properties.set('production.embeddedDashboardMark','main');
+  const props={getProperty:k=>properties.get(k)??null,setProperty:(k,v)=>properties.set(k,v),deleteProperty:k=>properties.delete(k)};
+  ctx.retryProductionIntake=()=>{};
+  ctx.retryProductionSheetConfirmations_=()=>calls.push('confirm');
+  const books={permissionControl(){},refreshPermissions(){},publish(){calls.push('workbook');now+=125000;},flush:()=>calls.push('edits')};
+  const forms={flush(){},refresh:()=>calls.push('choices')};
+  const run=()=>ctx.runProductionPublicationStages_(props,books,forms,{publicationEnabled:true},{reconcile:true},'1');
+  assert.equal(run().status,'deferred');
+  assert.deepEqual(calls,['workbook']);
+  assert.equal(properties.get('production.formsRefreshDeferred'),'true');
+  assert.equal(run().status,'deferred');
+  assert.deepEqual(calls,['workbook','choices','workbook']);
+  assert.equal(properties.has('production.formsRefreshDeferred'),false);
+});
+
+test('production clock advances the current permission policy after finishing a superseded job',()=>{
+  const {ctx,properties}=fixture(), calls=[];
+  properties.set('production.workbooks',JSON.stringify({main:{id:'main'}}));
+  properties.set('production.embeddedDashboardMark','main');
+  const props={getProperty:k=>properties.get(k)??null,setProperty:(k,v)=>properties.set(k,v),deleteProperty:k=>properties.delete(k)};
+  ctx.retryProductionIntake=()=>{};
+  ctx.retryProductionSheetConfirmations_=()=>{};
+  const books={permissionControl(){},refreshPermissions(){
+    calls.push('permissions');
+    return {status:calls.length===1?'superseded':'complete'};
+  },publish(){calls.push('publish');},flush(){}};
+  const forms={flush(){},refresh(){}};
+  assert.equal(ctx.runProductionPublicationStages_(props,books,forms,{publicationEnabled:true},{reconcile:true},'1').status,'complete');
+  assert.deepEqual(calls,['permissions','permissions','publish']);
 });

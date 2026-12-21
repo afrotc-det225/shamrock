@@ -262,13 +262,19 @@ test('unexplained mixed publication state fails closed instead of overwriting lo
 test('completed checkpoint permits safe protection restoration retry without replaying content', () => {
   const { fx, runtime } = fixture(); fx.mode = 'restore-fails'; assert.throws(() => consumeFrontendRefresh(runtime));
   assert.ok(fx.state.completedClaim); assert.equal(fx.state.pending, undefined); assert.equal(fx.fenced, true);
-  fx.enabled = true; fx.mode = 'normal'; assert.equal(consumeFrontendRefresh(runtime).status, 'published'); assert.equal(fx.writes, 1);
+  assert.equal(fx.paused, 0);
+  fx.mode = 'normal'; assert.equal(consumeFrontendRefresh(runtime).status, 'published'); assert.equal(fx.writes, 1);
 });
 
 test('lost acknowledgement retains claim; retry never erases a new user draft after publication', () => {
   const { fx, runtime } = fixture(); fx.mode = 'ack-lost'; assert.throws(() => consumeFrontendRefresh(runtime));
   assert.ok(fx.claim); assert.ok(fx.state.completedClaim); assert.equal(fx.fenced, false);
   fx.current.directory.rows[0][1] = frontendLiteralCell('new user draft'); fx.mode = 'normal';
+  const send = runtime.transport.send;
+  runtime.transport.send = request => {
+    assert(!request.url.endsWith('/project'), 'completed receipt must not fetch a new snapshot');
+    return send(request);
+  };
   assert.equal(consumeFrontendRefresh(runtime).status, 'published'); assert.equal(fx.writes, 1);
   assert.equal(fx.current.directory.rows[0][1].userEnteredValue.stringValue, 'new user draft');
 });
@@ -571,6 +577,7 @@ test('explicit lease reconciliation recovers a failed pre-write checkpoint and u
 test('explicit recovery verifies a partial two-workbook publication and never replays its completed Main batch',()=>{
   const {fx,runtime,claim}=fullFixture();fx.mode='excusal-before';
   assert.throws(()=>consumeFrontendRefresh(runtime));assert.equal(fx.writes,1);assert.ok(fx.state.pending);
+  fx.state.completedClaim={effectId:'previous-effect',claimToken:'previous-token'};
   fx.enabled=true;fx.mode='normal';reviewedRecovery(runtime,fx,claim);
   assert.equal(consumeFrontendRefresh(runtime).status,'published');assert.equal(fx.writes,1);assert.equal(fx.excusalWrites,2);
 });

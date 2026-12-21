@@ -137,7 +137,7 @@ test('legacy crosstown and Secondary branches retain separate per-Flight and per
  f.binding.choices.push({itemId:'event-secondary',questionId:'secondary-q',source:{kind:'events',types:['secondary']}},{itemId:'people-secondary',questionId:'secondary-p',source:{kind:'people',flightIds:['alpha']}});f.current.items.push({itemId:'event-secondary',questionItem:{question:{questionId:'secondary-q',choiceQuestion:{type:'DROP_DOWN',options:[{value:'old'}]}}}},{itemId:'people-secondary',questionItem:{question:{questionId:'secondary-p',choiceQuestion:{type:'CHECKBOX',options:[{value:'old'}]}}}});f.binding.attendanceProfiles={secondary:{flightIds:['alpha','bravo']}};
  const p=plan(f),get=(q,i=0)=>p.expectedAfter.items.find(x=>x.questionItem?.question.questionId===q).questionItem.question.choiceQuestion.options[i].value;
  const input={submission:submit(p,{'q-0':get('q-0'),'q-1':get('q-1'),'q-2':[get('q-2',1)],'secondary-q':get('secondary-q'),'secondary-p':[get('secondary-p')]}),binding:{...f.binding,kind:'attendance',events:['q-0','secondary-q'],attendanceRules:[{eventQuestions:['q-0'],scopeQuestions:['q-1'],presentQuestions:['q-2'],completeness:'partial'},{eventQuestions:['secondary-q'],presentQuestions:['secondary-p'],implicitProfile:'secondary',completeness:'partial'}]},editions:{[p.edition.editionId]:p.edition},principals:principal,config,signer};
- const cmds=commandsFromManagedForm(input);assert.equal(cmds.length,4);assert.equal(new Set(cmds.map(c=>c.commandId)).size,4);assert(cmds.every(c=>c.payload.completeness==='partial'));assert.deepEqual(cmds.find(c=>c.payload.eventId==='event-one'&&c.payload.unitId==='bravo').payload.presentPersonIds,['person-two']);assert.deepEqual(cmds.find(c=>c.payload.eventId==='secondary'&&c.payload.unitId==='alpha').payload.presentPersonIds,['person-one']);assert.deepEqual(cmds.find(c=>c.payload.eventId==='secondary'&&c.payload.unitId==='bravo').payload.presentPersonIds,[]);
+ const cmds=commandsFromManagedForm(input);assert.equal(cmds.length,2);assert.equal(new Set(cmds.map(c=>c.commandId)).size,2);assert(cmds.every(c=>c.payload.completeness==='partial'));assert.deepEqual(cmds.find(c=>c.payload.eventId==='event-one'&&c.payload.unitId==='bravo').payload.presentPersonIds,['person-two']);assert.deepEqual(cmds.find(c=>c.payload.eventId==='secondary'&&c.payload.unitId==='alpha').payload.presentPersonIds,['person-one']);assert.equal(cmds.some(c=>c.payload.eventId==='secondary'&&c.payload.unitId==='bravo'),false);
  const invalid={...input,submission:copy(input.submission)};invalid.submission.answers['secondary-p']=[get('q-2',1)];assert.throws(()=>commandsFromManagedForm(invalid),e=>e.code==='forms_reference');
 });
 
@@ -217,16 +217,55 @@ test('production catalogs bind plain choices on a closed verified original and r
   }
 });
 
-test('production refresh saves the prior acceptance before closing any original and restores each Form independently',()=>{
- const {fx,io,books}=runtimeFixture();
+function productionRuntimeFixture() {
+ const runtime=runtimeFixture(), {fx,io}=runtime;
  io.config={...io.config,environment:'production',generation:2,keyId:'production.fixture',baseUrl:'https://shamrock.det225.workers.dev'};
  Object.assign(fx.state,{environment:'production',generation:2,choiceWindows:{attendance:[],excusals:[],directory:[]}});
- const project=io.effects.project;io.effects.project=c=>{const p=project(c);return {...p,snapshot:{...p.snapshot,environment:'production',generation:2}}};
+ const project=io.effects.project;
+ io.effects.project=c=>{const p=project(c);return {...p,snapshot:{...p.snapshot,environment:'production',generation:2}}};
+ return runtime;
+}
+
+test('production refresh retains its complete plan before closing an original Form',()=>{
+ const {fx,io,books}=productionRuntimeFixture();
  books.directory.acceptingResponses=false;
- const set=io.forms.setAccepting;let interrupt=true;
- io.forms.setAccepting=(b,open)=>{set(b,open);if(interrupt && !open && b.key==='attendance'){interrupt=false;throw Error('interrupted');}};
+ const set=io.forms.setAccepting;
+ let interrupt=true;
+ io.forms.setAccepting=(b,open)=>{
+   if(!open) assert(fx.state.pending?.plans.length===3);
+   set(b,open);
+   if(interrupt && !open && b.key==='attendance'){interrupt=false;throw Error('interrupted');}
+ };
  assert.throws(()=>consumeFormsRefresh(io),/interrupted/);assert.equal(fx.ack,0);
- assert.deepEqual(fx.state.originalAccepting,{attendance:true,excusals:true,directory:false});
+ assert.deepEqual(fx.state.pending.previouslyAccepting,{attendance:true,excusals:true,directory:false});
  assert.equal(consumeFormsRefresh(io).status,'published');
  assert.deepEqual(Object.fromEntries(Object.entries(books).map(([key,book])=>[key,book.acceptingResponses])),{attendance:true,excusals:true,directory:false});
+});
+
+test('a failed production preflight leaves verified intake open',()=>{
+ const {fx,io,books}=productionRuntimeFixture();
+ io.retainCatalog=()=>{throw Error('interrupted catalog review');};
+ io.forms.setAccepting=()=>assert.fail('preflight must not close a Form');
+ assert.throws(()=>consumeFormsRefresh(io),/interrupted catalog review/);
+ assert.equal(fx.ack,0);
+ assert.equal(fx.state.pending,undefined);
+ assert(Object.values(books).every(b=>b.acceptingResponses));
+});
+
+test('a Directory catalog change leaves Attendance and Excusals open through a failed acknowledgement',()=>{
+ const {fx,io,books}=productionRuntimeFixture();
+ assert.equal(consumeFormsRefresh(io).status,'published');
+ const project=io.effects.project;
+ io.effects.project=c=>{
+   const p=project(c);
+   return {...p,snapshot:{...p.snapshot,people:p.snapshot.people.map(row=>({...row,version:row.version+1}))}};
+ };
+ const set=io.forms.setAccepting;
+ const closed=[];
+ io.forms.setAccepting=(b,open)=>{if(!open)closed.push(b.key);set(b,open);};
+ io.effects.ack=()=>{throw Error('acknowledgement interrupted');};
+ assert.throws(()=>consumeFormsRefresh(io),/acknowledgement interrupted/);
+ assert.deepEqual(closed,['directory']);
+ assert(Object.values(books).every(b=>b.acceptingResponses));
+ assert(fx.state.completed);
 });

@@ -60,6 +60,25 @@ test('decision publication preserves unsent edits and detects a recorded-version
   assert.equal(plan.expectedAfter.rows[0][1].userEnteredValue.stringValue, 'Denied');
 });
 
+test('original excusal publication moves appended requests to the top and keeps the unsent decision bound', () => {
+  const source = snapshot();
+  const older = source.requests[1];
+  const input = excusalInput(buildExcusalPublicationTables(binding(source))[1]);
+  input.baseline.slots = { headers: input.current.headers, keys: [older.requestId] };
+  input.current.rows[0][1] = { userEnteredValue: {stringValue: 'Approved'}, note:'Original decision confirmation' };
+  source.requests.push({ ...older, requestId: 'request-new', submittedAt: '2027-01-13T12:00:00.000Z' });
+  input.table = buildExcusalPublicationTables(binding(source))[1];
+  input.originalTimestampSerial = text => frontendTimestampSerial(text, binding(source).timeZone);
+  const plan = planExcusalPublication(input);
+  assert.deepEqual(plan.nextBaseline.slots.keys, ['request-new', older.requestId]);
+  assert.equal(plan.expectedAfter.rows[1][1].note, 'Original decision confirmation');
+  assert.equal(plan.retainedDrafts[0].key, older.requestId);
+  assert.equal(plan.validationExpectations[0].startRowIndex, 2);
+  assert.deepEqual(plan.requests.at(-1), {moveDimension:{source:{sheetId:202,dimension:'ROWS',startIndex:3,endIndex:4},destinationIndex:2}});
+  const repeat = planExcusalPublication({ ...input, baseline: plan.nextBaseline, current: plan.expectedAfter, drafts: plan.retainedDrafts });
+  assert.equal(repeat.requests.some(r => r.moveDimension),false);
+});
+
 test('retired event requests leave active Blue/Gold queues and preserve pending cell edits for review', () => {
   const original = snapshot();
   for (const status of ['cancelled', 'inactive', 'archived']) {

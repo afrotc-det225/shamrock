@@ -15,8 +15,8 @@ export interface FormsState {
   canAccept?: Record<string, boolean>;
   claim?: FormsClaim;
   originalAccepting?: Record<string, boolean>;
-  pending?: { plans: NativeFormPlan[]; previouslyAccepting: Record<string, boolean> };
-  completed?: { claim: FormsClaim; reopen: Record<string, boolean>; closedRevision?: SnapshotRevision };
+  pending?: { plans: NativeFormPlan[]; previouslyAccepting: Record<string, boolean>; fencedForms?: string[] };
+  completed?: { claim: FormsClaim; reopen: Record<string, boolean>; closedRevision?: SnapshotRevision; fencedForms?: string[] };
 }
 export interface FormsRefreshPorts {
   config: AdapterConfig; enabled(): boolean; intakeEnabled(): boolean; now(): number;
@@ -65,7 +65,8 @@ export function legacyLayoutReadback(plan: NativeFormPlan, actual: NativeFormRea
 export function consumeFormsRefresh(io: FormsRefreshPorts): { status: 'disabled' | 'idle' | 'published'; forms?: number } {
   if (!io.enabled()) return { status: 'disabled' };
   if (!io.lock.tryLock(100)) fail('forms_busy', 'Another Form operation is in progress.');
-  let touched = false;
+  let fencedForms: string[] = [];
+  let keepClosedOnFailure = false;
   try {
     if (!io.enabled()) return { status: 'disabled' };
     io.assertIsolation();
@@ -73,7 +74,9 @@ export function consumeFormsRefresh(io: FormsRefreshPorts): { status: 'disabled'
     if (bindings.length !== 3 || new Set(bindings.map(b => b.key)).size !== 3 || new Set(bindings.map(b => b.formId)).size !== 3) fail('forms_binding', 'Three distinct reviewed Forms are required.');
     let state = io.state.load();
     if (state.version !== 1 || state.environment !== io.config.environment || state.generation !== io.config.generation || !state.editions || !state.current) fail('forms_state', 'The private Form state belongs to another generation.');
-    touched = Boolean(state.originalAccepting || state.pending || state.completed);
+    const allKeys = bindings.map(b => b.key);
+    if (state.pending || state.completed) fencedForms = state.pending?.fencedForms ?? state.completed?.fencedForms ?? allKeys;
+    keepClosedOnFailure = !!state.pending || (!!state.completed && io.config.environment !== 'production');
     const save = () => { if (formsCanonical(state).length > 5_000_000) fail('forms_capacity', 'Private Form history needs reviewed archival.'); io.state.save(copy(state)); };
     if (!state.claim && (state.originalAccepting || state.pending || state.completed)) fail('forms_state', 'A retained Form checkpoint is missing its original claim.');
     const matchesWindow = (claim: FormsClaim) => {
@@ -90,31 +93,39 @@ export function consumeFormsRefresh(io: FormsRefreshPorts): { status: 'disabled'
         const projected = io.effects.project(claim);
         if (projected.effect.effectId !== claim.effectId || projected.effect.kind !== 'forms.refresh' || projected.snapshot.environment !== io.config.environment || projected.snapshot.generation !== io.config.generation) fail('forms_snapshot', 'Form publication requires one coherent matching snapshot.');
         if (io.closedWindow && formsCanonical(projected.snapshot.revision) !== formsCanonical(io.closedWindow.revision)) fail('forms_snapshot', 'The reviewed Form revision has changed.');
-        if (io.config.environment === 'production') {
-          if (!state.originalAccepting) {
-            state.originalAccepting=Object.fromEntries(bindings.map(b=>[b.key,io.forms.read(b).acceptingResponses]));
-            save();
-          }
-          for (const b of bindings) {
-            touched=true;
-            io.forms.setAccepting(b,false);
-          }
-        }
         const reads = bindings.map(b => io.forms.read(b));
-        const plans = bindings.map((binding, i) => planNativeFormPublication({ snapshot: projected.snapshot, binding, current: reads[i], signer: io.signer, plainLabels: !!state.choiceWindows?.[binding.key], previousEdition: state.editions[state.current[binding.key]] }));
+        const production = io.config.environment === 'production';
+        // Plan against the content expected after closing. The live revision and
+        // closed state are checked again immediately before any native write.
+        const plans = bindings.map((binding, i) => planNativeFormPublication({ snapshot: projected.snapshot, binding,
+          current: production ? { ...reads[i], acceptingResponses: false } : reads[i], signer: io.signer,
+          plainLabels: !!state.choiceWindows?.[binding.key], previousEdition: state.editions[state.current[binding.key]] }));
+        const plannedFences = production ? plans.filter(plan => plan.requests.length || plan.continuations?.length
+          || !plan.canAccept || state.current[plan.binding.key] !== plan.edition.editionId).map(plan => plan.binding.key) : allKeys;
         // Catalog history is frozen alongside the plans before a respondent can see a new token.
         if(io.retainCatalog)state.editions=io.retainCatalog(state,plans.map(p=>p.edition));
         else for (const plan of plans) state.editions = retainFormEdition(state.editions, plan.edition);
-        state.pending = { plans, previouslyAccepting: state.originalAccepting ?? Object.fromEntries(bindings.map((b, i) => [b.key, reads[i].acceptingResponses])) }; delete state.originalAccepting; save();
+        state.pending = { plans, previouslyAccepting: state.originalAccepting ?? Object.fromEntries(bindings.map((b, i) => [b.key, reads[i].acceptingResponses])),
+          fencedForms: plannedFences };
+        delete state.originalAccepting;
+        save();
+        fencedForms = plannedFences;
       }
       const pending = state.pending;
       if (pending.plans.length !== 3 || pending.plans.some(p => formsCanonical(p.binding) !== formsCanonical(bound(p.binding.key)))) fail('forms_state', 'Retained publication bindings changed.');
       if (io.closedWindow && (Object.values(pending.previouslyAccepting).some(Boolean) || pending.plans.some(p => formsCanonical(p.edition.revision) !== formsCanonical(io.closedWindow!.revision)))) fail('forms_state', 'The retained Form publication belongs to another revision or intake window.');
-      for (const b of bindings) { touched = true; io.forms.setAccepting(b, false); if (io.forms.read(b).acceptingResponses) fail('forms_fence', 'A Form did not close for safe publication.'); }
+      currentClaim();
+      keepClosedOnFailure = true;
+      for (const key of fencedForms) io.forms.setAccepting(bound(key), false);
+      const verify = (plan: NativeFormPlan, read: NativeFormRead) => fencedForms.includes(plan.binding.key)
+        ? verifyNativeFormPlan(plan, read)
+        : formReadFingerprint(read) === formReadFingerprint(plan.expectedAfter);
       for (let index = 0; index < pending.plans.length; index++) {
         let plan = pending.plans[index];
+        if (!fencedForms.includes(plan.binding.key)) continue;
         currentClaim(); const read = io.forms.read(plan.binding);
-        if (verifyNativeFormPlan(plan, read)) continue; // An ambiguous successful write is not repeated.
+        if (verify(plan, read)) continue; // An ambiguous successful write is not repeated.
+        if (read.acceptingResponses) fail('forms_fence', 'A Form did not close for safe publication.');
         if (io.closedWindow && !state.current[plan.binding.key] && legacyLayoutReadback(plan, read)) {
           const projected = io.effects.project(claim);
           if (projected.effect.effectId !== claim.effectId || projected.effect.kind !== claim.kind ||
@@ -148,29 +159,36 @@ export function consumeFormsRefresh(io: FormsRefreshPorts): { status: 'disabled'
         if (!verifyNativeFormPlan(plan, after)) fail('forms_readback', 'Native Form choices did not verify; intake remains closed.');
       }
       currentClaim();
-      for (const plan of pending.plans) if (!verifyNativeFormPlan(plan, io.forms.read(plan.binding))) fail('forms_readback', 'One Form changed before the shared checkpoint.');
+      for (const plan of pending.plans) if (!verify(plan, io.forms.read(plan.binding))) fail('forms_readback', 'One Form changed before the shared checkpoint.');
       state.published ??= {};
       state.canAccept ??= {};
       for (const plan of pending.plans) {
         const windows = state.choiceWindows?.[plan.binding.key];
         if (windows && windows.at(-1)?.editionId !== plan.edition.editionId) windows.push({from: io.now(), editionId: plan.edition.editionId});
         state.current[plan.binding.key] = plan.edition.editionId; state.published[plan.binding.key] = formReadFingerprint(plan.expectedAfter); state.canAccept[plan.binding.key] = plan.canAccept; }
-      state.completed = { claim: copy(claim), reopen: Object.fromEntries(pending.plans.map(p => [p.binding.key, pending.previouslyAccepting[p.binding.key] && p.canAccept])), ...(io.closedWindow ? {closedRevision: copy(io.closedWindow.revision)} : {}) };
+      state.completed = { claim: copy(claim), reopen: Object.fromEntries(pending.plans.map(p => [p.binding.key, pending.previouslyAccepting[p.binding.key] && p.canAccept])), fencedForms, ...(io.closedWindow ? {closedRevision: copy(io.closedWindow.revision)} : {}) };
       delete state.pending; save();
     }
     if (formsCanonical(state.completed.claim) !== formsCanonical(claim)) fail('forms_claim', 'The completed Form checkpoint does not match its lease.');
     if (io.closedWindow && formsCanonical(state.completed.closedRevision) !== formsCanonical(io.closedWindow.revision)) fail('forms_state', 'The completed Form checkpoint belongs to another maintenance revision.');
     currentClaim();
     for (const b of bindings) {
-      if (state.published?.[b.key] !== formReadFingerprint(io.forms.read(b))) fail('forms_changed', 'A completed Form changed before reopening or acknowledgement.');
+      if (!fencedForms.includes(b.key)) continue;
+      const actual = io.forms.read(b);
+      if (state.published?.[b.key] !== formReadFingerprint(actual)) fail('forms_changed', 'A completed Form changed before reopening or acknowledgement.');
       const reopen = !io.closedWindow && io.intakeEnabled() && state.completed.reopen[b.key] === true;
-      io.forms.setAccepting(b, reopen);
-      if (io.forms.read(b).acceptingResponses !== reopen) fail('forms_fence', 'The verified intake state could not be restored.');
+      if (actual.acceptingResponses !== reopen) {
+        io.forms.setAccepting(b, reopen);
+        if (io.forms.read(b).acceptingResponses !== reopen) fail('forms_fence', 'The verified intake state could not be restored.');
+      }
     }
+    if (io.config.environment === 'production') keepClosedOnFailure = false; // Only the queue receipt remains.
     io.effects.ack(claim); delete state.claim; delete state.completed; save();
     return { status: 'published', forms: bindings.length };
   } catch (error) {
-    if (touched) for (const binding of io.bindings) { try { io.forms.setAccepting(binding, false); } catch { /* retain durable plan and report original failure */ } }
+    for (const binding of io.bindings) if (keepClosedOnFailure && fencedForms.includes(binding.key)) {
+      try { io.forms.setAccepting(binding, false); } catch { /* retain durable plan and report original failure */ }
+    }
     io.pause(); throw error;
   } finally { io.lock.releaseLock(); }
 }

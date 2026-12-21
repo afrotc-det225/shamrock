@@ -22,7 +22,7 @@ import type { FrontendSnapshot } from '../../../packages/domain/src/admin.js';
 import { buildCoherentFrontendReporting } from './frontend-history-summary.js';
 import { excusalRowFormats, buildExcusalPublicationTables, planExcusalPublication, planDashboardPublication, verifyDashboardPublicationReadback, dashboardReadFingerprint,
   type DashboardPublicationPlan, type DashboardPublicationRead } from './frontend-supplemental.js';
-import { SHAMROCK_MARK_FORMULA, type DashboardAction } from './frontend-dashboard.js';
+import type { DashboardAction } from './frontend-dashboard.js';
 import { createPrivateCheckpoint } from './private-checkpoint.js';
 import { freezeFrontendPhotos, inspectFrontendPhotoPhase, splitFrontendPhotos, type FrozenPhotoCell } from './frontend-photos.js';
 import type { SnapshotRevision } from '../../../packages/domain/src/admin.js';
@@ -362,7 +362,7 @@ export function assertNativeFrontendVisibilityRequest(body: Record<string, any>,
 export function consumeFrontendRefresh(runtime: FrontendRefreshPorts): { status: 'disabled' | 'idle' | 'published' | 'published-with-drafts'; changedCells?: number; retainedDrafts?: number } {
   if (!runtime.enabled()) return { status: 'disabled' };
   if (!runtime.lock.tryLock(100)) fail('frontend_busy', 'Another frontend publication is in progress.');
-  let fenced = false;
+  let fenced = false, verifiedContentPersisted = false;
   try {
     if (!runtime.enabled()) return { status: 'disabled' };
     runtime.assertIsolation();
@@ -419,8 +419,10 @@ export function consumeFrontendRefresh(runtime: FrontendRefreshPorts): { status:
         || runtime.signer.sha256(canonical(state)) !== recovery.checkpointSha256) fail('frontend_lease_expired', 'Review the retained checkpoint and submit an explicit lease recovery request.');
       if (state.pending && (state.pending.claim.effectId !== claim.effectId || state.pending.claim.claimToken !== claim.claimToken)) fail('frontend_claim', 'Recovery cannot replace another publication claim.');
       fenced = true; fencePublication(); runtime.refreshReads?.();
-      let providerState: 'before' | 'after' | 'partial' | 'completed' = state.completedClaim ? 'completed' : 'before';
-      if (state.completedClaim && (state.completedClaim.effectId !== claim.effectId || state.completedClaim.claimToken !== claim.claimToken)) fail('frontend_claim', 'Completed publication belongs to another claim.');
+      const completedThisClaim = state.completedClaim?.effectId === claim.effectId;
+      if (completedThisClaim && state.completedClaim!.claimToken !== claim.claimToken)
+        fail('frontend_claim', 'The completed publication token does not match this claim.');
+      let providerState: 'before' | 'after' | 'partial' | 'completed' = completedThisClaim ? 'completed' : 'before';
       if (state.pending) {
         const { plans, supplemental } = state.pending;
         const catalog = state.pending.catalog;
@@ -469,16 +471,19 @@ export function consumeFrontendRefresh(runtime: FrontendRefreshPorts): { status:
     const lease = claim;
     const checkLease = () => { if (Date.parse(lease.leaseExpiresAt) <= (runtime.nowSeconds() + LEASE_RESERVE_SECONDS) * 1000) fail('frontend_lease_expired', 'The frontend lease needs reconciliation before further writes.'); };
     checkLease();
-    const projected = send('project', claim);
-    if (window && !equal(projected.snapshot?.revision, window.revision)) fail('frontend_contract', 'The projection revision differs from the reviewed maintenance snapshot.');
-    if (!projected.effect || projected.effect.effectId !== claim.effectId || projected.effect.kind !== 'frontend.refresh'
-      || projected.snapshot?.contractVersion !== 1 || projected.snapshot.environment !== runtime.config.environment
-      || projected.snapshot.generation !== runtime.config.generation) fail('frontend_contract', 'The snapshot does not match the leased effect.');
     if (state.completedClaim?.effectId === claim.effectId && state.completedClaim.claimToken === claim.claimToken) {
-      // A prior run completed publication and restored the field policy. New human
-      // drafts may now exist: do not replay the previous publication over them.
+      // The receipt belongs to content already verified and saved for this exact claim.
+      // The signed ACK rechecks authority without rereading a newer live snapshot.
+      if (window && !equal(state.baselines.attendance.revision, window.revision))
+        fail('frontend_contract', 'The completed publication belongs to another reviewed revision.');
+      verifiedContentPersisted = !window;
       finishPolicy();
     } else {
+      const projected = send('project', claim);
+      if (window && !equal(projected.snapshot?.revision, window.revision)) fail('frontend_contract', 'The projection revision differs from the reviewed maintenance snapshot.');
+      if (!projected.effect || projected.effect.effectId !== claim.effectId || projected.effect.kind !== 'frontend.refresh'
+        || projected.snapshot?.contractVersion !== 1 || projected.snapshot.environment !== runtime.config.environment
+        || projected.snapshot.generation !== runtime.config.generation) fail('frontend_contract', 'The snapshot does not match the leased effect.');
       fenced = true; fencePublication(); checkLease();
       if (state.pending) {
         if (!equal(state.pending.claim, claim)) fail('frontend_claim', 'A pending publication belongs to another lease.');
@@ -582,6 +587,7 @@ export function consumeFrontendRefresh(runtime: FrontendRefreshPorts): { status:
       state.completedClaim = { effectId: claim.effectId, claimToken: claim.claimToken }; delete state.pending;
       runtime.state.save(validState(state, runtime.config.generation, runtime.config.environment));
       if (!equal(runtime.state.load(), state)) fail('frontend_state', 'The completed frontend checkpoint did not persist.');
+      verifiedContentPersisted = !window;
       finishPolicy(); fenced = false;
     }
     checkLease();
@@ -593,9 +599,10 @@ export function consumeFrontendRefresh(runtime: FrontendRefreshPorts): { status:
       + (state.supplemental ? QUEUES.reduce((sum, queue) => sum + state.supplemental!.drafts[queue].length, 0) : 0);
     return { status: retainedDrafts ? 'published-with-drafts' : 'published', retainedDrafts };
   } catch (error) {
-    // A failure while fenced must remain visibly paused. Never reopen stale ranges
-    // from finally; a verified recovery or explicit operator reconciliation is needed.
-    if (fenced) runtime.pause();
+    // Until the complete checkpoint is verified, partial writes require review.
+    // Afterward a later tick can safely retry the exact edit policy and ACK from
+    // that checkpoint, without moving or republishing any request rows.
+    if (fenced && !verifiedContentPersisted) runtime.pause();
     throw error;
   } finally { runtime.lock.releaseLock(); }
 }
@@ -658,7 +665,8 @@ export interface NativeFrontendServices {
  * The root host wires snapshotToFrontendReportingInput/buildFrontendReporting here.
  */
 export function createNativeFrontendRuntime(services: NativeFrontendServices,
-  modelBuilder?: (snapshot: FrontendSnapshot) => FrontendPublicationModel, original?: OriginalFrontendPin) {
+  modelBuilder?: (snapshot: FrontendSnapshot) => FrontendPublicationModel, original?: OriginalFrontendPin,
+  retireExcusalEditEvents?: () => void) {
   const properties = services.PropertiesService.getScriptProperties();
   const pauseFrontend = () => {
     properties.setProperty(FRONTEND_PROPERTIES.pause, 'true');
@@ -860,6 +868,7 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
         range: { ...table.range, startColumnIndex: 0 }, hiddenColumns: Array.from({ length: width }, (_, c) => c).filter(c => source.columnMetadata?.[c]?.hiddenByUser === true), machineRowHidden: source.rowMetadata?.[0]?.hiddenByUser === true };
     }
     function readExcusal(queue: SquadronQueue, freshInput = false, includeNotes = false): FrontendTableRead {
+      includeNotes ||= Boolean(retireExcusalEditEvents);
       const book = supplemental!.excusals, metadata = readExcusalMetadata(), binding = book.sheets[queue];
       const sheet = metadata.sheets?.find((s: any) => s.properties?.sheetId === binding.sheetId);
       const table = sheet?.tables?.find((t: any) => t.tableId === binding.tableId);
@@ -1002,10 +1011,8 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
           if (operation === 'updateCells') {
             if (!inRange(body.range) || body.fields !== 'userEnteredValue' || !Array.isArray(body.rows)
               || body.rows.length !== body.range.endRowIndex - (body.range.startRowIndex ?? 0)
-              || body.rows.some((row: any, rowOffset: number) => !Array.isArray(row.values) || row.values.length !== body.range.endColumnIndex - (body.range.startColumnIndex ?? 0)
-                || row.values.some((cell: any, columnOffset: number) => cell.userEnteredValue?.formulaValue
-                  && !(dashboardSheet === dashboard.sheetId && (body.range.startRowIndex ?? 0) + rowOffset === 0
-                    && (body.range.startColumnIndex ?? 0) + columnOffset === 11 && cell.userEnteredValue.formulaValue === SHAMROCK_MARK_FORMULA)
+              || body.rows.some((row: any) => !Array.isArray(row.values) || row.values.length !== body.range.endColumnIndex - (body.range.startColumnIndex ?? 0)
+                || row.values.some((cell: any) => cell.userEnteredValue?.formulaValue
                   && !dashboard.actions.some(a => cell.userEnteredValue.formulaValue === `=HYPERLINK("${a.url}","Open →")`)))) fail('frontend_request', 'Dashboard cell write is outside its approved bounds or links.');
           } else if (operation === 'updateChartSpec') {
             if (!dashboard.chartIds.includes(body.chartId) || !body.spec?.basicChart) fail('frontend_request', 'An unbound Dashboard chart update was retained.');
@@ -1043,9 +1050,22 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
           if (body.fields !== 'gridProperties.rowCount,gridProperties.columnCount' || !sheetIds.has(body.properties?.sheetId)
             || !natural(body.properties?.gridProperties?.rowCount) || body.properties.gridProperties.rowCount < 3 || body.properties.gridProperties.rowCount > 10002
             || !natural(body.properties?.gridProperties?.columnCount) || body.properties.gridProperties.columnCount < 1 || body.properties.gridProperties.columnCount > 512) fail('frontend_request', 'A retained frontend grid update is invalid.');
+        } else if (excusals && retireExcusalEditEvents && operation === 'moveDimension') {
+          const from = body.source, destination = body.destinationIndex;
+          if (!from || !sheetIds.has(from.sheetId) || from.dimension !== 'ROWS' || !natural(from.startIndex) ||
+            from.endIndex !== from.startIndex + 1 || from.endIndex > 502 || !natural(destination) || destination < 2 || destination >= from.startIndex)
+            fail('frontend_request', 'The excusal sort exceeds the protected queue body.');
         } else if (excusals && operation === 'repeatCell') {
           if (!boundedRange(body.range)) fail('frontend_request', 'Unbound excusal format target.');
           const queue = QUEUES.find(key => supplemental?.excusals.sheets[key].sheetId === body.range.sheetId);
+          if (queue && retireExcusalEditEvents && body.fields === 'note') {
+            const decision = readExcusal(queue).headers.indexOf('decision');
+            if (body.range.startRowIndex < 2 || body.range.endRowIndex !== body.range.startRowIndex + 1 ||
+              body.range.startColumnIndex !== decision || body.range.endColumnIndex !== decision + 1 ||
+              typeof body.cell?.note !== 'string' || !body.cell.note.includes('SHAMROCK: Review and confirm these frozen changes: see '))
+              fail('frontend_request', 'The repositioned confirmation note is outside the decision column.');
+            continue;
+          }
           if (!queue || !excusalRowFormats(body.range.sheetId, body.range.startRowIndex, body.range.endRowIndex, readExcusal(queue).headers)
             .some(format => canonical(format) === canonical(request))) fail('frontend_request', 'Unexpected excusal format or field mask.');
         } else if (!excusals && (operation === 'repeatCell' || (operation === 'updateDimensionProperties' && body.fields === 'pixelSize'))) {
@@ -1060,6 +1080,7 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
               && source.startColumnIndex === seed.columnIndex && source.endColumnIndex === seed.columnIndex + 1)) fail('frontend_request', 'A retained validation copy is outside its protected seed binding.');
         } else fail('frontend_request', 'Unsupported operation in the retained frontend publication.');
       }
+      if (excusals && requests.some(request => request.moveDimension)) retireExcusalEditEvents!();
       applyRequests(requests, bookId);
     };
     const assertPolicy = (closed: boolean) => {
@@ -1070,7 +1091,6 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
       if(!closed&&!permissionRepair)assertPermissionFenceClear(properties);
       const plan = planFrontendProtections(protectionInput(closed)); if (plan.requests.length) applyRequests(plan.requests);
       if (supplemental) { const other = planFrontendProtections(excusalProtectionInput(closed)); if (other.requests.length) applyRequests(other.requests, supplemental.excusals.spreadsheetId); }
-      assertPolicy(closed);
     };
     const checkpoint = createPrivateCheckpoint<FrontendPublicationState>({
       version() { const info = inspectFile(config.stateFileId, host.expectedAutomationEmail);
@@ -1134,18 +1154,20 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
           services.Utilities.formatDate(new Date(now() * 1000), 'America/Indiana/Indianapolis', 'yyyy-MM-dd')) };
         const dashboard = planDashboardPublication({ revision: snapshot.revision, previousRevision: state.dashboardRevision, reporting,
           current: readDashboard(), chartIds: supplemental.dashboard.chartIds, actions: supplemental.dashboard.actions, editFenceVerified: true });
-        const models = buildExcusalPublicationTables({ snapshot, blueSquadronId: supplemental.excusals.sheets.blue.squadronId,
-          goldSquadronId: supplemental.excusals.sheets.gold.squadronId, timeZone: 'America/Indiana/Indianapolis',
-          timestampSerial(iso, timeZone) {
+        const timeZone = 'America/Indiana/Indianapolis';
+        const timestampSerial = (iso: string) => {
             const local = services.Utilities.formatDate!(new Date(iso), timeZone, 'yyyy-MM-dd HH:mm:ss');
             if (!/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(local)) fail('frontend_contract', 'The native timestamp formatter returned invalid calendar fields.');
             return (Date.parse(local.replace(' ', 'T') + 'Z') - Date.UTC(1899, 11, 30)) / 86400000;
-          } });
+        };
+        const models = buildExcusalPublicationTables({ snapshot, blueSquadronId: supplemental.excusals.sheets.blue.squadronId,
+          goldSquadronId: supplemental.excusals.sheets.gold.squadronId, timeZone, timestampSerial });
         const seeds = readNativeSeeds(supplemental.excusals.spreadsheetId, readExcusalMetadata(), supplemental.excusals.seeds);
         const excusals = Object.fromEntries(QUEUES.map(queue => {
           const table = models.find(model => model.squadronId === supplemental.excusals.sheets[queue].squadronId)!;
           return [queue, planExcusalPublication({ generation: snapshot.generation, revision: snapshot.revision, table, current: readExcusal(queue),
-            baseline: state.baselines[queue], drafts: state.drafts[queue], seeds, editFenceVerified: true })];
+            baseline: state.baselines[queue], drafts: state.drafts[queue], seeds, editFenceVerified: true,
+            ...(retireExcusalEditEvents ? { originalTimestampSerial: timestampSerial } : {}) })];
         })) as FrontendSupplementalPlans['excusals'];
         return { dashboard, excusals };
       },

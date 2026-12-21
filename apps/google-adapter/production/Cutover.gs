@@ -314,7 +314,7 @@ function productionForwardReference_(key, ref, intake, props) {
   return result.status;
 }
 
-function retryProductionIntake() {
+function retryProductionIntake(deadline = Date.now() + 90000) {
   const props = PropertiesService.getScriptProperties(), raw=props.getProperty('production.dispatch');
   if (!raw) return;
   const settings=JSON.parse(raw), intake=JSON.parse(props.getProperty('production.formIntake'));
@@ -324,7 +324,7 @@ function retryProductionIntake() {
   const cursor=props.getProperty('production.retryCursor');
   const start=(entries.findIndex(e=>e.key===cursor)+1)%Math.max(1,entries.length);
   let errors=0;
-  for(let n=0;n<Math.min(entries.length,3);n++){
+  for(let n=0;n<Math.min(entries.length,3) && Date.now()<deadline;n++){
     const e=entries[(start+n)%entries.length];
     try{productionForwardReference_(e.key,e.ref,intake,props);}catch{errors++;}
     props.setProperty('production.retryCursor',e.key);
@@ -398,13 +398,46 @@ function shamrockV3NativeFrontendEdit(event) {
 }
 
 function shamrockV3NativeFrontendConfirm(event) {
-  const runtime = productionWorkbooks_();
-  if (!runtime) return;
-  const pin = JSON.parse(PropertiesService.getScriptProperties().getProperty('production.workbooks'));
-  if (event.source.getId() !== pin.confirmationId) throw Error('Unexpected confirmation Form.');
+  const props = PropertiesService.getScriptProperties();
+  const pin = JSON.parse(props.getProperty('production.workbooks') || 'null');
+  if (!pin || event.source.getId() !== pin.confirmationId) throw Error('Unexpected confirmation Form.');
+  const ref = {formId:pin.confirmationId, responseId:event.response.getId(), time:event.response.getTimestamp().toISOString(), triggerUid:String(event.triggerUid)};
+  if (typeof ref.responseId !== 'string' || !/^[A-Za-z0-9_-]{1,512}$/.test(ref.responseId))
+    throw Error('Missing original Sheet confirmation response identity.');
+  const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify(ref), Utilities.Charset.UTF_8);
+  const key = 'production.sheetConfirmation.' + Utilities.base64EncodeWebSafe(digest);
+  props.setProperty(key,JSON.stringify(ref));
+  return forwardProductionSheetConfirmation_(props,key,ref,productionWorkbooks_(),event.response);
+}
+
+function forwardProductionSheetConfirmation_(props,key,ref,books,response) {
+  const pin = JSON.parse(props.getProperty('production.workbooks') || 'null');
+  if (!pin || ref.formId!==pin.confirmationId || !books) throw Error('Original Sheet confirmation binding changed.');
   const {config} = productionBindings_();
-  const id = productionRestResponseId_(pin.confirmationId, event.response, config.googleApiProject);
-  return runtime.confirm({source:event.source,triggerUid:event.triggerUid,response:{getId:()=>id}});
+  const form = FormApp.openById(ref.formId);
+  const original = response || form.getResponse(ref.responseId);
+  if (original.getId()!==ref.responseId || original.getTimestamp().toISOString()!==ref.time)
+    throw Error('The retained Sheet confirmation response changed.');
+  const id = productionRestResponseId_(ref.formId,original,config.googleApiProject);
+  const result = books.confirm({source:form,triggerUid:ref.triggerUid,response:{getId:()=>id}});
+  if (['committed','conflict','rejected','superseded'].includes(result?.status)) props.deleteProperty(key);
+  return result;
+}
+
+function retryProductionSheetConfirmations_(props,books) {
+  const entries = Object.entries(props.getProperties()).filter(([key])=>key.startsWith('production.sheetConfirmation.'));
+  if (!entries.length) return;
+  entries.sort(([a],[b])=>a.localeCompare(b));
+  const cursorKey = 'production.lastSheetConfirmation';
+  const offset = (entries.findIndex(([key])=>key===props.getProperty(cursorKey))+1)%entries.length;
+  let deferred = false;
+  for (let n=0;n<Math.min(entries.length,2);n++) {
+    const [key,raw] = entries[(offset+n)%entries.length];
+    try { forwardProductionSheetConfirmation_(props,key,JSON.parse(raw),books); }
+    catch { deferred = true; }
+    props.setProperty(cursorKey,key);
+  }
+  if (deferred) throw Error('Original Sheet confirmations remain queued for retry.');
 }
 
 // Replay one Google-verified response through the same frozen-edit and authority checks.
@@ -418,6 +451,41 @@ function retryProductionSheetConfirmation() {
   const result = productionWorkbooks_().replayConfirmation(review.responseId);
   if (result?.status !== 'committed') throw Error('The confirmation is still pending. Inspect its original receipt before retrying.');
   console.log('Verified the committed spreadsheet decision against the original confirmation.');
+}
+
+// Install the vector mark's bundled PNG once. The regular publisher owns only cell values and charts.
+function installProductionDashboardMark() {
+  return embedProductionDashboardMark_(productionOwner_().config.mainId);
+}
+
+function embedProductionDashboardMark_(mainId) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sheet = SpreadsheetApp.openById(mainId).getSheetByName('Dashboard');
+    if (!sheet || sheet.getRange('A1').getValue() !== 'SHAMROCK Dashboard') throw Error('Unexpected Dashboard header.');
+    const anchor = sheet.getRange('L1');
+    const legacy = '=IMAGE("https://raw.githubusercontent.com/afrotc-det225/shamrock/a3925c35ba08a50c3d5bfb78af539ed0c7698d52/assets/brand/shamrock.png",4,36,35)';
+    if (!anchor.isBlank() && anchor.getFormula() !== legacy) throw Error('Review the occupied logo cell.');
+    const title = 'SHAMROCK Dashboard mark';
+    const atAnchor = () => sheet.getImages().filter(image => image.getAnchorCell().getA1Notation() === 'L1');
+    const images = atAnchor();
+    if (images.length > 1 || (images.length && images[0].getAltTextTitle() !== title))
+      throw Error('Review the existing Dashboard image.');
+    const image = images[0] || sheet.insertImage(Utilities.newBlob(
+      Utilities.base64Decode(SHAMROCKProduction.dashboardMarkPng()), 'image/png', 'shamrock.png'), 12, 1).setAltTextTitle(title);
+    image.setWidth(35).setHeight(36).setAnchorCellXOffset(Math.max(0, Math.floor((sheet.getColumnWidth(12) - 35) / 2)))
+      .setAnchorCellYOffset(Math.max(0, Math.floor((sheet.getRowHeight(1) - 36) / 2)));
+    SpreadsheetApp.flush();
+    const saved = atAnchor();
+    if (saved.length !== 1 || saved[0].getAltTextTitle() !== title || saved[0].getWidth() !== 35 || saved[0].getHeight() !== 36)
+      throw Error('The embedded Dashboard mark did not verify.');
+    if (anchor.getFormula() === legacy) anchor.clearContent();
+    SpreadsheetApp.flush();
+    if (!anchor.isBlank()) throw Error('The logo cell still contains a value.');
+    PropertiesService.getScriptProperties().setProperty('production.embeddedDashboardMark', mainId);
+    console.log('Verified one embedded Dashboard mark and an empty logo cell.');
+  } finally { lock.releaseLock(); }
 }
 
 function publishProductionWorkbooks() {
@@ -525,20 +593,43 @@ function runProductionNotices() {
       throw Error('The mail checkpoint belongs to a different release.');
     return value;
   }
+  const drive = productionGoogleHttp_(config.googleApiProject);
+  const checkpointPath = '/drive/v3/files/' + encodeURIComponent(pin.stateFileId);
+  function checkpointRequest(path, options = {}) {
+    const response = drive.fetch('https://www.googleapis.com' + path, {
+      ...options, headers:{Authorization:'Bearer ' + ScriptApp.getOAuthToken()}, muteHttpExceptions:true, followRedirects:false
+    });
+    if (response.getResponseCode() !== 200) throw Error('The production mail checkpoint request failed (HTTP ' + response.getResponseCode() + ').');
+    return JSON.parse(response.getContentText());
+  }
   const store=SHAMROCKProduction.createPrivateCheckpoint({
-    version:()=>String(file().getLastUpdated().getTime()),read:()=>JSON.parse(file().getBlob().getDataAsString()),
-    write:value=>file().setContent(JSON.stringify(value)),validate,digest:value=>api.signer.sha256(JSON.stringify(value))
+    version:()=>{file();return checkpointRequest(checkpointPath+'?fields=version').version;},
+    read:()=>checkpointRequest(checkpointPath+'?alt=media'),
+    write(value) {
+      const receipt=checkpointRequest('/upload'+checkpointPath+'?uploadType=media&fields=id,version',
+        {method:'patch',contentType:'application/json',payload:JSON.stringify(value)});
+      if (receipt.id!==pin.stateFileId || !receipt.version) throw Error('The production mail checkpoint write was not acknowledged.');
+    },
+    validate,digest:value=>api.signer.sha256(JSON.stringify(value))
   });
   const enabled=()=>props.getProperty('production.mail')===raw;
   // Sunday closeout owns that week's reminder and final attendance decisions.
   const source={kind:'sheet',resourceKey:'sheet-main'};
   if(enabled()) SHAMROCKProduction.advanceSundayCloseout(api,source);
   SHAMROCKProduction.planNotificationWork(api,source,enabled(),true);
-  return SHAMROCKProduction.flushNotificationDelivery({
+  const ports={
     api,lock:LockService.getScriptLock(),enabled,assertPrivateState:file,
     state:{load:()=>store.load().delivery,save:delivery=>store.save({environment:'production',generation:pin.generation,project,delivery})},
     newClaimId:()=>Utilities.getUuid(),provider:SHAMROCKProduction.createMailAppProvider(MailApp)
-  });
+  };
+  // One scheduled run can deliver the six Flight summaries before training.
+  const until=Date.now()+180000;
+  let result;
+  for(let i=0;i<6 && Date.now()<until;i++){
+    result=SHAMROCKProduction.flushNotificationDelivery(ports);
+    if(result.state!=='sent' && result.state!=='routing-or-content-changed') return result;
+  }
+  return result;
 }
 
 function productionFormsRuntime_(settings, scheduled) {
@@ -776,17 +867,59 @@ function runProductionPublication(event) {
   if (!scheduled.availability('service:google-projection').acceptingCommands) return {status:'paused'};
   const books = productionWorkbooks_(scheduled);
   if (!books) throw Error('The production workbook publisher is unbound.');
-  let intakeDeferred = false;
-  try { retryProductionIntake(); }
-  catch { intakeDeferred = true; }
-  books.refreshPermissions();
-  if (props.getProperty('SHAMROCK_V3_PERMISSION_FENCED') !== null) return {status:'permissions-fenced'};
-  const frontend = books.publish();
   const forms = productionFormsRuntime_(pin, scheduled);
-  if (pin.publicationEnabled) forms.refresh();
-  forms.flush();
-  books.flush({force:frontend?.status === 'published-with-drafts'});
+  return runProductionPublicationStages_(props, books, forms, pin, scheduled, hour);
+}
+
+// Do not start another provider stage after the soft budget. A provider request
+// already in progress can still run until Google's hard timeout.
+function runProductionPublicationStages_(props, books, forms, pin, scheduled, hour) {
+  const started = Date.now();
+  const mayStart = () => Date.now() - started < 120000;
+  const deferred = [], failures = [];
+  function stage(name, work) {
+    if (!mayStart()) { deferred.push(name); return; }
+    try { return work(); }
+    catch (error) {
+      const code = error?.code;
+      const safeCode = typeof code === 'string' && /^[a-z_]{1,64}$/.test(code) ? ' (' + code + ')' : '';
+      failures.push(name + safeCode);
+    }
+  }
+
+  stage('original Form intake', () => retryProductionIntake(started + 45000));
+  stage('queued Form deliveries', () => forms.flush());
+  stage('reviewed spreadsheet permission controls', () => books.permissionControl());
+  const permissions = stage('spreadsheet permissions', () => books.refreshPermissions());
+  if (permissions?.status === 'superseded')
+    stage('current spreadsheet permissions', () => books.refreshPermissions());
+
+  function workbookStages() {
+    if (props.getProperty('SHAMROCK_V3_PERMISSION_FENCED') !== null) {
+      deferred.push('workbook publication');
+      return;
+    }
+    const frontend = stage('workbook publication', () => books.publish());
+    stage('spreadsheet edits', () => books.flush({force:frontend?.status === 'published-with-drafts'}));
+    stage('spreadsheet confirmations', () => retryProductionSheetConfirmations_(props,books));
+  }
+
+  const formsFirst = props.getProperty('production.formsRefreshDeferred') === 'true';
+  const formRefresh = () => {
+    if (!pin.publicationEnabled) return;
+    if (!mayStart()) { deferred.push('Form choices'); props.setProperty('production.formsRefreshDeferred','true'); return; }
+    props.deleteProperty('production.formsRefreshDeferred');
+    stage('Form choices', () => forms.refresh());
+  };
+  if (formsFirst) formRefresh();
+  workbookStages();
+  if (!formsFirst) formRefresh();
+
+  const mainId = JSON.parse(props.getProperty('production.workbooks')).main.id;
+  if (props.getProperty('production.embeddedDashboardMark') !== mainId)
+    stage('Dashboard mark', () => embedProductionDashboardMark_(mainId));
+  if (failures.length) throw Error('Production automation needs attention: ' + failures.join(', ') + '.');
+  if (deferred.length) return {status:'deferred', stages:deferred};
   if (scheduled.reconcile) props.setProperty('production.publicationHour', hour);
-  if (intakeDeferred) throw Error('Publication finished. Original Form responses remain queued for retry.');
   return {status:'complete'};
 }

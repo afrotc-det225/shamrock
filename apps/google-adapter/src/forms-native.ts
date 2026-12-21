@@ -106,7 +106,7 @@ function formsRuntime(services: NativeFormsServices, production?: OriginalFormsP
     const document = typeof raw === 'string' ? JSON.parse(raw) : raw;
     if (document?.configFileId) configurationFileId = document.configFileId;
     const config = (document?.configFileId ? privateJson(document.configFileId, owner).value : document) as NativeFormsConfig;
-    if (production && (configurationFileId !== production.configFileId || config.retention || config.controlRequest || (config.enabled && production.publicationEnabled !== true) ||
+    if (production && (configurationFileId !== production.configFileId || config.retention || (config.controlRequest && config.controlRequest.action !== 'resume-publication') || (config.enabled && production.publicationEnabled !== true) ||
         config.forms?.some(b=>b.formId!==production.forms[b.key] || b.linkedSheetId!==production.backendId) ||
         new Set(config.forms?.map(b=>b.key)).size!==3)) fail('forms_configuration','Original Form bindings differ from the reviewed intake.');
     if (config.version !== 1 || config.environment !== (production ? 'production' : 'staging') || config.generation !== host.generation || config.resourceReview !== (production ? 'ORIGINAL_PRODUCTION_FORMS_REVIEWED' : 'EXISTING_FORMS_REVIEWED_FOR_STAGING')
@@ -404,8 +404,12 @@ function formsRuntime(services: NativeFormsServices, production?: OriginalFormsP
         if (raw === formsCanonical(request)) return false;
         if (raw) { const prior = JSON.parse(raw); if (prior.sequence >= request.sequence || prior.requestId === request.requestId) fail('forms_control', 'Consumed Form requests cannot be reused.'); }
         ctx.isolation();
-        if (ctx.signer.sha256(formsCanonical(ctx.storage<FormsState>(ctx.config.stateFileId).load())) !== request.stateSha256
-          || ctx.signer.sha256(formsCanonical(ctx.storage<IntakeState>(ctx.config.intakeFileId).load())) !== request.intakeSha256) fail('forms_control', 'Private Form checkpoints changed after review.');
+        const publication = ctx.storage<FormsState>(ctx.config.stateFileId).load();
+        if (ctx.signer.sha256(formsCanonical(publication)) !== request.stateSha256
+          || (!production && ctx.signer.sha256(formsCanonical(ctx.storage<IntakeState>(ctx.config.intakeFileId).load())) !== request.intakeSha256)) fail('forms_control', 'Private Form checkpoints changed after review.');
+        if (production && (!ctx.config.enabled || publication.claim || publication.pending || publication.completed || publication.originalAccepting
+          || ctx.config.forms.some(b => publication.published?.[b.key] !== formReadFingerprint(ctx.read(b)))))
+          fail('forms_control', 'Reconcile the original Form publication before resuming it.');
         if (request.action === 'resume-publication') paused(FORMS_PROPERTIES.pause);
         else if (request.action !== 'review-replay') { paused(FORMS_PROPERTIES.intakePause); if (request.action !== 'resume-intake') paused(FORMS_PROPERTIES.pause); }
         props.setProperty(FORMS_PROPERTIES.controlReceipt, formsCanonical(request));
