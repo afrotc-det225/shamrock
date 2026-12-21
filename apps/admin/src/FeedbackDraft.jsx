@@ -11,10 +11,9 @@ export function AssignedCadets({lab,people,drafts,update,locked}) {
   return <section className="fb-assigned" aria-label="Assigned group">
     <header>
       <h3>{lab.myGroup.label} <span>{people.length} {people.length===1 ? "cadet" : "cadets"}</span></h3>
-      <details className="fb-topics">
-        <summary>Training objectives</summary>
-        {lab.codes.map(code=><p key={code}>{byCode(code)}</p>)}
-      </details>
+      <div className="fb-key" aria-label="Training objectives">
+        {lab.codes.map(code=><span key={code}>{byCode(code)}</span>)}
+      </div>
     </header>
     {people.map(({personId,firstName,lastName,flight})=>{
       const name=firstName+" "+lastName;

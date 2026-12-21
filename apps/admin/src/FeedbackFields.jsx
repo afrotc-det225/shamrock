@@ -1,6 +1,8 @@
 import React from "react";
 import {flightConflict,rosterCandidates} from "./feedback-photo";
-import {Field, Select} from "./components";
+import {ScanText} from "lucide-react";
+import {Field} from "./components";
+import {CadetField} from "./FeedbackPicker";
 import {objectives,observationProblem} from "../training-objectives.mjs";
 
 export const cadetLabel=p=>p.lastName+", "+p.firstName+" ("+p.flight+" Flight, "+p.asYear+")";
@@ -15,18 +17,18 @@ export function EntryEditor({row,people,codes,update}) {
   const conflict=flightConflict(recipient,row.flight);
   const review=row.uncertain || !row.personId;
   return <>
-    {(row.name || row.flight) && <p className={conflict || review ? "fb-check" : "fb-subtle"}>
-      <strong>{review ? "Check handwriting" : "Read from sheet"}</strong>
-      <span className="fb-read-flight">{row.name || "Name unclear"}{row.flight && " ("+row.flight+")"}</span>
-      {conflict && <strong>Flight differs from the roster. Verify this cadet.</strong>}
-    </p>}
-    {candidates.length>0 && <div className="fb-candidates" role="group" aria-label="Possible roster matches">
+    {(row.name || row.flight) && <div className="fb-read" data-flagged={!!(conflict || review)}>
+      <ScanText size={17} aria-label="From photo"/>
+      {review && <b>Check handwriting</b>}
+      <span>{row.name || "Name unclear"}{row.flight && " ("+row.flight+")"}</span>
+      {conflict && <strong>Flight differs from the roster.</strong>}
+    </div>}
+    <CadetField people={people} value={row.personId} onChange={personId=>update({personId})}/>
+    {candidates.length>0 && candidates.length<=4 && <div className="fb-candidates" role="group" aria-label="Possible roster matches">
       {candidates.map(p=><button type="button" key={p.personId} onClick={()=>update({personId:p.personId})}>
         {cadetLabel(p)}
       </button>)}
     </div>}
-    <Select label="Cadet" value={row.personId} onChange={personId=>update({personId})}
-      options={[{label:"Choose a cadet",value:""},...people.map(p=>({value:p.personId,label:cadetLabel(p)}))]}/>
     <Field label="Feedback"><textarea value={row.comment} maxLength={1200} rows={3}
       onChange={e=>update({comment:e.target.value})}/></Field>
     {issue && <p className="fb-check" role="status">{issue}</p>}

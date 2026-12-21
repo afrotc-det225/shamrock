@@ -67,9 +67,7 @@ function PlanEditor({lab,people,code,level,writable,save,close}) {
         {assigned.length>0 && <table aria-label="Opportunities by classification">
           <thead><tr><th>Training objective</th>{levels.map(key=><th key={key}>{key}</th>)}<th/></tr></thead>
           <tbody>{assigned.map(c=><tr key={c} data-selected={code===c}>
-            <th scope="row"><details open={code===c}>
-              <summary>{byCode(c)}</summary>{objectiveDetails[c]}
-            </details></th>
+            <th scope="row"><b>{byCode(c)}</b><div>{objectiveDetails[c]}</div></th>
             {levels.map(key=><td key={key} ref={c===code && key===(level || levels[0]) ? selected : null}>
               <label><span>{key}</span>
                 <select aria-label={"TO "+c+" "+key} value={plan[c][key] || ""} data-status={plan[c][key]}
@@ -225,7 +223,8 @@ export default function FeedbackPlans({board,labs,save}) {
       : view===views[1] ? <Coverage rows={rows} labs={labs}/>
       : <>
         <div className="to-bar to-lab">
-          <Select label="LLAB" value={lab.eventId} onChange={setEvent} options={labOptions(labs)}/>
+          {labs.length===1 ? <strong>{labLabel(lab)}</strong> :
+            <Select label="LLAB" value={lab.eventId} onChange={setEvent} options={labOptions(labs)}/>}
           <button onClick={()=>edit(lab)}>{board.writable ? "Edit plan" : "View plan"}</button>
           {!!lab.codes.length && !editing && <Worksheet key={lab.eventId} lab={lab} people={board.people}/>}
         </div>

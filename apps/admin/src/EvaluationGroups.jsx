@@ -146,7 +146,8 @@ export default function EvaluationGroups({board,labs,lab,select,save}) {
   }
   return <section className="eval-groups">
     <div className="to-bar to-lab">
-      <Select label="LLAB" value={lab.eventId} onChange={select} options={options} disabled={!!busy}/>
+      {labs.length===1 ? <strong>{labLabel(lab)}</strong> :
+        <Select label="LLAB" value={lab.eventId} onChange={select} options={options} disabled={!!busy}/>}
       {board.writable && <button disabled={!!busy || outdated} onClick={()=>{setIndex(groups.length);setError("");}}>
         <Plus size={16}/>Add group
       </button>}
@@ -172,7 +173,7 @@ export default function EvaluationGroups({board,labs,lab,select,save}) {
           <td><span className="group-mobile-label">Evaluators</span>
             {g.evaluators.length ? g.evaluators.map(id=><div key={id}>{fullName(roster.get(id))}</div>) : "Unassigned"}</td>
           <td><span className="group-mobile-label">Cadets</span>
-            {g.cadets.length ? <details>
+            {g.cadets.length===1 ? fullName(roster.get(g.cadets[0])) : g.cadets.length ? <details>
               <summary>{count(g.cadets.length,"cadet")}</summary>
               {g.cadets.map(id=><div key={id}>{fullName(roster.get(id))} {roster.has(id) && "("+roster.get(id).flight+")"}</div>)}
             </details> : "Unassigned"}</td>

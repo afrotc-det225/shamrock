@@ -71,7 +71,7 @@ unchanged. The hosted feature is off until the operator enables it.
   A planner who is also assigned to evaluate gets submission access for
   that LLAB. Planner duties alone grant no access to other cadets’ comments.
 - OGV opens **LLAB plans → Evaluation groups**, chooses a week and selects
-  **Add group**. Enter a unique name, choose cadets by name or Flight and
+  **Add group**. Enter a unique name, find cadets by name, Flight or AS year and
   open **Evaluators** to select one or more eligible POC. **Save group**
   stores both lists for that week. You can return to finish a partial group.
   **Edit** changes one group. To move someone, remove them from the first
@@ -95,10 +95,12 @@ unchanged. The hosted feature is off until the operator enables it.
   restart for each evaluator and appear only on multi-page copies.
 - For one-time printing from **LLAB plans**, the plan editor or **Submit feedback**, choose the
   LLAB and open **Print sheets**. With no selections, **Print blank sheet**
-  leaves nine writing rows. For known groups, filter by Flight or search by
-  name. Select individuals or use **Select all** for the displayed results.
-  Changing filters keeps earlier selections. Use **Review selected** to check
-  the group, then **Print selected**. Close the picker to clear the group.
+  leaves nine writing rows. Search for a name in either order or filter by
+  Flight and AS year. **Select all** includes every eligible cadet. With a
+  filter, **Select matches** includes only eligible results. A partial check
+  means some results are selected. **Deselect matches** keeps selections
+  outside the filter. Use **Review selected** to check the whole group, then
+  **Print selected**. Close the picker to clear the one-time selection.
   Selections apply to printing only and grant no access or duties.
 - Each Letter page has separate name, Flight, TO and feedback columns. The
   roster continues after nine cadets. If there are more than seven TOs, each
@@ -107,19 +109,23 @@ unchanged. The hosted feature is off until the operator enables it.
 - Assigned POC and OGV open **Submit feedback**. A single LLAB opens
   automatically. Otherwise choose the LLAB. The signed-in evaluator’s group
   opens with active cadets in roster order. Enter an observation next to a
-  cadet and select at least one TO. Open **Training objectives** for the key.
+  cadet and select at least one TO. The key appears above the group.
   Leave unobserved cadets blank. Clear both text and TOs to skip a started row.
-  **Add cadet** allows additional observations. **Type feedback** is available
-  without a group. Typed-only submissions work without OpenAI or Drive.
-- For paper sheets open **Photos**. Take or upload up to ten JPEG, PNG,
-  WebP or HEIC photos, up to 12 MB each. Keep the entire page visible. Sheets may
-  mix Flights. The browser prepares a smaller JPEG for transcription and retains
-  the original file for upload. Draft photos stay encrypted in this browser
+  **Add cadet** and **Type feedback** (without a group) open the roster.
+  Search by first name, surname, Flight or AS year. Choose a result or press
+  Enter on a single match to start typing. Typed submissions work without
+  OpenAI or Drive.
+- For paper sheets use **Take photo** or **Upload photos** for up to ten
+  JPEG, PNG, WebP or HEIC photos of up to 12 MB each. Keep the entire page
+  visible. Sheets may mix Flights. The browser prepares a smaller JPEG for
+  transcription and retains the original file for upload. Draft photos stay encrypted in this browser
   until publication, discard or expiry.
-- Compare each draft against its image. The browser checks current roster
+- Select a preview to open the sheet in the center of the screen. Zoom in,
+  drag or swipe to read the handwriting, then use **Fit photo** to see the full
+  page. Close the viewer or press Escape to resume editing. The browser checks
   names, including a surname with a first initial in either order. It preselects
   only a unique, unflagged match with no conflicting Flight. Choose among
-  possible matches or use the full cadet list for uncertain names, shared
+  possible matches or search the roster for uncertain names, shared
   surnames or a Flight mismatch. Check the full name, Flight and AS year.
   Replace unreadable text, expand shorthand, check the assigned TOs and
   remove unrelated names. Add missing rows manually.
@@ -145,8 +151,9 @@ unchanged. The hosted feature is off until the operator enables it.
   confirmed opportunities this semester. Coverage does not determine
   proficiency, attendance or credit for any individual.
 - Cadets see the newest LLAB first, with all comments grouped under each
-  event. Select the topic beneath a comment to see the number and wording.
-  Flight Commanders and OGV can filter by cadet and LLAB.
+  event. The TO number and wording appear directly below each comment.
+  Flight Commanders and OGV can search their rosters and filter by LLAB.
+  Each search result shows the cadet’s semester comment count.
 
 ## Resume a draft
 
@@ -192,7 +199,10 @@ Before operational intake, rehearse on an isolated site with a fictional photo.
    sheets, including a tenth cadet on a second page. Verify that closing the
    picker clears names. Scan a sheet with a blank preprinted row, an initial,
    a duplicate surname and a conflicting Flight. Confirm ambiguous or conflicting
-   rows need a manual choice and no blank row becomes feedback.
+   rows need a manual choice and no blank row becomes feedback. Test zoom
+   and fit on a phone and desktop. Filter by Flight and AS year, check that
+   selecting matches preserves other selections and confirm that each role
+   can search only the roster it can access.
 4. Save two groups with different cadets and three evaluators across them.
    Reload and check the saved assignments in OGV and the grants in Staffing.
    Verify only OGV can see or edit the full plan. Print all three copies

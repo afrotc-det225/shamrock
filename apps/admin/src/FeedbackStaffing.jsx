@@ -1,6 +1,7 @@
 import React, {useEffect, useState} from "react";
 import {LockKeyhole} from "lucide-react";
 import {Drawer, Empty, SearchBox} from "./components";
+import {filterPeople} from "./FeedbackPicker";
 import {labKey, labLabel} from "./FeedbackFields";
 import {move} from "./feedback-matrix";
 import {eventZone} from "./time";
@@ -8,8 +9,6 @@ import "./FeedbackStaffing.css";
 
 const date = new Intl.DateTimeFormat("en-US", {timeZone:eventZone, month:"short", day:"numeric"});
 const fullName = p => [p.firstName, p.lastName].filter(Boolean).join(" ");
-const matches = (p,query) => [fullName(p), p.lastName+", "+p.firstName, p.flight, p.asYear]
-  .some(s=>s?.toLowerCase().includes(query.trim().toLowerCase()));
 const standard = ["POCIC", "Assistant", "Walkthrough"];
 const slots = lab => new Map([
   ...Object.entries(lab.roles),
@@ -38,7 +37,7 @@ function StaffingEditor({board, lab, personId, people, save, close}) {
   const affected=lab.groups?.filter(g=>g.evaluators.some(id=>!evaluators.includes(id))) || [];
   const activeEvaluators = evaluators.filter(id=>people.get(id)?.eligible).length;
   const priority = p => p.personId===personId ? 0 : original.has(p.personId) ? 1 : 2;
-  const shown = [...people.values()].filter(p=>(p.eligible || original.has(p.personId)) && matches(p,search))
+  const shown = filterPeople([...people.values()],search).filter(p=>p.eligible || original.has(p.personId))
     .sort((a,b)=>priority(a)-priority(b));
 
   useEffect(()=>{
@@ -152,7 +151,7 @@ export default function FeedbackStaffing({board,labs,save}) {
     {key:"eval",label:"No evaluator",test:c=>!c.count},
   ];
   const visible = filter ? columns.filter(gaps.find(g=>g.key===filter).test) : columns;
-  const rows = [...people.values()].filter(p=>matches(p,query));
+  const rows = filterPeople([...people.values()],query);
 
   return <section className="fb-staffing">
     <div className="staff-tools">

@@ -30,12 +30,20 @@
 .drawer[open]:has(> .fb-picker) {display:flex; flex-direction:column; width:min(100vw,500px); height:100dvh; max-height:100dvh}
 .fb-picker {display:flex; flex-direction:column; flex:1; min-height:0; padding:0 24px}
 .fb-picker h3 {border-top:2px solid var(--gold); padding:16px 0; font-size:1rem; line-height:1.4; margin:0}
-.fb-picker-filters {display:grid; grid-template-columns:1.4fr 1fr; align-items:end; gap:10px}
+.fb-picker-filters {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px}
+.fb-picker-filters .search,.fb-picker-filters .field:nth-child(2):last-child {grid-column:1/-1}
 .fb-picker-filters :is(.search,.field) {margin:0; width:100%; min-width:0}
 .fb-picker-filters :is(.search,select) {min-height:43px}
 .fb-picker-filters .field > span {position:absolute; clip-path:inset(50%)}
 .fb-picker-actions,.fb-picker-footer {display:flex; gap:6px; align-items:center; justify-content:space-between; flex-wrap:wrap}
-.fb-picker-actions button {color:var(--green); background:transparent; border:0; padding:6px 0; min-height:44px}
+.fb-picker-actions {padding:12px 0; color:#526479; font-size:.92rem}
+.fb-picker-actions button,.fb-all {display:flex; align-items:center; justify-content:center; gap:7px; font-weight:600; line-height:1.3;
+  flex:auto; color:var(--navy); background:white; border:1px solid #b5bfca; border-radius:6px; padding:8px 9px; min-height:42px; cursor:pointer}
+.fb-all input {width:17px; height:17px; min-height:0; margin:0; accent-color:var(--green)}
+.fb-all:hover,.fb-picker-actions button:enabled:hover {background:#edf3f8; border-color:#6b839e}
+.fb-all:has(:checked,:indeterminate),.fb-picker-actions .fb-selected:enabled {background:#eaf4ef; color:#185740; border-color:#92beac}
+.fb-picker-actions .fb-clear {color:#943824; border-color:#dcbcb6}
+.fb-all:has(:disabled),.fb-picker-actions button:disabled {opacity:.55; cursor:default}
 .fb-pick-list {overflow:auto; min-height:0; flex:1; border-top:1px solid var(--border); overscroll-behavior:contain}
 .fb-pick-list label {display:flex; align-items:center; padding:10px; gap:12px; cursor:pointer; border-bottom:1px solid var(--border); line-height:1.4; overflow-wrap:anywhere}
 .fb-pick-list label:has(:checked) {background:#eaf4ef}
@@ -51,7 +59,8 @@
   .fb-picker-footer button {padding:10px}
 }
 @media(max-width:370px) {
-  .fb-picker-filters {grid-template-columns:minmax(0,1fr) 42%; gap:7px}
+  .fb-picker-filters {gap:7px}
+  .fb-picker-actions button,.fb-all {padding:7px 4px; font-size:.88rem}
   .fb-picker-filters .search {padding:0 7px; gap:5px}
   .fb-picker-filters select {padding-left:7px; --select-chevron-gap:4px; --select-chevron-inset:7px; --select-chevron-size:12px}
   .fb-picker-filters :is(.search input,select) {font-size:15px}

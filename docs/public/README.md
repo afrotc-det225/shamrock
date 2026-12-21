@@ -33,9 +33,10 @@ See [account setup and recovery](../../apps/admin/hosted/README.md#password-acco
 ## Training Objective feedback
 
 When enabled, open **My feedback** to see your written LLAB feedback for the
-current semester, grouped by LLAB with the newest first. Open the topic below
-a comment for the full TO. Flight Commanders can choose **My Flight** and filter
-by cadet or LLAB, including cadets with no comments yet. Only OGV can open the
+current semester, grouped by LLAB with the newest first. The TO number and
+wording appear below each comment. Flight Commanders can open **My Flight**,
+filter by LLAB and search their Flight by name or AS year. The results include
+comment counts, even for cadets with no feedback yet. Only OGV can open the
 original mixed-flight sheets through SHAMROCK.
 
 OGV can use **LLAB plans → Evaluation groups** to select a week, add groups
@@ -46,14 +47,18 @@ Single sheets have no page number. Saving an evaluator also grants access
 to submit for that LLAB. Remove access through **Staffing**.
 
 For a one-time sheet, OGV and assigned evaluators can open **Print sheets**
-and leave it blank or select cadets across Flights. Closing that picker
-clears the one-time selection. Saved evaluation groups are unaffected.
+and leave it blank or select cadets across Flights. Search by name or filter
+by Flight and AS year. **Select matches** applies to the filtered list and
+keeps earlier selections from other Flights. Use **Review selected** to check
+the whole list. Closing the picker clears only the one-time selection.
 
 In **Submit feedback**, choose your LLAB. If you have one assignment, it opens
 automatically. Your group appears with each cadet’s name and Flight. Type next
 to the cadets you observed and select their TOs. Leave other rows blank.
 Use **Add cadet** for another observation or **Type feedback** if you have
-no group. Select **Review** to see each recipient and comment before **Publish**.
+no group. Search for the cadet by first or last name and check the Flight and
+AS year. Selecting a cadet opens the feedback field. Choose **Review** to see
+each recipient and comment before **Publish**.
 
 Feedback saves automatically as you type. Wait for **Saved on this device**
 before closing your phone. Reopen **My feedback** with the same account,
@@ -63,9 +68,10 @@ A draft is removed when published or discarded, or after 30 days of inactivity
 on the next draft check. Clearing site data or leaving private browsing can
 erase it sooner. Drafts do not sync across devices.
 
-For paper sheets, open **Photos** to take a picture or upload several images.
-With transcription enabled, selecting a photo
-sends a smaller copy to OpenAI, including any names and Flights on the page.
+For paper sheets, choose **Take photo** or **Upload photos**. Select the
+preview to enlarge it, zoom in or move around the sheet. With transcription
+enabled, selecting a photo sends a smaller copy to OpenAI, including any
+names and Flights on the page.
 SHAMROCK matches names against the roster in your browser. Choose a recipient
 for unclear or conflicting matches. Check each name, TO and comment against
 the sheet before publishing. Feedback appears immediately on refresh. Ask OGV

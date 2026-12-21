@@ -4,6 +4,7 @@ import {api} from "./api";
 import {Drawer, Empty, Select} from "./components";
 import {SkeletonStatus,SkeletonTable} from "./LoadingSkeleton";
 import {objectives,objectiveDetails} from "../training-objectives.mjs";
+import {CadetField} from "./FeedbackPicker";
 import FeedbackSubmission from "./FeedbackSubmission";
 import {savedLabs} from "./feedback-storage";
 import FeedbackPlans from "./FeedbackPlans";
@@ -55,9 +56,8 @@ function Records({board,mode,save}) {
   }
   return <>
     {!mine && <div className="fb-filters">
-      <Select label="Cadet" value={cadet} onChange={setCadet} options={[
-        {value:"",label:ogv ? "All cadets" : "All of "+board.flight.label+" Flight"},
-        ...people.map(p=>({value:p.personId,label:cadetLabel(p)+" ("+(counts.get(p.personId)||0)+")"}))]}/>
+      <CadetField people={people} counts={counts} value={cadet} onChange={setCadet}
+        placeholder={ogv ? "All cadets" : "All of "+board.flight.label+" Flight"}/>
       {events.size>1 && <Select label="LLAB" value={event} onChange={setEvent}
         options={[{value:"",label:"All LLABs"},...Array.from(events,([value,label])=>({value,label}))]}/>}
       {(event || cadet) && <button onClick={()=>{setCadet("");setEvent("");}}>Clear filters</button>}
@@ -74,10 +74,9 @@ function Records({board,mode,save}) {
             {ogv && board.writable && <button onClick={()=>setEditing(e)}><Pencil size={14}/>Correct</button>}
           </header>}
           <p>{e.comment}</p>
-          <details className="fb-topics">
-            <summary>{e.objectives.map(c=>objectives[c]).join(", ")}</summary>
-            {e.objectives.map(c=><p key={c}><b>TO {c}</b> {objectiveDetails[c]}</p>)}
-          </details>
+          <div className="fb-topics">
+            {e.objectives.map(c=><p key={c}><b>TO {c} {objectives[c]}</b>{objectiveDetails[c]}</p>)}
+          </div>
           {ogv && <small>Evaluated by {e.evaluator}</small>}
         </article>)}
       </section>;

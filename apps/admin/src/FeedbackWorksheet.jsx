@@ -1,7 +1,8 @@
 import React, {useState} from "react";
 import {createPortal} from "react-dom";
-import {Printer} from "lucide-react";
-import {Drawer, SearchBox, Select} from "./components";
+import {ArrowLeft, ListChecks, Printer, X} from "lucide-react";
+import {Drawer} from "./components";
+import {filterPeople,RosterFilters} from "./FeedbackPicker";
 import {labLabel} from "./FeedbackFields";
 import {eventZone} from "./time";
 import {objectiveDetails} from "../training-objectives.mjs";
@@ -47,13 +48,11 @@ export function Printable({lab,pages}) {
 export function RosterPicker({people,ids,onChange,label,blocked,disabled=false,evaluators=false}) {
   const [query,setQuery]=useState(""),[flight,setFlight]=useState("");
   const [review,setReview]=useState(false);
-  const flights=[...new Map(people.filter(p=>p.flightId).map(p=>[p.flightId,p.flight]))]
-    .map(([value,label])=>({value,label})).sort((a,b)=>a.label.localeCompare(b.label));
-  const words=query.toLowerCase().split(/[\s,]+/).filter(Boolean);
-  const visible=people.filter(p=>review ? ids.has(p.personId) : (!flight || p.flightId===flight) &&
-    words.every(word=>(p.firstName+" "+p.lastName).toLowerCase().includes(word)));
+  const [year,setYear]=useState("");
+  const visible=review ? people.filter(p=>ids.has(p.personId)) : filterPeople(people,query,flight,year);
   const available=visible.filter(p=>!blocked?.has(p.personId));
-  const all=available.length>0 && available.every(p=>ids.has(p.personId));
+  const checked=available.filter(p=>ids.has(p.personId)).length;
+  const all=available.length>0 && checked===available.length;
   function choose(group,checked) {
     const next=new Set(ids);
     for (const p of group) {
@@ -64,23 +63,22 @@ export function RosterPicker({people,ids,onChange,label,blocked,disabled=false,e
     if (!next.size) setReview(false);
   }
   return <>
-    {!review && <div className="fb-picker-filters">
-      <SearchBox type="search" placeholder={evaluators ? "Find POC" : "Find a cadet"} value={query} onChange={setQuery}/>
-      <Select label="Flight" value={flight} onChange={setFlight} options={[
-        {value:"",label:"All Flights"},...flights,
-      ]}/>
-    </div>}
+    {!review && <RosterFilters {...{people,query,setQuery,flight,setFlight,year,setYear}}
+      placeholder={evaluators ? "Find POC" : "Find a cadet"}/>}
     <div className="fb-picker-actions">
-      {review ? <button type="button" onClick={()=>setReview(false)}>Back to roster</button>
+      {review ? <button type="button" onClick={()=>setReview(false)}><ArrowLeft size={16}/>Back to roster</button>
         : evaluators ? <span>{available.length} eligible</span>
-        : <button type="button" disabled={disabled || !available.length} onClick={()=>choose(available,!all)}>
-          {all ? "Deselect" : "Select"} all ({available.length})
-        </button>}
-      <button type="button" disabled={disabled || !ids.size} onClick={()=>review ? choose(visible,false) : setReview(true)}>
-        {review ? "Clear selection" : "Review selected ("+ids.size+")"}
+        : <label className="fb-all">
+          <input type="checkbox" checked={all} ref={input=>{if (input) input.indeterminate=checked>0 && !all;}}
+            disabled={disabled || !available.length} onChange={e=>choose(available,e.target.checked)}/>
+          {all ? "Deselect" : "Select"} {query || flight || year ? "matches" : "all"} ({available.length})
+        </label>}
+      <button type="button" className={review ? "fb-clear" : "fb-selected"} disabled={disabled || !ids.size}
+        onClick={()=>review ? choose(visible,false) : setReview(true)}>
+        {review ? <><X size={16}/>Clear selection</> : <><ListChecks size={16}/>Review selected ({ids.size})</>}
       </button>
     </div>
-    <div className="fb-pick-list" role="group" aria-label={label}>
+    <div key={JSON.stringify([review,query,flight,year])} className="fb-pick-list" role="group" aria-label={label}>
       {!visible.length && <p>No matches.</p>}
       {visible.map(p=>{
         const reason=blocked?.get(p.personId), checked=ids.has(p.personId);

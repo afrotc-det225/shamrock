@@ -75,9 +75,7 @@
 .to-editor th {position:static; z-index:auto; white-space:normal; text-transform:none; letter-spacing:normal}
 .to-editor tbody th {background:white; font-weight:450; line-height:1.45}
 .to-editor tr[data-selected=true] > * {background:#edf3f8}
-.to-editor details {border:0; padding:0}
-.to-editor summary {padding:6px 0; cursor:pointer; font-weight:650}
-.to-editor details[open] summary {margin-bottom:6px}
+.to-editor tbody th div {font-size:.9rem; margin-top:5px; color:#526479}
 .to-editor td:has(select) {width:110px}
 .to-editor td:last-child {width:40px}
 .to-editor td button {padding:7px; border:0; color:#526479; background:transparent}

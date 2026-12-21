@@ -1,8 +1,11 @@
 import React, {useEffect, useRef, useState} from "react";
-import {Camera, Check, ImagePlus, Plus, Trash2, ZoomIn} from "lucide-react";
+import {flushSync} from "react-dom";
+import {Camera, Check, ImagePlus, Maximize2, Plus, Trash2} from "lucide-react";
 import {maxEntries,maxPhotos,maxPhotoBytes,observationProblem} from "../training-objectives.mjs";
-import {Select,Drawer} from "./components";
-import {EntryEditor,labKey,labOptions} from "./FeedbackFields";
+import {Select} from "./components";
+import {CadetSearch} from "./FeedbackPicker";
+import {PhotoViewer} from "./FeedbackModal";
+import {EntryEditor,labKey,labLabel,labOptions} from "./FeedbackFields";
 import {AssignedCadets,ReviewFeedback,commentCount,started} from "./FeedbackDraft";
 import {openDraft} from "./feedback-storage";
 import {useFeedbackAutosave} from "./useFeedbackAutosave";
@@ -42,8 +45,8 @@ function SubmissionEditor({board,labs,lab,event,setEvent,post,save,saved,remembe
   const [sheets,setSheets]=useState(initial.sheets || []),[busy,setBusy]=useState(""),[error,setError]=useState("");
   const [reviewing,setReviewing]=useState(false),[zoom,setZoom]=useState(null);
   const [drafts,setDrafts]=useState(()=>initial.drafts || new Map());
-  const [photos,setPhotos]=useState(false);
-  const [expanded,setExpanded]=useState(false);
+  const [adding,setAdding]=useState(false);
+  const lastSheet=useRef(null);
   const camera=useRef(),files=useRef(),request=useRef(),alive=useRef(true);
   const assigned=new Set(lab?.myGroup?.cadets);
   const people=board.people.filter(p=>assigned.has(p.personId));
@@ -59,7 +62,7 @@ function SubmissionEditor({board,labs,lab,event,setEvent,post,save,saved,remembe
     const row=document.querySelector(".fb-submit [data-incomplete=true], .fb-sheet[data-empty=true]");
     if (!row) return;
     row.scrollIntoView({block:"center"});
-    const field=row.querySelector('select:has(option[value=""]:checked)') ||
+    const field=row.querySelector('.fb-cadet button[data-assigned=false]') ||
       (!row.querySelector("textarea")?.value.trim() || observationProblem(row.querySelector("textarea")?.value || "") ?
         row.querySelector("textarea") : row.querySelector('input[type="checkbox"]'));
     (field || row.querySelector(".fb-add-comment"))?.focus({preventScroll:true});
@@ -102,6 +105,16 @@ function SubmissionEditor({board,labs,lab,event,setEvent,post,save,saved,remembe
     setReviewing(false);
     setError("");
     setSheets(fn);
+  }
+  function addCadet(personId) {
+    // Keep focus in this selection gesture so phone keyboards can open on the new note.
+    flushSync(()=>{
+      setAdding(false);
+      change(list=>[...list,{key:crypto.randomUUID(),rows:[{...blankRow(),personId}]}]);
+    });
+    const input=lastSheet.current.querySelector("textarea");
+    input.focus({preventScroll:true});
+    input.scrollIntoView({block:"center"});
   }
   function patch(key,fields) {
     change(list=>list.map(s=>s.key===key ? {...s,...fields} : s));
@@ -170,14 +183,17 @@ function SubmissionEditor({board,labs,lab,event,setEvent,post,save,saved,remembe
   }
   return <section className="fb-submit">
     <div className="fb-toolbar">
-      <Select label="LLAB" value={event} disabled={locked || unsafe || parsing} onChange={setEvent}
+      {labs.length===1 ? <h3>{labLabel(labs[0])}</h3> : <Select label="LLAB" value={event} disabled={locked || unsafe || parsing} onChange={setEvent}
         options={[{value:"",label:"Choose an assigned LLAB"},...labOptions(labs).map(option=>
-          saved.has(option.value) && option.value!==event ? {...option,label:option.label+" (Draft)"} : option)]}/>
+          saved.has(option.value) && option.value!==event ? {...option,label:option.label+" (Draft)"} : option)]}/>}
       {!!lab?.codes.length && <div className="fb-actions fb-tools">
-        {board.archive && <button aria-expanded={photos} onClick={()=>setPhotos(!photos)}>
-          <Camera size={17}/>Photos
-        </button>}
-        <button disabled={locked || parsing} onClick={()=>change(list=>[...list,{key:crypto.randomUUID(),rows:[blankRow()]}])}>
+        {board.archive && <>
+          <input hidden type="file" aria-label="Camera" accept={accept} capture="environment" ref={camera} onChange={e=>addPhotos(e.target)}/>
+          <input hidden type="file" aria-label="Evaluation sheets" accept={accept} multiple ref={files} onChange={e=>addPhotos(e.target)}/>
+          <button disabled={locked || parsing} onClick={()=>camera.current.click()}><Camera size={17}/>Take photo</button>
+          <button disabled={locked || parsing} onClick={()=>files.current.click()}><ImagePlus size={17}/>Upload photos</button>
+        </>}
+        <button disabled={locked || parsing} onClick={()=>setAdding(true)}>
           <Plus size={16}/>{people.length ? "Add cadet" : "Type feedback"}
         </button>
         <Worksheet key={lab.eventId} lab={lab} people={board.people}/>
@@ -194,24 +210,19 @@ function SubmissionEditor({board,labs,lab,event,setEvent,post,save,saved,remembe
     </div>)}
     {lab && !lab.codes.length && <p>Waiting for OGV to add training objectives.</p>}
     {lab && (!!lab.codes.length || dirty) && <>
-      {board.archive && photos && <div className="fb-actions fb-photos">
-        <input hidden type="file" aria-label="Camera" accept={accept} capture="environment" ref={camera} onChange={e=>addPhotos(e.target)}/>
-        <input hidden type="file" aria-label="Evaluation sheets" accept={accept} multiple ref={files} onChange={e=>addPhotos(e.target)}/>
-        <button disabled={locked || parsing} className="primary" onClick={()=>camera.current.click()}><Camera size={17}/>Take photo</button>
-        <button disabled={locked || parsing} onClick={()=>files.current.click()}><ImagePlus size={17}/>Upload photos</button>
-        <small>{board.scan ? "OpenAI transcribes selected photos. " : "Manual transcription. "}OGV receives originals on publish.</small>
-      </div>}
+      {adding && <CadetSearch people={board.people} close={()=>setAdding(false)} select={addCadet}/>}
       {!reviewing && error && <p className="error" role="alert">{error}</p>}
       {sheets.map((sheet,i)=>{
         const changeRows=rows=>patch(sheet.key,{rows});
-        return <fieldset className="fb-sheet" data-empty={!sheet.rows.length && !sheet.loading} key={sheet.key} disabled={locked}>
+        return <fieldset className="fb-sheet" ref={i===sheets.length-1 ? lastSheet : null} data-empty={!sheet.rows.length && !sheet.loading} key={sheet.key} disabled={locked}>
           <div className="fb-actions">
-            <h3>{sheet.file ? "Sheet" : "Typed feedback"} {i+1}</h3>
+            <h3>{sheet.file ? "Sheet" : "Typed feedback"}{sheets.length>1 && " "+(i+1)}</h3>
             <button disabled={sheet.loading} onClick={()=>change(list=>list.filter(s=>s!==sheet))}><Trash2 size={15}/>Remove</button>
           </div>
           <div className={sheet.preview ? "fb-review" : ""}>
-            {sheet.preview && <button className="fb-preview" onClick={()=>setZoom(sheet.preview)}>
-              <img src={sheet.preview} alt={"Evaluator sheet "+(i+1)}/><span><ZoomIn size={16}/>Enlarge photo</span>
+            {sheet.preview && <button className="fb-preview" aria-label={"Enlarge sheet "+(i+1)}
+              onClick={()=>setZoom({src:sheet.preview,title:"Sheet "+(i+1)})}>
+              <img src={sheet.preview} alt={"Evaluator sheet "+(i+1)}/><span><Maximize2 size={17}/>Enlarge</span>
             </button>}
             <div>{sheet.loading ? <p role="status">Reading sheet {i+1}…</p> : <>
               {sheet.warning && <p className="fb-check">{sheet.warning}</p>}
@@ -249,9 +260,6 @@ function SubmissionEditor({board,labs,lab,event,setEvent,post,save,saved,remembe
     </div>}
     {reviewing && <ReviewFeedback lab={lab} people={board.people} rows={all} busy={busy} error={error} publish={publish}
         close={()=>{if (!busy) {setReviewing(false);setError("");}}}/>}
-    {zoom && <Drawer title="Evaluator sheet" modal onClose={()=>{setZoom(null);setExpanded(false);}}>
-      <button onClick={()=>setExpanded(!expanded)}>{expanded ? "Fit photo" : "Zoom in"}</button>
-      <img className={expanded ? "fb-zoom expanded" : "fb-zoom"} onClick={()=>setExpanded(!expanded)} src={zoom} alt="Original evaluator sheet"/>
-    </Drawer>}
+    {zoom && <PhotoViewer {...zoom} close={()=>setZoom(null)}/>}
   </section>;
 }
