@@ -47,9 +47,9 @@ try {
       transport: "paged-v1",
       reportingTime: Date.now(),
     });
-    if (profile==="leadership") {
+    if (profile==="leadership" || profile==="semester") {
       data.browse=await host.post("/v1/admin/panel/browse",{...host.identity(),profile});
-      data.captureKey="fictional-leadership"; data.meta.viewAsEnabled=true;
+      data.captureKey="fictional-"+profile; data.meta.viewAsEnabled=true;
       delete data.captureUnchanged;
     }
     if (testOverview && ["overview", "attendance"].includes(profile)) {

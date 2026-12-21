@@ -13,7 +13,7 @@ import { previewEventRoster,applyEventRoster,refreshEventRoster } from './event-
 import {receivePublisherReport,systemMonitor,type PublisherReport} from './system-monitor.js';
 import { adminEffectAvailability } from './effect-availability.js';
 import { permissionCommand, permissionRefresh, attestPermissionFence, recoverPermissionRefresh } from './permissions.js';
-import { effectiveAccessGrants } from './permission-grants.js';
+import { effectiveAccessGrants, explicitWingAdministratorSql } from './permission-grants.js';
 import { retainedHistorySummary } from './retained-history-summary.js';
 import { legacyHistoryPage } from './legacy-history-transport.js';
 import { frontendSnapshotPage } from './frontend-transport.js';
@@ -177,6 +177,12 @@ function guardParts(env: Env, command: Command, ctx: Context, scope?: CommandSco
   const decision = command.operation === 'excusal.decide';
   let permission: {sql: string; values: (string | number | null)[]} = decision ? excusalDecisionPermission(command.actor.principalId, command.payload.requestId, ctx.unitId)
     : {sql:permissionSql, values:[command.actor.principalId, capability(command), ctx.unitId, submission(command) ? ctx.personId : null]};
+  // Only the verified panel route sets this guard. Recheck the complete
+  // explicit Wing grant set in the write and replay transactions as well.
+  if (decision && scope?.wingExcusalDecision && command.source.kind === 'web') {
+    permission = { sql: `EXISTS(SELECT 1 FROM principals p WHERE p.principal_id=? AND p.active=1 AND ${explicitWingAdministratorSql('p.principal_id')})`,
+      values: [command.actor.principalId] };
+  }
   if (command.operation === 'attendance.report') {
     if (scope?.memberReport) {
       permission = {sql:'EXISTS(SELECT 1 FROM principals p JOIN memberships m USING(person_id) WHERE p.principal_id=? AND p.active=1 AND m.active=1)',values:[command.actor.principalId]};

@@ -1,4 +1,4 @@
-import { areas } from "./hosted/maintenance.mjs";
+import { areas, areaFor, reviewedPath } from "./hosted/maintenance.mjs";
 import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
@@ -7,8 +7,11 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const sourceCommit=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
-const filesAtCommit = Object.fromEntries(Object.entries(areas).map(([area,path]) =>
-  [area,execFileSync('git',['show',sourceCommit+':'+path],{cwd:root,encoding:'utf8'})]));
+const paths=execFileSync("git",["ls-tree","-r",sourceCommit],{cwd:root,encoding:"utf8",maxBuffer:8*1024*1024})
+  .split("\n").filter(line=>line.startsWith("100644 blob ")).map(line=>line.split("\t")[1]).filter(reviewedPath);
+for(const path of Object.values(areas))if(!paths.includes(path))throw Error("Missing reviewed source: "+path);
+const filesAtCommit=Object.fromEntries(paths.map(path=>
+  [areaFor(path),execFileSync("git",["show",sourceCommit+":"+path],{cwd:root,encoding:"utf8"})]));
 const built=await build({
   define: {__MAINTENANCE_SOURCE__: JSON.stringify({commit:sourceCommit,files:filesAtCommit})},
   absWorkingDir: root,
@@ -38,7 +41,7 @@ const built=await build({
 });
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const inputs=Object.keys(built.metafile.inputs).filter(p=>!p.includes('node_modules/'));
-const scope=['apps/admin',...inputs,...Object.values(areas)];
+const scope=['apps/admin',...inputs,...paths];
 const trackedDirty=execFileSync('git',['diff','--name-only','HEAD','--',...scope],{cwd:root,encoding:'utf8'}).trim();
 const untracked=execFileSync('git',['ls-files','--others','--exclude-standard','--',...scope],{cwd:root,encoding:'utf8'}).trim();
 const dirty=!!(trackedDirty||untracked);

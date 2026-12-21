@@ -30,7 +30,7 @@ function check(engine, source, fn, test) {
 }
 self.onmessage = async ({data:p}) => {
   const engine = await newQuickJSWASMModuleFromVariant(variant);
-  const candidate = p.source.replace(p.before,()=>p.after);
+  const candidate = p.candidate ?? p.source.replace(p.before,()=>p.after);
   const tests = [...regressionCases[p.area]];
   if (p.example) tests.push({name:"Proposed behavior",...p.example});
   self.postMessage(tests.map(test=>({name:test.name,baseline:check(engine,p.source,runnable[p.area],test),
