@@ -185,3 +185,19 @@ configuration. A normal refresh cannot substitute for either effect.
    ordinary pause settings. Leave the central staging command gate closed.
 
 When a new attendance row or event has an unresolved reporting cell, publication leaves that cell blank and protected. Existing held values retain their published baseline. A resolved projection can release the protected blank without an operator copying attendance.
+
+### Main inherited editors
+
+In the owner-only production workbook configuration, set `inheritedMainEditors`
+with `reviewedMembers` (permission ID and role pairs for the original single-grant
+Cadet Wing Info drive members) and `folderId` (the reviewed Old Semesters folder).
+Derive these pairs from the original snapshot verified against the installed
+sharing digest. Never regenerate them from current membership during turnover.
+
+Main accepts individual drive membership additions through Content Manager,
+removals including former Managers, and inherited Old Semesters writers.
+The publisher reconstructs the original membership in memory for comparison.
+It never changes Drive access or SHAMROCK accounts. New Managers, changes to
+direct grants and unreviewed sources still block sync. Excusals stays exact.
+Remove the setting to restore exact matching. Verify a fresh scheduled run and
+a clear refresh queue after deployment.

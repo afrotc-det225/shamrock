@@ -4,7 +4,7 @@ import {DatabaseSync} from "node:sqlite";
 import {readdirSync,readFileSync} from "node:fs";
 import {applyWingGrant,prepareWingGrant,schoolWingAccess} from "../hosted/wing-access.mjs";
 import {sha} from "../hosted/auth.mjs";
-import {answer} from "../hosted/openai-assistant.mjs";
+import {answer,runReport} from "../hosted/openai-assistant.mjs";
 
 test("a chat request, owner approval and verified school account resolve the same Wing grant",async()=>{
   const conn=new DatabaseSync(":memory:");
@@ -21,9 +21,10 @@ test("a chat request, owner approval and verified school account resolve the sam
     INSERT INTO directory_profiles(person_id,version,last_name,first_name,as_year,rank,role,university,email,phone,dorm,cip_broad_area,cip_code,afsc,home_town,home_state,class_year,flight_path_status,photo_link,updated_at)
     VALUES('cadet',1,'Cadet','Fixture','','','','','fixture@example.invalid','','','','','','','','','Ready','','now')`);
   const prepare=()=>prepareWingGrant(env,"owner","cadet",sha);
-  const {wingGrant,content}=await answer(env,{messages:[{role:"user",content:"Make Fixture Cadet an administrator"}]},"Guide",
-    async(_,opts)=>{assert.equal(JSON.parse(opts.body).text.format.name,"access_request");return Response.json({output:[{type:"message",content:[{type:"output_text",text:'{"intent":"grant_wing","target":"Fixture Cadet"}'}]}]});},
-    null,null,async()=>[{first:"Fixture",last:"Cadet",id:"cadet"}],async()=>({administrators:[]}),prepare);
+  const {toolPlan}=await answer(env,{messages:[{role:"user",content:"Make Fixture Cadet an administrator"}]},"Guide");
+  assert.equal(toolPlan.kind,"grant");
+  const {wingGrant,content}=await runReport(env,toolPlan,{readRoster:async()=>[{first:"Fixture",last:"Cadet",id:"cadet"}],prepareGrant:prepare},
+    async(_,opts)=>{assert.equal(JSON.parse(opts.body).text.format.name,"access_request");return Response.json({output:[{type:"message",content:[{type:"output_text",text:'{"intent":"grant_wing","target":"Fixture Cadet"}'}]}]});});
   assert.match(content,/fixture@example.invalid/);
   const principal="school."+await sha("fixture@example.invalid");
   assert.equal(await schoolWingAccess(db,principal,"fixture@example.invalid"),false);

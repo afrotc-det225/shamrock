@@ -14,16 +14,19 @@ import { HostedBackend } from "./backend.mjs";
 import { ProposalStore } from "./store.mjs";
 import { AdminService } from "../service-core.mjs";
 import { PanelError } from "../errors.mjs";
-import { json, boundedJson, secure } from "./http.mjs";
+import { feedback } from "./feedback.mjs";
+import { maxPhotoBytes } from "../training-objectives.mjs";
+import { json, boundedJson, boundedBytes, secure } from "./http.mjs";
 import { TRANSITION_POLICY } from "../../../packages/domain/src/transitions.ts";
 import { previewFromSession, previewResponse, changePreview } from "./view-as.mjs";
 import { browseState, browseProfiles } from "./browse.mjs";
-import {rosterDataset,cohortNames} from "./roster-query.mjs";
-import {rosterQuestion,rosterRows} from "./roster-questions.mjs";
+import {rosterDataset} from "./roster-query.mjs";
+import {toolSession,requestTool,decideTool} from "./assistant-tools.mjs";
 import {prepareWingGrant,applyWingGrant} from "./wing-access.mjs";
 import {currentAdministrators} from "./admin-directory.mjs";
 import {reportTotals} from "./operational-reports.mjs";
-import {eventCancellationReply} from "./event-action.mjs";
+import {decodeBrowse} from "../src/browse.js";
+import {eventEditorData} from "../event-editor.mjs";
 import { eventsState } from "./events-list.mjs";
 import { dailyLimitResponse } from "./provider-errors.mjs";
 import { memberCharts, wingCharts } from "./wing-charts.mjs";
@@ -107,6 +110,27 @@ export default {
           backend,
           new ProposalStore(env.PANEL_DB, backend.binding, user.principal_id, preview ? null : user.token_hash),
         );
+      const feedbackEnabled = env.FEEDBACK_ENABLED==="1" && isUnifiedSite(env) && !preview && !!user.schoolEmail;
+      if (url.pathname === "/api/feedback" && ["GET","POST"].includes(request.method)) {
+        if (!feedbackEnabled) throw new PanelError("FEEDBACK_ACCESS","Use your own school account to open feedback.",403);
+        const saving=request.method==="POST";
+        if (saving) await csrfCheck(request,env,user);
+        const principalId=user.principal_id.startsWith("school.") ? "google."+await sha(user.schoolEmail) : user.principal_id;
+        const workspace=await backend.post("/v1/cadet/workspace",{...backend.identity(),principalId,email:user.schoolEmail,section:"profile"});
+        let input, bytes;
+        if (saving) {
+          const type=request.headers.get("content-type")?.split(";")[0];
+          if (type==="application/octet-stream") {
+            try {input=JSON.parse(decodeURIComponent(request.headers.get("x-shamrock-sheet")));} catch {}
+            if (!["scan","archive"].includes(input?.kind)) throw new PanelError("INVALID_REQUEST","Check the evaluation sheet.");
+            bytes=await boundedBytes(request,input.kind==="scan" ? 3000000 : maxPhotoBytes);
+          } else if (type==="application/json") input=await boundedJson(request,640000);
+          else throw new PanelError("INVALID_REQUEST","Use the feedback form.");
+        }
+        const result=secure(json(await feedback(env,principalId,workspace,input,bytes)));
+        result.headers.set("X-Shamrock-D1-Rows-Read","unknown");
+        return result;
+      }
       let body;
       if (request.method === "POST") {
         await csrfCheck(request, env, user);
@@ -151,7 +175,7 @@ export default {
           if (include === "personal") {
             if (!user.schoolEmail && !preview) return secure(json({}));
             const {registration, flightCommander, squadron} = await cadetWorkspace("profile");
-            return secure(json({personal:{registration, flightCommander:!!flightCommander, squadron:!!squadron}}));
+            return secure(json({personal:{registration, feedback:feedbackEnabled, flightCommander:!!flightCommander, squadron:!!squadron}}));
           }
           if (include === "leadership") {
             if (user.principal_id.startsWith("school.") && !user.wingAccess) return secure(json({}));
@@ -184,6 +208,7 @@ export default {
           })));
         }
         const workspace=await cadetWorkspace(section);
+        if (feedbackEnabled && workspace.linked) workspace.feedback=true;
         if (section==="signature" && workspace.profile && request.method==="GET" && !preview && env.PANEL_DB.account) {
           const {middleName}=await env.PANEL_DB.account({op:"signatureMiddleName",email:user.schoolEmail});
           workspace.signatureMiddleName=middleName;
@@ -390,13 +415,16 @@ export default {
       const chatHistory=request.method==="GET" && url.pathname==="/api/chat/history";
       const testJob=["GET","POST"].includes(request.method) && url.pathname==="/api/chat/repository-test";
       const approveWing=request.method==="POST" && url.pathname==="/api/chat/wing-access";
-      const adminDirectory=request.method==="GET" && url.pathname==="/api/chat/administrators";
-      const rosterLookup=request.method==="GET" && url.pathname==="/api/chat/roster";
-      const names=request.method==="POST" && url.pathname==="/api/chat/cohort-names";
-      if (approveWing || names || rosterLookup || adminDirectory || testJob || chatHistory || (request.method==="POST" && url.pathname==="/api/chat")) {
-        const {access}=await backend.panelAuthority();
-        if (!access.capabilities.fullSnapshot || !available(env,user,preview,access.capabilities))
-          throw new PanelError("FORBIDDEN","Assistant access is restricted.",403);
+      const toolDecision=request.method==="POST" && url.pathname==="/api/chat/tool";
+      if (approveWing || toolDecision || testJob || chatHistory || (request.method==="POST" && url.pathname==="/api/chat")) {
+        const checkAccess=async()=>{
+          const authority=await backend.panelAuthority();
+          const {capabilities}=authority.access;
+          if(!capabilities.fullSnapshot || !available(env,user,preview,capabilities))
+            throw new PanelError("FORBIDDEN","Assistant access is restricted.",403);
+          return authority;
+        };
+        await checkAccess();
         const releaseOwner=isMaintainer(env,user);
         if(testJob && !releaseOwner)throw new PanelError("FORBIDDEN","Website tests and releases require the SHAMROCK owner.",403);
         if(approveWing){
@@ -404,27 +432,35 @@ export default {
           return secure(json(await applyWingGrant(env,user.principal_id,checkChatId(body.id))));
         }
         const readRoster=async(withExcusals=false)=>{
-          const authority=await backend.panelAuthority();
+          const authority=await checkAccess();
           const directory=await browseState(backend,authority,"cadets");
           const excusals=withExcusals ? await browseState(backend,authority,"excusals") : null;
           return rosterDataset(directory.tables,excusals?.tables);
         };
-        if(names)return secure(json({rows:cohortNames(await readRoster(),body.ids)}));
-        if(rosterLookup){
-          const kind=url.searchParams.get("kind"),value=url.searchParams.get("value");
-          if(!["birthday","flight"].includes(kind))throw new PanelError("INVALID_REQUEST","Unknown roster question.");
-          const view=await browseState(backend,await backend.panelAuthority(),kind==="birthday"?"overview":"cadets");
-          const rows=rosterRows(kind,value,view.tables);
-          if(!rows)throw new PanelError("INVALID_REQUEST","Unknown roster filter.");
-          return secure(json({rows}));
-        }
         const readAccessDirectory=async()=>{
           if(!isUnifiedSite(env))throw new PanelError("UNAVAILABLE","Administrator records are unavailable here.",503);
           const panel=await currentAdministrators(env.DB);
-          const workbook=await env.HISTORY_FILES.get("assistant/admin-directory/v1","json");
+          const workbook=await env.HISTORY_FILES?.get("assistant/admin-directory/v1","json").catch(()=>null);
           return {...panel,workbook};
         };
-        if(adminDirectory)return secure(json(await readAccessDirectory()));
+        if(toolDecision){
+          const session=toolSession(env.PANEL_DB,user,checkChatId(body?.chatId));
+          const view=async(profile,id)=>browseState(backend,await checkAccess(),profile,id);
+          const tables=async profile=>(await view(profile)).tables;
+          return secure(json(await decideTool(session,body,{
+            env,backend,service,checkAccess,tables,readRoster,readAccessDirectory,
+            prepareGrant:personId=>prepareWingGrant(env,user.principal_id,personId,sha),
+            readCharts:()=>wingCharts(backend),
+            readOperational:async profile=>reportTotals(profile,await tables(profile==="careers"?"cadets":profile)),
+            load:async profile=>{
+              const manifest=await checkAccess();
+              const browse=await browseState(backend,manifest,profile);
+              return decodeBrowse({manifest,browse,reportingTime:Date.now()});
+            },
+            loadEvent:async id=>eventEditorData(await view("event-editor",id)),
+            propose:(operation,payload)=>service.propose(operation,payload)
+          })));
+        }
         const owner=await sha(user.google_sub);
         if(testJob){
           const jobId=request.method==="POST"?body?.id:url.searchParams.get("id");
@@ -434,20 +470,16 @@ export default {
         if(chatHistory){
           if(!env.HISTORY_FILES)throw new PanelError("UNAVAILABLE","Saved chats are unavailable.",503);
           const history=await readChats(env.HISTORY_FILES,prefix,url.searchParams.get("id"));
-          const fresh=(await backend.panelAuthority()).access.capabilities;
-          if(!fresh.fullSnapshot || !available(env,user,preview,fresh))throw new PanelError("FORBIDDEN","Assistant access is restricted.",403);
+          await checkAccess();
           return secure(json(releaseOwner && publisherEnabled(env) ? {...history,automaticDelivery:true} : history));
         }
         const id=checkChatId(body?.chatId ?? crypto.randomUUID());
-        const reply=rosterQuestion(body?.messages) ?? await eventCancellationReply(body?.messages?.at(-1),backend,service) ?? await answer(env,body,env.operatorGuide,fetch,()=>wingCharts(backend),async profile=>{
-          const view=await browseState(backend,await backend.panelAuthority(),profile==="careers"?"cadets":profile);
-          return reportTotals(profile,view.tables);
-        },readRoster,readAccessDirectory,personId=>prepareWingGrant(env,user.principal_id,personId,sha),
+        const result=await answer(env,body,env.operatorGuide,fetch,
           ()=>releaseOwner && body.previousJobId ? env.PANEL_DB.repositoryJob({operation:"previous",
             owner,chat:id,id:checkChatId(body.previousJobId),currentCommit:env.maintenanceSource?.commit}) : null);
+        const reply=result.toolPlan ? await requestTool(toolSession(env.PANEL_DB,user,id),result.toolPlan) : result;
         if(releaseOwner && reply.proposal){
-          const fresh=(await backend.panelAuthority()).access.capabilities;
-          if(!fresh.fullSnapshot || !available(env,user,preview,fresh))throw new PanelError("FORBIDDEN","Assistant access is restricted.",403);
+          await checkAccess();
           const {area,path,commit,before,after,edits}=reply.proposal;
           const production=isProductionSite(env);
           const automatic=publisherEnabled(env) && autoRequest(body);
@@ -458,7 +490,8 @@ export default {
         let saved=false;
         try {
           const title=typeof body.chatTitle==="string" && body.chatTitle.trim() ? body.chatTitle : body.messages[0].content;
-          await saveTurn(env.HISTORY_FILES,prefix,id,title,body.messages.at(-1).content,reply);
+          await saveTurn(env.HISTORY_FILES,prefix,id,title,body.messages.at(-1).content,
+            reply.tool?{content:reply.content,toolRequested:true}:reply);
           saved=true;
         }catch{ /* Return the paid reply even if history storage is unavailable. */ }
         return secure(json({...reply,saved,chatId:id}));

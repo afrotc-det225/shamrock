@@ -35,10 +35,12 @@ export function panelControlStore(env) {
       if(!result.ok)throw new PanelError(result.code,result.message,result.status);
       return result.value;
     },
+    feedbackDraftKeys: scopes => call("feedbackDraftKeys",scopes),
     guideProgress: (account, changes = null) => call("guideProgress", account, changes),
     prepare: sql => statement(sql),
     batch: statements => call("execute", statements.map(({sql, values}) => ({sql, values}))),
     repositoryJob: input => call("repositoryJob",input),
+    assistantTool: input => call("assistantTool",input),
     reserveAssistant: weight => call("reserveAssistant",weight),
     status: () => call("status"),
   };

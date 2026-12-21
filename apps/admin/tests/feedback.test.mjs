@@ -1,0 +1,323 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {fixture,assignment,row,opportunity} from "./feedback-fixture.mjs";
+import {matchCadet,rosterCandidates} from "../src/feedback-photo.js";
+import {suggestedPlan} from "../training-objectives.mjs";
+
+const photo=Buffer.from("ffd8ffe000104a46494600010100000100010000ffd9","hex");
+const publish=rows=>({kind:"publish",id:crypto.randomUUID(),reviewed:true,...assignment,rows});
+test("mixed Flight sheets produce scoped feedback. OGV corrections, withdrawals, revocation and rollover are immediate",async t=>{
+  const {assign,call,execute,env,users,dispose}=await fixture();t.after(dispose);
+  const [lab]=(await call("ogv")).labs;
+  assert.equal(lab.opportunities["3.5"].BC,"planned");
+  assert.equal((await call("eval")).labs.length,0);
+  await assert.rejects(call("eval",publish([row])),{status:403});
+  await assert.rejects(assign(["cadet"]),{status:409});
+  await assign();
+  await assert.rejects(assign(),{status:409});
+  for (const comment of ["eval'd Example","Not present","[illegible]","review [?]"])
+    await assert.rejects(call("eval",publish([{...row,comment}])),{status:400});
+  const submission=publish([row,{...row,personId:"other",comment:"Private observation."}]);
+  await assert.rejects(call("eval",{...submission,reviewed:false}),{status:400});
+  await assert.rejects(call("eval",publish([{...row,objectives:["8.1"]}])),{status:400});
+  await assert.rejects(call("eval",publish([row,{...row,personId:"unknown"}])),{status:409});
+  assert.equal((await call("cadet")).entries.length,0);
+  for(let i=0;i<2;i++)assert.deepEqual(await call("eval",submission),{published:2});
+  const mine=await call("cadet"),flight=await call("commander");
+  assert.equal(mine.entries.length,1);
+  assert.equal(flight.entries.length,1);
+  assert.equal(flight.entries[0].comment,row.comment);
+  for (const view of [mine,flight]) {
+    assert.equal(view.entries[0].evaluator,"Sam Sample");
+    assert.doesNotMatch(JSON.stringify(view),/Private observation|driveId|actorId|evaluators|@/);
+    assert.ok(!view.people.some(p=>p.personId==="eval"));
+  }
+  assert.equal((await call("deputy")).entries.length,0);
+  assert.equal((await call("eval")).entries.length,0);
+  const ogv=await call("ogv");
+  assert.equal(ogv.entries.length,2);
+  assert.equal(ogv.labs[0].opportunities["3.5"].ICL,"planned");
+  const edit={kind:"correct",...ogv.entries.find(e=>e.personId==="cadet"),comment:"Updated.",personId:"other"};
+  await assert.rejects(call("commander",edit),{status:403});
+  await call("ogv",edit);
+  await assert.rejects(call("ogv",edit),{status:409});
+  assert.equal((await call("cadet")).entries.length,0);
+  assert.equal((await call("commander")).entries.length,0);
+  assert.equal((await call("other")).entries.length,2);
+  assert.equal((await call("other")).entries.find(e=>e.comment==="Updated.").evaluator,"Sam Sample");
+  await call("ogv",{...edit,kind:"withdraw",version:2});
+  assert.equal((await call("other")).entries.length,1);
+  assert.equal((await env.DB.prepare("SELECT count(*) AS n FROM feedback_corrections").first()).n,2);
+  // Historical entries follow the cadet to the current Flight, even when
+  // the membership and the directory are updated in separate steps.
+  await execute("UPDATE memberships SET unit_id='alpha' WHERE person_id='other'");
+  assert.equal((await call("commander")).entries.length,0);
+  await execute("UPDATE directory_profiles SET flight_id='alpha',version=2 WHERE person_id='other'");
+  assert.equal((await call("commander")).entries.length,1);
+  await assert.rejects(call("other"),{status:403});
+  await execute("UPDATE memberships SET active=0 WHERE person_id='other'");
+  assert.equal((await call("commander")).entries.length,0);
+  await assign([],1);
+  await assert.rejects(call("eval",publish([row])),{status:403});
+  users.other.linked=false;
+  await assert.rejects(call("other"),{status:403});
+  await execute("UPDATE terms SET is_current=0");
+  await execute("UPDATE terms SET is_current=1 WHERE term_id='fall'");
+  assert.equal((await call("ogv")).lead,false);
+  assert.equal((await call("ogv")).entries.length,0);
+});
+test("comments from the same LLAB retain each submitter's name after staffing changes",async t=>{
+  const {assign,call,dispose}=await fixture();t.after(dispose);
+  await assign(["eval","commander"]);
+  await call("eval",publish([{...row,evaluator:"Wrong name"}]));
+  await call("commander",publish([{...row,comment:"You gave a clear handoff."}]));
+  await assign([],1);
+  for (const viewer of ["cadet","commander","ogv"]) {
+    const {entries}=await call(viewer);
+    assert.deepEqual(Object.fromEntries(entries.map(e=>[e.comment,e.evaluator])),{
+      [row.comment]:"Sam Sample","You gave a clear handoff.":"Taylor Morgan",
+    });
+  }
+});
+test("transcription is a draft only. Restricted Drive archive precedes a reviewed submission and retries deduplicate",async t=>{
+  const {assign,call,execute,env,provider,dispose}=await fixture();t.after(dispose);
+  await assign(["eval","commander"]);
+  const scan={kind:"scan",...assignment},archive={...scan,kind:"archive"};
+  await assert.rejects(call("cadet",scan,photo),{status:403});
+  await assert.rejects(call("eval",scan,Buffer.from("bad")),{status:400});
+  const {rows}=await call("eval",scan,photo);
+  assert.equal(rows[0].flight,"Alpha");
+  assert.deepEqual(rows[0].objectives,["3.5"]);
+  const {people}=await call("eval");
+  assert.equal(matchCadet(people,"Lake"),"");
+  assert.equal(matchCadet(people,"Reed"),"cadet");
+  assert.equal(provider.scans,1);
+  assert.equal((await call("ogv")).entries.length,0);
+  env.PANEL_DB.reserveAssistant=async()=>false;
+  await assert.rejects(call("eval",scan,photo),{status:429});
+  provider.restricted=false;
+  await assert.rejects(call("eval",archive,photo),{status:503});
+  assert.equal(provider.uploads,0);
+  provider.restricted=true;provider.public=true;
+  await assert.rejects(call("eval",archive,photo),{status:503});
+  provider.public=false;
+  const {photoId}=await call("eval",archive,photo);
+  assert.deepEqual(await call("eval",archive,photo),{photoId});
+  assert.equal(provider.uploads,1);
+  const submission=publish([{...row,photoId}]);
+  await assert.rejects(call("commander",submission),{status:409});
+  await call("eval",submission);
+  await assert.rejects(call("eval",publish([{...row,photoId}])),{status:409});
+  assert.ok((await call("ogv")).entries[0].driveId);
+  for (const viewer of ["cadet","commander"]) {
+    const [entry]=(await call(viewer)).entries;
+    assert.equal(entry.evaluator,"Sam Sample");
+    assert.equal(entry.driveId,undefined);
+    assert.equal(entry.version,undefined);
+  }
+  await execute("UPDATE system_control SET accepting_commands=0");
+  await assert.rejects(call("eval",publish([row])),{status:409});
+  await execute("UPDATE principals SET active=0 WHERE principal_id='commander'");
+  await assert.rejects(call("commander"),{status:403});
+});
+test("incomplete weeks and other semesters have no invented objectives",()=>{
+  assert.deepEqual(suggestedPlan({label:"Spring 2027"},{week:31}),{});
+  assert.deepEqual(suggestedPlan({label:"Fall 2027"},{week:22}),{});
+});
+
+test("LLAB planners and OGV deconflict POC against the same revision without sharing feedback permissions",async t=>{
+  const {assign,call,dispose,env}=await fixture();t.after(dispose);
+  const staff={...assignment,kind:"staffing",version:0};
+  const roster={...staff,roles:{commander:"POCIC",deputy:"Walkthrough"}};
+  const grant={...staff,evaluators:["eval"]};
+  await assert.rejects(call("ogv",roster),{status:403});
+  await assert.rejects(call("planner",grant),{status:403});
+  await assert.rejects(call("planner",{...staff,kind:"plan",opportunities:opportunity}),{status:403});
+  for (const roles of [{eval:"POCIC",ogv:"POCIC"},{eval:"evaluator"},{eval:" "},{eval:"x".repeat(49)}])
+    await assert.rejects(call("planner",{...staff,roles}),{status:400});
+  await assert.rejects(call("planner",{...staff,roles:{cadet:"Assistant"}}),{status:409});
+  await call("planner",roster);
+  await assert.rejects(call("ogv",grant),{status:409});
+  await assert.rejects(assign(["commander"],1),{status:400});
+  await assign(["eval"],1);
+  await assert.rejects(call("planner",{...staff,version:2,roles:{eval:"Assistant"}}),{status:400});
+  assert.equal((await call("ogv")).labs[0].confirmed,0);
+  const plan={...assignment,kind:"plan",version:2,opportunities:opportunity};
+  await call("ogv",plan);
+  const latest=(await call("ogv")).labs[0];
+  assert.equal(latest.confirmed,1);
+  assert.deepEqual(latest.roles,roster.roles);
+  assert.deepEqual(latest.evaluators,grant.evaluators);
+  assert.deepEqual(latest.opportunities,opportunity);
+  const draft={...publish([row]),version:3};
+  await assert.rejects(call("planner",draft),{status:403});
+  await call("eval",draft);
+  const planner=await call("planner");
+  assert.equal(planner.entries.length,0);
+  assert.ok(planner.people.every(p=>p.eligible));
+  assert.equal(planner.labs[0].opportunities,undefined);
+  assert.equal(planner.scan,false);
+  assert.equal((await call("eval")).labs[0].roles,undefined);
+  await call("planner",{...roster,version:3,roles:{planner:"POCIC",deputy:"Station lead"}});
+  assert.deepEqual((await call("ogv")).labs[0].opportunities,opportunity);
+  await call("eval",{...publish([row]),version:2});
+  await assert.rejects(call("eval",{...publish([{...row,objectives:["4.4"]}]),version:2}),{status:400});
+  env.OGV_TERM_ID="fall";
+  assert.equal((await call("planner")).labs.length,0);
+  assert.equal((await call("ogv")).lead,false);
+});
+
+test("local roster lookup accepts written initials but leaves ambiguous or conflicting rows for review",()=>{
+  const a={personId:"a",firstName:"Jamie",lastName:"Reed",flight:"Alpha"};
+  const b={personId:"b",firstName:"Riley",lastName:"Reed",flight:"Bravo"};
+  const c={personId:"c",firstName:"Jordan",lastName:"Reed",flight:"Bravo"};
+  for (const name of ["C/ J. Reed","reed, J.","(J) Reed","Reed, Jamie","Jamie Reed"])
+    assert.equal(matchCadet([a,b],name,"Alpha Flight"),"a");
+  assert.equal(matchCadet([a,b],"Reed","Alpha"),"");
+  assert.equal(matchCadet([a,c],"J. Reed","Alpha"),"");
+  assert.equal(matchCadet([a],"Reed","Bravo"),"");
+  assert.equal(matchCadet([a],"Reed","[?]"),"");
+  assert.equal(matchCadet([a],"Reed [?]"),"");
+  assert.equal(matchCadet([a],"Reedley"),"");
+  assert.equal(matchCadet([a],"Reed","Flight Alpha"),"a");
+  assert.equal(matchCadet([a],"R. Reed"),"");
+  assert.deepEqual(rosterCandidates([a,b,c],"Reed, J."),[a,c]);
+  assert.equal(matchCadet([{...a,lastName:"O'Neil"}],"J O’Neil"),"a");
+});
+
+test("only OGV sees the full group plan and grants evaluators. Plan updates preserve groups and Staffing can revoke a grant",async t=>{
+  const {assign,call,env,dispose}=await fixture();t.after(dispose);
+  const current=async()=>(await call("ogv")).labs[0];
+  const group={label:"Station one",evaluators:["eval","deputy"],cadets:["cadet","other"]};
+  const draft={label:"Station two",evaluators:[],cadets:[]};
+  const groups=[group,draft];
+  const save={...assignment,kind:"groups",groups};
+  assert.deepEqual((await current()).groups,[]);
+  await assign(["commander"]);
+  await assert.rejects(call("planner",save),{status:403});
+  await call("ogv",save);
+  const granted=await current();
+  assert.equal(granted.version,2);
+  assert.equal(granted.confirmed,0);
+  assert.deepEqual(granted.evaluators,["commander","eval","deputy"]);
+  assert.deepEqual(granted.groups,groups);
+  assert.equal((await call("eval")).labs[0].canSubmit,true);
+  for (const actor of ["planner","eval","cadet","commander"]) {
+    const view=await call(actor);
+    assert.doesNotMatch(JSON.stringify(view),/Station two|"groups"/);
+    if (actor==="eval") {
+      assert.deepEqual(view.labs[0].myGroup,{label:group.label,cadets:group.cadets});
+      assert.equal(view.labs[0].evaluators,undefined);
+    } else assert.doesNotMatch(JSON.stringify(view),/Station one|myGroup/);
+    await assert.rejects(call(actor,{...save,version:2}),{status:403});
+  }
+  await assert.rejects(call("ogv",save),{status:409});
+  const roles={planner:"POCIC"};
+  await call("planner",{...assignment,kind:"staffing",version:2,roles});
+  await call("ogv",{...assignment,kind:"plan",opportunities:opportunity,version:3});
+  assert.deepEqual((await current()).groups,groups);
+  await assign(["commander","deputy"],4);
+  assert.deepEqual((await current()).groups,[{...group,evaluators:["deputy"]},draft]);
+  assert.equal((await call("eval")).labs.length,0);
+  await call("ogv",{...save,version:5,groups:[]});
+  const cleared=await current();
+  assert.deepEqual(cleared.groups,[]);
+  assert.deepEqual(cleared.evaluators,["commander","deputy"]);
+  assert.deepEqual(cleared.roles,roles);
+  assert.deepEqual(cleared.opportunities,opportunity);
+  assert.equal(cleared.confirmed,1);
+  const history=await env.DB.prepare("SELECT evaluation_groups FROM feedback_plans WHERE version=2").first();
+  assert.deepEqual(JSON.parse(history.evaluation_groups),groups);
+});
+
+test("group edits reject duplicate assignments, cross-office conflicts and malformed or stale members",async t=>{
+  const {assign,call,dispose}=await fixture();t.after(dispose);
+  const group={label:"One",evaluators:["eval"],cadets:["cadet"]};
+  const other={label:"Two",evaluators:[],cadets:[]};
+  const save={...assignment,kind:"groups",groups:[group]};
+  await call("planner",{...assignment,kind:"staffing",version:0,roles:{deputy:"Walkthrough"}});
+  for (const extra of [{roles:{}},{evaluators:[]},{opportunities:{}},{confirmed:1}])
+    await assert.rejects(call("ogv",{...save,...extra}),{status:403});
+  await assert.rejects(call("ogv",{...save,kind:"staffing",evaluators:[]}),{status:403});
+  await assert.rejects(call("ogv",{...save,kind:"plan",opportunities:opportunity}),{status:403});
+  for (const groups of [
+    null,{},[null],[{...group,extra:true}],[{...group,cadets:"cadet"}],[{...group,evaluators:[null]}],
+    ...[""," One","x".repeat(49),"A\nB"].map(label=>[{...group,label}]),
+    [group,{...other,label:"oNe"}],[group,{...other,cadets:["cadet"]}],[group,{...other,evaluators:["eval"]}],
+    [group,{...other,cadets:["eval"]}],[{...group,cadets:["cadet","cadet"]}],[{...group,evaluators:["deputy"]}],
+  ]) await assert.rejects(call("ogv",{...save,groups}),{status:400});
+  for (const bad of [{cadets:["unknown"]},{evaluators:["other"]}])
+    await assert.rejects(call("ogv",{...save,groups:[{...group,...bad}]}),{status:409});
+  await assign(["commander"],1);
+  await assert.rejects(call("ogv",{...save,version:2,groups:[{...group,cadets:["commander"]}]}),{status:400});
+  await call("ogv",{...save,version:2,groups:[{...group,cadets:["ogv"]}]});
+  await assert.rejects(assign(["commander","eval","ogv"],3),{status:400});
+  await assert.rejects(call("planner",{...assignment,kind:"staffing",version:3,roles:{eval:"POCIC"}}),{status:400});
+});
+
+test("group grants recheck active cadets and POC eligibility in the committing batch",async t=>{
+  const {env,execute,call,dispose}=await fixture();t.after(dispose);
+  const save={...assignment,kind:"groups",version:0,groups:[{label:"One",evaluators:["eval"],cadets:["cadet"]}]};
+  const db=env.DB;
+  // Simulate a Directory change after the LLAB read and before the write.
+  for (const sql of [
+    "UPDATE memberships SET active=0 WHERE person_id='cadet'",
+    "UPDATE directory_profiles SET as_year='AS200' WHERE person_id='eval'",
+  ]) {
+    env.DB={prepare:q=>db.prepare(q),batch:async statements=>{
+      await execute(sql);
+      return db.batch(statements);
+    }};
+    await assert.rejects(call("ogv",save),{status:409});
+    env.DB=db;
+    assert.equal((await call("ogv")).labs[0].version,0);
+    assert.equal((await call("eval")).labs.length,0);
+    await execute("UPDATE memberships SET active=1 WHERE person_id='cadet'");
+  }
+});
+
+test("paperless feedback is scoped to the signed-in evaluator's current group and active cadets",async t=>{
+  const {call,execute,assign,dispose}=await fixture();t.after(dispose);
+  await assign();
+  const group={label:"Falcon",evaluators:["eval","ogv"],cadets:["cadet","deputy"]};
+  const other={label:"Eagle",evaluators:["commander"],cadets:["other"]};
+  const save={...assignment,kind:"groups",groups:[group,other]};
+  await call("ogv",save);
+  for (const id of ["ogv","eval"]) assert.deepEqual((await call(id)).labs[0].myGroup,{label:"Falcon",cadets:group.cadets});
+  const {labs:[lab]}=await call("commander");
+  assert.deepEqual(lab.myGroup,{label:"Eagle",cadets:["other"]});
+  assert.doesNotMatch(JSON.stringify(lab),/Falcon|deputy|evaluator/);
+  const direct={...row,fromGroup:true};
+  const post=rows=>({...publish(rows),version:2});
+  await assert.rejects(call("commander",post([direct])),{status:409});
+  await assert.rejects(call("eval",post([direct,{...direct,personId:"other"}])),{status:409});
+  await assert.rejects(call("eval",post([{...direct,photoId:crypto.randomUUID()}])),{status:400});
+  await execute("UPDATE memberships SET active=0 WHERE person_id='deputy'");
+  assert.deepEqual((await call("eval")).labs[0].myGroup.cadets,["cadet"]);
+  await assert.rejects(call("eval",post([{...direct,personId:"deputy"}])),{status:409});
+  assert.equal((await call("cadet")).entries.length,0);
+  const submission=post([direct]);
+  await call("ogv",{...assignment,kind:"plan",opportunities:opportunity,version:2});
+  assert.deepEqual(await call("eval",submission),{published:1});
+  await call("ogv",{...save,version:3,groups:[{...group,cadets:["other"]},{...other,cadets:["cadet"]}]});
+  await assert.rejects(call("eval",post([direct])),{status:409});
+  assert.deepEqual(await call("eval",submission),{published:1});
+  assert.equal((await call("cadet")).entries.length,1);
+  assert.equal((await call("cadet")).entries[0].evaluator,"Sam Sample");
+  assert.equal((await call("other")).entries.length,0);
+});
+
+test("only current submitters receive their own LLAB draft keys",async t=>{
+  const {call,assign,env,dispose}=await fixture();t.after(dispose);
+  await assign(["eval","deputy"]);
+  const key=async actor=>(await call(actor)).labs[0]?.draft;
+  const draft=await key("eval");
+  assert.ok(draft?.key && draft?.scope);
+  assert.deepEqual(await key("eval"),draft);
+  for (const actor of ["ogv","deputy"]) assert.notEqual((await key(actor)).key,draft.key);
+  for (const actor of ["commander","cadet","planner"]) assert.equal(await key(actor),undefined);
+  await assign(["deputy"],1);
+  assert.equal(await key("eval"),undefined);
+  env.PANEL_DB.feedbackDraftKeys=async()=>{throw Error("Unavailable");};
+  assert.equal(await key("deputy"),undefined);
+});

@@ -30,6 +30,71 @@ methods do not change Google Sheets or Forms access. Validate an existing accoun
 a new profile, alternate-email recovery, reset and revoked access after release.
 See [account setup and recovery](../../apps/admin/hosted/README.md#password-accounts-alternate-emails-and-onboarding).
 
+## Training Objective feedback
+
+When enabled, open **My feedback** to see your written LLAB feedback for the
+current semester, grouped by LLAB with the newest first. **Received** and
+**My Flight** show the evaluator’s name under each comment, followed by the
+TO number and wording. Flight Commanders can open **My Flight**,
+filter by LLAB and search their Flight by name or AS year. The results include
+comment counts, even for cadets with no feedback yet. Only OGV can open the
+original mixed-flight sheets through SHAMROCK.
+
+In **LLAB plans** and **Staffing**, scroll down the page to see all rows.
+Swipe across the grid for later weeks. The week headings and the objective or
+POC stay in view. On phones, **Coverage** shows BC, BCL, ICL and SCL together.
+**AFROTCI** lists the proficiency targets below each objective.
+
+OGV can use **LLAB plans → Evaluation groups** to select a week, add groups
+and assign cadets and evaluators ahead of time. On phones, use **Plans → Groups**.
+Each group lists its evaluators, cadets and Flights. Use the pencil to edit or
+remove a group. **Print all sheets** prints
+a copy for each assigned group evaluator with the group, evaluator, date,
+cadet names, Flights and TOs. Page numbers restart for each evaluator.
+Single sheets have no page number. Saving an evaluator also grants access
+to submit for that LLAB. Remove access through **Staffing**.
+
+For a one-time sheet, select a week in the **LLAB matrix** or open
+**Submit feedback**. Choose **Print sheets** (**Print** on phones) to print a blank form or
+select cadets across Flights. Search by name or filter by Flight and AS year. **Select matches** applies to the filtered list and
+keeps earlier selections from other Flights. Use **Review selected** to check
+the whole list. Closing the picker clears only the one-time selection.
+
+In **Submit feedback**, choose your LLAB. If you have one assignment, it opens
+automatically. Your group appears with each cadet’s name and Flight. Type next
+to the cadets you observed and select their TOs. Leave other rows blank.
+Use **Add cadet** for another observation or **Type feedback** if you have
+no group. Search for the cadet by first or last name and check the Flight and
+AS year. Selecting a cadet opens the feedback field. Choose **Review** to see
+each recipient and comment before **Publish**.
+
+Feedback saves automatically as you type. Wait for **Saved on this device**
+before closing your phone. Reopen **My feedback** with the same account,
+browser and site to resume your latest draft. The LLAB menu marks other
+drafts. Incomplete notes, TOs, photos and edits stay private until you publish.
+A draft is removed when published or discarded, or after 30 days of inactivity
+on the next draft check. Clearing site data or leaving private browsing can
+erase it sooner. Drafts do not sync across devices.
+
+For paper sheets, choose **Take photo** or **Upload photos**. On phones,
+the toolbar uses **Upload** and **Print** for those actions. Select the
+preview to enlarge it, zoom in or move around the sheet. With transcription
+enabled, selecting a photo sends a smaller copy to OpenAI, including any
+names and Flights on the page.
+SHAMROCK matches names against the roster in your browser. Choose a recipient
+for unclear or conflicting matches. Check each name, TO and comment against
+the sheet before publishing. Feedback appears immediately on refresh. Ask OGV
+to correct or withdraw errors.
+
+**Staffing** lists POC in Directory order by AS year, then last name.
+Select a week or cell to assign duties. OGV assigns evaluators and LLAB
+planners assign POCIC, walkthroughs and supporting duties. Use **All LLABs**
+to filter for weeks missing a POCIC or evaluator. In **LLAB plans**, OGV can
+select a week or TO cell to edit opportunities, use **Filters** to choose a
+classification and review **Semester coverage** against the **AFROTCI table**.
+
+See [setup, validation and recovery](../runbooks/TRAINING_FEEDBACK.md).
+
 ## Feature Index
 
 | Feature | Primary Surfaces | Entry Points | Status |
@@ -468,21 +533,24 @@ In Assistant, select **New chat** to start a separate conversation or open **Rec
 The Cadet directory initially shows the combined Cadet column and all Directory details. **Columns** remembers your selection, including separate last name, first name, and rank when needed for export.
 With editing access, click a cell to open that cadet’s profile at the corresponding field. Squadron opens the Flight selector, which determines the squadron. The pencil opens the profile from the top, and photo buttons open a preview.
 
-In the Assistant, the owner can request “Cancel” followed by an exact current-semester event name. Review the event and semester, then select **Approve cancellation**. The Assistant uses the Events page’s reviewed change and checks the saved status. A missing or ambiguous event does not produce an approval.
+### Approve a request in Assistant
 
-The owner can also ask the Assistant for active cadets by campus, active leadership contact coverage, the number of pending excusals for active events, and current-semester event counts by type and status. Attendance reports can include flight and historical semester comparisons. Operational reports send counts to the model and keep contact details and excusal explanations inside SHAMROCK.
+Full Wing administrators can open **Assistant** below **Overview** in their own administrator workspace. A Wing read grant alone does not qualify. Exit **View as** before using Assistant. Each administrator has private chat history and uses the shared spending allowance.
 
-Full Wing administrators can open **Assistant** directly below **Overview** in the production administrator navigation. Switching to **View as** hides Assistant until the administrator returns to their own view. A Wing read grant alone does not qualify. Each administrator has private chat history and uses the shared spending allowance. The configured owner can queue repository checks and approve software changes.
+1. Ask a question. For example, “Who has admin access right now?”, “Retrieve the cadet record for [full name]”, “Who is in Alpha Flight?” or “Show names and school emails for Alpha Flight.” Messages are saved for 90 days and may be sent to OpenAI to interpret your request. Avoid unnecessary personal details.
+2. Check the source, scope, fields and what OpenAI will receive. **Deny** stops the request. **Allow once** runs it under your current permissions. Requests expire after 15 minutes and work only in the original session and conversation.
+3. Review the results. Individual record tables stay in the panel. For small tables you can select **Ask about these results**, enter a question, and select **Send to OpenAI once** to share all displayed rows for analysis. Narrow large results first. Approved report tools may send counts, filter choices or account status as described before you allow them.
+4. Opening saved chat history does not reload records or analysis. **Ask again** puts the original question in the composer for a fresh review. The earlier approval cannot be reused.
 
-Ask who has SHAMROCK administrator access to list active Wing panel accounts from access grants. The Assistant can identify this directory by the meaning of the question. The list identifies which accounts can manage permissions and refreshes when the conversation is reopened. Follow-ups use current access records to explain the accounts mentioned in the conversation. SHAMROCK displays the full list locally. The model receives roles and identity-link status, with account labels only when already present in the conversation. Access-change requests can identify a Directory match and clarify the intended scope. For an ordinary Wing administrator, review the matched school account and capabilities, then select **Approve Wing access** within 15 minutes. This grants Wing panel access for the verified school login. The full Wing grant includes Assistant and View as. Permission management, workbook sharing and website release approval are separate. Changes must be enabled for an approval to take effect.
+The administrator list counts active accounts with full Wing administrator access and marks permission managers. Accounts without a reliable display name show **Name unavailable**. The panel lists workbook owners and editors separately with the time of the last verified Drive check when available. The workbook snapshot may be older than current panel access.
 
-The same answer separately lists operational backend workbook owners and editors from the latest verified Google Drive permission list. The displayed timestamp distinguishes this list from current panel access. To refresh it, run `scripts/read-workbook-administrators.mjs` with the backend file ID and a Google Drive read token in its documented environment variables, then pipe the JSON to the real-data staging HISTORY_FILES key `assistant/admin-directory/v1`. The source workbook is read-only during this check.
+Ask for a count, breakdown or list of active cadets by AS year, Flight, Squadron, school, class year, academic field or desired AFSC. Narrow those matches in a follow-up while the conversation is open. Birthday lists show month and day. Individual lookups can also retrieve Directory fields, active Leadership contacts, current attendance, excusals and events. Reports can compare Wing attendance across semesters.
 
-For named roster questions, ask “Whose birthdays are in May?” or “Who is in Alpha Flight?” Birthday answers use the active directory’s month and day, ordered by day. These lists load directly for the signed-in owner and reopen against the current records.
+### Review a change to records
 
-For career and major questions, the Assistant can select the Directory as a reporting source. It receives counts of active cadets by desired AFSC and academic field. Unknown entries and missing responses are counted separately. The two distributions do not show which particular cadets chose both.
+Ask to update one cadet profile field, Leadership office phone or location, event location or notes, attendance mark or excusal decision. Identify the person by full name and the event by exact name when applicable. Include a reason for corrections and decisions. **Allow once** lets the Assistant locate the target and prepare a proposal. Check the person or event, old and new values and reason before choosing **Apply change** or **Cancel**. An ambiguous match requires a more specific request. Bulk edits and unsupported fields remain in the regular panel workflows.
 
-Directory questions can combine AS year, flight, squadron, school, class year, academic field and desired AFSC. Ask for a count, breakdown or names, then narrow the previous result in the same chat. SHAMROCK saves the matched record IDs in that owner’s conversation. Names are resolved inside the panel from currently authorized active records; the model receives field choices and the conversation, without the result IDs or names.
+For “Cancel [exact event name]”, check the current semester event and select **Approve cancellation**. For a Wing administrator grant, a permission manager reviews the exact active Directory match and school account before selecting **Approve Wing access** within 15 minutes. The grant includes Assistant and View as. Permission management, workbook sharing and website release approval remain separate.
 
 In the Assistant, the sidebar button beside the title opens recent conversations. Conversations are grouped by date, with two lines available for longer titles. Search across all dates or select **New chat** at the top. Closing the drawer returns to the same conversation.
 

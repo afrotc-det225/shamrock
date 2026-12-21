@@ -11,6 +11,14 @@ To publish or refresh Drive portraits, prepare a private JSON array of reviewed 
 
 Attendance and History share the Overall and LLAB color scale from coral at 80% or below through amber to green at 100%. Blank and N/A marks are gray, Present is green, and Unexcused is white on deep red. Both matrices show Cadet, Overall, LLAB and event columns. Use the Flight and AS year filters or the Sort by menu to organize the rows. The code key opens from either page heading. Corrections are available on eligible current attendance cells. History displays the saved semester report.
 
+## Training Objective feedback
+
+The personal **My feedback** page uses the unified Worker and records D1.
+See the [OGV runbook](../../docs/runbooks/TRAINING_FEEDBACK.md) for setup and
+validation. The browser loads the HEIC decoder only when native image decoding
+fails. The pinned [heic-to package](https://www.npmjs.com/package/heic-to)
+uses LGPL-3.0. Verify its worker packaging and a real HEIC sample on upgrades.
+
 ## Try the panel
 
 From the repository root, with the root dependencies already installed:
@@ -65,8 +73,8 @@ establish hosted authentication, Google publication, or production readiness.
   Never fabricate an archive receipt.
 
 - **System tools** opens with alerts for failed or delayed spreadsheet publication, overdue Forms updates, paused record changes and blocked or uncertain mail. **Google sync** shows queue status, recent confirmations and the time of the last reported spreadsheet failure. Seven-day graphs show sync requests, notices created and, when connected, database rows read and written. The tab refreshes every five minutes while visible. **Your change history** shows whether your reviewed web edits were saved to SHAMROCK and lets you retry an interrupted save. Check Google sync for publication to the original spreadsheets.
-- **Assistant** can explain procedures, summarize authorized records and prepare
-  website changes. Describe the expected behavior with fictional examples.
+- **Assistant** can explain procedures, request permission to read records, and prepare
+  individual record edits or website changes. Allowing a lookup does not save an edit. Describe the expected behavior with fictional examples.
   The configured owner reviews changes and approves publication separately.
   The local fixture assistant only provides read-only help.
 
@@ -93,11 +101,13 @@ Run `node apps/admin/tests/semester-import.browser.mjs` after building the panel
 and domain to rehearse both uploads through preparation with fictional records.
 Set `SHAMROCK_CHROMIUM_PATH` to a local Chrome executable if needed.
 
-Full Wing administrators can open Assistant directly below Overview in the administrator navigation on the production site and real-data staging. The configured owner can also use Assistant with current full Wing access. View as disables chat. The Assistant routes each submitted question automatically. Procedure questions use the operator guide. Wing reporting uses the same access-checked dashboard and semester averages as Overview. Only selected aggregate numbers and term labels are passed to OpenAI. Keep personal details out of questions.
+Full Wing administrators can open Assistant directly below Overview in the administrator navigation on the production site and real-data staging. The configured owner can also use Assistant with current full Wing access. View as disables chat. The Assistant routes each submitted question automatically. Procedure questions use the operator guide. Wing reporting uses the same access-checked dashboard and semester averages as Overview. A request to read live records opens a review before any record lookup. The review identifies the scope and fields, and describes any report context going to OpenAI. The submitted question and bounded chat may already have gone to OpenAI for routing. Keep unnecessary personal details out of questions.
+
+**Allow once** and **Deny** each consume one request. Record tables are transient. For tables up to 6,000 serialized UTF-8 bytes, **Ask about these results** offers a separate one-time analysis of the displayed rows. A record edit still needs a second approval through the existing versioned proposal workflow. See [Assistant approvals](../../docs/public/README.md#approve-a-request-in-assistant) for supported requests.
 
 Configure the dedicated OpenAI project key as the Worker secret `ASSISTANT_KEY`. Set `ASSISTANT_OWNER_PRINCIPAL` to the production maintainer’s verified school principal, or use `ASSISTANT_OWNER_SUB` for a verified provider subject. Configure only one. Rotate the dedicated restricted key with write access to Decisions and Responses before its expiry. Review model prices and the credit grant at rotation. Remove the key binding to disable service. Keep paid recharge off for a credit-only installation.
 
-The production control store and the shared staging control store each maintain a spending ledger. Each ledger atomically reserves at most 200 five-cent allowances in any rolling 32 days ($10 per installation), with at most 96 reservations per rolling day. Direct questions reserve one allowance. Other questions reserve three before routing or generation. Failed and interrupted dispatches retain the reservation. The ceiling covers this application at the documented model tariffs. Other clients using the OpenAI organization have separate usage.
+The production control store and the shared staging control store each maintain a spending ledger. Each ledger atomically reserves at most 200 five-cent allowances in any rolling 32 days ($10 per installation), with at most 96 reservations per rolling day. Recognized local administrator, named cadet, birthday and Flight lookups use no model allowance. A separate analysis of displayed rows reserves one allowance. Direct model questions reserve one allowance. Other questions reserve three before routing or generation. Failed and interrupted dispatches retain the reservation. The ceiling covers this application at the documented model tariffs. Other clients using the OpenAI organization have separate usage.
 
 The Decisions API selects intent and a reviewed source area from bounded chat text. Common unambiguous questions use local routing. An explicit Decisions permission or endpoint denial falls back to a bounded Responses classifier within the same reservation. Coding requests use GPT-5.4 with medium reasoning for up to six rounds. Each round reserves four additional slots before sending up to 48,000 request bytes and requesting up to 4,600 output tokens. A coding turn including routing reserves 7 to 27 slots. Each reservation counts toward the daily limit. Check [model pricing](https://developers.openai.com/api/docs/models/gpt-5.4) when rotating the credential.
 

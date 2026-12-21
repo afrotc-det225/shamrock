@@ -36,17 +36,19 @@ export async function api(path, body, options = {}) {
   const matchingProfile = previous?.browse ? (previous.browse.profile === profile || (profile === "events" && previous.browse.profile === "event-list")) : !wantsBrowse;
   const conditional = previous?.transport === "paged-v1" && matchingProfile &&
     (profile !== "events" || previous.eventsList || previous.snapshot);
+  const sheet = path === "/feedback" && options.sheet;
   const response = await fetch(`/api${path}${path === "/state" ? `?profile=${encodeURIComponent(profile)}` : ""}`, {
     method: body === undefined ? "GET" : "POST",
     headers: {
       ...(workspaceEntry && body===undefined && path.split("?")[0]==="/cadet" ? {"x-shamrock-workspace":workspaceEntry} : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json", "x-shamrock-csrf": csrf || "" }),
+      ...(body === undefined ? {} : { "content-type": sheet ? "application/octet-stream" : "application/json", "x-shamrock-csrf": csrf || "" }),
       ...(conditional && previous.browse?.profile==="attendance" && !previous.viewAs ? {"x-shamrock-delta":"corrections-v1"} : {}),
+      ...(sheet ? {"x-shamrock-sheet":encodeURIComponent(JSON.stringify(body))} : {}),
       ...(conditional ? {"x-shamrock-capture": encodeURIComponent(JSON.stringify({
         captureKey:previous.captureKey,revision:previous.manifest.revision,viewAsRevision:previous.viewAsRevision??null,
       }))} : {}),
     },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(body === undefined ? {} : { body: sheet || JSON.stringify(body) }),
     signal: options.signal,
     keepalive: options.keepalive,
   });

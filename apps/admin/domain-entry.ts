@@ -15,6 +15,7 @@ export {
 export { assembleFrontendSnapshotPages } from "../../packages/domain/src/frontend-transport";
 export {
   buildFrontendReporting,
+  POC,
   REPORTING_POLICY_VERSION,
 } from "../../packages/domain/src/frontend-reporting";
 export { captureOperationalSnapshot } from "../../scripts/lib/operational-admin.mjs";

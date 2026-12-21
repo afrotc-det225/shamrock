@@ -32,6 +32,14 @@ are excluded from event membership and attendance choices. Existing Flight
 access requirements still apply. Uploads and AI output
 are draft evidence only. See [semester import](../runbooks/D1_ORGANIZATIONAL_CATALOG.md#import-a-semester).
 
+### Hosted Assistant record access
+
+The hosted Assistant uses the signed-in account's full Wing access and existing Assistant gate. View as is excluded. Chat routing can propose a tool using text and a fixed field catalog. The server validates each plan and supplies the review text. Record access requires an explicit decision on POST /api/chat/tool. The private control store retains up to 16 pending request digests per account, bound to the session, chat and exact plan. Requests expire in 15 minutes. Approval and denial both consume a request atomically. A new lookup rechecks current access. An approval cannot expand a role or execute arbitrary code.
+
+The admin lookup uses the full Wing administrator capability, including qualifying permission managers. A Wing read grant alone is insufficient. Linked Directory or person names take precedence. An unlinked account can resolve through its verified email to a unique Directory profile or active Leadership contact. Missing names are never guessed from identifiers. Drive access comes from a separately timestamped snapshot.
+
+Approved table results use allowlisted columns and filters from authorized panel views. Individual record searches return up to 100 rows with a total count. Stored conversations keep the question and request label. They omit tickets, returned rows, matched IDs and optional model analysis. Report tools disclose the aggregate, filter or account context before dispatch. Optional table analysis requires a separate approval bound to the exact displayed data. It has no write or tool capability. A single-record edit creates a versioned panel proposal and requires a separate apply. Existing command authorization, audit and receipt rules still apply.
+
 ### Hosted Assistant software changes
 
 The release catalog contains committed regular files selected by `apps/admin/hosted/maintenance.mjs`. The model searches bounded excerpts and submits literal replacements against original bytes. It can propose client modules, backend helpers and regression tests. Existing tests, credentials, authentication entry points, schema migrations, publishing controls and workflows stay outside the writable catalog. The model receives no shell or publisher credentials.
@@ -67,6 +75,72 @@ profile and cannot grant staff authority. Different addresses require proof of
 both mailboxes; contact email and name/birth-date matches are never authentication
 evidence. Duplicate, revoked and unrelated identities fail closed, and View as
 cannot change account credentials. See the [hosted account contract](../../apps/admin/hosted/README.md#password-accounts-alternate-emails-and-onboarding).
+
+## Training Objective records
+
+The unified Worker checks the signed-in school identity against the active
+principal, Directory profile, membership, generation and current semester.
+View as is excluded. A cadet reads their own current feedback. Flight Commanders
+also read feedback for active members of their current Flight. Deputy access
+to attendance does not grant this permission. OGV authority requires reviewed,
+term-specific person IDs. Only OGV or active POC assigned to the LLAB may submit.
+
+Each visible entry includes the current Directory name of the original
+submitter, resolved from `feedback_submissions.actor_id`. A correction or
+staffing change preserves that attribution. The name is available even
+when the evaluator is outside the reader’s Flight. It grants no additional
+roster access. Original Drive references and edit versions remain OGV-only.
+
+Production uses versions 0023 through 0025 for shared migrations 0021 through 0023.
+The earlier production retirement and CIP guards keep versions 0021 and 0022.
+Shared migration 0021 adds versioned `feedback_plans`, `feedback_photos` metadata,
+`feedback_submissions`, recipient-specific `feedback_entries` and prior values
+in `feedback_corrections`. Migration 0022 adds a POC role map and confirmation
+flag to each plan revision. Planners and OGV have separate term-bound grants.
+Migration 0023 adds `evaluation_groups` to each plan revision. The array
+holds labels and lists of cadet and evaluator person IDs. Existing plans
+start empty. Only OGV reads or changes the full group plan. The submission
+view includes the signed-in evaluator’s group label and active cadet IDs
+for that LLAB. It resolves names and Flights from the current roster.
+Each participant may belong to one group per LLAB. A group evaluator must be active, POC and
+free of another POC duty. A cadet on a group sheet cannot be an evaluator
+at the same LLAB. The D1 commit verifies membership and eligibility.
+Planners can assign POC duties. OGV controls evaluator grants and debriefs.
+Saving a group grants its evaluators LLAB submission access. Removing a
+group assignment leaves Staffing grants intact. Revoking access in Staffing
+also clears the corresponding group assignment in the same revision.
+Both use the same LLAB revision to reject conflicting edits. Staffing alone
+does not confirm a suggested opportunity. A change during transcription
+requires the current evaluator grant and current TOs at publication. For
+paperless group rows marked `fromGroup`, the server also verifies each
+recipient belongs to the evaluator’s current group. A change to that plan
+during the write invalidates the batch. Extra manual entries and photo rows
+still use the LLAB-wide roster. Typed-only submissions require no photo,
+Drive upload or model call. Publishing and corrections recheck write gates
+and versions in the same transaction as the change. Original photos live in a
+restricted OGV Drive folder. The GPT-5.4 transcription request includes a
+reduced photo and the LLAB’s TO codes. The browser uses its authorized roster
+for print selection and recipient matching. No roster list is sent to the
+model. Printed names and Flights remain visible on the photo. One-time print
+selections, generated print pages and transcription drafts remain outside D1.
+Saved OGV groups remain in plan history. Feedback is excluded from workbook
+publication, assistant chat, attendance and mail.
+
+On an authorized feedback read, the Worker derives opaque draft scopes from
+the authenticated principal, person, term and each LLAB with submission
+access. The private panel control store keeps one random draft root in its
+existing key-value storage. HMAC-SHA256 derives a separate key for each scope.
+Only the authorized scoped keys are returned to that browser in the uncached
+response. The browser keeps keys in memory and encrypts draft content with
+Web Crypto AES-GCM and a fresh IV for each write. IndexedDB holds encrypted
+text and originals separately. Edits save immediately and compare revisions
+in the same transaction as the write. A stale tab cannot replace a newer
+revision. The saved revision doubles as the publication request ID for
+unchanged retries. Only **Publish** writes feedback to D1. Drafts and their
+originals are removed together on discard or successful publication. The
+browser prunes records idle for 30 days when checking for drafts. Recovery
+needs the same site, browser storage, control store and current grant.
+See [the operating procedure](../runbooks/TRAINING_FEEDBACK.md).
 
 ## 2. Supported Baseline
 The checked-in source and this documentation describe the supported SHAMROCK v2 baseline.

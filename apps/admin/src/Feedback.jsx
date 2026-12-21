@@ -1,0 +1,192 @@
+import React, {useCallback, useEffect, useRef, useState} from "react";
+import {ExternalLink, Pencil, RefreshCw} from "lucide-react";
+import {api} from "./api";
+import {Drawer, Empty, Select} from "./components";
+import {SkeletonStatus,SkeletonTable} from "./LoadingSkeleton";
+import {objectives,objectiveDetails} from "../training-objectives.mjs";
+import {CadetField} from "./FeedbackPicker";
+import FeedbackSubmission from "./FeedbackSubmission";
+import {savedLabs} from "./feedback-storage";
+import FeedbackPlans from "./FeedbackPlans";
+import FeedbackStaffing from "./FeedbackStaffing";
+import "./feedback.css";
+
+import {cadetLabel, labLabel, EntryEditor} from "./FeedbackFields";
+const compactTab={"Submit feedback":"Submit","LLAB plans":"Plans","OGV records":"Records"};
+const shortDate=value=>new Date(value).toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"America/Indiana/Indianapolis"});
+
+function Correction({entry,board,close,save}) {
+  const [row,setRow]=useState(entry),[removing,setRemoving]=useState(false);
+  const [error,setError]=useState(""),[busy,setBusy]=useState(false);
+  async function apply() {
+    setBusy(true);
+    try {
+      await save({kind:removing ? "withdraw" : "correct",entryId:entry.entryId,version:entry.version,
+        personId:row.personId,comment:row.comment,objectives:row.objectives});
+      close();
+    } catch(e) {setError(e.message); setBusy(false);}
+  }
+  return <Drawer title="Correct feedback" modal onClose={()=>!busy && close()}>
+    <div className="fields fb-editor">
+      <p><b>{entry.recipient}</b><br/>{labLabel(entry)}</p>
+      {entry.driveId && <a href={"https://drive.google.com/open?id="+encodeURIComponent(entry.driveId)}
+        target="_blank" rel="noopener noreferrer">Open original in Drive <ExternalLink size={14}/></a>}
+      {removing ? <p>Withdraw this comment from the cadet and Flight Commander? OGV retains the change history.</p>
+        : <EntryEditor row={row} people={board.people} codes={Object.keys(objectives)}
+          update={patch=>setRow({...row,...patch})}/>}
+      {error && <p className="error" role="alert">{error}</p>}
+    </div>
+    <footer className="actions">
+      <button disabled={busy} onClick={()=>setRemoving(!removing)}>{removing ? "Cancel" : "Withdraw"}</button>
+      <button className="primary" disabled={busy} onClick={apply}>{removing ? "Confirm withdrawal" : "Save correction"}</button>
+    </footer>
+  </Drawer>;
+}
+
+function Records({board,mode,save}) {
+  const [cadet,setCadet]=useState(""),[event,setEvent]=useState(""),[editing,setEditing]=useState(null);
+  const mine=mode==="Received", ogv=mode==="OGV records";
+  const people=board.people.filter(p=>ogv || p.flightId===board.flight?.id);
+  const roster=new Map(people.map(p=>[p.personId,p]));
+  const entries=board.entries.filter(e=>mine ? e.personId===board.me : ogv || roster.has(e.personId));
+  const counts=new Map(), events=new Map(), groups=new Map();
+  for (const e of entries) {
+    counts.set(e.personId,(counts.get(e.personId)||0)+1);
+    events.set(e.eventId,labLabel(e));
+    if ((cadet && cadet!==e.personId) || (event && event!==e.eventId)) continue;
+    if (!groups.has(e.eventId)) groups.set(e.eventId,[]);
+    groups.get(e.eventId).push(e);
+  }
+  return <>
+    {!mine && <div className="fb-filters">
+      <CadetField people={people} counts={counts} value={cadet} onChange={setCadet}
+        placeholder={ogv ? "All cadets" : "All of "+board.flight.label+" Flight"}/>
+      {events.size>1 && <Select label="LLAB" value={event} onChange={setEvent}
+        options={[{value:"",label:"All LLABs"},...Array.from(events,([value,label])=>({value,label}))]}/>}
+      {(event || cadet) && <button onClick={()=>{setCadet("");setEvent("");}}>Clear filters</button>}
+    </div>}
+    {!groups.size ? <Empty>{entries.length ? "No comments for this selection." :
+      mine ? "Your evaluator comments will appear here after LLAB." : "No feedback has been published this semester."}</Empty>
+    : <div className="fb-log">{Array.from(groups,([eventId,rows])=>{
+      const first=rows[0], date=first.startAt || first.submittedAt;
+      return <section key={eventId} className="fb-week">
+        <header><h3>{labLabel(first)}</h3><time dateTime={date}>{shortDate(date)}</time></header>
+        {rows.map(e=><article key={e.entryId}>
+          {!mine && <header>
+            <strong>{roster.has(e.personId) ? cadetLabel(roster.get(e.personId)) : e.recipient}</strong>
+            {ogv && board.writable && <button title="Correct feedback" aria-label={"Correct feedback for "+e.recipient} onClick={()=>setEditing(e)}><Pencil size={16}/></button>}
+          </header>}
+          <p>{e.comment}</p>
+          <small>{e.evaluator ? <>Evaluated by <strong>{e.evaluator}</strong></> : "Evaluator unavailable"}</small>
+          <div className="fb-topics">
+            {e.objectives.map(c=><p key={c}><b>TO {c} {objectives[c]}</b>{objectiveDetails[c]}</p>)}
+          </div>
+        </article>)}
+      </section>;
+    })}</div>}
+    {editing && <Correction entry={editing} board={board} close={()=>setEditing(null)} save={save}/>}
+  </>;
+}
+
+export default function Feedback({personId}) {
+  const [board,setBoard]=useState(null),[error,setError]=useState(""),[revision,reload]=useState(0);
+  const [mode,setMode]=useState(""),[message,setMessage]=useState("");
+  const [saved,setSaved]=useState(()=>new Map());
+  const published=useRef(false);
+  // On phones an on-screen keyboard can shrink the visible area without
+  // changing 100dvh. The picker and editor dialogs are portaled under body.
+  useEffect(()=>{
+    const viewport=window.visualViewport;
+    if (!viewport) return;
+    const style=document.body.style;
+    function fit() {
+      if (viewport.scale!==1) return;
+      style.setProperty("--fb-height",viewport.height+"px");
+      style.setProperty("--fb-top",viewport.offsetTop+"px");
+    }
+    fit();
+    viewport.addEventListener("resize",fit);
+    viewport.addEventListener("scroll",fit);
+    return ()=>{
+      viewport.removeEventListener("resize",fit);
+      viewport.removeEventListener("scroll",fit);
+      style.removeProperty("--fb-height");
+      style.removeProperty("--fb-top");
+    };
+  },[]);
+  const remember=useCallback((event,hasDraft)=>setSaved(previous=>{
+    if (hasDraft && previous.has(event) && previous.get(event)===Math.max(...previous.values())) return previous;
+    const next=new Map(previous);
+    if (hasDraft) next.set(event,Date.now());
+    else next.delete(event);
+    return next;
+  }),[]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    setError("");
+    api("/feedback",undefined,{signal:controller.signal}).then(async data=>{
+      if (data.me!==personId) throw Error("Your account changed. Reload SHAMROCK.");
+      if (data.labs.some(l=>l.draft)) {
+        const times=await savedLabs(data.labs).catch(()=>new Map());
+        if (controller.signal.aborted) return;
+        setSaved(times);
+        setMode(current=>current || (times.size ? "Submit feedback" : "Received"));
+      }
+      setBoard(data);
+    }).catch(e=>{if (!controller.signal.aborted) {setBoard(null);setError(e.message);}});
+    return ()=>controller.abort();
+  },[personId,revision]);
+  if (error) return <p role="alert">{error} <button onClick={()=>reload(r=>r+1)}>Retry</button></p>;
+  if (!board) return <SkeletonStatus label="Loading feedback"><SkeletonTable rows={4} columns={2}/></SkeletonStatus>;
+  const labs=board.labs.map(l=>({...l,codes:l.codes ? [...l.codes].sort() : Object.keys(l.opportunities).sort()}));
+  const assigned=labs.filter(l=>l.canSubmit);
+  const tabs=["Received",...(board.flight ? ["My Flight"] : []),...(assigned.length ? ["Submit feedback"] : []),
+    ...(board.lead ? ["LLAB plans"] : []),...(board.lead || board.planner ? ["Staffing"] : []),
+    ...(board.lead ? ["OGV records"] : [])];
+  const selected=tabs.includes(mode) ? mode : "Received";
+  const post=(body,sheet)=>api("/feedback",{...body,termId:board.term.termId,personIdForSession:personId},{sheet});
+  const save=async body=>{
+    const receipt=await post(body);
+    if (body.kind==="publish") {
+      published.current=true;
+      setMessage("Published "+receipt.published+(receipt.published===1 ? " comment." : " comments."));
+      return;
+    }
+    if (body.kind==="groups") {
+      // Keep the LLAB selected and use the saved revision before allowing another edit.
+      try {
+        const latest=await api("/feedback");
+        if (!latest.lead || latest.me!==personId || latest.term.termId!==board.term.termId) throw Error();
+        setBoard(latest);
+        setMessage("Groups saved.");
+      } catch {
+        setBoard(null);
+        setError("Groups saved. Reload to check the latest assignments.");
+      }
+      return;
+    }
+    setMessage(({plan:"LLAB plan saved.",staffing:"Staffing saved.",correct:"Correction published.",withdraw:"Feedback withdrawn."})[body.kind]);
+    reload(r=>r+1);
+  };
+  const matrix=selected==="LLAB plans" || selected==="Staffing";
+  return <section className={matrix ? "feedback fb-wide" : "feedback"}>
+    <header className="fb-title">
+      <h2>{board.term.label}</h2>
+      {tabs.length>1 && <nav aria-label="Feedback views">{tabs.map(tab=><button key={tab} aria-label={tab}
+        aria-pressed={selected===tab} onClick={()=>{
+          // Refresh records after the editor has cleared the published draft.
+          if (published.current && tab!==selected) {
+            published.current=false;setBoard(null);reload(r=>r+1);
+          }
+          setMode(tab);setMessage("");
+        }}><span>{tab}</span><span>{compactTab[tab] || tab}</span></button>)}</nav>}
+      {selected!=="Submit feedback" && <button aria-label="Refresh feedback" title="Refresh feedback"
+        onClick={()=>{setMessage("");setBoard(null);reload(r=>r+1);}}><RefreshCw size={17}/></button>}
+    </header>
+    {message && <p role="status" className="fb-success">{message}</p>}
+    {selected==="Submit feedback" ? <FeedbackSubmission board={board} labs={assigned} post={post} save={save} saved={saved} remember={remember}/>
+      : selected==="Staffing" ? <FeedbackStaffing board={board} labs={labs} save={save}/>
+      : selected==="LLAB plans" ? <FeedbackPlans board={board} labs={labs} save={save}/>
+      : <Records key={selected} board={board} mode={selected} save={save}/>}
+  </section>;
+}

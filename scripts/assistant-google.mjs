@@ -2,7 +2,7 @@
 // as data. It never evaluates the branch or invokes its build scripts locally.
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
-import {readFileSync,writeFileSync,mkdtempSync,rmSync,renameSync,mkdirSync} from "node:fs";
+import {readFileSync,writeFileSync,realpathSync,mkdtempSync,rmSync,renameSync,mkdirSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createRequire} from "node:module";
@@ -27,6 +27,7 @@ export async function replaceAdapter({get,put,preflight},before,after){
   assert.ok(same(await get(),after),"Google did not confirm the adapter");
 }
 export async function adapterFiles(root){
+  root=realpathSync(root);
   const {build}=await import("esbuild");
   const result=await build({
     absWorkingDir:root,entryPoints:["apps/google-adapter/production/forms-entry.ts"],
@@ -65,6 +66,8 @@ async function client(root){
     put:files=>projects.updateContent({scriptId,requestBody:{files}})};
 }
 
+export const adapterPaths=["tsconfig.json","apps/google-adapter","packages/domain","assets/brand/shamrock.png"];
+
 export async function verifyBaseline(root,source){
   const {get}=await client(root);
   assert.ok(same(await get(),await adapterFiles(source)),"Baseline differs from the deployed Google project");
@@ -89,7 +92,7 @@ export async function publishGoogle(root){
     const bundle=async ref=>{
       const dir=join(cwd,ref);
       mkdirSync(dir);
-      const paths=["apps/google-adapter","packages/domain","assets/brand/shamrock.png"];
+      const paths=adapterPaths;
       const tree=git("ls-tree","-r",ref,"--",...paths).toString().trim().split("\n");
       assert.ok(tree.every(line=>/^100(?:644|755) blob /.test(line)));
       exec("tar",["-xf","-","-C",dir],git("archive","--format=tar",ref,...paths));

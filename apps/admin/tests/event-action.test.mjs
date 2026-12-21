@@ -37,7 +37,7 @@ test("reports select relevant sources and omit names, phones and free text",()=>
 import {asksForAdministrators,currentAdministrators} from "../hosted/admin-directory.mjs";
 import {DatabaseSync} from "node:sqlite";
 import {readdirSync,readFileSync} from "node:fs";
-test("owner lookup names active Wing accounts and excludes flight grants and inactive accounts",async()=>{
+test("administrator lookup separates full access from Wing read, Flight and inactive grants",async()=>{
   assert.ok(asksForAdministrators({role:"user",content:"Which users are currently administrators?"}));
   assert.equal(asksForAdministrators({role:"user",content:"Which users are currently administrators of Alpha Flight?"}),false);
   assert.ok(asksForAdministrators({role:"user",content:"Who are the current shamrock administrators?"}));
@@ -46,7 +46,19 @@ test("owner lookup names active Wing accounts and excludes flight grants and ina
   for(const file of readdirSync(folder).filter(n=>n.endsWith(".sql")).sort())db.exec(readFileSync(new URL(file,folder),"utf8"));
   db.exec("INSERT INTO principals(principal_id,active) VALUES ('wing',1),('flight',1),('retired',0); INSERT INTO admin_grants VALUES ('wing','frontend.read','wing','*'),('flight','frontend.read','flight','alpha'),('retired','frontend.read','wing','*')");
   const result=await currentAdministrators({prepare:sql=>({all:()=>({results:db.prepare(sql).all()})})});
-  assert.deepEqual(result.administrators.map(r=>r.name),["wing"]);db.close();
+  assert.deepEqual(result.administrators,[]);
+  db.exec("INSERT INTO people VALUES ('p','Directory Fixture'); UPDATE principals SET person_id='p' WHERE principal_id='wing';INSERT INTO permission_managers VALUES ('wing',1),('retired',1); INSERT INTO principals VALUES ('full',NULL,1)");
+  for(const capability of ["frontend.read","directory.manage","leadership.manage","events.manage","attendance.correct"])
+    db.prepare("INSERT INTO admin_grants VALUES('full',?,'wing','*')").run(capability);
+  const lookup=()=>currentAdministrators({prepare:sql=>({all:()=>({results:db.prepare(sql).all()})})});
+  assert.deepEqual((await lookup()).administrators.map(r=>[r.name,r.managesAccess]),[["Directory Fixture",1],[null,0]]);
+  db.exec("INSERT INTO command_registry VALUES('test-link','admin'); INSERT INTO principal_accounts VALUES('full','example@example.invalid','authenticated-confirmation','test-link')");
+  const addContact=db.prepare("INSERT INTO leadership_contacts VALUES(?,1,NULL,?,'Test','','','example@example.invalid','','','','',1,'now')");
+  addContact.run("1","Contact");
+  assert.equal((await lookup()).administrators[1].name,"Test Contact");
+  addContact.run("2","Ambiguous");
+  assert.equal((await lookup()).administrators[1].name,null);
+  db.close();
 });
 
 import {rosterQuestion,rosterRows} from "../hosted/roster-questions.mjs";

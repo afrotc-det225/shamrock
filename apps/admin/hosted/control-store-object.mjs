@@ -1,3 +1,4 @@
+import {toolStore} from "./assistant-tools.mjs";
 import {mergeGuideProgress, unsavedGuideProgress} from "../guide-progress.mjs";
 import {semesterDraftStore} from "./semester-draft.mjs";
 import {SchoolAccounts} from "./accounts.mjs";
@@ -5,7 +6,7 @@ import {storeEnvironment, validControlStoreBinding} from "./site.mjs";
 import {repositoryJob} from "./repository-jobs.mjs";
 import { reserve } from "./openai-assistant.mjs";
 import { DurableObject } from "cloudflare:workers";
-import { createHash } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import baseSchema from "./schema.sql";
 import previewSchema from "./migrations/0002_view_as.sql";
 import intentSchema from "./migrations/0003_preview_intents.sql";
@@ -131,6 +132,18 @@ export class StagingPanelStore extends DurableObject {
     return this.schoolAccounts.run(input);
   }
 
+  // A dedicated root for on-device drafts. Never return the root or store feedback here.
+  feedbackDraftKeys(scopes) {
+    if (!Array.isArray(scopes) || !scopes.every(sha)) fail();
+    const storage=this.ctx.storage.kv, name="feedback-drafts:v1";
+    let root=storage.get(name);
+    if (!root) {
+      root=randomBytes(32).toString("hex");
+      storage.put(name,root);
+    }
+    return scopes.map(scope=>createHmac("sha256",root).update(scope).digest("base64"));
+  }
+
   guideProgress(account, changes) {
     const key = "guide-progress:v1:" + account;
     const storage = this.ctx.storage.kv;
@@ -160,6 +173,7 @@ export class StagingPanelStore extends DurableObject {
   }
 
   repositoryJob(input) { return repositoryJob(this.ctx.storage,input,Date.now()); }
+  assistantTool(input) { return this.ctx.storage.transactionSync(()=>toolStore(this.ctx.storage.kv,input)); }
   reserveAssistant(weight) { return reserve(this.ctx.storage, Date.now(), weight, true); }
 
   status() { return this.ready; }

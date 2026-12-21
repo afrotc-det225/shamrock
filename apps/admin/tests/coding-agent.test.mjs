@@ -50,7 +50,7 @@ test("a denied reservation halts the next inspection and previous changes are lo
   const env={maintenanceSource:{files,commit},PANEL_DB:{reserveAssistant:async()=>++calls<3}};
   await assert.rejects(answer(env,{messages},"guide",provider([
     input=>{assert.equal(input.previous.status,"failed");assert.deepEqual(input.previous.edits,patch.edits);return {search:["Wing"]};},
-  ]),null,null,null,null,null,async()=>({state:"failed",patch})),{code:"ASSISTANT_LIMIT"});
+  ]),async()=>({state:"failed",patch})),{code:"ASSISTANT_LIMIT"});
   assert.equal(calls,3);
 });
 test("reject traversal, infrastructure, existing tests, duplicate creates, overlaps and ambiguous matches",()=>{

@@ -8,6 +8,16 @@ This runbook describes how operators and developers deploy, operate, repair, and
 
 For production operations, use the [D1 and original Google files runbook](D1_PRODUCTION_CUTOVER.md). The numbered sections below describe the legacy installation retained for recovery. Coordinate a writer handoff before restoring legacy triggers or running legacy repair commands.
 
+## Check Assistant record approvals
+
+Build the domain and panel as below. Run the admin suite and `node apps/admin/tests/assistant-tools.browser.mjs` with Playwright Chromium. The tests use fictional records and a simulated model. Release the Worker and browser assets together. No database migration or new secret is required.
+
+1. From a full Wing administrator account, ask “What can you do?” followed by “Who has admin access right now?” Deny the first request. Repeat it, allow once and check full administrators against current grants. Confirm that workbook access has its own timestamp or unavailable notice.
+2. Use a fictional named cadet in a rehearsal. Confirm the exact fields and filter, then check the panel result. Verify no record values appear in a reopened chat. Check that View as and an account with only Wing read cannot use the tool.
+3. Verify a separate model analysis requires **Send to OpenAI once**. Test a single edit with fictional data, cancel it at the second review and check that the original value is unchanged. After a failed or expired request, ask again. Check **System tools** for a receipt before retrying an interrupted save.
+
+To refresh the separate Drive snapshot, run `scripts/read-workbook-administrators.mjs` with the backend file ID and a Google Drive read token supplied privately through its documented environment variables. Write the JSON only to the intended installation's private HISTORY_FILES key `assistant/admin-directory/v1`. The source workbook is read-only during this check.
+
 ## Website changes from Assistant
 
 The coding workflow depends on the exact, committed hosted release. Build with Node 26, install root and admin dependencies with `npm ci` and `npm --prefix apps/admin ci`, then run `npm run check`, `npm --prefix apps/admin run build:domain`, `npm --prefix apps/admin run build`, `npm --prefix apps/admin test` and `npm --prefix apps/admin run build:hosted -- --release`. Build the client before the admin tests so that the proxy fixtures read the current assets. The isolated runner commits the proposed files only inside its disposable repository so that the hosted build checks the proposed source catalog. Run `node apps/admin/tests/assistant-code.browser.mjs` against the local fixture with Playwright Chromium. The fixture simulates the provider and job states.
@@ -25,7 +35,7 @@ The coding workflow depends on the exact, committed hosted release. Build with N
 The primary and website workflows each check for work every ten minutes on GitHub's schedule. Scheduled runs may be delayed. A user LaunchAgent polls every 30 seconds to start either fixed workflow promptly. No GitHub credential is copied to SHAMROCK. The native adapter publisher requires this host to be awake and signed in. It runs separately from the website publisher.
 
 - On the trusted Mac, use Homebrew Node 26, Git, GitHub CLI with Actions access to both repositories, the existing clasp automation profile and its Google Cloud CLI identity. In the private directory `~/Library/Application Support/SHAMROCK/assistant` (mode 700), create mode 600 files `ASSISTANT_WAKE_KEY` and `ASSISTANT_GOOGLE_KEY` with two independent 32-byte random values in lowercase hex. Configure matching Worker secrets. The first authorizes only three queue flags. The second authorizes native adapter claims and receipts. Provide `google.json` there with the existing production adapter's `scriptId`, sole owner `email` and Google quota `project`. Keep all three files outside source control.
-- From a clean reviewed release, run `python3 scripts/install-assistant-dispatch.py`. Installation verifies the current Google project read-only. Inspect `launchctl print gui/$(id -u)/org.afrotc.shamrock-assistant` and the private directory's activity and error logs. To update or stop between jobs, run `launchctl bootout gui/$(id -u)/org.afrotc.shamrock-assistant`. Remove the LaunchAgent plist to disable automatic startup at login. GitHub schedules operate independently.
+- From a clean reviewed release, run `python3 scripts/install-assistant-dispatch.py`. Installation verifies the current Google project read-only against an isolated Git archive that includes the root TypeScript configuration. Inspect `launchctl print gui/$(id -u)/org.afrotc.shamrock-assistant` and the private directory's activity and error logs. To update or stop between jobs, run `launchctl bootout gui/$(id -u)/org.afrotc.shamrock-assistant`. Remove the LaunchAgent plist to disable automatic startup at login. GitHub schedules operate independently.
 - Submit Google adapter layout changes separately. The installer builds the old and new bundles from verified Git files without running proposed code locally. It checks the sole project owner, prior manifest, Cutover code and bundle, then writes and reads back the dedicated adapter. It saves `adapter-release.json` privately. It does not run intake, trigger installation, a workbook rebuild or a legacy Apps Script push. If the project differs from the baseline, reconcile the live hashes before continuing. If Google succeeded and website publication failed, check both revisions before retrying or restoring the adapter using the verified prior project.
 
 ### Production checks and recovery
@@ -33,6 +43,14 @@ The primary and website workflows each check for work every ten minutes on GitHu
 The publisher compares the entire proposed tree to the tested edit set and builds offline with locked dependencies. It verifies the active generation, source lease, runtime, database and inherited bindings. It checks a version override with production traffic on the old Worker before switching traffic and repeating verification. Both addresses must serve the exact JavaScript and CSS. Check home, health and anonymous record denial on both. If [Cloudflare challenges](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/) the GitHub runner on the same public non-asset path both before and after the update, the publisher reports it for independent verification. Check that path from a separate network. A new challenge, missing asset, mismatched response or unexpected access fails verification.
 
 **Cancel queued work** stops waiting jobs or pending test results before publication. Waiting jobs expire after one day and running claims after 35 minutes. Job retention is seven days. For an uncertain release, pause the workflows and timer. The publisher restores the previous website version only while its own rollout is active. Inspect both addresses, the active Worker version, Google receipt if applicable and the matching GitHub commit before retrying. Resolve any newer inactive version through a reviewed release. Remove the publisher key to block production publication claims. Cancel pending jobs before re-enabling the publisher.
+
+## Training Objective feedback
+
+Use [the feedback runbook](TRAINING_FEEDBACK.md) for production migrations 0023 through 0025, semester
+OGV and LLAB planner access, Drive folder and transcription setup, LLAB staffing,
+evaluation groups, paperless submission, local draft recovery, printing, debrief, correction,
+validation and rollback. The panel uses **My feedback** in the
+personal workspace.
 
 ## Validate the web System tools tab
 

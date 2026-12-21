@@ -20,6 +20,7 @@ const layouts = {
   "My profile": "form",
   "Signature Block": "form",
   "Create profile": "form",
+  "My feedback": "requests",
   "My excusals": "requests",
   "Semester planning": "form",
   Assistant: "chat",

@@ -1,8 +1,9 @@
 import React, { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { ArrowUp, SquarePen, PanelLeft, Search, X } from "lucide-react";
 import { Heading } from "./components";
-import { SkeletonStatus, SkeletonTable } from "./LoadingSkeleton";
-import { api, displayDate } from "./api";
+import { SkeletonStatus } from "./LoadingSkeleton";
+import { api } from "./api";
+import {AssistantTool,WingGrantApproval} from "./AssistantTool";
 import { EventApproval } from "./EventApproval";
 import { MaintenanceProposal } from "./MaintenanceProposal";
 
@@ -12,42 +13,6 @@ class ReplyBoundary extends React.Component {
   state={failed:false};
   static getDerivedStateFromError(){return {failed:true};}
   render(){return this.state.failed ? this.props.fallback : this.props.children;}
-}
-function AdministratorList({lookup,cohort}){
-  const endpoint=cohort ? "/chat/cohort-names" : lookup ? "/chat/roster?"+new URLSearchParams(lookup) : "/chat/administrators";
-  const [rows,setRows]=useState(null),[error,setError]=useState(""),[attempt,retry]=useState(0);
-  useEffect(()=>{
-    const controller=new AbortController();
-    api(endpoint,cohort ? {ids:cohort.ids} : undefined,{signal:controller.signal}).then(r=>setRows(r)).catch(e=>{if(!controller.signal.aborted)setError(e.message);});
-    return ()=>controller.abort();
-  },[attempt,endpoint,cohort]);
-  if(error)return <p role="alert">{error} <button onClick={()=>{setError("");retry(i=>i+1);}}>Retry</button></p>;
-  if(!rows)return <SkeletonStatus label="Checking current records"><SkeletonTable columns={2} rows={3}/></SkeletonStatus>;
-  if(lookup || cohort)return rows.rows.length ? <ul>{rows.rows.map((row,i)=><li key={i}>{row}</li>)}</ul> : <p>No matching cadets were found.</p>;
-  const workbook=rows.workbook;
-  const checked=workbook && new Date(workbook.checkedAt);
-  const recent=checked && Date.now()-checked.getTime()<86400000;
-  return <div>
-    <strong>Operational workbook</strong>
-    {checked ? <><p>{recent ? "Drive access checked" : "Last known access, checked"} {displayDate(checked)}.</p>
-      <ul>{workbook.admins.map(a=><li key={a.account}>{a.label}{a.account!==a.label ? " ("+a.account+")" : ""} <small className="access-role">{a.role}</small></li>)}</ul></> :
-      <p>The workbook access list has not been verified.</p>}
-    <strong>SHAMROCK panel</strong>
-  <ul>{rows.administrators.map((r,i)=><li key={i}>{r.name} <small className="access-role">{r.managesAccess ? "Manages permissions" : "Wing panel access"}</small></li>)}</ul></div>;
-}
-function WingGrantApproval({action}){
-  const [status,setStatus]=useState("ready"),[error,setError]=useState("");
-  async function approve(){
-    setStatus("saving");setError("");
-    try{
-      await api("/chat/wing-access",{id:action.id,approved:true});
-      setStatus("complete");
-    }catch(e){setError(e.message);setStatus("ready");}
-  }
-  return status==="complete" ? <p role="status">Wing access granted.</p> : <div>
-    <button disabled={status==="saving"} onClick={approve}>{status==="saving" ? "Granting access…" : "Approve Wing access"}</button>
-    {error && <p role="alert">{error}</p>}
-  </div>;
 }
 function PlainReply({text}){
   return <div className="assistant-answer plain-reply">{text}</div>;
@@ -73,6 +38,7 @@ function AssistantWorkspace({ meta }) {
     if(!showChats && drawer.open)drawer.close();
   },[showChats]);
   const hosted=meta.hosted && meta.assistantAvailable;
+  const cohorts=useRef(new WeakMap());
   const threads=useRef(new Map()), lastHistoryRead=useRef(0);
   function refreshStaleHistory(){
     if(document.visibilityState==="visible" && Date.now()-lastHistoryRead.current>60000){
@@ -148,15 +114,15 @@ function AssistantWorkspace({ meta }) {
         api("/chat",{
           ...(hosted ? {chatId:chat.id,chatTitle:chat.title} : {}),
           ...(delivery && {delivery}),
-          previousCohort:messages.at(-1)?.cohort?.ids,
+          previousCohort:cohorts.current.get(messages.at(-1)) ?? messages.at(-1)?.cohort?.ids,
           previousJobId:messages.findLast(m=>m.proposal?.jobId)?.proposal.jobId,
           messages:next.slice(-15).map(({role,content,wingGrant})=>({role,content:wingGrant ? "Prepared a Wing access grant for the named cadet. Awaiting owner review." : content})),
         }),
       ]);
-      const transcript=[...next,{role:"assistant",content:reply.content,proposal:reply.proposal,wingGrant:reply.wingGrant,eventAction:reply.eventAction,cohort:reply.cohort,adminDirectory:reply.adminDirectory,rosterLookup:reply.rosterLookup,autoTest:true}];
+      const transcript=[...next,{role:"assistant",content:reply.content,proposal:reply.proposal,wingGrant:reply.wingGrant,eventAction:reply.eventAction,tool:reply.tool,autoTest:true}];
       const nextChat={...chat,at:Date.now(),turnCount:transcript.length/2};
       setReply(()=>renderer);setMessages(transcript);setActive(nextChat);
-      threads.current.set(chat.id,transcript);
+      threads.current.set(chat.id,transcript.map(m=>m.tool?{role:m.role,content:m.content,toolRequested:true}:m));
       setChats(rows=>[nextChat,...rows.filter(row=>row.id!==chat.id)]);
       if(reply.saved===false)setError("This reply could not be saved to chat history.");
     }catch(e){
@@ -212,7 +178,12 @@ function AssistantWorkspace({ meta }) {
         {m.role==="user" ? <p>{m.content}</p> : <ReplyBoundary fallback={<PlainReply text={m.content}/>}>
           <Reply text={m.content}/>
         </ReplyBoundary>}
-        {(m.cohort?.names || m.rosterLookup || m.adminDirectory) && <AdministratorList lookup={m.rosterLookup} cohort={m.cohort}/>}
+        {m.tool && <AssistantTool tool={m.tool} chatId={active.id} Reply={Reply}
+          onCohort={ids=>cohorts.current.set(m,ids)}
+          onRepeat={()=>{setText(messages[i-1].content);input.current?.focus();}}/>}
+        {(m.toolRequested || m.cohort?.names || m.rosterLookup || m.adminDirectory) && <p className="hint">
+          Results are private to the original view. <button onClick={()=>{setText(messages[i-1].content);input.current?.focus();}}>Ask again</button>
+        </p>}
         {m.wingGrant && <WingGrantApproval action={m.wingGrant}/>}
         {m.eventAction && <EventApproval action={m.eventAction}/>}
         {m.proposal && <ReplyBoundary fallback={<p role="status">The saved proposal could not be displayed.</p>}><MaintenanceProposal proposal={m.proposal} autoTest={m.autoTest}
@@ -221,6 +192,7 @@ function AssistantWorkspace({ meta }) {
       {busy && <p className="hint" role="status">Thinking…</p>}
     </div>
     {error && <p className="error" role="alert">{error}</p>}
+    {hosted && !messages.length && <small className="hint">Messages are saved and may go to OpenAI. SHAMROCK asks before opening records.</small>}
     <form className="chat-form" onSubmit={send}>
       <textarea ref={input} aria-label="Ask SHAMROCK"
         rows={1} placeholder={messages.length ? "Ask a follow-up…" : "Ask SHAMROCK…"}
