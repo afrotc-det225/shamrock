@@ -133,7 +133,7 @@ export function Drawer({ title, children, onClose, modal=false, bottomSheet=fals
       el.close(); if(inside && opener?.isConnected)opener.focus({preventScroll:true});};
   },[modal,bottomSheet,suspended]);
   return createPortal(<dialog ref={ref} className={bottomSheet?"drawer cell-editor":"drawer"} aria-labelledby={titleId}
-    onCancel={e=>{e.preventDefault();onClose();}}>
+    onCancel={e=>{e.preventDefault();e.stopPropagation();onClose();}}>
     <header><h2 id={titleId}>{title}</h2><button aria-label="Close editor" onClick={onClose}><X size={21}/></button></header>
     {children}
   </dialog>,document.body);

@@ -246,7 +246,8 @@ does not remove the shared copy.
    Confirm that named OPLAN seats and spreadsheet command duties appear
    once. A column-per-Flight roster can label rows FLT/CC and FLT/CD or
    Flight Commander and Deputy. Remove a manual duty with its X to retain
-   membership. Check duplicate assignments and correct locked placements
+   membership. Escape closes the current picker and keeps the board open.
+   Check duplicate assignments and correct locked placements
    in the OPLAN preview or individual exceptions. Exceptions take priority.
    Check **Excluded** for inactive, dropped, commissioning and abroad cadets.
    Manual reasons apply to Flight placement only. To change actual Flight

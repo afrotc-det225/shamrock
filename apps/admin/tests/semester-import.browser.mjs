@@ -93,6 +93,10 @@ try {
   await alex.dragTo(button("Assign Alpha Flight Commander"));
   await button("Alpha Flight Commander, Alex Morgan").waitFor();
   await button("Assign Alpha Flight Deputy").click();
+  await page.getByLabel("Search cadets").press("Escape");
+  await button("Alpha Flight Commander, Alex Morgan").waitFor();
+  assert.equal(await page.getByRole("dialog").count(),1);
+  await button("Assign Alpha Flight Deputy").click();
   await page.getByLabel("Search cadets").fill("Hayes");
   await button("Assign Taylor Hayes").click();
   await button("Alpha Flight Deputy, Taylor Hayes").waitFor();
