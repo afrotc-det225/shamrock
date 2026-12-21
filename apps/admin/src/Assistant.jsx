@@ -189,7 +189,7 @@ function AssistantWorkspace({ meta }) {
       {chats.length>1 && <label className="history-search"><Search size={16} aria-hidden="true"/><input type="search" aria-label="Search chat titles" placeholder="Search chats" value={query} onChange={e=>setQuery(e.target.value)}/></label>}
       <div className="history-entries">{historyNotice}
         {[...groups].map(([label,rows])=><section key={label} aria-label={label}><h3>{label}</h3>{rows.map(chatLink)}</section>)}
-        {!!chats.length && !groups.size && <small>No matching chats.</small>}
+        {!!chats.length && !groups.size && !!query.trim() && <div><small>No matching chats.</small><div><button type="button" onClick={()=>setQuery("")}>Clear search</button></div></div>}
         {error && <p role="alert">{error}</p>}
       </div>
     </dialog>
