@@ -2,6 +2,7 @@
 // No credential is supplied to Git, Docker, a browser, or the coding model.
 import assert from "node:assert/strict";
 import {mkdtempSync,rmSync} from "node:fs";
+import {isDeepStrictEqual} from "node:util";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {setTimeout as wait} from "node:timers/promises";
@@ -108,13 +109,28 @@ export async function publishWebsite({api,build,preflight,database,verify=verify
   assert.equal((await panel("/versions")).items[0].id,base);
   const {id}=await panel("/versions?bindings_inherit=strict",form);
   assert.ok(id && id!==base);
-  const next=(await panel("/versions/"+id)).resources;
+  // The upload can succeed before the version is visible to reads. Retry
+  // that read only, never the upload or a change to the traffic split.
+  let next;
+  for(let attempt=1;attempt<=8;attempt++){
+    try{next=(await panel("/versions/"+id)).resources;break;}
+    catch(error){if(error.status!==404 || attempt===8)throw error;await pause(2000);}
+  }
   assert.deepEqual(sorted(next.bindings),sorted(bindings));
   assert.deepEqual(next.script_runtime,runtime);
   assert.equal(await preflight(),true);
   assert.deepEqual(await active(),before);
   const target=[{version_id:id,percentage:100}];
   const canary=[...before,{version_id:id,percentage:0}];
+  async function confirmTraffic(expected,previous){
+    for(let attempt=1;;attempt++){
+      const serving=await active();
+      if(isDeepStrictEqual(serving,expected))return;
+      // Only the immediately preceding traffic split can be a stale read.
+      if(attempt>=8 || !isDeepStrictEqual(serving,previous))throw Error("Unexpected active versions");
+      await pause(2000);
+    }
+  }
   async function check(candidate){
     for(let attempt=1;attempt<=6;attempt++){
       try{await verify(assets,fetch,candidate);return;}
@@ -124,12 +140,13 @@ export async function publishWebsite({api,build,preflight,database,verify=verify
   try{
     report("Checking the candidate before switching traffic");
     await deploy(canary);
+    await confirmTraffic(canary,before);
     await check(id);
     assert.equal(await preflight(),true);
     assert.deepEqual(await active(),canary);
     report("Switching traffic and verifying both website addresses");
     await deploy(target);
-    assert.deepEqual(await active(),target);
+    await confirmTraffic(target,canary);
     await check();
     assert.deepEqual(await active(),target);
     return revision;
@@ -139,7 +156,7 @@ export async function publishWebsite({api,build,preflight,database,verify=verify
        (serving.length===2 && serving.some(v=>v.version_id===id && v.percentage===0) &&
         serving.some(v=>v.version_id===base && v.percentage===100))){
       await deploy(before);
-      assert.deepEqual(await active(),before);
+      await confirmTraffic(before,serving);
     }
     throw error;
   }
@@ -160,7 +177,7 @@ async function run(){
     const res=await fetch("https://api.cloudflare.com/client/v4/accounts/"+account+"/workers"+path,
       {...requestOptions,signal:AbortSignal.timeout(60000),headers,method:body?"POST":"GET",body});
     const data=await res.json();
-    if(!res.ok || !data.success)throw Error("Cloudflare request failed");
+    if(!res.ok || !data.success)throw Object.assign(Error("Cloudflare request failed"),{status:res.status});
     return data.result;
   };
   const job=await control("claim");

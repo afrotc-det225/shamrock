@@ -419,7 +419,10 @@ try {
   const {plan:prepared} = await (await statusResponse).json();
   const exception = prepared.people.find(p => p.personId === example.personId);
   assert.equal(exception.asYear,"AS500");
-  assert.equal(exception.flightId,example.flightId);
+  // An AS year override does not assign a Flight in the new semester.
+  assert.equal(exception.flightId,null);
+  const currentPerson=(await service.snapshot()).people.find(p=>p.personId===example.personId);
+  assert.equal(currentPerson.flightId,example.flightId);
   assert.equal(exception.rank,example.rank);
   testOverview = true;
   await page.reload();
