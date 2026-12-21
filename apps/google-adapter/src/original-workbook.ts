@@ -32,7 +32,7 @@ export function originalWorkbookSharing(grants: Grant[]): string {
 }
 
 export interface InheritedEditors {
-  reviewedIds: string[];
+  reviewedMembers: [string, string][];
   folderId: string;
 }
 
@@ -59,19 +59,35 @@ export function inspectOriginalWorkbook(pin: OriginalWorkbookPin, read: (url: st
   } while (token);
   // Validate every page, including duplicates and published grants, before filtering.
   const sharing = originalWorkbookSharing(grants);
-  if (sha256(sharing) !== pin.sharingSha256) {
-    if (!pin.driveId || !editors || !Array.isArray(editors.reviewedIds)
-      || typeof editors.folderId !== 'string' || !editors.folderId) invalid();
-    const reviewed = new Set(editors.reviewedIds);
-    const baseline = grants.filter(p => {
-      if (reviewed.has(p.id) || p.role !== 'writer' || p.permissionDetails?.length !== 1) return true;
-      const [detail] = p.permissionDetails;
-      return !(detail.inherited && detail.role === 'writer' && (
-        (detail.permissionType === 'member' && detail.inheritedFrom === pin.driveId)
-        || (detail.permissionType === 'file' && detail.inheritedFrom === editors.folderId)
-      ));
+  if (sha256(sharing) === pin.sharingSha256) return file;
+  if (!pin.driveId || !editors || !Array.isArray(editors.reviewedMembers)
+    || typeof editors.folderId !== 'string' || !editors.folderId) invalid();
+
+  // Reconstruct the reviewed drive membership only for comparison with the
+  // installed digest. Never restore permissions or ignore a direct grant.
+  const members = new Map(editors.reviewedMembers);
+  const baseline: Grant[] = [];
+  for (const grant of grants) {
+    const details = grant.permissionDetails!;
+    const fixed = details.filter(d => {
+      if (!d.inherited) return true;
+      if (d.permissionType === 'file' && d.inheritedFrom === editors.folderId && d.role === 'writer') return false;
+      if (d.permissionType !== 'member' || d.inheritedFrom !== pin.driveId) return true;
+      if (d.role === 'organizer') return members.get(grant.id) !== 'organizer';
+      return !['reader', 'commenter', 'writer', 'fileOrganizer'].includes(d.role);
     });
-    if (sha256(originalWorkbookSharing(baseline)) !== pin.sharingSha256) invalid();
+    if (fixed.length === details.length) baseline.push(grant);
+    else {
+      if (!details.some(d => d.role === grant.role)) invalid();
+      if (fixed.length === 1) baseline.push({ ...grant, role: fixed[0].role, permissionDetails: fixed });
+      else if (fixed.length) invalid();
+    }
   }
+  for (const [id, role] of editors.reviewedMembers) {
+    baseline.push({ id, role, type: 'user', permissionDetails: [
+      { permissionType: 'member', role, inherited: true, inheritedFrom: pin.driveId },
+    ] });
+  }
+  if (sha256(originalWorkbookSharing(baseline)) !== pin.sharingSha256) invalid();
   return file;
 }

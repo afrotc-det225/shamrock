@@ -188,13 +188,16 @@ When a new attendance row or event has an unresolved reporting cell, publication
 
 ### Main inherited editors
 
-The private production workbook configuration can set `inheritedMainEditors` with
-`reviewedIds` (permission IDs from the original verified sharing snapshot) and
-`folderId` (the reviewed Old Semesters folder on the Cadet Wing Info drive).
-Verify the original snapshot against the installed digest before enabling this.
-Main accepts additional individual writers with one inherited grant from that
-folder or membership in the pinned shared drive, even before Directory onboarding.
-This creates no account or permission. Direct grants, other sources, elevated
-roles and changes to the original grants still require review. Excusals remains
-exact. Remove the setting to restore exact matching. After a change verify a fresh
-publisher report and a drained refresh queue in System tools.
+In the owner-only production workbook configuration, set `inheritedMainEditors`
+with `reviewedMembers` (permission ID and role pairs for the original single-grant
+Cadet Wing Info drive members) and `folderId` (the reviewed Old Semesters folder).
+Derive these pairs from the original snapshot verified against the installed
+sharing digest. Never regenerate them from current membership during turnover.
+
+Main accepts individual drive membership additions through Content Manager,
+removals including former Managers, and inherited Old Semesters writers.
+The publisher reconstructs the original membership in memory for comparison.
+It never changes Drive access or SHAMROCK accounts. New Managers, changes to
+direct grants and unreviewed sources still block sync. Excusals stays exact.
+Remove the setting to restore exact matching. Verify a fresh scheduled run and
+a clear refresh queue after deployment.
