@@ -54,13 +54,19 @@ try{
   pipe(git("archive","--format=tar",commit),[image,"sh","-ec",
     "tar xf - && git init -q && git add . && git -c user.name=Fixture -c user.email=fixture@invalid commit -qm baseline && npm ci --no-audit && npm --prefix apps/admin ci --no-audit"]);
   const checks={
-    repository:"npm run check",
-    panel:"npm --prefix apps/admin run build:domain && npm --prefix apps/admin test && npm --prefix apps/admin run build",
+    // The hostname routing tests load the proxy assets from the client build.
+    panel:"npm run build:v3 && npm --prefix apps/admin run build:domain && npm --prefix apps/admin run build && npm --prefix apps/admin test",
     browser:"npm --prefix apps/admin run test:browser && node apps/admin/tests/assistant-code.browser.mjs && node apps/admin/tests/maintenance-runner.smoke.mjs",
-    worker:"npm --prefix apps/admin run build:hosted",
+    worker:"npm --prefix apps/admin run build:hosted -- --release",
+    repository:"npm run check",
   };
   for(const suite of ["baseline","candidate"]){
-    if(suite==="candidate")pipe(JSON.stringify(proposal),["--network=none",image,"node","scripts/apply-reviewed-proposal.mjs"]);
+    if(suite==="candidate"){
+      // The Worker embeds source from HEAD, including new modules. Advance
+      // only the disposable, offline repository before testing that bundle.
+      pipe(JSON.stringify(proposal),["--network=none",image,"sh","-ec",
+        "node scripts/apply-reviewed-proposal.mjs && git add -A && git -c user.name=Fixture -c user.email=fixture@invalid commit -qm candidate"]);
+    }
     for(const [stage,command] of Object.entries(checks)){
       await progress(suite+"/"+stage);
       docker(...run,"--network=none",image,"sh","-ec",command);
