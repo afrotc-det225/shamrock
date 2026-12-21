@@ -124,6 +124,14 @@ test('terminal closeout recipes revalidate exact scoped content and use the norm
  const f=await fixture(t,2);await completeFixtureCloseout(f);const notice=await f.db.prepare('SELECT * FROM notification_intents').first();
  const result=await revalidateNotificationIntent(f.env,'admin',JSON.parse(notice.recipe_json),notice.notice_key);
  assert.equal(await messageHash(result.intent),notice.payload_hash);assert.equal(result.asOf,f.asOf);assert.equal(result.snapshot.events.length,1);assert.equal(result.intent.body,notice.body);
+ const recipe=JSON.parse(notice.recipe_json);
+ assert.equal(recipe.template,3);
+ assert.match(notice.body,/^Good evening C\/Example,/);
+ const previous=await revalidateNotificationIntent(f.env,'admin',{...recipe,template:2},notice.notice_key);
+ assert.equal(previous.intent.key,result.intent.key);
+ assert.match(previous.intent.body,/^Alpha Flight,\n\nAttendance closeout for the week of/);
+ assert.ok(previous.intent.body.includes('https://shamrock.det225.workers.dev/me/flight'));
+ await assert.rejects(revalidateNotificationIntent(f.env,'admin',{...recipe,template:99},notice.notice_key),/Unsupported notification template/);
  await f.db.batch([f.db.prepare("UPDATE notification_delivery_control SET mode='local-test',daily_recipient_budget=10"),f.db.prepare("UPDATE notification_intents SET mode='local-test',state='queued'")]);
  let sends=0;const receipt=await deliverLocalNotification(f.env,{principalId:'admin',workerId:'closeout-mail',asOf:f.asOf},{async send(message){sends++;assert.equal(message.body,notice.body);assert.deepEqual(message.to,['commander@example.invalid']);return{outcome:'confirmed'};}});
  assert.equal(receipt.state,'sent');assert.equal(sends,1);assert.equal((await deliverLocalNotification(f.env,{principalId:'admin',workerId:'closeout-mail',asOf:f.asOf},{async send(){assert.fail('duplicate closeout send');}})).attempted,false);
@@ -139,7 +147,7 @@ test('closeout owner rehearsal preserves the suppressed ledger and rechecks curr
  await assert.rejects(ownerMailRehearsal(env,'claim',{...base,caseId:'closeout-case',claimId:'closeout-claim',workerId:'native',reviewHash:prepared.reviewHash},at),{code:'EVENT_ROSTERS_PENDING'});assert.equal(await f.count('owner_mail_attempts'),0);
  await f.db.prepare('DELETE FROM event_roster_refresh_work').run();
  const claim=await ownerMailRehearsal(env,'claim',{...base,caseId:'closeout-case',claimId:'closeout-claim',workerId:'native',reviewHash:prepared.reviewHash},at);
- assert.deepEqual(claim.message.to,['owner@example.invalid']);assert.match(claim.message.body,/Attendance closeout for the week/);assert.deepEqual((await f.db.prepare('SELECT * FROM notification_intents').all()).results,before);
+ assert.deepEqual(claim.message.to,['owner@example.invalid']);assert.match(claim.message.body,/Alpha Flight’s attendance for the week/);assert.deepEqual((await f.db.prepare('SELECT * FROM notification_intents').all()).results,before);
  const g=await fixture(t,1);await completeFixtureCloseout(g);const original=await g.db.prepare('SELECT * FROM notification_intents').first();await g.db.prepare("UPDATE leadership_contacts SET email='changed@example.invalid',version=version+1 WHERE contact_id='commander'").run();
  const changed=await revalidateNotificationIntent(g.env,'admin',JSON.parse(original.recipe_json),original.notice_key);assert.notEqual(await messageHash(changed.intent),original.payload_hash);
 });
@@ -175,8 +183,11 @@ test('Flight closeout emails spell out attendance outcomes and keep review items
   reviewCounts: new Map([['alpha', 1]]),
  });
  assert.match(alpha.body, /Example Cadet — LLAB \(Unexcused\)/);
+ assert.equal(alpha.subject, 'Alpha Flight Attendance Follow-Up (Week of Dec 28)');
+ assert.equal(bravo.subject, 'Bravo Flight Attendance (Week of Dec 28)');
+ assert.ok([alpha, bravo].every(n => n.body.includes('https://shamrock.afrotc.org/me/flight')));
  assert.match(alpha.body, /1 more attendance record needs review/);
  assert.doesNotMatch(alpha.body, /snapshot|catalog|blank eligible cells/);
- assert.match(bravo.body, /No attendance follow-up is needed for your Flight/);
+ assert.match(bravo.body, /Bravo Flight is all set for the week of Dec 28/);
  assert.doesNotMatch(bravo.body, /Example Cadet|needs review/);
 });

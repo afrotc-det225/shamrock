@@ -4,7 +4,7 @@ import { effectiveAdminGrants } from './permission-grants.js';
 import { adminIdentifier, type FrontendSnapshot } from '../../../packages/domain/src/admin.js';
 import { buildFrontendReporting, REPORTING_POLICY_VERSION, type FrontendReportingInput } from '../../../packages/domain/src/frontend-reporting.js';
 import { CLOSEOUT_POLICY, closeoutWindow, closeoutCode, closeoutNotices } from '../../../packages/domain/src/closeout.js';
-import { NOTICE_TEMPLATE, noticeLocalClock } from '../../../packages/domain/src/notifications.js';
+import { NOTICE_TEMPLATE, noticeLocalClock, type NoticeTemplate } from '../../../packages/domain/src/notifications.js';
 import { readCloseoutPreparationContext,readCloseoutStepContext } from './reporting-context.js';
 import { flightNoticeContacts, releaseNewNotices } from './notifications.js';
 import { receiptBaselineRevisionSql } from './corrections.js';
@@ -238,7 +238,7 @@ export async function advanceCloseout(env: Env, input: unknown) {
         throw new HttpError(409, 'CLOSEOUT_CONFLICT', 'Current attendance, closeout progress or authority changed. Retry the same step from fresh facts.');
     }
 }
-async function noticeRows(env: Env, snapshot: FrontendSnapshot, run: Run, matrix: ReturnType<typeof report>['matrix'], legacyTemplate = false) {
+async function noticeRows(env: Env, snapshot: FrontendSnapshot, run: Run, matrix: ReturnType<typeof report>['matrix'], template: NoticeTemplate = NOTICE_TEMPLATE) {
     const items = (await stmt(env.DB, 'SELECT event_id,person_id,flight_id,state FROM closeout_items WHERE closeout_id=?', run.closeout_id).all<Item & {
         state: string;
     }>()).results;
@@ -249,7 +249,7 @@ async function noticeRows(env: Env, snapshot: FrontendSnapshot, run: Run, matrix
             reviewCounts.set(item.flight_id, (reviewCounts.get(item.flight_id) ?? 0) + 1);
     }
     const intents = closeoutNotices({
-        legacyTemplate, asOf: run.as_of, flights: flightNoticeContacts(snapshot),
+        template, asOf: run.as_of, flights: flightNoticeContacts(snapshot),
         scopedFlightIds: [...new Set(items.map(item => item.flight_id))], reviewCounts,
         rows: matrix.rows.flatMap(person => person.cells.flatMap(cell => {
             const item = keys.get(JSON.stringify([cell.eventId, person.personId]));
@@ -264,7 +264,7 @@ async function noticeRows(env: Env, snapshot: FrontendSnapshot, run: Run, matrix
 }
 
 /** Recompute one terminal closeout's notices from its exact saved event set and current routing. */
-export async function readCloseoutNoticeContext(env: Env, principalId: string, recipe: {kind:'closeout';closeoutId:string;policyVersion:string}, legacyTemplate = false) {
+export async function readCloseoutNoticeContext(env: Env, principalId: string, recipe: {kind:'closeout';closeoutId:string;policyVersion:string}, template: NoticeTemplate = NOTICE_TEMPLATE) {
     adminIdentifier(recipe.closeoutId);
     if (recipe.policyVersion !== CLOSEOUT_POLICY.version) bad('Unsupported closeout notice policy.');
     const run = await stmt(env.DB, `SELECT * FROM attendance_closeouts WHERE closeout_id=? AND environment=? AND generation=? AND policy_version=? AND state IN ('complete','needs-review')`, recipe.closeoutId, env.ENVIRONMENT, Number(env.GENERATION), recipe.policyVersion).first<Run>();
@@ -272,5 +272,5 @@ export async function readCloseoutNoticeContext(env: Env, principalId: string, r
     const snapshot = await readCloseoutStepContext(env, principalId, recipe.closeoutId, []);
     const current = report(snapshot, run.as_of);
     if (current.termId !== run.term_id) throw new HttpError(409, 'CLOSEOUT_TERM', 'A previous-term closeout cannot be replayed as a current notice.');
-    return {snapshot, intents: await noticeRows(env, snapshot, run, current.matrix, legacyTemplate), asOf: run.as_of};
+    return {snapshot, intents: await noticeRows(env, snapshot, run, current.matrix, template), asOf: run.as_of};
 }

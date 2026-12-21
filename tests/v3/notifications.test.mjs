@@ -18,9 +18,9 @@ test('daily notices preserve commander/deputy routing and leave attendance evide
   assert.deepEqual(x, before); assert.equal(notice.kind, 'event-day');
   assert.deepEqual(notice.to, ['commander@example.invalid']); assert.deepEqual(notice.cc, ['deputy@example.invalid']);
   assert.match(notice.body, /Pending excusal requests:\n- Cadet One/);
-  assert.match(notice.body, /Attendance not yet established:\n- Cadet Two/);
+  assert.match(notice.body, /Attendance not yet marked:\n- Cadet Two/);
   assert.doesNotMatch(notice.body, /perfect attendance|all cadets are present|None recorded|Approved excusals/);
-  const [legacy] = planScheduledNotices({ ...x, legacyTemplate: true });
+  const [legacy] = planScheduledNotices({ ...x, template: 1 });
   assert.equal(legacy.key, notice.key);
   assert.match(legacy.body, /Approved excusals:\nNone recorded/);
   assert.equal(planScheduledNotices(x).length, 1, 'nonoperational Abroad flight excluded');
@@ -31,6 +31,31 @@ test('cancelled/inactive events and secondary PT do not generate event-day messa
   for (const patch of [{ status: 'cancelled' }, { status: 'inactive' }, { status: 'archived' }, { type: 'Secondary PT' }, { type: 'Other' }]) {
     const x = fixture(); Object.assign(x.events[0], patch); assert.deepEqual(planScheduledNotices(x), []);
   }
+});
+
+test('morning email names only routed leaders, shows exceptions once and shortens a blank roster', () => {
+  const x = fixture(), flight = x.flights[0];
+  flight.commander.lastName = 'Example';
+  flight.deputy.lastName = 'Sample';
+  x.attendance[0].code = 'R';
+  x.attendance.push(...Array.from({ length: 12 }, (_, i) => ({
+    ...x.attendance[1], personId: 'blank' + i, displayName: 'Unmarked ' + i, code: null,
+  })));
+  const [notice] = planScheduledNotices(x);
+  assert.equal(notice.subject, 'TW-10 LLAB Attendance (Alpha Flight)');
+  assert.match(notice.body, /^Good morning C\/Example and C\/Sample,\n\nPlease submit Alpha Flight’s attendance after TW-10 LLAB\./);
+  assert.equal(notice.body.match(/Cadet One/g).length, 1);
+  assert.match(notice.body, /Cadet Two/);
+  assert.match(notice.body, /12 cadets haven’t been marked yet/);
+  assert.doesNotMatch(notice.body, /status summary|Unmarked 0|workers\.dev/);
+  assert.match(notice.body, /https:\/\/shamrock\.afrotc\.org\/me\/flight\n\nVery respectfully,\nSHAMROCK Automations$/);
+  delete flight.commander;
+  x.attendance[2].code = 'P';
+  const [partial] = planScheduledNotices(x);
+  assert.match(partial.body, /^Good morning C\/Sample,/);
+  assert.match(partial.body, /Unmarked 1/);
+  assert.doesNotMatch(partial.body, /C\/Example|haven’t been marked/);
+  assert.match(planScheduledNotices({ ...x, attendance: [] })[0].body, /roster is empty/);
 });
 
 test('missing commander falls back to deputy; missing both leaves a visible blocked intent', () => {
@@ -49,8 +74,8 @@ test('local-day keys are stable through retries and DST uses local wall-clock sc
 
 test('Sunday review covers the preceding Sunday–Saturday and never infers an unexcused absence', () => {
   const x = fixture(); x.now = '2026-11-08T22:00:00Z';
-  const [review] = planScheduledNotices(x); assert.equal(review.kind, 'weekly-review'); assert.match(review.subject, /2026-11-01/);
-  assert.match(review.body, /2026-11-01 through 2026-11-07/); assert.equal(x.attendance[1].code, 'D');
+  const [review] = planScheduledNotices(x); assert.equal(review.kind, 'weekly-review'); assert.match(review.subject, /Week of Nov 1/);
+  assert.match(review.body, /Nov 1 through Nov 7/); assert.equal(x.attendance[1].code, 'D');
   const initial = review.key; x.events[0].termId = 'other-term'; assert.equal(planScheduledNotices(x)[0].key, initial, 'catalog corrections do not create a second weekly send');
   x.events = []; x.attendance = []; assert.deepEqual(planScheduledNotices(x), [], 'no eligible events means no fabricated success message');
 });
@@ -67,26 +92,26 @@ test('excusal notices give the cadet and commander separate instructions', () =>
   const [confirmation, review] = planExcusalNotices(x);
   assert.deepEqual(confirmation.to, ['cadet@example.invalid']);
   assert.deepEqual(confirmation.cc, []);
-  assert.match(confirmation.subject, /request received — LLAB/);
+  assert.match(confirmation.subject, /^Excusal Request Received for LLAB$/);
   assert.match(confirmation.body, /My excusals/);
   assert.doesNotMatch(confirmation.body, /Academic conflict|review the request/);
   assert.deepEqual(review.to, ['squadron@example.invalid']);
   assert.deepEqual(review.cc, []);
   assert.equal(review.replyTo, 'cadet@example.invalid');
-  assert.match(review.body, /Open Excusals in SHAMROCK/);
+  assert.match(review.body, /Please review the excusal request/);
   const [unroutedConfirmation, unroutedReview] = planExcusalNotices({ ...x, commander: undefined });
   assert.deepEqual(unroutedConfirmation, confirmation);
   assert.equal(unroutedReview.state, 'blocked');
 
   const [decision] = planExcusalNotices({ ...x, version: 2, status: 'Approved' });
-  assert.match(decision.subject, /Excusal approved — LLAB/);
+  assert.match(decision.subject, /^Excusal Approved for LLAB$/);
   assert.doesNotMatch(decision.body, /Academic conflict|Decision explanation/);
   assert.deepEqual(planExcusalNotices({ ...x, version: 2, status: 'Approved', commander: undefined }), [decision]);
   const [revision] = planExcusalNotices({ ...x, version: 3, status: 'Denied', decisionReason: 'The class time changed.' });
-  assert.match(revision.body, /decision has been updated/);
-  assert.match(revision.body, /Decision explanation: The class time changed/);
+  assert.match(revision.body, /has now been denied/);
+  assert.match(revision.body, /Reviewer’s note\nThe class time changed/);
   assert.match(revision.body, /SHAMROCK Automations$/);
-  const [legacy] = planExcusalNotices(x, true);
+  const [legacy] = planExcusalNotices(x, 1);
   assert.equal(legacy.key, confirmation.key);
   assert.deepEqual(legacy.cc, ['cadet@example.invalid']);
   assert.match(legacy.body, /Review this request in the squadron excusal sheet/);
@@ -97,6 +122,48 @@ test('uncertain provider delivery is never retried automatically; only proven no
   assert.equal(advanceDelivery('sending', 'known-not-sent'), 'queued'); assert.equal(advanceDelivery('sending', 'lost-result'), 'uncertain');
   assert.throws(() => advanceDelivery('uncertain', 'claim')); assert.throws(() => advanceDelivery('sent', 'claim'));
   assert.equal(advanceDelivery('queued', 'quota-exhausted'), 'blocked'); assert.throws(() => advanceDelivery('sending', 'quota-exhausted'));
+});
+
+test('excusal mail keeps real notes private to the cadet and omits automatic web and spreadsheet text', () => {
+  const base = { mode: 'live', now: '2026-12-04T20:30:00Z', requestId: 'r1', version: 1, squadronId: 'blue',
+    eventLabel: 'TW-16 LLAB', cadet: { ...contact('cadet'), firstName: 'Test', lastName: 'Sample' },
+    commander: { ...contact('reviewer'), lastName: 'Example' }, status: 'Submitted', reason: 'Private reason' };
+  const [receipt, review] = planExcusalNotices(base);
+  assert.match(receipt.body, /^Good afternoon C\/Sample,/);
+  assert.match(review.body, /^Good afternoon C\/Example,\n\nPlease review the excusal request from Test Sample for TW-16 LLAB\./);
+  assert.equal(review.subject, 'Review Excusal Request for TW-16 LLAB');
+  assert.ok(review.body.includes('https://shamrock.afrotc.org/me/excusals'));
+  for (const status of ['Approved', 'Denied', 'Withdrawn', 'Superseded']) {
+    for (const decisionReason of [status + ' in the Excusals queue.', 'Spreadsheet excusal decision.', 'Decision selected in the spreadsheet.']) {
+      const notices = planExcusalNotices({ ...base, version: 2, status, decisionReason });
+      assert.equal(notices.length, 1);
+      const [decision] = notices;
+      assert.deepEqual(decision.to, receipt.to);
+      assert.deepEqual(decision.cc, []);
+      assert.doesNotMatch(decision.body, /Private reason|queue|[Ss]preadsheet|Reviewer’s note/);
+      assert.doesNotMatch(decision.subject, /—|Sample|Example/);
+      assert.ok(decision.body.includes('https://shamrock.afrotc.org/me/requests'));
+    }
+  }
+  const [updated] = planExcusalNotices({ ...base, now: '2026-12-05T00:00:00Z', version: 3, status: 'Approved', decisionReason: 'Schedule confirmed.' });
+  assert.match(updated.body, /^Good evening C\/Sample,/);
+  assert.match(updated.body, /Reviewer’s note\nSchedule confirmed\./);
+  assert.equal(updated.subject, 'Excusal Approved for TW-16 LLAB (Updated)');
+  assert.doesNotMatch(receipt.body + review.body + updated.body, /Private reason|workers\.dev/);
+});
+
+test('retained template 2 keeps its original wording and URLs under the same delivery keys', () => {
+  const x = fixture();
+  const [old] = planScheduledNotices({ ...x, template: 2 });
+  assert.equal(old.key, planScheduledNotices(x)[0].key);
+  assert.equal(old.subject, "Today's attendance — TW-10 LLAB");
+  assert.match(old.body, /Verify your roster and submit attendance after the event\.\nhttps:\/\/shamrock\.det225\.workers\.dev\/me\/flight/);
+  const request = { mode: 'live', now: x.now, requestId: 'r1', version: 1, squadronId: 'blue', eventLabel: 'LLAB',
+    cadet: contact('cadet'), commander: contact('squadron'), status: 'Submitted', reason: 'Private reason' };
+  const retained = planExcusalNotices(request, 2);
+  assert.deepEqual(retained.map(n => n.key), planExcusalNotices(request).map(n => n.key));
+  assert.equal(retained[1].subject, 'New excusal to review — LLAB');
+  assert.ok(retained.every(n => n.body.includes('https://shamrock.det225.workers.dev/me/')));
 });
 
 test('ambiguous or malformed facts and header injection fail before planning mail', () => {

@@ -1,7 +1,7 @@
 /** Explicit Sunday policy: finalization is separate from observed attendance and notifications. */
 import type { AttendanceCode } from './index.js';
 import type { ReportingAttendanceCell } from './frontend-reporting.js';
-import { SHAMROCK_SITE, noticeLocalClock, type FlightNoticeContact, type NotificationIntent } from './notifications.js';
+import { NOTICE_TEMPLATE, V2_SITE, flightGreeting, flightMessage, noticeLocalClock, weekOf, type NoticeTemplate, type FlightNoticeContact, type NotificationIntent } from './notifications.js';
 export const CLOSEOUT_POLICY = { version: 'det225-sunday-closeout-v1', timeZone: 'America/Indiana/Indianapolis', weekday: 0, hour: 17 } as const;
 export function closeoutWindow(asOf: string) {
     const clock = noticeLocalClock(asOf);
@@ -50,9 +50,10 @@ export function closeoutNotices(input: {
     scopedFlightIds: string[];
     rows: CloseoutNoticeRow[];
     reviewCounts: ReadonlyMap<string, number>;
-    legacyTemplate?: boolean;
+    template?: NoticeTemplate;
 }): NotificationIntent[] {
     const window = closeoutWindow(input.asOf);
+    const template = input.template ?? NOTICE_TEMPLATE;
     if (input.rows.length > 25000 || input.flights.length > 30)
         throw Error('Closeout notice capacity exceeded.');
     const totalReviews = [...input.reviewCounts.values()].reduce((total, count) => total + count, 0);
@@ -77,8 +78,17 @@ export function closeoutNotices(input: {
         const summary = sections.join('\n\n') || (rows.length
             ? 'No attendance follow-up is needed for your Flight.'
             : 'No attendance records were available. Verify your roster and events in SHAMROCK.');
-        const body = input.legacyTemplate ? legacyBody :
-            `${f.label} Flight,\n\nAttendance closeout for the week of ${window.start}\n\n${summary}\n\nSee your Flight's attendance in SHAMROCK.\n${SHAMROCK_SITE}/me/flight\n\nVery respectfully,\nSHAMROCK Automations`;
-        return { key: JSON.stringify([CLOSEOUT_POLICY.version, 'weekly-review', f.flightId, window.start]), policyVersion: CLOSEOUT_POLICY.version, kind: 'weekly-review', scopeId: f.flightId, localDate: window.end, state: 'suppressed', ...(!to.length ? { blockedReason: 'missing-recipient' as const } : {}), to, cc, subject: `Attendance closeout — week of ${window.start}`, body };
+        const oldBody = template === 1 ? legacyBody :
+            `${f.label} Flight,\n\nAttendance closeout for the week of ${window.start}\n\n${summary}\n\nSee your Flight's attendance in SHAMROCK.\n${V2_SITE}/me/flight\n\nVery respectfully,\nSHAMROCK Automations`;
+        const week = weekOf(window.start);
+        const action = sections.length ? `Please take a look at ${f.label} Flight’s attendance for the week of ${week}.`
+            : rows.length ? `${f.label} Flight is all set for the week of ${week}. Thanks for staying on top of attendance!`
+            : `${f.label} Flight has no attendance records for the week of ${week}. Please check your roster in My Flight.`;
+        const subject = template !== NOTICE_TEMPLATE ? `Attendance closeout — week of ${window.start}`
+            : `${f.label} Flight Attendance${sections.length || !rows.length ? ' Follow-Up' : ''} (Week of ${week})`;
+        const body = template === NOTICE_TEMPLATE
+            ? flightMessage(flightGreeting(CLOSEOUT_POLICY.hour, f, [...to, ...cc]), [action, ...sections].join('\n\n'))
+            : oldBody;
+        return { key: JSON.stringify([CLOSEOUT_POLICY.version, 'weekly-review', f.flightId, window.start]), policyVersion: CLOSEOUT_POLICY.version, kind: 'weekly-review', scopeId: f.flightId, localDate: window.end, state: 'suppressed', ...(!to.length ? { blockedReason: 'missing-recipient' as const } : {}), to, cc, subject, body };
     });
 }
