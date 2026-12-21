@@ -29,6 +29,7 @@
   .fb-title nav:has(:nth-child(6)) {display:grid; grid-template-columns:repeat(3,1fr)}
 }
 .fb-filters {display:flex; gap:16px; flex-wrap:wrap}
+.fb-filters .fb-folder {margin-left:auto; align-self:flex-end; min-height:40px}
 .fb-filters .field {flex:1 1 250px; max-width:390px}
 .feedback p, .fb-editor p {line-height:1.55; overflow-wrap:anywhere}
 .fb-log article {padding:20px 0; border-bottom:1px solid var(--border)}
@@ -130,6 +131,7 @@
 .fb-toolbar select {min-width:0}
 .fb-log article header button {min-height:40px}
 @container feedback (max-width:540px) {
+  .fb-filters .fb-folder {width:100%; min-height:44px}
   .fb-filters .field {min-width:0; max-width:none; flex-basis:100%}
   .fb-log article header {flex-wrap:nowrap; align-items:flex-start; overflow-wrap:anywhere}
   .fb-log article header button {min-width:44px; min-height:44px; padding:0}

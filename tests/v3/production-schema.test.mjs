@@ -154,12 +154,12 @@ test('feedback extends production 22 without replacing the retirement and CIP le
       catch (error) { db.exec('ROLLBACK'); throw error; }
     };
     await assert.rejects(apply(24),/CHECK constraint/);
-    for (const version of [23,24,25]) await apply(version);
+    for (const version of [23,24,25,26]) await apply(version);
     await assert.rejects(apply(23),/CHECK constraint/);
     assert.deepEqual(ledger().slice(0,22),before);
     assert.deepEqual(ledger(),bootstrap.expectedLedger);
-    assert.deepEqual(ledger().slice(-3).map(row => row.name),
-      ['0023_training_feedback.sql','0024_llab_staffing.sql','0025_evaluation_groups.sql']);
+    assert.deepEqual(ledger().slice(-4).map(row => row.name),
+      ['0023_training_feedback.sql','0024_llab_staffing.sql','0025_evaluation_groups.sql','0026_feedback_archive.sql']);
     assert.equal(db.prepare("SELECT count(*) n FROM pragma_table_info('feedback_plans') WHERE name IN ('roles','confirmed','evaluation_groups')").get().n,3);
     assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
   } finally { db.close(); }

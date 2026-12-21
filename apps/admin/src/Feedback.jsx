@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useRef, useState} from "react";
-import {ExternalLink, Pencil, RefreshCw} from "lucide-react";
+import {ExternalLink, FolderOpen, Pencil, RefreshCw} from "lucide-react";
 import {api} from "./api";
 import {Drawer, Empty, Select} from "./components";
 import {SkeletonStatus,SkeletonTable} from "./LoadingSkeleton";
@@ -43,6 +43,48 @@ function Correction({entry,board,close,save}) {
   </Drawer>;
 }
 
+function DriveFolder({destination,save,term,writable}) {
+  const [open,setOpen]=useState(false),[busy,setBusy]=useState(false);
+  const [error,setError]=useState(""),[link,setLink]=useState("");
+  const url=destination.folder ? "https://drive.google.com/drive/folders/"+destination.folder : "";
+  async function submit(event) {
+    event.preventDefault();
+    if (!link.trim() || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await save({kind:"folder",link:link.trim(),version:destination.version});
+      setOpen(false);
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  }
+  return <>
+    <button className="fb-folder" onClick={()=>{setLink(url);setError("");setOpen(true);}}>
+      <FolderOpen size={17}/>Drive folder
+    </button>
+    {open && <Drawer title="Evaluation sheets" modal onClose={()=>!busy && setOpen(false)}>
+      <form className="fields fb-editor" onSubmit={submit}>
+        <h3>{term.label}</h3>
+        {destination.account && <div><strong>SHAMROCK account</strong><p>{destination.account}</p></div>}
+        <label className="field">POC Drive folder link
+          <input type="url" inputMode="url" autoComplete="off" required value={link} disabled={busy || !writable}
+            onChange={event=>setLink(event.target.value)} placeholder="https://drive.google.com/drive/folders/…"/>
+        </label>
+        {url && <a href={url} target="_blank" rel="noopener noreferrer">Open saved folder <ExternalLink size={14}/></a>}
+        <p role="status">{destination.verified ? (destination.connected ? "Archiving originals" : "Uploads paused. Reconnect SHAMROCK.")
+          : destination.connected ? "Text only until verified" : "Drive connection pending. Only reviewed text is saved."}</p>
+        {error && <p className="error" role="alert">{error}</p>}
+        <footer className="actions">
+          <button type="button" disabled={busy} onClick={()=>setOpen(false)}>Cancel</button>
+          <button type="submit" className="primary" disabled={!writable || !link.trim() || busy}>
+            {busy ? "Saving…" : destination.connected ? "Verify and save" : "Save folder"}
+          </button>
+        </footer>
+      </form>
+    </Drawer>}
+  </>;
+}
+
 function Records({board,mode,save}) {
   const [cadet,setCadet]=useState(""),[event,setEvent]=useState(""),[editing,setEditing]=useState(null);
   const mine=mode==="Received", ogv=mode==="OGV records";
@@ -64,6 +106,7 @@ function Records({board,mode,save}) {
       {events.size>1 && <Select label="LLAB" value={event} onChange={setEvent}
         options={[{value:"",label:"All LLABs"},...Array.from(events,([value,label])=>({value,label}))]}/>}
       {(event || cadet) && <button onClick={()=>{setCadet("");setEvent("");}}>Clear filters</button>}
+      {ogv && board.destination && <DriveFolder destination={board.destination} term={board.term} writable={board.writable} save={save}/>}
     </div>}
     {!groups.size ? <Empty>{entries.length ? "No comments for this selection." :
       mine ? "Your evaluator comments will appear here after LLAB." : "No feedback has been published this semester."}</Empty>
@@ -163,6 +206,11 @@ export default function Feedback({personId}) {
         setBoard(null);
         setError("Groups saved. Reload to check the latest assignments.");
       }
+      return;
+    }
+    if (body.kind==="folder") {
+      setMessage(receipt.verified ? "Drive folder verified." : "Folder saved. Drive connection pending.");
+      reload(r=>r+1);
       return;
     }
     setMessage(({plan:"LLAB plan saved.",staffing:"Staffing saved.",correct:"Correction published.",withdraw:"Feedback withdrawn."})[body.kind]);

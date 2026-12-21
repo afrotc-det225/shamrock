@@ -91,7 +91,7 @@ staffing change preserves that attribution. The name is available even
 when the evaluator is outside the reader’s Flight. It grants no additional
 roster access. Original Drive references and edit versions remain OGV-only.
 
-Production uses versions 0023 through 0025 for shared migrations 0021 through 0023.
+Production uses versions 0023 through 0026 for shared migrations 0021 through 0024.
 The earlier production retirement and CIP guards keep versions 0021 and 0022.
 Shared migration 0021 adds versioned `feedback_plans`, `feedback_photos` metadata,
 `feedback_submissions`, recipient-specific `feedback_entries` and prior values
@@ -117,8 +117,12 @@ recipient belongs to the evaluator’s current group. A change to that plan
 during the write invalidates the batch. Extra manual entries and photo rows
 still use the LLAB-wide roster. Typed-only submissions require no photo,
 Drive upload or model call. Publishing and corrections recheck write gates
-and versions in the same transaction as the change. Original photos live in a
-restricted OGV Drive folder. The GPT-5.4 transcription request includes a
+and versions in the same transaction as the change. Shared migration 0024 versions
+`feedback_archive_settings` by semester. Only OGV can save a folder link.
+Before verification, scans publish as reviewed text without uploading originals
+to Drive. After verification, photo submissions require a successful upload
+to the restricted folder. The Worker rechecks the custodian, destination and
+reader permissions each time it opens the archive. The GPT-5.4 transcription request includes a
 reduced photo and the LLAB’s TO codes. The browser uses its authorized roster
 for print selection and recipient matching. No roster list is sent to the
 model. Printed names and Flights remain visible on the photo. One-time print

@@ -321,3 +321,41 @@ test("only current submitters receive their own LLAB draft keys",async t=>{
   env.PANEL_DB.feedbackDraftKeys=async()=>{throw Error("Unavailable");};
   assert.equal(await key("deputy"),undefined);
 });
+
+test("semester Drive settings restrict readers, reject stale edits and allow transcription before connection",async t=>{
+  const {assign,call,env,provider,dispose,execute}=await fixture();t.after(dispose);
+  await assign();
+  await execute("DELETE FROM feedback_archive_settings");
+  const refresh=env.OGV_DRIVE_REFRESH_TOKEN;
+  delete env.OGV_DRIVE_REFRESH_TOKEN;
+  const folder={kind:"folder",version:0,link:"https://drive.google.com/drive/u/1/folders/fictional-folder?usp=sharing"};
+  for (const user of ["cadet","commander","eval","planner"]) {
+    assert.equal((await call(user)).destination,undefined);
+    await assert.rejects(call(user,folder),{status:403});
+  }
+  await assert.rejects(call("ogv",{...folder,link:"https://example.invalid/drive/folders/fictional-folder"}),{status:400});
+  assert.deepEqual(await call("ogv",folder),{verified:false});
+  assert.equal((await call("ogv")).destination.folder,"fictional-folder");
+  const board=await call("eval");
+  assert.equal(board.scan,true);
+  assert.equal(board.archive,false);
+  assert.equal((await call("eval",{kind:"scan",...assignment},photo)).rows.length,2);
+  const textOnly=()=>({...publish([row]),transcribedOnly:true});
+  assert.deepEqual(await call("eval",textOnly()),{published:1});
+  assert.equal(provider.uploads,0);
+  assert.equal((await call("ogv")).entries[0].driveId,null);
+  env.OGV_DRIVE_REFRESH_TOKEN=refresh;
+  await assert.rejects(call("ogv",folder),{status:409});
+  folder.version=1;
+  for (const key of ["account","drive","reader"]) {
+    provider[key]="unapproved";
+    await assert.rejects(call("ogv",folder),{status:400});
+    delete provider[key];
+  }
+  assert.deepEqual(await call("ogv",folder),{verified:true});
+  assert.equal((await call("eval")).archive,true);
+  await assert.rejects(call("eval",textOnly()),{status:409});
+  delete env.OGV_DRIVE_REFRESH_TOKEN;
+  await assert.rejects(call("ogv",{...folder,version:2}),{status:400});
+  await assert.rejects(call("eval",{kind:"archive",...assignment},photo),{status:503});
+});

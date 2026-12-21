@@ -69,14 +69,38 @@ async function context(env, actor, workspace) {
     })).map(lab=>({...lab,canSubmit:lead || (poc && lab.evaluators.includes(me.personId))}))
     .filter(lab=>planner || lab.canSubmit) : [];
   const guard={sql:sql+" AND d.version=? AND t.term_id=?",args:[...args,term.version,term.termId]};
-  return {db,actor,me,lead,planner,commander,labs,term,guard,writable:workspace.writable};
+  const destination=lead || labs.some(l=>l.canSubmit) ? await db.prepare(
+    "SELECT folder_id AS folder,version,verified FROM feedback_archive_settings WHERE term_id=? ORDER BY version DESC LIMIT 1"
+  ).bind(term.termId).first() : null;
+  return {db,actor,me,lead,planner,commander,labs,term,guard,writable:workspace.writable,
+    destination:destination ?? {version:0,folder:"",verified:0}};
+}
+
+async function saveFolder(ctx,env,body,send) {
+  const {db,term,actor,destination}=ctx;
+  if (!ctx.lead) throw denied();
+  if (body.version!==destination.version) throw changed();
+  const link=typeof body.link==="string" && body.link.length<=2048 ? body.link.trim() : "";
+  const folder=/^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([\w-]{10,180})\/?(?:[?#].*)?$/.exec(link)?.[1];
+  if (!folder) throw invalid("Paste a Google Drive folder link.");
+  const verified=canArchive(env);
+  if (verified) {
+    try { await openArchive(env,folder,send); }
+    catch { throw invalid("Check limited access, OGV membership and SHAMROCK upload access in the POC Drive."); }
+  } else if (destination.verified) {
+    throw invalid("Reconnect the SHAMROCK Drive account before changing folders.");
+  }
+  await commit(ctx,null,"COALESCE((SELECT MAX(version) FROM feedback_archive_settings WHERE term_id=?),0)=?",
+    [term.termId,destination.version],[db.prepare("INSERT INTO feedback_archive_settings VALUES(?,?,?,?,?,?)")
+      .bind(term.termId,destination.version+1,actor,ctx.now,folder,Number(verified))]);
+  return {verified};
 }
 
 function assignedGroup(lab,me) {
   return lab.canSubmit && lab.groups.find(group=>group.evaluators.includes(me.personId));
 }
 
-async function board({db,actor,me,lead,planner,commander,labs,term,guard,writable}, env) {
+async function board({db,actor,me,lead,planner,commander,labs,term,guard,writable,destination}, env) {
   const evaluator=labs.some(l=>l.canSubmit);
   const query=[db.prepare(guard.sql).bind(...guard.args)];
   const roster=lead || planner || evaluator || commander;
@@ -133,7 +157,9 @@ async function board({db,actor,me,lead,planner,commander,labs,term,guard,writabl
       return {...visible,...(drafts.has(lab.eventId) ? {draft:drafts.get(lab.eventId)} : {}),
         ...(group ? {myGroup:{label:group.label,cadets:group.cadets.filter(id=>active.has(id))}} : {})};
     }),
-    people,scan:evaluator && canScan(env),archive:evaluator && canArchive(env),
+    people,scan:evaluator && canScan(env),archive:evaluator && !!destination.verified,
+    ...(lead ? {destination:{...destination,verified:!!destination.verified,connected:canArchive(env),
+      account:env.OGV_DRIVE_ACCOUNT || ""}} : {}),
     entries:results.at(-1).results.map(row=>({...row,objectives:JSON.parse(row.objectives)})),
   };
 }
@@ -252,7 +278,8 @@ async function archive(ctx,lab,bytes,env,send) {
     FROM feedback_photos WHERE term_id=? AND event_id=? AND digest=?`).bind(...args).first();
   if (photo && photo.actor!==actor) throw invalid("This sheet was already uploaded for this LLAB.");
   if (photo?.archived) return {photoId:photo.photoId};
-  const drive=await openArchive(env,send);
+  if (!ctx.destination.verified) throw changed();
+  const drive=await openArchive(env,ctx.destination.folder,send);
   if (!photo) {
     photo={photoId:crypto.randomUUID(),driveId:await drive.allocate()};
     await commit(ctx,lab,`(SELECT COUNT(*) FROM feedback_photos WHERE actor_id=? AND term_id=? AND event_id=?)<30`,
@@ -284,10 +311,11 @@ async function publish(ctx,lab,body) {
     // Check the latest members and let commit guard that revision through the write.
     const members=new Set(assignedGroup(lab,ctx.me)?.cadets);
     if (rows.some(r=>r.fromGroup && !members.has(r.personId))) throw changed();
-    const test=validRecipients+` AND (SELECT COUNT(*) FROM feedback_photos ph WHERE ph.photo_id IN (SELECT value FROM json_each(?))
+    const archiveGuard=body.transcribedOnly ? " AND NOT EXISTS(SELECT 1 FROM feedback_archive_settings WHERE term_id=? AND verified=1)" : "";
+    const test=validRecipients+archiveGuard+` AND (SELECT COUNT(*) FROM feedback_photos ph WHERE ph.photo_id IN (SELECT value FROM json_each(?))
       AND ph.term_id=? AND ph.event_id=? AND ph.actor_id=? AND ph.archived_at IS NOT NULL
       AND NOT EXISTS(SELECT 1 FROM feedback_entries f WHERE f.photo_id=ph.photo_id))=?`;
-    await commit(ctx,lab,test,[...recipients(new Set(rows.map(r=>r.personId))),JSON.stringify([...photos]),
+    await commit(ctx,lab,test,[...recipients(new Set(rows.map(r=>r.personId))),...(body.transcribedOnly ? [term.termId] : []),JSON.stringify([...photos]),
       term.termId,lab.eventId,actor,photos.size],[
       db.prepare("INSERT INTO feedback_submissions VALUES(?,?,?,?,?,?)").bind(body.id,term.termId,lab.eventId,actor,ctx.now,digest),
       db.prepare(`INSERT INTO feedback_entries SELECT json_extract(value,'$.id'),?,json_extract(value,'$.photoId'),
@@ -326,6 +354,7 @@ export async function feedback(env, actor, workspace, body, bytes, send) {
   if (body?.termId!==ctx.term.termId || body?.personIdForSession!==ctx.me.personId) throw changed();
   ctx.now=new Date().toISOString();
   ctx.source=env.ENVIRONMENT==="production" ? ["web","shamrock-web"] : ["test","admin-staging-web"];
+  if (body.kind==="folder") return saveFolder(ctx,env,body,send);
   if (ctx.lead && ["correct","withdraw"].includes(body.kind)) return correct(ctx,body);
   const lab=ctx.labs.find(l=>l.eventId===body.eventId);
   if (!lab) throw denied();

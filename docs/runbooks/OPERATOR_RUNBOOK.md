@@ -46,7 +46,7 @@ The publisher compares the entire proposed tree to the tested edit set and build
 
 ## Training Objective feedback
 
-Use [the feedback runbook](TRAINING_FEEDBACK.md) for production migrations 0023 through 0025, semester
+Use [the feedback runbook](TRAINING_FEEDBACK.md) for production migrations 0023 through 0026, semester
 OGV and LLAB planner access, Drive folder and transcription setup, LLAB staffing,
 evaluation groups, paperless submission, local draft recovery, printing, debrief, correction,
 validation and rollback. The panel uses **My feedback** in the

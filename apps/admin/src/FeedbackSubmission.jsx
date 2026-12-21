@@ -163,7 +163,7 @@ function SubmissionEditor({board,labs,lab,event,setEvent,post,save,saved,remembe
       const rows=direct.map(row=>({...row,fromGroup:true})),archived=new Set();
       for (const [index,sheet] of sheets.entries()) {
         let photoId=null;
-        if (sheet.file) {
+        if (sheet.file && board.archive) {
           setBusy("Archiving sheet "+(index+1)+" of "+sheets.length+"…");
           ({photoId}=await post({kind:"archive",...labKey(lab)},sheet.file));
           if (archived.has(photoId)) throw Error("Two photos are identical. Remove the duplicate sheet.");
@@ -175,7 +175,8 @@ function SubmissionEditor({board,labs,lab,event,setEvent,post,save,saved,remembe
       if (request.current?.signature!==signature) request.current={signature,
         id:(!unsafe && storage?.revision) || crypto.randomUUID()};
       setBusy("Publishing feedback…");
-      await save({kind:"publish",id:request.current.id,...labKey(lab),reviewed:true,rows});
+      const transcribedOnly=!board.archive && sheets.some(sheet=>sheet.file);
+      await save({kind:"publish",id:request.current.id,...labKey(lab),reviewed:true,rows,transcribedOnly});
       setSheets([]);setDrafts(new Map());setReviewing(false);request.current=null;
       window.scrollTo(0,0);
     } catch(e) {setError(e.message);}
@@ -187,7 +188,7 @@ function SubmissionEditor({board,labs,lab,event,setEvent,post,save,saved,remembe
         options={[{value:"",label:"Choose an assigned LLAB"},...labOptions(labs).map(option=>
           saved.has(option.value) && option.value!==event ? {...option,label:option.label+" (Draft)"} : option)]}/>}
       {!!lab?.codes.length && <div className="toolbar-actions fb-tools">
-        {board.archive && <>
+        {(board.archive || board.scan) && <>
           <input hidden type="file" aria-label="Camera" accept={accept} capture="environment" ref={camera} onChange={e=>addPhotos(e.target)}/>
           <input hidden type="file" aria-label="Evaluation sheets" accept={accept} multiple ref={files} onChange={e=>addPhotos(e.target)}/>
           <button disabled={locked || parsing} onClick={()=>camera.current.click()}><Camera size={17}/>Take photo</button>

@@ -6,12 +6,12 @@ unchanged. The hosted feature is off until the operator enables it.
 
 ## Set up a semester
 
-1. Apply `productionSchemaUpgrade` for versions 23, 24 and 25 to the
+1. Apply `productionSchemaUpgrade` for versions 23 through 26 to the
    records database. Production keeps its existing retirement and CIP entries at 21 and 22.
-   Shared migrations 0021 through 0023 supply the SQL for production 0023 through 0025.
+   Shared migrations 0021 through 0024 supply the SQL for production 0023 through 0026.
    Follow the backup, pause, rehearsal and verification
    steps in the [D1 runbook](D1_PRODUCTION_CUTOVER.md). Verify the migration
-   ledger, foreign keys and five feedback tables, including `roles`,
+   ledger, foreign keys and six feedback tables, including `roles`,
    `confirmed` and `evaluation_groups` on `feedback_plans`. Verify old plan
    revisions have empty group lists. Do not apply it to the sign-in store. The migration has no real records or account grants.
 2. On the unified site, set private `OGV_TERM_ID` to the current semester key
@@ -27,21 +27,35 @@ unchanged. The hosted feature is off until the operator enables it.
    shared-drive manager access separately. Never share the folder with the
    whole POC, a Flight or an evaluator group. Confirm a nonmember cannot read a
    fictional sheet. The Worker never changes Drive sharing.
-4. Configure `OGV_DRIVE_FOLDER` privately. Use a custodian OAuth client and an
-   offline grant with access to that folder and its files. Set
+4. Set `OGV_DRIVE_ACCOUNT` to the SHAMROCK custodian email and `OGV_DRIVE_ID`
+   to the POC shared drive ID as private bindings. Use a dedicated custodian
+   OAuth client with verified email and Drive access to that folder and its files. Set
    `OGV_DRIVE_CLIENT_ID`, `OGV_DRIVE_CLIENT_SECRET` and `OGV_DRIVE_REFRESH_TOKEN`
    as Worker secrets. Prefer the Drive file scope with a folder selected or
    created through that OAuth application. Check folder metadata, permission
    listing, creation, and checksum readback under that exact grant. Keep
    sign-in OAuth separate. No browser receives the storage credential.
+
+   In **My feedback → OGV records → Drive folder**, OGV pastes the limited
+   folder link for this semester. **Save folder** records a pending destination
+   until the custodian grant is available. Use **Verify and save** once connected.
+   Only current OGV officers can view or change the destination. Verification
+   checks the custodian address, POC shared drive, limited access, upload rights
+   and readers. Only individual OGV accounts, the custodian and inherited
+   individual shared-drive managers may have content access. If verification
+   fails, the last saved setting stays in effect. Each revision records the
+   actor and time. Repeat at turnover or to change folders. Existing files
+   stay in their original folders.
 5. Photo selection starts transcription with GPT-5.4 (`gpt-5.4-2026-03-05`).
    Verify access to this model on the existing `ASSISTANT_KEY` project.
    Chat keeps its own model. Scans still use one three-slot reservation each.
    The image includes handwritten or preprinted names and Flights. No separate
    roster, account list or chat history accompanies it. The request sets `store: false`. Set
-   `FEEDBACK_AI=0` to keep photo intake with manual entry. Missing Drive
-   configuration leaves typed submission available. If a configured Drive
-   upload fails, publication stops with the draft still on the page.
+   `FEEDBACK_AI=0` to disable transcription. Before verification, photo
+   submission saves only reviewed text. The encrypted device draft clears
+   after publication. Earlier submissions cannot be archived retroactively.
+   After verification, archive failures stop publication and retain the draft.
+   With both services off, evaluators can still type feedback.
 6. Enable `FEEDBACK_ENABLED=1` with the matching panel and Worker. Use the
    [hosted site release procedure](../../apps/admin/hosted/README.md). Changes
    to the legacy Apps Script deployment are unnecessary. The private panel
@@ -207,8 +221,9 @@ and return to the same record.
 Before operational intake, rehearse on an isolated site with a fictional photo.
 
 1. Use two Flights and a duplicate surname. Check the scan against the photo on
-   a phone, correct it and confirm the original is in the intended restricted
-   Drive folder. Verify the original's checksum, file permissions and readability.
+   a phone and correct it. Before connection, verify no file was uploaded and
+   the device draft cleared. After verification, confirm the original is in the
+   restricted folder. Check its checksum, file permissions and readability.
 2. Confirm the two recipients see separate comments and no original links.
    Have two evaluators submit for one cadet at the same LLAB. Check both
    names in **Received** and **My Flight** before and after a correction. Check
@@ -246,7 +261,7 @@ Before operational intake, rehearse on an isolated site with a fictional photo.
    debrief. Verify no duplicates, no access after revocation, and no change to
    attendance totals. Confirm new semester views start empty.
 
-A retry of the same sheet reuses its reserved Drive ID. The same original cannot
+With archiving enabled, a retry reuses the reserved Drive ID. The same original cannot
 be published twice for one LLAB. After interrupted uploads, reconcile unlinked
 `feedback_photos` rows and the private folder by opaque photo ID. A missing
 `archived_at` can indicate an expired upload or unconfirmed readback. Retry the

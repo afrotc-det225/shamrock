@@ -48,7 +48,7 @@ export function matchRefreshContacts(existing,incoming){
   const persons=by(existing,r=>r.person_id),manual=by(existing.filter(r=>!r.person_id),identity),used=new Set();
   return incoming.map(r=>{const matches=r.person_id?persons.get(r.person_id)??[]:manual.get(identity(r))??[];check(matches.length<=1,'REFRESH_CONTACT_AMBIGUOUS');const contact_id=matches[0]?.contact_id??stable('contact-refresh',[r.person_id??null,identity(r)]);check(!used.has(contact_id),'REFRESH_CONTACT_COLLISION');used.add(contact_id);return {...r,contact_id};});
 }
-const productionRefreshSchemaVersions = [19,20,21,22,23,24,25];
+const productionRefreshSchemaVersions = [19,20,21,22,23,24,25,26];
 
 /** No deletes, no key replacement, no initial-import replay, no notification effects. */
 export function createIncrementalImportPlan(input) {
@@ -61,7 +61,7 @@ export function createProductionIncrementalImportPlan(input) {
   return incrementalImport(input, 'production');
 }
 function incrementalImport({before,desired,evidence,context,review},environment){
-  check(context?.environment===environment&&Number.isSafeInteger(context.generation)&&context.generation>0&&(environment==='production' ? productionRefreshSchemaVersions : [16,17,18,19,20,21,22,23]).includes(context.schemaVersion),'REFRESH_CONTEXT');
+  check(context?.environment===environment&&Number.isSafeInteger(context.generation)&&context.generation>0&&(environment==='production' ? productionRefreshSchemaVersions : [16,17,18,19,20,21,22,23,24]).includes(context.schemaVersion),'REFRESH_CONTEXT');
   check(/^[a-f0-9]{64}$/.test(context.backupSha256??'')&&/^[a-f0-9]{40,64}$/.test(context.sourceCommit??'')&&Number.isSafeInteger(context.administrationRevision)&&context.administrationRevision>=0&&new Date(context.importedAt).toISOString()===context.importedAt,'REFRESH_BACKUP');
   check(review?.reviewReference&&review.preserveCanonicalKeys===true&&review.preserveOriginalEvidence===true&&review.suppressNotifications===true&&Array.isArray(review.sourceSnapshots)&&review.sourceSnapshots.length>0&&review.sourceSnapshots.every(s=>/^[a-f0-9]{64}$/.test(s.snapshotSha256)&&s.consistent===true),'REFRESH_REVIEW');
   check(evidence?.run&&Array.isArray(evidence.groups)&&evidence.groups.length>0&&/^[a-f0-9]{64}$/.test(evidence.run.snapshot_sha256??''),'REFRESH_EVIDENCE');

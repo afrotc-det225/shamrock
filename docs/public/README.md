@@ -86,6 +86,13 @@ for unclear or conflicting matches. Check each name, TO and comment against
 the sheet before publishing. Feedback appears immediately on refresh. Ask OGV
 to correct or withdraw errors.
 
+OGV can set the semester’s restricted folder in **OGV records → Drive folder**.
+Paste the folder link and choose **Verify and save**. If the connection is
+pending, **Save folder** keeps the link for later verification. Until then,
+publishing saves the reviewed feedback and clears the photo draft on this
+device. Once verified, future originals go to the selected folder. Changing
+the destination leaves existing files in place.
+
 **Staffing** lists POC in Directory order by AS year, then last name.
 Select a week or cell to assign duties. OGV assigns evaluators and LLAB
 planners assign POCIC, walkthroughs and supporting duties. Use **All LLABs**

@@ -49,11 +49,12 @@ export async function seedFeedback(db,environment="local") {
   await execute("INSERT INTO event_details VALUES('llab',1,'spring','llab',22,1,'LLAB','ALL','active','2027-02-16T13:00:00Z',NULL,'','','2026-12-01','ogv','2026-12-01')");
   return {users,execute};
 }
-function service(mf,db,users,execute) {
+async function service(mf,db,users,execute) {
   const env={DB:db,ENVIRONMENT:"local",GENERATION:"1",OGV_PERSON_IDS:"ogv",LLAB_PLANNER_PERSON_IDS:"planner",OGV_TERM_ID:"spring",
-    OGV_DRIVE_FOLDER:"fictional",OGV_DRIVE_CLIENT_ID:"fixture",OGV_DRIVE_CLIENT_SECRET:"fixture",
+    OGV_DRIVE_ID:"poc",OGV_DRIVE_ACCOUNT:"archive@example.invalid",OGV_DRIVE_CLIENT_ID:"fixture",OGV_DRIVE_CLIENT_SECRET:"fixture",
     OGV_DRIVE_REFRESH_TOKEN:"fixture",ASSISTANT_KEY:"fixture",PANEL_DB:{reserveAssistant:async()=>true,
       feedbackDraftKeys:async scopes=>scopes.map(scope=>createHash("sha256").update("fictional-"+scope).digest("base64"))}};
+  await execute("INSERT INTO feedback_archive_settings VALUES('spring',1,'ogv','2027-01-01','fictional-folder',1)");
   const provider={restricted:true,scans:0,uploads:0};
   const send=async(url,options)=>{
     if (url.endsWith("/responses")) {
@@ -68,17 +69,19 @@ function service(mf,db,users,execute) {
           {name:"Lake",flight:"",comment:"Ask for input",objectives:["3.1"],uncertain:true}]})}]}]});
     }
     if (url.endsWith("/token")) return Response.json({access_token:"fixture"});
-    if (url.includes("/permissions?")) return Response.json({permissions:[{type:provider.public ? "anyone" : "user"}]});
+    if (url.includes("/about?")) return Response.json({user:{emailAddress:provider.account || env.OGV_DRIVE_ACCOUNT}});
+    if (url.includes("/permissions?")) return Response.json({permissions:[{type:provider.public ? "anyone" : "user",
+      emailAddress:provider.reader || env.OGV_DRIVE_ACCOUNT}]});
     if (url.includes("generateIds")) return Response.json({ids:[crypto.randomUUID()]});
     if (url.includes("inheritedPermissionsDisabled")) return Response.json({mimeType:"application/vnd.google-apps.folder",
-      inheritedPermissionsDisabled:provider.restricted,capabilities:{canAddChildren:true}});
+      driveId:provider.drive || "poc",inheritedPermissionsDisabled:provider.restricted,capabilities:{canAddChildren:true}});
     if (options.method==="POST") return new Response(null,{headers:{location:"https://www.googleapis.com/upload/drive/fixture"}});
     if (options.method==="PUT") {
       provider.uploads++;
       provider.digest=createHash("sha256").update(options.body).digest("hex");
       return new Response(null);
     }
-    return Response.json({parents:["fictional"],sha256Checksum:provider.digest});
+    return Response.json({parents:["fictional-folder"],sha256Checksum:provider.digest});
   };
   const call=(id,body,bytes)=>feedback(env,id,users[id],body && {termId:"spring",personIdForSession:id,...body},bytes,send);
   const assign=(evaluators=["eval"],version=0)=>call("ogv",{kind:"staffing",...assignment,version,evaluators});

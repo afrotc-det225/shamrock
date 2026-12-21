@@ -4,6 +4,11 @@ import {createPanelServer} from "../server.mjs";
 import {fixture,addSemester} from "./feedback-fixture.mjs";
 
 const f=await fixture(), server=createPanelServer();
+const pending=process.env.SHAMROCK_QA_PENDING_DRIVE==="1";
+if (pending) {
+  await f.execute("DELETE FROM feedback_archive_settings");
+  delete f.env.OGV_DRIVE_REFRESH_TOKEN;
+}
 await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
 const origin="http://127.0.0.1:"+server.address().port;
 const browser=await chromium.launch(process.env.SHAMROCK_CHROMIUM_PATH ? {executablePath:process.env.SHAMROCK_CHROMIUM_PATH}:{});
@@ -455,7 +460,7 @@ try {
   await button("Publish 2 comments").click();
   await page.getByText("Published 2 comments.").waitFor();
   await cleared();
-  assert.equal(f.provider.uploads,1);
+  assert.equal(f.provider.uploads,pending ? 0 : 1);
   assert.deepEqual(await records(),{drafts:0,photos:0,sealed:true});
   await open("commander",1280);
   await button("My Flight").click();
@@ -473,6 +478,12 @@ try {
   await button("OGV records").click();
   await page.setViewportSize({width:390,height:844});
   await shot("records-mobile");
+  await button("Drive folder").click();
+  const folder=page.getByRole("dialog",{name:"Evaluation sheets"});
+  await folder.getByLabel("POC Drive folder link").fill("https://drive.google.com/drive/folders/fictional-folder");
+  await button(pending ? "Save folder" : "Verify and save").click();
+  await page.getByText(pending ? "Folder saved. Drive connection pending." : "Drive folder verified.").waitFor();
+  assert.equal((await f.call("ogv")).destination.version,pending ? 1 : 2);
   await page.locator(".fb-log article").filter({hasText:"You explained"}).getByRole("button",{name:/Correct feedback for/}).click();
   await shot("correction-mobile");
   await page.locator(".fb-editor .fb-cadet button").click();

@@ -70,16 +70,16 @@ export async function transcribe(env, bytes, codes, send=fetch) {
 }
 
 export function canArchive(env) {
-  return !!(env.OGV_DRIVE_FOLDER && env.OGV_DRIVE_CLIENT_ID && env.OGV_DRIVE_CLIENT_SECRET && env.OGV_DRIVE_REFRESH_TOKEN);
+  return !!(env.OGV_DRIVE_ID && env.OGV_DRIVE_ACCOUNT && env.OGV_DRIVE_CLIENT_ID && env.OGV_DRIVE_CLIENT_SECRET && env.OGV_DRIVE_REFRESH_TOKEN);
 }
 
 const drive="https://www.googleapis.com/drive/v3/files";
 const unavailable=()=>new PanelError("ARCHIVE_FAILED","SHAMROCK couldn’t archive this sheet in the restricted OGV folder. Retry or contact OGV.",503);
 
 // The browser never picks the parent, file ID, filename, sharing or credential.
-export async function openArchive(env, send=fetch) {
+export async function openArchive(env, parent, send=fetch) {
   if (!canArchive(env)) throw unavailable();
-  const parent=env.OGV_DRIVE_FOLDER;
+
   const call=async (url,options={})=>{
     try {
       const res=await send(url,{redirect:"error",signal:AbortSignal.timeout(30000),...options});
@@ -96,12 +96,18 @@ export async function openArchive(env, send=fetch) {
   });
   if (!access_token || !/^[\w-]+$/.test(parent)) throw unavailable();
   const headers={Authorization:"Bearer "+access_token};
-  const folder=await json(drive+"/"+parent+"?supportsAllDrives=true&fields=mimeType,trashed,inheritedPermissionsDisabled,capabilities(canAddChildren)",{headers});
-  if (folder.trashed || folder.mimeType!=="application/vnd.google-apps.folder" ||
+  const owner=await json("https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)",{headers});
+  if (owner.user?.emailAddress?.toLowerCase()!==env.OGV_DRIVE_ACCOUNT.toLowerCase()) throw unavailable();
+  const folder=await json(drive+"/"+parent+"?supportsAllDrives=true&fields=driveId,mimeType,trashed,inheritedPermissionsDisabled,capabilities(canAddChildren)",{headers});
+  if (folder.driveId!==env.OGV_DRIVE_ID || folder.trashed || folder.mimeType!=="application/vnd.google-apps.folder" ||
       !folder.inheritedPermissionsDisabled || !folder.capabilities?.canAddChildren) throw unavailable();
-  const access=await json(drive+"/"+parent+"/permissions?supportsAllDrives=true&pageSize=100&fields=nextPageToken,permissions(type,view)",{headers});
-  if (!access.permissions?.length || access.nextPageToken ||
-      access.permissions.some(p=>p.view!=="metadata" && ["domain","anyone"].includes(p.type))) throw unavailable();
+  const access=await json(drive+"/"+parent+"/permissions?supportsAllDrives=true&pageSize=100&fields=nextPageToken,permissions(type,view,emailAddress,role,permissionDetails(inherited))",{headers});
+  const officers=await env.DB.prepare("SELECT lower(email) email FROM directory_profiles WHERE person_id IN (SELECT value FROM json_each(?))")
+    .bind(JSON.stringify(env.OGV_PERSON_IDS.split(",").map(id=>id.trim()))).all();
+  const allowed=new Set([env.OGV_DRIVE_ACCOUNT.toLowerCase(),...officers.results.map(p=>p.email).filter(Boolean)]);
+  const safe=p=>p.view==="metadata" || (p.type==="user" && (allowed.has(p.emailAddress?.toLowerCase()) ||
+    (p.role==="organizer" && p.permissionDetails?.length && p.permissionDetails.every(detail=>detail.inherited))));
+  if (!access.permissions?.length || access.nextPageToken || !access.permissions.every(safe)) throw unavailable();
   return {
     async allocate() {
       const id=(await json(drive+"/generateIds?count=1&space=drive",{headers})).ids?.[0];

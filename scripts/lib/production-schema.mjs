@@ -19,7 +19,7 @@ const literal = value => "'" + value.replaceAll("'", "''") + "'";
 const productionMigrationNames = ['0021_retire_obsolete_tables.sql', '0022_directory_cip_format.sql'];
 
 // Production already has two additional migrations after shared schema 20.
-const feedbackSources = ['0021_training_feedback.sql','0022_llab_staffing.sql','0023_evaluation_groups.sql'];
+const feedbackSources = ['0021_training_feedback.sql','0022_llab_staffing.sql','0023_evaluation_groups.sql','0024_feedback_archive.sql'];
 async function productionMigrationStatements(commit, shared) {
   const sources = await readMigrationSources(productionMigrations);
   if (sources.length !== productionMigrationNames.length || sources.some((source, i) => source.name !== productionMigrationNames[i])) {
@@ -42,7 +42,7 @@ const inventory = "SELECT type,name,sql FROM sqlite_schema WHERE name NOT GLOB '
 export async function productionBootstrap(generation, commit) {
   if (!Number.isSafeInteger(generation) || generation < 1 || !/^[a-f0-9]{40}$/.test(commit)) throw Error('Invalid production generation or commit.');
   const sources = await readMigrationSources(sharedMigrations);
-  if (sources.length !== 23) throw Error('Review production bootstrap for the new database schema.');
+  if (sources.length !== 24) throw Error('Review production bootstrap for the new database schema.');
   const statements = [
     'CREATE TABLE shamrock_bootstrap_guard (ok INTEGER NOT NULL CHECK(ok=1))',
     "INSERT INTO shamrock_bootstrap_guard SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' AND name NOT IN ('_cf_KV','_cf_METADATA','shamrock_bootstrap_guard')) THEN 1 ELSE 0 END",
