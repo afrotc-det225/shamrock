@@ -29,9 +29,19 @@ for name in ["scripts/assistant-dispatch.mjs", "scripts/assistant-google.mjs",
     shutil.copyfile(source / name, target)
 subprocess.run(["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"], cwd=root, check=True)
 subprocess.run(["/opt/homebrew/bin/node", "--input-type=module", "-e", """
-import {verifyBaseline} from "./scripts/assistant-google.mjs";
-try{await verifyBaseline(process.cwd(),process.argv[1]);}
-catch{console.error("Unable to match the dedicated production adapter.");process.exitCode=1;}
+import {adapterPaths,verifyBaseline} from "./scripts/assistant-google.mjs";
+import {execFileSync} from "node:child_process";
+import {mkdtempSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+const dir=mkdtempSync(join(tmpdir(),"shamrock-install-"));
+try{
+  const archive=execFileSync("git",["archive","--format=tar","HEAD",...adapterPaths],
+    {cwd:process.argv[1],maxBuffer:64*1024*1024});
+  execFileSync("tar",["-xf","-","-C",dir],{input:archive});
+  await verifyBaseline(process.cwd(),dir);
+}catch{console.error("Unable to match the dedicated production adapter.");process.exitCode=1;}
+finally{rmSync(dir,{recursive:true,force:true});}
 """, str(source)], cwd=root, check=True)
 plist.parent.mkdir(exist_ok=True)
 plist.write_bytes(plistlib.dumps(dict(
