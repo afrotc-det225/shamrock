@@ -26,7 +26,14 @@ export async function readChats(store,prefix,id){
     const chats=new Map();
     for(const {metadata} of keys){
       if(!metadata)continue;
-      if(!chats.has(metadata.id) || chats.get(metadata.id).at<metadata.at)chats.set(metadata.id,metadata);
+      const current=chats.get(metadata.id);
+      if(!current){
+        chats.set(metadata.id,{...metadata,turnCount:1});
+        continue;
+      }
+      const turnCount=current.turnCount+1;
+      if(current.at<metadata.at)chats.set(metadata.id,{...metadata,turnCount});
+      else current.turnCount=turnCount;
     }
     return {chats:[...chats.values()].sort((a,b)=>b.at-a.at)};
   }

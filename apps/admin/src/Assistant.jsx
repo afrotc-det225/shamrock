@@ -154,9 +154,10 @@ function AssistantWorkspace({ meta }) {
         }),
       ]);
       const transcript=[...next,{role:"assistant",content:reply.content,proposal:reply.proposal,wingGrant:reply.wingGrant,eventAction:reply.eventAction,cohort:reply.cohort,adminDirectory:reply.adminDirectory,rosterLookup:reply.rosterLookup,autoTest:true}];
-      setReply(()=>renderer);setMessages(transcript);setActive(chat);
+      const nextChat={...chat,at:Date.now(),turnCount:transcript.length/2};
+      setReply(()=>renderer);setMessages(transcript);setActive(nextChat);
       threads.current.set(chat.id,transcript);
-      setChats(rows=>[{...chat,at:Date.now()},...rows.filter(row=>row.id!==chat.id)]);
+      setChats(rows=>[nextChat,...rows.filter(row=>row.id!==chat.id)]);
       if(reply.saved===false)setError("This reply could not be saved to chat history.");
     }catch(e){
       setMessages(messages);setText(draft=>draft || question);setError(e.message);
@@ -177,8 +178,11 @@ function AssistantWorkspace({ meta }) {
     groups.get(label).push(chat);
   }
   function chatLink(row){
+    const turnCount=typeof row.turnCount==="number" ? row.turnCount+" "+(row.turnCount===1 ? "exchange" : "exchanges") : "";
     return <button key={row.id} className="chat-link" aria-current={active?.id===row.id ? "true" : undefined} disabled={busy || !!opening} onClick={()=>openChat(row)}>
-      <span className="history-title" title={row.title}>{row.title}</span>{opening===row.id && <span role="status" aria-label="Loading chat" className="chat-loading-ring"/>}
+      <span className="history-title" title={row.title}>{row.title}</span>
+      {!!turnCount && <small aria-hidden="true" style={{whiteSpace:"nowrap",opacity:0.7,marginInlineStart:"0.5rem"}}>{turnCount}</small>}
+      {opening===row.id && <span role="status" aria-label="Loading chat" className="chat-loading-ring"/>}
     </button>;
   }
   return <section ref={page} className="assistant-page">
