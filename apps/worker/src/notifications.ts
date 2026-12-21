@@ -5,7 +5,7 @@ import { wingPanelAdministratorSql } from './panel-read.js';
 /** Suppressed planning/status API and local-only transport rehearsal. No mail provider binding. */
 import { adminIdentifier, type FrontendSnapshot } from '../../../packages/domain/src/admin.js';
 import { buildFrontendReporting, REPORTING_POLICY_VERSION } from '../../../packages/domain/src/frontend-reporting.js';
-import { NOTICE_POLICY, NOTICE_TEMPLATE, advanceDelivery, noticeLocalClock, planExcusalNotices, planScheduledNotices, type FlightNoticeContact, type NoticeRecipient, type NotificationIntent, } from '../../../packages/domain/src/notifications.js';
+import { NOTICE_POLICY, NOTICE_TEMPLATE, advanceDelivery, noticeLocalClock, planExcusalNotices, planScheduledNotices, type FlightNoticeContact, type NoticeRecipient, type NoticeTemplate, type NotificationIntent, } from '../../../packages/domain/src/notifications.js';
 import { readNotificationContext, type NotificationContext } from './reporting-context.js';
 import { HttpError } from './http-error.js';
 type Value = string | number | null;
@@ -108,14 +108,14 @@ function recipient(snapshot: FrontendSnapshot, roles: string[]): NoticeRecipient
   // Ambiguous or malformed routing is missing routing, never the first matching person.
   if (matches.length !== 1 || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(matches[0].email))
     return undefined;
-  return { email: matches[0].email, displayName: `${matches[0].lastName}, ${matches[0].firstName}` };
+  return { email: matches[0].email, lastName: matches[0].lastName, displayName: `${matches[0].lastName}, ${matches[0].firstName}` };
 }
 export function flightNoticeContacts(snapshot: FrontendSnapshot): FlightNoticeContact[] {
   return snapshot.flights.map(f => ({ flightId: f.flightId, label: f.label, operational: roleKey(f.label) !== 'abroad',
     commander: recipient(snapshot, [`${f.label} Flight Commander`, `Cadet ${f.label} Flight Commander`]),
     deputy: recipient(snapshot, [`${f.label} Deputy Flight Commander`, `Deputy ${f.label} Flight Commander`, `Cadet ${f.label} Deputy Flight Commander`]) }));
 }
-export function planFromSnapshot(snapshot: FrontendSnapshot & Partial<Pick<NotificationContext,'eventRosterFlights'>>, recipe: PlanCommand['payload'], legacyTemplate = false): NotificationIntent[] {
+export function planFromSnapshot(snapshot: FrontendSnapshot & Partial<Pick<NotificationContext,'eventRosterFlights'>>, recipe: PlanCommand['payload'], template: NoticeTemplate = NOTICE_TEMPLATE): NotificationIntent[] {
   if (snapshot.diagnostics.length)
     throw new HttpError(409, 'NOTIFICATION_SNAPSHOT_INCOMPLETE', 'Resolve the roster/catalog diagnostics before planning notices.');
   const clock = noticeLocalClock(recipe.asOf);
@@ -139,8 +139,8 @@ export function planFromSnapshot(snapshot: FrontendSnapshot & Partial<Pick<Notif
           subject: 'Excusal routing requires review', body: 'The cadet email is unavailable. Review the Directory and the excusal record before any delivery.' }];
     }
     return planExcusalNotices({ mode: 'staging', now: recipe.asOf, requestId: request.requestId, version: request.version,
-        squadronId: squadron.squadronId, eventLabel: event.label, cadet: { email: person.email, displayName: `${person.lastName}, ${person.firstName}` }, commander,
-        status: request.status as 'Submitted' | 'Approved' | 'Denied' | 'Withdrawn' | 'Superseded', reason: request.reason, decisionReason: request.decisionReason }, legacyTemplate);
+        squadronId: squadron.squadronId, eventLabel: event.label, cadet: { email: person.email, firstName: person.firstName, lastName: person.lastName, displayName: `${person.lastName}, ${person.firstName}` }, commander,
+        status: request.status as 'Submitted' | 'Approved' | 'Denied' | 'Withdrawn' | 'Superseded', reason: request.reason, decisionReason: request.decisionReason }, template);
   }
   const current = snapshot.terms.filter(term => term.isCurrent);
   if (current.length !== 1)
@@ -167,18 +167,22 @@ export function planFromSnapshot(snapshot: FrontendSnapshot & Partial<Pick<Notif
     return {eventId:cell.eventId,personId:person.personId,flightId,displayName:`${person.lastName}, ${person.firstName}`,
       eligible:cell.eligible,code:cell.effectiveCode,pendingRequest:cell.requests.some(request=>request.status==='Submitted')};
   })));
-  return planScheduledNotices({ legacyTemplate, now: recipe.asOf, mode: 'staging', events, flights, attendance });
+  return planScheduledNotices({ template, now: recipe.asOf, mode: 'staging', events, flights, attendance });
 }
 /** One bounded current-facts revalidator for both local delivery and owner-only native rehearsal. */
 export async function revalidateNotificationIntent(env: NotificationEnv, principalId: string, value: unknown, noticeKey: string) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid('Invalid retained notification recipe.');
   const saved = value as Record<string, unknown>;
   const legacyTemplate = !Object.hasOwn(saved, 'template');
-  if (!legacyTemplate && saved.template !== NOTICE_TEMPLATE) return invalid('Unsupported notification template.');
+  let template: NoticeTemplate = 1;
+  if (!legacyTemplate) {
+    if (saved.template !== 2 && saved.template !== NOTICE_TEMPLATE) return invalid('Unsupported notification template.');
+    template = saved.template;
+  }
   const templateKeys = legacyTemplate ? [] : ['template'];
   if (saved.kind === 'closeout') {
     const recipe = record(value, ['kind', 'closeoutId', 'policyVersion', ...templateKeys]);
-    const result = await readCloseoutNoticeContext(env, principalId, {kind: 'closeout', closeoutId: adminIdentifier(recipe.closeoutId), policyVersion: String(recipe.policyVersion)}, legacyTemplate);
+    const result = await readCloseoutNoticeContext(env, principalId, {kind: 'closeout', closeoutId: adminIdentifier(recipe.closeoutId), policyVersion: String(recipe.policyVersion)}, template);
     return {...result, intent: result.intents.find(item => item.key === noticeKey)};
   }
   const taskKeys = !legacyTemplate && Object.hasOwn(saved, 'taskId') ? ['taskId'] : [];
@@ -197,7 +201,7 @@ export async function revalidateNotificationIntent(env: NotificationEnv, princip
     if (!current || (current.version !== task.request_version && noticeKey !== confirmationKey)) return {snapshot, asOf: parsed.asOf, intent: undefined};
     source = withFrozenRequest(snapshot, task);
   }
-  return {snapshot, asOf: parsed.asOf, intent: planFromSnapshot(source, parsed, legacyTemplate).find(item => item.key === noticeKey)};
+  return {snapshot, asOf: parsed.asOf, intent: planFromSnapshot(source, parsed, template).find(item => item.key === noticeKey)};
 }
 
 export function messageHash(intent: NotificationIntent): Promise<string> {

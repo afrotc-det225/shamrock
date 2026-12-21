@@ -230,10 +230,17 @@ Excusals capture cadet requests, route decisions through backend/management shee
 Requests use a requested outcome of `P`, `T`, `E`, `ES`, or `MED`; pending requests show as `R` in Attendance until leadership records a decision.
 The Excusals Form's `Excusal Details` section explains every attendance code and identifies `P`, `T`, `E`, `ES`, and `MED` as the available requested outcomes.
 
-Cadets receive an email when SHAMROCK records a request or decision. The
-confirmation and the outcome link to **My excusals**. Squadron Commanders
-receive their own request review email. A missing commander address leaves
-the cadet’s confirmation and decision deliverable.
+Cadets receive a confirmation for each event they request and an email when
+the decision changes. The subject names the event and outcome. Open **My
+excusals** from either email to see the current status. Decision emails include
+the reviewer’s note when they wrote one. If you have questions about a denial,
+reach out to your Squadron Commander.
+
+Squadron Commanders receive a separate request with a link to **Excusals**.
+Open it to read the cadet’s reason and record a decision. Replying to that
+email reaches the cadet. A missing commander address leaves the cadet’s
+confirmation and decision deliverable.
+
 The separate management workbook has one active tab for each operational squadron. Backend administrators retain full operational access. Blue and Gold squadron commanders can edit only their own Decision cells; the wing commander, canonical flight commanders, and deputy flight commanders are viewers unless they are also administrators. Headers and request details remain protected from commander edits. Active tabs use native Google Sheets tables with the same green-header and white/gray-banded styling as frontend Directory. Decision dropdowns are backed by the workbook's hidden protected Data Legend and selected decisions are color-coded. The requested-outcome column is displayed as `Type` and its codes are centered.
 
 ### Operator Entry Points
@@ -292,7 +299,7 @@ handoff to the provider. Inbox receipt is a separate check.
 ### Flight leadership notifications
 
 - Starting at 5:00 a.m. local time, SHAMROCK queues an event-day summary for each Flight in scope when an active Mando PT or LLAB is scheduled. The Flight Commander receives the email and the deputy is copied. If the commander’s address is missing, the deputy receives it directly.
-- The summary lists recorded attendance exceptions and links to **My Flight**. Use it to verify the roster and submit attendance after the event.
+- The subject names the event and Flight. The email lists approved excusals, pending requests and absences. Before roll call, more than three unmarked cadets appear as a count. Once attendance starts, the email lists remaining names. Open **My Flight** for the full roster and to submit attendance after the event.
 - Sunday closeout starts at 5:00 p.m. local time and covers the previous Sunday through Saturday. The email lists absences and items that still need attention for that Flight.
 
 ## Live Menu Progress

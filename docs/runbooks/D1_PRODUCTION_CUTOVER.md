@@ -204,6 +204,15 @@ notices retain their previous template and follow the normal routing and
 content checks. Review blocked items in the ledger before requesting any
 manual resend.
 
+For template 3, check that new links use `https://shamrock.afrotc.org` with
+`/me/flight`, `/me/requests` or `/me/excusals` for the intended recipient.
+Check the greeting against the recipients and the local time of the scheduled
+window or recorded action. A deputy receiving a Flight message alone should
+see only their name. Check a decision with a written note and one without.
+Automatic web and spreadsheet descriptions stay in the audit record.
+Older queued messages keep their saved format, including the earlier hostname
+for template 2. Do not requeue them to change the wording.
+
 A staff officer with a verified school mailbox and no Google account can use
 SHAMROCK's school-email sign-in for their existing Flight scope. Exclude that
 address from the native edit-confirmation responder list and the corresponding

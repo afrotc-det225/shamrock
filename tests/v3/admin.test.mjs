@@ -839,7 +839,7 @@ test('accepted excusal versions enqueue one frozen task each; delayed task proce
   assert.deepEqual(notices.map(n => n.kind), ['excusal-decision', 'excusal-submitted', 'excusal-submitted']);
   assert.ok(notices.every(n => n.state === 'suppressed'));
   const [decisionNotice, confirmation, staleReview] = notices;
-  assert.match(decisionNotice.subject, /Excusal denied/);
+  assert.match(decisionNotice.subject, /Excusal Denied for/);
   assert.match(confirmation.body, /We received your excusal request/);
   const {claimLocalNotification, revalidateNotificationIntent, messageHash} = await import('../../.build/v3/apps/worker/src/notifications.js');
   const revalidate = notice => revalidateNotificationIntent(f.env, 'admin', JSON.parse(notice.recipe_json), notice.notice_key);
@@ -1056,7 +1056,7 @@ test('upcoming notification facts follow the refreshed event version without rea
   assert.equal((await f.send(revised(event))).status,200);
   assert.deepEqual((await f.db.prepare("SELECT version,flight_id FROM event_roster_members WHERE event_id='future-notice' ORDER BY version").all()).results,[{version:1,flight_id:'alpha'},{version:2,flight_id:'bravo'}]);
   const context=await readNotificationContext(f.env,'admin',recipe);assert.deepEqual(context.eventRosterFlights,[{eventId:'future-notice',personId:'person-a',flightId:'bravo'}]);
-  const notices=planFromSnapshot(context,recipe);assert.doesNotMatch(notices.find(n=>n.scopeId==='alpha').body,/Example, Cadet/);assert.match(notices.find(n=>n.scopeId==='bravo').body,/Attendance not yet established:\n- Example, Cadet/);
+  const notices=planFromSnapshot(context,recipe);assert.doesNotMatch(notices.find(n=>n.scopeId==='alpha').body,/Example, Cadet/);assert.match(notices.find(n=>n.scopeId==='bravo').body,/Attendance not yet marked:\n- Example, Cadet/);
 });
 test('scoped reads reject a changed audit revision or revoked reader between catalog selection and facts',async t=>{
   const f=await notificationFixture(t);let batches=0;
