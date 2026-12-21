@@ -28,14 +28,19 @@ function job(j) {
   };
 }
 function reviewData(r) {
-  const {moves,plan}=r.board;
+  const {moves,plan,commands,exclusions}=r.board;
+  const choice=allowed=>value=>allowed.includes(value) ? value : invalid();
   const label=e=>({id:id(e.id),label:text(e.label,48)});
   return {
     term:r.term===null ? null : text(r.term), chartVersion:num(r.chartVersion),
     jobs:list(r.jobs,160,job), clearOld:flag(r.clearOld), flightsFirst:flag(r.flightsFirst),
     rows:list(r.rows,2000,row=>Array.isArray(row) && row.length===fields.length ? row.map(cell=>text(cell,500)) : invalid()),
     corrections:map(r.corrections,id),
-    board:{moves:map(moves,flight),plan:{
+    board:{moves:map(moves,flight),
+      ...(commands===undefined ? {} : {commands:map(commands,c=>c===null ? null :
+        {flightId:id(c.flightId),slot:choice(["commander","deputy"])(c.slot)})}),
+      ...(exclusions===undefined ? {} : {exclusions:map(exclusions,choice(["Abroad","Inactive","Other",null]))}),
+      plan:{
       flights:list(plan.flights,50,f=>({...label(f),omit:flag(f.omit)})),
       squadrons:list(plan.squadrons,20,label),
     }},

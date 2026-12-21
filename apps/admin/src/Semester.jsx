@@ -1,7 +1,7 @@
 import {DraftActions,useSemesterDraft} from "./SemesterDraft";
 import {reopenReview} from "../semester-draft.mjs";
 import LeadershipChart from "./LeadershipChart";
-import {semesterCatalog} from "./flight-plan.mjs";
+import {semesterCatalog,withoutCommand,flightCommands} from "./flight-plan.mjs";
 import OrganizationCatalog from "./OrganizationCatalog";
 import { zoneLabel } from "./time";
 import React, { lazy, Suspense, useState } from "react";
@@ -82,12 +82,17 @@ function SemesterPlan({
       const commissioning=next==="Commissioned";
       const draft={...p,asYear:commissioning ? p.asYear : next,
         flightPathStatus:commissioning ? "Commissioned" : p.flightPathStatus,
+        role:active ? withoutCommand(p.role,s.flights) : p.role,
         flightId:active ? null : p.flightId,...imports[p.personId],...changes[p.personId]};
       return {...draft,active:operationallyActive(draft)};
     })};
   }
   const nextRoster=semesterCatalog(project(assignments),imported?.flightPlan);
-  const unassigned=nextRoster.people.filter(p=>p.active && !p.flightId);
+  const commandIssue=flightCommands(nextRoster,s.flights).problem;
+  const excluded=p=>p.active && !changes[p.personId]?.flightId && imported?.excluded?.includes(p.personId);
+  const unassigned=nextRoster.people.filter(p=>p.active && !p.flightId && !excluded(p));
+  const outside=nextRoster.people.filter(excluded);
+  const withoutFlight=nextRoster.people.filter(p=>p.active && !p.flightId).length;
   const planned=nextRoster.people.flatMap(({personId,asYear,rank,role,flightId,flightPathStatus},i)=>{
     const p=s.people[i], entry={personId,expectedVersion:p.version,asYear,rank,role,flightId,flightPathStatus};
     return ["asYear","flightId","flightPathStatus","role","rank"].some(key=>entry[key]!==p[key]) ? [entry] : [];
@@ -129,7 +134,7 @@ function SemesterPlan({
   }
   const submit = async (e) => {
     e.preventDefault();
-    if (commissioning.length || imported?.pending || draft.needsOpen || draft.busy) return;
+    if (commandIssue || commissioning.length || imported?.pending || draft.needsOpen || draft.busy) return;
     if (draft.enabled && !await draft.verify()) return;
     propose("transition.prepare", {
       plan: {
@@ -172,8 +177,9 @@ function SemesterPlan({
         </div>
         {imported?.pending ? <p role="status">Review assignments before preparing this semester.</p> :
           <div className="placement-totals" role="status">
-            <span>{nextRoster.people.filter(p=>p.active && p.flightId).length} assigned</span>
+            <span>{nextRoster.people.filter(p=>p.active && p.flightId && !excluded(p)).length} assigned</span>
             <span>{unassigned.length} unassigned</span>
+            {!!outside.length && <span>{outside.length} excluded</span>}
             {imported?.organization && <span>{imported.organization.positions.length} positions</span>}
           </div>}
       </section>}
@@ -186,8 +192,8 @@ function SemesterPlan({
       {importing && <Suspense fallback={<p role="status">Opening import…</p>}><SemesterImport
         key={imported?.review?.restoredKey || "editor"}
         draft={draft} saveDraft={saveDraft} formDirty={dirty} snapshot={s} project={project} overrides={changes} startFlights={importing==="flights"} meta={meta} target={title} initial={imported?.review}
-        onClose={()=>{if(draft.busy!=="saving")setImporting(false);}} onApply={({assignments,organization,flightPlan},review)=>{
-          setImported({assignments,organization,flightPlan,review});
+        onClose={()=>{if(draft.busy!=="saving")setImporting(false);}} onApply={(preview,review)=>{
+          setImported({...preview,review});
           setChartSearch("");
           setDirty(true);
           setImporting(false);
@@ -446,9 +452,10 @@ function SemesterPlan({
         </section>
         <section className="form-section">
           {!!commissioning.length && <p className="error">Check the Flight Path for {commissioning.map(row=>name(s.people.find(p=>p.personId===row.personId))).join(", ")}. Commissioning cadets have new appointments.</p>}
-          {!imported?.pending && !!unassigned.length && <p><strong>{unassigned.length} {unassigned.length===1?"cadet will have no Flight":"cadets will have no Flight"} at activation.</strong> They need a Flight for cadet workspace access, attendance and excusals.</p>}
+          {!imported?.pending && commandIssue && <p className="error" role="alert">{commandIssue}</p>}
+          {!imported?.pending && !!withoutFlight && <p><strong>{withoutFlight} {withoutFlight===1?"cadet will have no Flight":"cadets will have no Flight"} at activation.</strong> They need a Flight for cadet workspace access, attendance and excusals.</p>}
           {imported?.pending && <button type="button" onClick={()=>setImporting(true)}>Finish assignment review</button>}
-          <button className="primary" disabled={busy || !!draft.busy || draft.needsOpen || !!imported?.pending || !current || !!commissioning.length}>
+          <button className="primary" disabled={!!commandIssue || busy || !!draft.busy || draft.needsOpen || !!imported?.pending || !current || !!commissioning.length}>
             Review semester plan
           </button>
         </section>

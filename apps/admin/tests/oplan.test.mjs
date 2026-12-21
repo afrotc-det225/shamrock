@@ -140,6 +140,8 @@ test("Flight matrix separates labels and key, flags short names, and requires a 
   assert.equal(rows[0].personId,"sample-0");
   assert.equal(rows[1].abbreviated,true);
   assert.equal(rows[1].changes.flightId,"b");
+  assert.equal(rows[1].changes.role,"Bravo Flight Commander");
+  assert.equal(rows[3].changes.role,undefined);
   assert.equal(rows[2].error,"Ambiguous cadet name");
   assert.equal(rows[3].personId,"sample-2");
   const corrected=previewSemesterRows(file,file.mapping,roster,{3:"other"});
@@ -174,6 +176,12 @@ test("shared draft restores review work and excludes files, unrelated cells, con
   assert.deepEqual(draft.groupRules,form.groupRules);
   const restored=reopenReview(validateDraft(JSON.parse(JSON.stringify(draft))).review,settings);
   assert.deepEqual(restored.board,review.board);
+  const withBoard=patch=>validateDraft({...draft,review:{...draft.review,board:{...draft.review.board,...patch}}}).review.board;
+  const commands={"sample-3":{flightId:"b",slot:"deputy"},"sample-1":null};
+  const exclusions={"sample-2":"Abroad","sample-4":null};
+  assert.deepEqual(withBoard({commands,exclusions}),{...review.board,commands,exclusions});
+  assert.throws(()=>withBoard({commands:{cadet:{flightId:"b",slot:"wing"}}}));
+  assert.throws(()=>withBoard({exclusions:{cadet:"freeform"}}));
   const result=r=>mergeAssignments(snapshot,previewSemesterRows(r.file,r.mapping,snapshot,r.corrections),r.jobs,settings,r.clearOld);
   assert.deepEqual(result(restored).assignments,result(review).assignments);
   assert.deepEqual(result(restored).organization,result(review).organization);

@@ -538,9 +538,22 @@ Open **Flights** in the preview or start with **Plan Flights and Squadrons**
 without uploading a file. New semesters start with no previous Flight
 assignments. Flight duties in the OPLAN, spreadsheet placements and individual
 exceptions can supply new ones. Use **Edit Flights and Squadrons** to change
-semester display names or exclude a Flight. **Balance unassigned** fills
-the smallest Flights first. Drag a cadet to move them or select two cadets
-in different Flights to swap. Use **Undo** to reverse a board change.
+semester display names or exclude a Flight. Flights run from Alpha through
+Foxtrot. The colors and AS year order match the Directory. Filter by year
+or switch to **Last name** to scan the whole roster alphabetically.
+
+Drag a cadet onto a Flight or select the cadet to move, swap or exclude
+them. Use **Commander** or **Deputy** to fill a vacancy by name or by
+dragging. Removing a duty leaves the cadet in that Flight. Correct locked
+appointments in the OPLAN or individual exceptions.
+
+**Excluded** separates inactive, dropped, commissioning and abroad cadets
+from the unassigned pool. Choose **Abroad**, **Inactive** or **Other** to
+leave a cadet without a Flight for this semester. These choices preserve
+Directory status. Restore a manual exclusion from **Excluded**.
+**Balance unassigned** fills the smallest Flights first and leaves existing
+placements intact. When everyone is placed, select a Flight in the size
+comparison to jump to its roster. **Undo** reverses the latest change.
 
 Check the unassigned list before choosing **Add assignments to plan**.
 Cadets without a Flight stay active in the Directory but need a Flight to

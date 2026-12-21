@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {balanceFlights,emptyPlan,planProblem,semesterCatalog,updatePlan} from "../src/flight-plan.mjs";
+import {balanceFlights,emptyPlan,planProblem,semesterCatalog,updatePlan,projectBoard,withoutCommand,flightCommands} from "../src/flight-plan.mjs";
 import {buildWingOrganization,wingJobs} from "../src/wing-organization.js";
 import {mergeAssignments} from "../src/oplan.mjs";
 
@@ -59,4 +59,54 @@ test("missing Flights clear active assignments and preserve inactive records",()
   assert.deepEqual(partial.assignments["cadet-1"],{flightId:null});
   assert(!partial.assignments["cadet-2"]);
   assert.equal(mergeAssignments(snapshot,[],[],null).assignments["cadet-0"].flightId,null);
+});
+
+const project=changes=>({...roster,people:people.map(p=>({...p,flightId:null,...changes[p.personId]}))});
+const review=(board,base={},locked=new Set())=>projectBoard(roster,base,{plan:emptyPlan,moves:{},...board},locked,{},project);
+test("Flight commands attach to catalog identities, preserve other roles and appear on Leadership once",()=>{
+  const plan=updatePlan(emptyPlan,"flights","alpha",{label:"Aurora"});
+  const board={plan,moves:{"cadet-0":"alpha","cadet-1":"alpha"},
+    commands:{"cadet-0":{flightId:"alpha",slot:"commander"},"cadet-1":{flightId:"alpha",slot:"deputy"}}};
+  const base={"cadet-0":{role:"Staff",rank:"C/Maj"}};
+  const result=review(board,base);
+  assert.equal(result.problem,"");
+  assert.deepEqual(result.assignments["cadet-0"],{flightId:"alpha",role:"Staff; Alpha Flight Commander",rank:"C/Maj"});
+  assert.equal(result.assignments["cadet-1"].role,"Alpha Deputy Flight Commander");
+  const chart=wingJobs(buildWingOrganization(result.roster).root);
+  for(const key of ["alpha","alpha:deputy"])
+    assert.deepEqual(chart.find(j=>j.id===key).people.map(p=>p.personId),result.seats.get(key).map(p=>p.personId));
+  const omitted=updatePlan(plan,"flights","alpha",{omit:true});
+  const removed=review({...board,plan:omitted},base);
+  assert.equal(removed.seats.size,0);
+  assert.equal(removed.assignments["cadet-0"].flightId,null);
+  assert.equal(review({...board,plan:omitted,moves:{"cadet-0":"bravo"}},base).seats.size,0);
+  assert.equal(withoutCommand("Alpha Flight Commander; Staff; Flight Training Officer",flights),"Staff; Flight Training Officer");
+  assert.equal(withoutCommand("Deputy Flight Commander",flights),"");
+});
+
+test("semester exclusions stay out of balancing without changing Directory status or bringing forward an old Flight",()=>{
+  const result=review({exclusions:{"cadet-1":"Inactive","cadet-2":"Abroad","cadet-3":"Other"}},
+    {"cadet-1":{flightId:"alpha"},"cadet-4":{flightId:"abroad"}});
+  assert.equal(result.blocked.get("cadet-90"),"Abroad");
+  assert.equal(result.blocked.get("cadet-4"),"Abroad");
+  assert.equal(result.blocked.get("cadet-1"),"Inactive");
+  assert.deepEqual(result.assignments["cadet-1"],{flightId:null});
+  assert(result.blocked.has("cadet-91"));
+  assert.equal(result.roster.people[90].flightId,null);
+  const fill=balanceFlights(result.roster,new Set(result.blocked.keys()));
+  assert.equal(Object.keys(fill).length,86);
+  assert(!Object.keys(fill).some(id=>result.blocked.has(id)));
+  assert(!review({exclusions:{"cadet-90":null}}).blocked.has("cadet-90"));
+});
+
+test("imported commands are protected and mismatched or duplicate placements block final review",()=>{
+  const source={"cadet-1":{flightId:"alpha",role:"Alpha Flight Commander"}};
+  const fixed=review({moves:{"cadet-1":"bravo"},exclusions:{"cadet-1":"Abroad"}},source,new Set(["cadet-1"]));
+  assert.equal(fixed.seats.get("alpha")[0].personId,"cadet-1");
+  assert(!fixed.blocked.has("cadet-1"));
+  const duplicate=review({}, {...source,"cadet-2":{flightId:"alpha",role:"Flight Commander"}});
+  assert.match(duplicate.problem,/duplicate/);
+  assert.equal(duplicate.seats.get("alpha").length,2);
+  assert.match(flightCommands(project({"cadet-1":{role:"Bravo Flight Commander",flightId:"alpha"}}),flights).problem,/Check/);
+  assert.equal(review({commands:{"cadet-1":null}},source).assignments["cadet-1"].role,"");
 });

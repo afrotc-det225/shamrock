@@ -17,7 +17,10 @@ The summary includes the revision, title, save time, dates and position count.
 Opening the draft retrieves working data and current chart settings. The
 server validates a bounded projection of the form, individual exceptions,
 parsed offices and seat matches, mapped spreadsheet fields, corrections and
-Flight board. The request limit is 450,000 bytes. Original files, diagram
+Flight board. Optional board fields hold per-cadet command assignments
+(Flight ID and Commander or Deputy), exclusion reasons (Abroad, Inactive
+or Other) and explicit removals. Older drafts omit both fields.
+The request limit is 450,000 bytes. Original files, diagram
 images, unused columns, full Directory records and approval flags are excluded.
 
 The private panel Durable Object compares revision tokens and updates its
@@ -44,6 +47,15 @@ cadets without a new placement. A reviewed semester person change can carry
 cadets have no event memberships or attendance form choices and need a Flight
 for personal workspace and excusal access. Assign them before training. Active
 academic-year changes still require a Flight.
+
+The planner strips prior Flight command titles from active cadets and
+preserves unrelated duties unless the import replaces them. New command
+titles use permanent Flight names. OPLAN vacancies filled on the board
+update their original seats. Duplicate or mismatched commands block review.
+Previous Abroad placements default to Excluded with no Flight unless assigned
+again. An explicit incoming Abroad placement stays outside balancing. Manual
+exclusions propose a null Flight and preserve Flight Path status. Reasons
+remain in the shared draft and are omitted from the transition payload.
 
 The optional semester `flightPlan` stores Flight edits (catalog ID, display
 label and omission flag) and Squadron edits (catalog ID and display label).

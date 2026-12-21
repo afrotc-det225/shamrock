@@ -8,7 +8,7 @@ import {DraftActions} from "./SemesterDraft";
 import AssignmentEditor,{MatchRow} from "./AssignmentEditor";
 import FlightPlanner from "./FlightPlanner";
 import LeadershipChart from "./LeadershipChart";
-import {emptyPlan,semesterCatalog,planProblem} from "./flight-plan.mjs";
+import {emptyPlan,projectBoard,planProblem} from "./flight-plan.mjs";
 import "./semester-import.css";
 
 const labels={personId:"Cadet ID",cadet:"Full name",firstName:"First name",lastName:"Last name",
@@ -17,7 +17,7 @@ const quantity=(n,unit)=>n+" "+unit+(n===1?"":"s");
 export default function SemesterImport({snapshot,meta,onApply,onClose,target,initial,project,overrides,startFlights,draft,saveDraft,formDirty}) {
   const [file,setFile]=useState(initial?.file),[doc,setDoc]=useState(initial?.doc);
   const [error,setError]=useState(""),[mapping,setMapping]=useState(initial?.mapping||{});
-  const [jobs,setJobs]=useState(initial?.jobs||[]),[settings,setSettings]=useState(initial?.settings);
+  const [settings,setSettings]=useState(initial?.settings);
   const [review,setReview]=useState(!!initial || startFlights),[reading,setReading]=useState("");
   const [chart,setChart]=useState(initial?.chart),[useChart,setUseChart]=useState(initial?.useChart??!!meta.assistantAvailable);
   const [flightChart,setFlightChart]=useState(initial?.flightChart);
@@ -26,15 +26,19 @@ export default function SemesterImport({snapshot,meta,onApply,onClose,target,ini
   const [tab,setTab]=useState(startFlights || !initial?.doc?"flights":"leadership");
   const [query,setQuery]=useState("");
   const [editing,setEditing]=useState(null);
-  const [history,setHistory]=useState([initial?.board || {plan:emptyPlan,moves:{}}]);
-  const board=history.at(-1);
-  const {plan,moves}=board;
-  function commit(next) {setHistory(h=>[...h.slice(-49),next]);setVerified(false);}
+  const [history,setHistory]=useState([{board:initial?.board || {plan:emptyPlan,moves:{}},jobs:initial?.jobs||[]}]);
+  const {board,jobs}=history.at(-1);
+  const {plan}=board;
+  function setJobs(next) {setHistory([{board,jobs:next}]);}
+  function commit(patch,nextJobs=jobs) {
+    setHistory(h=>[...h.slice(-49),{board:{...board,...patch},jobs:nextJobs}]);
+    setVerified(false);
+  }
   function undo() {setHistory(h=>h.slice(0,-1));setVerified(false);}
   function edit(job) {setEditing(job);}
   function save(job) {
     setVerified(false);
-    setJobs(jobs.includes(editing)?jobs.map(j=>j===editing?job:j):[...jobs,job]);
+    commit({},jobs.includes(editing)?jobs.map(j=>j===editing?job:j):[...jobs,job]);
     setEditing(null);
   }
   const people=useMemo(()=>activePeople(snapshot).sort((a,b)=>name(a).localeCompare(name(b))),[snapshot]);
@@ -73,7 +77,7 @@ export default function SemesterImport({snapshot,meta,onApply,onClose,target,ini
         setUseChart(!!(data.image && meta.assistantAvailable));
       } else {
         const data=await readAssignments(upload);
-        setHistory([{plan,moves:{}}]);
+        setHistory([{board:{plan,moves:{},exclusions:board.exclusions},jobs}]);
         setFile({...data,filename:upload.name});
         setMapping(data.mapping);
       }
@@ -117,14 +121,10 @@ export default function SemesterImport({snapshot,meta,onApply,onClose,target,ini
   const count=selected.reduce((n,j)=>n+j.seats.filter(s=>s.personId && s.personId!==":vacant").length,0);
   const locked=new Set(Object.keys(overrides).filter(id=>Object.hasOwn(overrides[id],"flightId")));
   for(const j of selected) if(j.flightId) for(const seat of j.seats) if(seat.personId)locked.add(seat.personId);
-  const assignments={...result.assignments};
-  for(const [id,flightId] of Object.entries(moves))
-    if(!locked.has(id)) assignments[id]={...assignments[id],flightId};
-  for(const [id,patch] of Object.entries(assignments)) if(omitted.has(patch.flightId) && !locked.has(id))
-    assignments[id]={...patch,flightId:null};
-  const roster=semesterCatalog(project(assignments),plan);
-  const missing=roster.people.filter(p=>p.active && !p.flightId);
-  const problem=result.problem || planProblem(snapshot,plan) ||
+  const projection=projectBoard(snapshot,result.assignments,board,locked,overrides,project);
+  const {assignments,roster,blocked}=projection;
+  const missing=roster.people.filter(p=>!p.flightId && !blocked.has(p.personId));
+  const problem=result.problem || planProblem(snapshot,plan) || projection.problem ||
     (roster.people.some(p=>p.active && omitted.has(p.flightId))?"A locked assignment needs an excluded Flight. Include that Flight or change the assignment.":"");
   const stop=!!problem || !!result.errors.size || ((!!doc || abbreviated) && !verified);
   const reviewJobs=jobs.filter(j=>j.skip || result.errors.has(j) || (j.notes.length && !j.reviewed) || excluded(j));
@@ -165,7 +165,7 @@ export default function SemesterImport({snapshot,meta,onApply,onClose,target,ini
     else {setFile(null);setCorrections({});}
   };
   const state={file,doc,jobs,settings,mapping,chart,flightChart,useChart,clearOld,corrections,board,restoredKey:initial?.restoredKey,flightsFirst:tab==="flights"};
-  const previewData={assignments,organization:result.organization,flightPlan:plan};
+  const previewData={assignments,organization:result.organization,flightPlan:plan,excluded:[...blocked.keys()]};
   const edited=initial ? ["file","doc","jobs","mapping","clearOld","corrections","board"]
     .some(key=>initial[key]!==state[key]) : !!(file || doc || history.length>1);
   const [closing,setClosing]=useState(false);
@@ -212,7 +212,9 @@ export default function SemesterImport({snapshot,meta,onApply,onClose,target,ini
         <div className="review-bar">
           <nav aria-label="Review semester assignments">
             {doc && <button type="button" aria-pressed={tab==="leadership"} onClick={()=>setTab("leadership")}>Leadership</button>}
-            <button type="button" aria-pressed={tab==="flights"} onClick={()=>setTab("flights")}>Flights <span className="wide-label">{missing.length} unassigned</span></button>
+            {doc || file ? <button type="button" aria-pressed={tab==="flights"} onClick={()=>setTab("flights")}>Flights <span className="wide-label">{missing.length} unassigned</span></button> :
+              <div className="planner-progress"><strong>{roster.people.length-blocked.size-missing.length} of {roster.people.length-blocked.size} assigned</strong>
+                <progress aria-label="Flight assignments" value={roster.people.length-blocked.size-missing.length} max={roster.people.length-blocked.size || 1}/></div>}
             {doc && <button type="button" aria-pressed={tab==="review"} onClick={()=>setTab("review")}>Review <span>{reviewJobs.length}</span></button>}
             {file && <button type="button" aria-pressed={tab==="sheet"} onClick={()=>setTab("sheet")}>Spreadsheet {rows.some(r=>r.error) && <TriangleAlert size={15} aria-label="Check rows"/>}</button>}
           </nav>
@@ -234,7 +236,8 @@ export default function SemesterImport({snapshot,meta,onApply,onClose,target,ini
         {tab==="leadership" && doc && <>
           <LeadershipChart roster={roster} draftPositions={positions} query={query} onQueryChange={setQuery} reviewPosition={reviewPosition}/>
         </>}
-        {tab==="flights" && <FlightPlanner duties={jobs.filter(j=>!j.skip)} overrides={overrides} snapshot={snapshot} roster={roster} locked={locked} plan={plan} moves={moves} commit={commit} undo={undo} canUndo={history.length>1}/>}
+        {tab==="flights" && <FlightPlanner jobs={jobs} overrides={overrides} snapshot={snapshot}
+          projection={projection} locked={locked} board={board} commit={commit} edit={edit} undo={undo} canUndo={history.length>1}/>}
         {tab==="sheet" && <div>
           <h3>Flight assignments and spreadsheet duties</h3>
           <Table headers={["Row","Source","Cadet","Squadron","Flight","Duty title","Review"]}>
@@ -263,7 +266,7 @@ export default function SemesterImport({snapshot,meta,onApply,onClose,target,ini
     <footer className="actions">
       <button type="button" onClick={review?reset:onClose}>{review?"Back":"Cancel"}</button>
       {review && <div className="import-confirm">
-        {!!missing.length && <span>{missing.length} unassigned. A Flight is required for cadet access.</span>}
+        {!!missing.length && tab!=="flights" && <span>{missing.length} unassigned</span>}
         {doc && !!result.outgoing.length && <label className="import-check"><input type="checkbox" checked={clearOld}
           onChange={e=>{setVerified(false);setClearOld(e.target.checked);}}/>Clear previous duty titles for {quantity(result.outgoing.length,"cadet")} without new appointments.</label>}
         {doc && <label className="import-check"><input type="checkbox" checked={verified} onChange={e=>setVerified(e.target.checked)}/>I checked the assignments and reporting lines for activation.</label>}

@@ -239,10 +239,21 @@ does not remove the shared copy.
    queues. Check the number of cadets by AS year in each Flight.
    **Balance unassigned** places remaining active cadets into the smallest
    included Flights, using AS year to break ties. It skips Abroad and keeps
-   existing placements. Drag or select a cadet to move them. Select another
-   cadet in a different Flight to swap, or choose **Move here**. Use **Undo**
-   for board changes. Edit locked placements at their source in the OPLAN
-   preview or individual exceptions. Exceptions take priority.
+   existing placements. Check Flight order from Alpha through Foxtrot. Filter
+   by AS year or sort by last name. Select a cadet for destinations, **Swap**
+   or **Exclude this semester**. Dragging to a Flight changes membership.
+   Selecting or dropping on **Commander** or **Deputy** fills a vacancy.
+   Confirm that named OPLAN seats and spreadsheet command duties appear
+   once. A column-per-Flight roster can label rows FLT/CC and FLT/CD or
+   Flight Commander and Deputy. Remove a manual duty with its X to retain
+   membership. Check duplicate assignments and correct locked placements
+   in the OPLAN preview or individual exceptions. Exceptions take priority.
+   Check **Excluded** for inactive, dropped, commissioning and abroad cadets.
+   Manual reasons apply to Flight placement only. To change actual Flight
+   Path status, use an individual exception. Restoring a manual exclusion
+   returns the cadet to Unassigned. Check that balancing leaves excluded
+   cadets alone, that **Undo** restores membership and duties together and
+   that a saved draft reopens with the same exclusions and command seats.
    Check unassigned cadets before continuing. They stay active but require a
    Flight to use the cadet workspace, attendance and excusals. Confirm the
    review, choose **Add assignments to plan** and inspect the draft chart.
