@@ -48,7 +48,7 @@ export function MaintenanceProposal({proposal:p,autoTest=false,onRevise}) {
       reading=false;
       if(controller.signal.aborted)return;
       setJob(result);
-      if(["queued","running","approved","publishing","deploy_requested","deploying"].includes(result.state))timer=setTimeout(refresh,30000);
+      if(["queued","running","approved","publishing","deploy_requested","deploying","installing","google_requested","unavailable"].includes(result.state))timer=setTimeout(refresh,10000);
     }
     function visible(){clearTimeout(timer);if(!document.hidden)refresh();}
     refresh();
@@ -70,13 +70,16 @@ export function MaintenanceProposal({proposal:p,autoTest=false,onRevise}) {
     loading:"Checking status…",queued:"Waiting for repository checks",running:stage ? "Checking the "+stage : "Running repository checks",passed:"Repository checks passed",
     approved:job.production?"Waiting to publish the branch":"Waiting for the staging update",
     publishing:job.production?"Publishing the branch":"Updating staging",
+    google_requested:"Waiting for the Google adapter publisher",installing:"Updating and checking the Google adapter",
+    private:"This change may contain private information. It was not published.",
+    publish_failed:"GitHub could not confirm the branch. No deployment was requested.",
     deploy_requested:"Waiting for the production publisher",deploying:"Updating and verifying the production website",
     live:job.production?"Live on the production website":"Live on staging",
     failed:stage ? "Checks failed. Last reported step was the "+stage+"." : "Repository checks failed. The runner returned no error details.",expired:"This change has expired.",
     native:"This change needs a separate Google Sheets or Forms update.",
     outdated:"The website has changed since these checks. Ask for a fresh version.",
     release_failed:"The update could not be verified. Check the website before trying again.",
-    review:"Published for engineering review. This change needs a separate release.",published:"Published to a review branch",unavailable:"Update status unavailable",cancelled:"Cancelled",
+    review:job.primary?"This change needs separate review. Request Google and website changes separately.":"Published for engineering review. This change needs a separate release.",published:"Published to a review branch",unavailable:"Update status unavailable",cancelled:"Cancelled",
   };
   const files=new Map();
   for(const edit of p.edits ?? [p]){
@@ -97,18 +100,21 @@ export function MaintenanceProposal({proposal:p,autoTest=false,onRevise}) {
         {edits.map((edit,i)=><pre key={i}>{edit.before && <del>{edit.before}</del>}{edit.after && <ins>{edit.after}</ins>}</pre>)}
       </div>)}
     </details>
+    {job.automatic && ["queued","running","approved","publishing"].includes(testState) &&
+      <p className="hint">After checks pass, SHAMROCK will publish the code to GitHub and deploy it to production.</p>}
     {p.jobId && <p role="status">{labels[testState] ?? "Checking update status"}</p>}
     {p.jobId===undefined && <p>This is a draft. Only the configured owner can queue repository checks.</p>}
     {testState==="unavailable" && <button onClick={()=>setRefreshKey(k=>k+1)}>Check again</button>}
     {testState==="failed" && onRevise && <button onClick={onRevise}>Revise change</button>}
     {testState==="live" && <a href={where[p.area] ?? "/overview"}>Open updated page</a>}
-    {["published","review"].includes(testState) && <a href={"https://github.com/afrotc-det225/shamrock-staging-runner/tree/proposals/"+p.jobId} target="_blank" rel="noreferrer">Open tested branch</a>}
+    {job.primary && job.revision && <a href={"https://github.com/afrotc-det225/shamrock/commit/"+job.revision} target="_blank" rel="noreferrer">View GitHub changes</a>}
+    {!job.primary && ["published","review"].includes(testState) && <a href={"https://github.com/afrotc-det225/shamrock-staging-runner/tree/proposals/"+p.jobId} target="_blank" rel="noreferrer">Open tested branch</a>}
     {testState==="published" && !job.canDeploy && <p>The production publisher is disabled. The website is unchanged.</p>}
     {approval && <div className="change-approval">
       <label><input type="checkbox" checked={confirmed===approval[0]} onChange={e=>setConfirmed(e.target.checked?approval[0]:null)}/>{approval[1]}</label>
       <button disabled={posting || confirmed!==approval[0]} onClick={()=>submit(approval[0])}>{approval[2]}</button>
     </div>}
-    {["queued","approved","deploy_requested"].includes(testState) && <button disabled={posting} onClick={()=>submit("cancel")}>Cancel queued work</button>}
+    {(["queued","approved","google_requested"].includes(testState) || (job.primary && testState==="running") || (testState==="deploy_requested" && job.target!=="google")) && <button disabled={posting} onClick={()=>submit("cancel")}>Cancel queued work</button>}
     {p.jobId===null && <p>The daily repository test allowance has been used.</p>}
     {Object.hasOwn(runnable,p.area) ? <button disabled={status==="Running…"} onClick={run}>Test with fictional data</button>
       : null}

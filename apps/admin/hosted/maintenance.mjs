@@ -54,16 +54,23 @@ export const pathFor = area => Object.hasOwn(areas,area) ? areas[area] : area;
 const modulePath = /^apps\/admin\/src\/[A-Za-z][\w-]{0,79}\.(?:jsx|js|mjs|css|ts)$/;
 const testPath = /^apps\/admin\/tests\/[A-Za-z][\w-]{0,79}\.test\.mjs$/;
 const businessPath = /^(?:apps\/worker|packages\/domain)\/src\/(?:cadet-personal-attendance|event-rosters|flight-attendance|member-overview|organizational-catalog|reporting-context|frontend-reporting|profile-fields|wing-organization)\.ts$/;
-const sharedClientModules=/\/(?:page-url|browse|reporting)\./i;
+// Explicit application modules. Entry points, auth, infrastructure, secrets,
+// the queue, approval UI and the publisher stay outside generated changes.
+const serverPath=/^apps\/admin\/hosted\/(?:chat-history|events-list|operational-reports|roster-questions|roster-query|semester-history|semester-draft|wing-charts|oplan|afrotc-context|browse)\.mjs$/;
+const extraBusiness=/^(?:apps\/worker|packages\/domain)\/src\/(?:cadet-workspace|closeout|corrections|flight-roles|flight-role-assignment|frontend-transport|legacy-history|notifications|panel-browse|panel-cache|panel-delta|panel-read|profile-choices|retained-history-summary|system-monitor|transitions|transition-transport|wing-positions)\.ts$/;
+const newBusiness=/^(?:apps\/worker|packages\/domain)\/src\/feature-[a-z][a-z0-9-]{0,63}\.ts$/;
+const newServer=/^apps\/admin\/hosted\/feature-[a-z][a-z0-9-]{0,63}\.mjs$/;
+const googlePath=/^apps\/google-adapter\/src\/(?:forms-layout|frontend-layout|frontend-views|frontend-dashboard|frontend-supplemental|frontend-catalog-legend|frontend-history-summary)\.ts$/;
+const businessModule=path=>businessPath.test(path)||extraBusiness.test(path)||serverPath.test(path)||newBusiness.test(path)||newServer.test(path);
 const guidance = ["docs/public/README.md","apps/admin/README.md"];
 export function reviewedPath(path) {
   return typeof path==="string" && (names.has(path) || modulePath.test(path) ||
-    testPath.test(path) || businessPath.test(path) || guidance.includes(path));
+    testPath.test(path) || businessModule(path) || googlePath.test(path) || guidance.includes(path));
 }
 export function writable(path,exists) {
   if(!reviewedPath(path))return false;
-  if(!exists)return modulePath.test(path) || testPath.test(path);
-  return !testPath.test(path) && ![
+  if(!exists)return modulePath.test(path) || testPath.test(path) || newBusiness.test(path) || newServer.test(path);
+  return (modulePath.test(path) || businessModule(path) || googlePath.test(path) || guidance.includes(path)) && ![
     "apps/admin/hosted/worker.mjs","apps/admin/src/assistant-sandbox.js",
     "apps/admin/src/assistant-cases.mjs","apps/admin/src/MaintenanceProposal.jsx",
   ].includes(path);
@@ -119,9 +126,25 @@ export function applyEdits(edits,files){
   return outputs;
 }
 
-// Production automation is limited to the web client, its new tests, and
-// operator documentation. Server, database and Google changes need review.
-export const websiteOnly=edits=>Array.isArray(edits) && edits.length>0 &&
-  edits.some(e=>modulePath.test(e.path)) && edits.every(e=>(modulePath.test(e.path) &&
-    !sharedClientModules.test(e.path)) ||
-    testPath.test(e.path) || guidance.includes(e.path));
+// Re-evaluated independently on the Worker, runner and trusted publisher.
+export function deploymentTarget(edits){
+  if(!Array.isArray(edits) || !edits.length || edits.length>24)return null;
+  let application=false,google=false;
+  for(const {path} of edits){
+    if(testPath.test(path) || guidance.includes(path))continue;
+    if(!writable(path,true))return null;
+    if(googlePath.test(path))google=true;
+    else if(modulePath.test(path) || businessModule(path))application=true;
+    else return null;
+  }
+  if(google)return application ? null : "google";
+  return application ? "website" : null;
+}
+export const websiteOnly=edits=>deploymentTarget(edits)==="website";
+
+export function publicationSafe(edits){
+  return Array.isArray(edits) && edits.length>0 && edits.every(({after})=>{
+    if(typeof after!=="string")return false;
+    return !/(?:[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b(?:\+?1[ .-]?)?\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}\b|(?:drive|docs)\.google\.com\/(?:[^\s]+\/d\/|open\?id=)[\w-]{18,}|\b(?:school|google)\.[a-f0-9]{64}|(?:api[_-]?key|secret|token|password|cookie|authorization)\s*[:=]\s*["'][^"']{8,}|\b[a-zA-Z0-9_-]{48,}\b)/i.test(after);
+  });
+}

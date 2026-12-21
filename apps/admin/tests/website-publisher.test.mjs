@@ -5,7 +5,7 @@ import {mkdirSync,mkdtempSync,rmSync,writeFileSync,readFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
-import {publishWebsite,verifyWebsite} from "../../../scripts/publish-assistant-website.mjs";
+import {publicChallenges,publishWebsite,verifyWebsite} from "../../../scripts/publish-assistant-website.mjs";
 import {verifyTree} from "../../../scripts/assistant-website-build.mjs";
 import {websiteOnly} from "../hosted/maintenance.mjs";
 
@@ -31,8 +31,8 @@ test("runner applies new and repeated file edits, and the publisher rejects unre
   writeFileSync(join(cwd,"extra.txt"),"unreviewed");
   git("add",".");git("commit","--amend","-qm","Extra");
   assert.throws(()=>verifyTree(cwd,git("rev-parse","HEAD"),patch));
-  for(const extra of ["apps/admin/src/reporting.ts","apps/admin/src/page-url.js","apps/admin/src/browse.js",
-    "apps/admin/hosted/worker.mjs","apps/worker/src/corrections.ts","apps/google-adapter/src/index.ts"])
+  for(const extra of [
+    "apps/admin/hosted/worker.mjs","apps/google-adapter/src/index.ts"])
     assert.equal(websiteOnly([...patch.edits,edit(extra,"a","b")]),false);
 });
 
@@ -159,4 +159,29 @@ test("only the custom hostname may append Cloudflare JavaScript Detections to th
   await assert.rejects(check(script,"Home",true));
   await assert.rejects(check(script+script));
   await assert.rejects(check("<script>unexpected()</script>"));
+});
+
+test("only pre-existing Cloudflare challenges on public non-asset routes are reported separately",async()=>{
+  const challenge=()=>new Response("challenge",{status:403,headers:{"cf-mitigated":"challenge","content-type":"text/html; charset=UTF-8"}});
+  const send=async url=>{
+    const {hostname,pathname}=new URL(url);
+    if(hostname==="shamrock.afrotc.org" && !pathname.startsWith("/assets/"))return challenge();
+    if(pathname==="/health")return Response.json({controlStore:{ready:true}});
+    if(pathname==="/api/state")return new Response(null,{status:401});
+    return new Response(assets.get(pathname==="/"?"/index.html":pathname));
+  };
+  const challenges=await publicChallenges(send),reported=[];
+  assert.equal(challenges.size,3);
+  await verifyWebsite(assets,send,undefined,{challenges,report:item=>reported.push(item)});
+  assert.equal(reported.length,3);
+  await assert.rejects(verifyWebsite(assets,send));
+  await assert.rejects(publicChallenges(async()=>new Response(null,{status:403})));
+  for(const [url,fail] of [
+    ["https://shamrock.det225.workers.dev/",challenge],
+    ["https://shamrock.afrotc.org/assets/main-123.js",challenge],
+    ["https://shamrock.afrotc.org/assets/main-123.css",()=>new Response("stale")],
+    ["https://shamrock.afrotc.org/",()=>new Response(null,{status:403})],
+    ["https://shamrock.afrotc.org/health",()=>Response.json({controlStore:{ready:false}})],
+    ["https://shamrock.afrotc.org/api/state?profile=attendance",()=>new Response("records")],
+  ])await assert.rejects(verifyWebsite(assets,addr=>addr===url?fail():send(addr),undefined,{challenges}));
 });

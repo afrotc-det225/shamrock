@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {readFileSync,realpathSync,statSync} from "node:fs";
 import {createHash,randomUUID} from "node:crypto";
-import {applyEdits,areaFor,websiteOnly} from "../apps/admin/hosted/maintenance.mjs";
+import {applyEdits,areaFor,deploymentTarget,publicationSafe} from "../apps/admin/hosted/maintenance.mjs";
 
 export const hash=bytes=>createHash("sha256").update(bytes).digest("hex");
 const command=(cwd,bin,args,input)=>execFileSync(bin,args,{
@@ -13,10 +13,12 @@ const command=(cwd,bin,args,input)=>execFileSync(bin,args,{
 
 // Verify the entire tree against the privately approved patch. A branch
 // name, a passing status, or even the right parent is insufficient.
-export function verifyTree(cwd,revision,{commit,edits}){
+export function verifyTree(cwd,revision,{commit,edits},target="website"){
   assert.match(commit,/^[0-9a-f]{40}$/);
   assert.match(revision,/^[0-9a-f]{40}$/);
-  assert.ok(websiteOnly(edits));
+  assert.ok(["website","google"].includes(target));
+  assert.equal(deploymentTarget(edits),target);
+  assert.ok(publicationSafe(edits));
   const git=(...args)=>command(cwd,"git",args).toString();
   assert.equal(git("show","-s","--format=%P",revision).trim(),commit);
   const files={};
@@ -33,14 +35,15 @@ export function verifyTree(cwd,revision,{commit,edits}){
   for(const [path,content] of outputs)assert.equal(hash(command(cwd,"git",["show",revision+":"+path])),hash(content));
 }
 
-export function buildWebsite(directory,{id,patch}){
+export function buildWebsite(directory,{id,patch,primary=false,revision:expected,target="website"}){
   assert.match(id,/^[0-9a-f-]{36}$/);
   const git=(...args)=>command(directory,"git",args);
   git("init","--bare","-q");
-  git("fetch","--no-tags","https://github.com/afrotc-det225/shamrock-staging-runner.git",
+  git("fetch","--no-tags",primary?"https://github.com/afrotc-det225/shamrock.git":"https://github.com/afrotc-det225/shamrock-staging-runner.git",
     "refs/heads/proposals/"+id+":refs/heads/candidate");
   const revision=git("rev-parse","refs/heads/candidate").toString().trim();
-  verifyTree(directory,revision,patch);
+  if(primary)assert.equal(revision,expected);
+  verifyTree(directory,revision,patch,target);
   const docker=(...args)=>command(directory,"docker",args);
   const volume="shamrock-website-"+randomUUID(), client=volume+"-client";
   const limits=["--cap-drop=ALL","--security-opt=no-new-privileges","--pids-limit=256","--memory=2g","--cpus=2","-w","/work"];

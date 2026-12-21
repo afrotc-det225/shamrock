@@ -3,7 +3,7 @@ import { browserOrigin } from "./public-hostname.mjs";
 import { directoryPortrait,profileWithPortrait } from "./directory-photo.mjs";
 import {workspaceDocument} from "../src/page-url.js";
 import {isUnifiedSite, isProductionSite} from "./site.mjs";
-import {changeStatus,isMaintainer,publisherRequest} from "./website-changes.mjs";
+import {changeStatus,isMaintainer,publisherRequest,publisherEnabled,autoRequest} from "./website-changes.mjs";
 import {runnerOperation,wakeRunner} from "./repository-jobs.mjs";
 import { checkChatId, readChats, saveTurn } from "./chat-history.mjs";
 import {maxChartBytes} from "../chart-image.mjs";
@@ -68,7 +68,7 @@ export default {
         response.headers.set("Content-Security-Policy", "default-src 'none'; script-src 'wasm-unsafe-eval'; connect-src 'none'");
         return response;
       }
-      const publisher=/^\/api\/website-publisher\/(claim|preflight|finish)$/.exec(url.pathname);
+      const publisher=/^\/api\/website-publisher\/(claim|preflight|finish|pending|googleClaim|googlePreflight|googleFinish)$/.exec(url.pathname);
       if(publisher && request.method==="POST")return secure(json(await publisherRequest(request,env,publisher[1])));
       const runnerRoute=/^\/api\/repository-runner\/(claim|progress|finish)$/.exec(url.pathname);
       if(isUnifiedSite(env) && runnerRoute && request.method==="POST"){
@@ -436,7 +436,7 @@ export default {
           const history=await readChats(env.HISTORY_FILES,prefix,url.searchParams.get("id"));
           const fresh=(await backend.panelAuthority()).access.capabilities;
           if(!fresh.fullSnapshot || !available(env,user,preview,fresh))throw new PanelError("FORBIDDEN","Assistant access is restricted.",403);
-          return secure(json(history));
+          return secure(json(releaseOwner && publisherEnabled(env) ? {...history,automaticDelivery:true} : history));
         }
         const id=checkChatId(body?.chatId ?? crypto.randomUUID());
         const reply=rosterQuestion(body?.messages) ?? await eventCancellationReply(body?.messages?.at(-1),backend,service) ?? await answer(env,body,env.operatorGuide,fetch,()=>wingCharts(backend),async profile=>{
@@ -449,8 +449,11 @@ export default {
           const fresh=(await backend.panelAuthority()).access.capabilities;
           if(!fresh.fullSnapshot || !available(env,user,preview,fresh))throw new PanelError("FORBIDDEN","Assistant access is restricted.",403);
           const {area,path,commit,before,after,edits}=reply.proposal;
-          reply.proposal.jobId=await env.PANEL_DB.repositoryJob({operation:"create",id:crypto.randomUUID(),owner,chat:id,production:isProductionSite(env),patch:{area,path,commit,before,after,edits}});
-          if(reply.proposal.jobId)reply.proposal.dispatch=await wakeRunner(env);
+          const production=isProductionSite(env);
+          const automatic=publisherEnabled(env) && autoRequest(body);
+          reply.proposal.jobId=await env.PANEL_DB.repositoryJob({operation:"create",id:crypto.randomUUID(),owner,chat:id,
+            production,primary:production,automatic,patch:{area,path,commit,before,after,edits}});
+          if(reply.proposal.jobId && !production)reply.proposal.dispatch=await wakeRunner(env);
         }
         let saved=false;
         try {

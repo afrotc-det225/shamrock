@@ -73,7 +73,7 @@ async function classify(env,history,send){
     report: "Answer factual questions about current records: Wing attendance, historical terms, administrator identities, career interests, AFSC preferences, academic majors, roster, campuses, leadership coverage, events and excusal workload.",
     suggest: "Explore possibilities, give recommendations or examples, compare options, or discuss a previously offered choice. Selecting an option alone continues the discussion.",
     operation: "Change actual SHAMROCK records or user access. Grants, revocations and making someone an administrator are operational actions, even if their wording contains mistakes.",
-    patch: "Implement a feature, update website code or styling, fix bugs, or revise a proposed software change after testing. User requests a specific change, or agrees to an explicit offer to implement a particular change. A suggestion about what we should add is not permission to implement.",
+    patch: "Implement a feature, update website or backend code, business logic, Google adapter or styling, fix bugs, or revise a proposed software change after testing. User requests a specific change, or agrees to an explicit offer to implement a particular change. A suggestion about what we should add is not permission to implement.",
     design: "User explicitly wants a technical design, architecture analysis, or detailed engineering plan."
   };
   const names = Object.keys(areas);

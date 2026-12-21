@@ -460,7 +460,7 @@ Google Sheet/Form access.
   These display results never authorize commands or supply trusted calculations
   to D1. Backend authorization, version checks and business validation still run
   for every change; no cross-user snapshot cache is used.
-- The hosted Assistant uses its own project key and spending ledger. The CRC client stays local. See [website changes from Assistant](../../../docs/runbooks/OPERATOR_RUNBOOK.md#website-changes-from-assistant) for owner setup, isolated repository checks and optional production publishing.
+- The hosted Assistant uses its own project key and spending ledger. The CRC client stays local. See [website changes from Assistant](../../../docs/runbooks/OPERATOR_RUNBOOK.md#website-changes-from-assistant) for owner setup, isolated repository checks, automatic GitHub publication, production releases and Google adapter verification.
 
 Hourly cleanup removes bounded batches of expired authentication material only.
 Unfinished/uncertain proposals are retained. Unsubmitted/rejected/cancelled records

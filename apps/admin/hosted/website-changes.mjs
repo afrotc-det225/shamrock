@@ -16,7 +16,7 @@ export function isMaintainer(env,user){
     [account,"google."+account.slice(7)].includes(user.bindingPrincipal);
   return Boolean(env.ASSISTANT_OWNER_SUB && env.ASSISTANT_OWNER_SUB===user.google_sub);
 }
-const publisherEnabled=env=>isProductionSite(env) && /^[a-f0-9]{64}$/.test(env.WEBSITE_PUBLISHER_KEY ?? "");
+export const publisherEnabled=env=>isProductionSite(env) && /^[a-f0-9]{64}$/.test(env.WEBSITE_PUBLISHER_KEY ?? "");
 const forbidden=()=>new PanelError("FORBIDDEN","Website changes require the configured SHAMROCK owner.",403);
 
 export async function changeStatus(env,user,id,body,owner){
@@ -33,21 +33,36 @@ export async function changeStatus(env,user,id,body,owner){
   const currentCommit=env.maintenanceSource?.commit;
   if(!currentCommit)throw forbidden();
   const result=await env.PANEL_DB.repositoryJob({operation,id:checkChatId(id),currentCommit,owner});
-  if(body && result?.state==="approved")await wakeRunner(env);
-  return {state:result?.state ?? "expired",production,canDeploy,...(result?.stage && {stage:result.stage})};
+  if(!production && body && result?.state==="approved")await wakeRunner(env);
+  return {...result,state:result?.state ?? "expired",production,canDeploy};
 }
 
-// This key only gives the separate publisher access to already approved
-// production work. No repository, Cloudflare or model token crosses this API.
+// The owner setting is a ceiling. Read-only and draft wording in the
+// current user message must never inherit a prior implementation request.
+export function autoRequest(body){
+  const message=body?.messages?.at(-1);
+  if(body?.delivery!=="automatic" || message?.role!=="user" || typeof message.content!=="string")return false;
+  const question=message.content.trim().replaceAll("’","'").replace(/\s+/g," ");
+  if(/\b(?:draft|propos(?:al|e) only|review (?:it |this )?first|for (?:my )?review|before (?:you )?(?:publish|deploy|push|ship)\w*|do not|don't|never|not (?:yet|now|live|deploy|publish|push)|no (?:changes|deployment|publication|publishing|deploy|push|release)|without (?:publishing|deploying|pushing|shipping)|hold off|wait for (?:me|approval)|plan only|suggestions? only|dry run|ask (?:me )?first|only (?:show|test|plan)|(?:deploy|publish|release|ship) later)\b/i.test(question))return false;
+  return /^(?:(?:can|could|would|will) you |please |go ahead and |i (?:want|need) you to |i(?:'d| would) like you to |also )*(?:add|build|change|clear|correct|create|deploy|edit|enable|extend|fix|implement|improve|make|move|publish|refactor|remove|rename|replace|restore|revise|ship|support|update|use)\b/i.test(question);
+}
+
+// Different keys for the wake signal, the Google custodian and the website
+// publisher. None may create work, change its scope or grant approval.
 export async function publisherRequest(request,env,action){
+  const google=action.startsWith("google");
+  const expected=action==="pending"?env.ASSISTANT_WAKE_KEY:google?env.ASSISTANT_GOOGLE_KEY:env.WEBSITE_PUBLISHER_KEY;
   const token=request.headers.get("authorization")?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
-  if(!publisherEnabled(env) || !token || !timingSafeEqual(Buffer.from(token),Buffer.from(env.WEBSITE_PUBLISHER_KEY)))throw forbidden();
+  if(!publisherEnabled(env) || !/^[a-f0-9]{64}$/.test(expected ?? "") || !token ||
+    !timingSafeEqual(Buffer.from(token),Buffer.from(expected)))throw forbidden();
   const currentCommit=env.maintenanceSource?.commit;
   if(!currentCommit)throw forbidden();
-  if(action==="claim")return env.PANEL_DB.repositoryJob({operation:"deployClaim",run:crypto.randomUUID(),currentCommit});
-  const {id,run,passed,revision}=await boundedJson(request,512);
+  if(action==="pending")return env.PANEL_DB.repositoryJob({operation:"pending",currentCommit});
+  if(action==="claim" || action==="googleClaim")
+    return env.PANEL_DB.repositoryJob({operation:google?"googleClaim":"deployClaim",run:crypto.randomUUID(),currentCommit});
+  const {id,run,passed,revision,tag,version}=await boundedJson(request,512);
   const job={id:checkChatId(id),run:checkChatId(run),currentCommit};
-  if(action==="preflight")return env.PANEL_DB.repositoryJob({...job,operation:"preflight"});
-  if(action!=="finish" || typeof passed!=="boolean" || (passed && !/^[a-f0-9]{40}$/.test(revision)))throw forbidden();
-  return env.PANEL_DB.repositoryJob({...job,operation:"deployFinish",passed,revision});
+  if(action==="preflight" || action==="googlePreflight")return env.PANEL_DB.repositoryJob({...job,operation:action});
+  if(!["finish","googleFinish"].includes(action) || typeof passed!=="boolean" || (passed && !/^[a-f0-9]{40}$/.test(revision)))throw forbidden();
+  return env.PANEL_DB.repositoryJob({...job,operation:google?"googleFinish":"deployFinish",passed,revision,tag,version});
 }

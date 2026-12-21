@@ -54,22 +54,55 @@ function matchesHome(actual,expected,origin){
     added.includes("/cdn-cgi/challenge-platform/scripts/jsd/main.js") && !added.includes("://");
 }
 
-export async function verifyWebsite(assets,send=fetch,canary){
+const protectedRead="/api/state?profile=attendance";
+const edgeChallenge=response=>response.status===403 &&
+  response.headers.get("cf-mitigated")==="challenge" &&
+  response.headers.get("content-type")?.split(";")[0].trim()==="text/html";
+
+// The public domain can challenge GitHub-hosted requests before they reach
+// the Worker. Record only paths already challenged on the previous release.
+// A new challenge, an ordinary 403 or a challenged asset still fails closed.
+export async function publicChallenges(send=fetch){
+  const paths=new Set();
+  for(const path of ["/","/health",protectedRead]){
+    const res=await send(publicOrigin+path,{...requestOptions,signal:AbortSignal.timeout(12000)});
+    if(edgeChallenge(res))paths.add(path);
+    else {
+      assert.equal(res.status,path===protectedRead ? 401 : 200);
+      if(path==="/health")assert.equal((await res.json()).controlStore?.ready,true);
+    }
+    if(!res.bodyUsed)await res.body?.cancel();
+  }
+  return paths;
+}
+
+export async function verifyWebsite(assets,send=fetch,canary,{challenges=new Set(),report=()=>{}}={}){
   const client=[...assets.keys()].find(key=>/^\/assets\/main-[\w-]+\.js$/.test(key));
   const style=[...assets.keys()].find(key=>/^\/assets\/main-[\w-]+\.css$/.test(key));
   assert.ok(client && style);
   for(const origin of canary ? [upstreamOrigin] : [upstreamOrigin,publicOrigin]){
     const headers=canary ? {"Cloudflare-Workers-Version-Overrides":'shamrock="'+canary+'"'} : {};
     const read=path=>send(origin+path,{...requestOptions,headers,signal:AbortSignal.timeout(12000)});
+    const challenged=(path,res)=>{
+      if(origin!==publicOrigin || !challenges.has(path) || !edgeChallenge(res))return false;
+      report("Cloudflare still challenges the runner at "+path+". Confirm this public route in a browser.");
+      return true;
+    };
     for(const path of ["/",client,style]){
       const result=await read(path);
+      if(path==="/" && challenged(path,result))continue;
       assert.equal(result.status,200);
       const actual=Buffer.from(await result.arrayBuffer());
       if(path==="/")assert.ok(matchesHome(actual,assets.get("/index.html"),origin),"Unexpected home page");
       else assert.equal(hash(actual),hash(assets.get(path)));
     }
-    assert.equal((await (await read("/health")).json()).controlStore?.ready,true);
-    assert.equal((await read("/api/state?profile=attendance")).status,401);
+    const health=await read("/health");
+    if(!challenged("/health",health)){
+      assert.equal(health.status,200);
+      assert.equal((await health.json()).controlStore?.ready,true);
+    }
+    const denied=await read(protectedRead);
+    if(!challenged(protectedRead,denied))assert.equal(denied.status,401);
   }
 }
 
@@ -77,7 +110,7 @@ export function releaseTag(date=new Date()){
   return "web-"+date.toISOString().slice(0,19).replaceAll("-",".").replace("T","-").replaceAll(":","");
 }
 
-export async function publishWebsite({api,build,preflight,database,verify=verifyWebsite,pause=wait,report=()=>{}}){
+export async function publishWebsite({api,build,preflight,database,verify=verifyWebsite,pause=wait,report=()=>{},receipt=()=>{}}){
   const panel=(suffix,body)=>api("/scripts/shamrock"+suffix,body);
   const active=async()=>(await panel("/deployments")).deployments[0].versions;
   const deploy=versions=>panel("/deployments",{strategy:"percentage",versions});
@@ -149,6 +182,7 @@ export async function publishWebsite({api,build,preflight,database,verify=verify
     await confirmTraffic(target,canary);
     await check();
     assert.deepEqual(await active(),target);
+    receipt({version:id,tag:metadata.annotations["workers/tag"]});
     return revision;
   }catch(error){
     const serving=await active();
@@ -184,12 +218,15 @@ async function run(){
   if(!job)return;
   const lease={id:job.id,run:job.run};
   const directory=mkdtempSync(join(tmpdir(),"shamrock-website-"));
-  let revision;
+  let revision,release;
   try{
-    revision=await publishWebsite({api,database,report:console.log,preflight:()=>control("preflight",lease),build:()=>buildWebsite(directory,job)});
+    const challenges=await publicChallenges();
+    const verify=(assets,send,canary)=>verifyWebsite(assets,send,canary,{challenges,report:console.log});
+    revision=await publishWebsite({api,database,verify,report:console.log,receipt:value=>{release=value;},
+      preflight:()=>control("preflight",lease),build:()=>buildWebsite(directory,job)});
   }finally{
     rmSync(directory,{recursive:true,force:true});
-    const result=await control("finish",{...lease,passed:Boolean(revision),revision});
+    const result=await control("finish",{...lease,passed:Boolean(revision),revision,...release});
     assert.equal(result?.state,revision?"live":"release_failed");
   }
   console.log("Verified SHAMROCK website release",revision);

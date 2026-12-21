@@ -15,15 +15,16 @@ try{
     page.on("pageerror",error=>errors.push(error.message));
     page.on("console",msg=>{if(["error","warning"].includes(msg.type()))errors.push(msg.text());});
     const jobId=crypto.randomUUID();
-    let state="passed",previous;
+    let state="passed",previous,delivery;
     await page.route("**/api/**",route=>{
       const req=route.request(),path=new URL(req.url()).pathname;
       const respond=json=>route.fulfill({json});
       if(path==="/api/session")return respond({csrf:"fixture",hosted:true,schoolLogin:false,cadetWorkspace:true,schoolWingAccess:true});
       if(path==="/api/navigation")return respond({personal:{registration:false}});
       if(path==="/api/state")return respond({meta:{hosted:true,assistantAvailable:true},transport:"paged-v1",manifest:{access:{capabilities:{fullSnapshot:true}}},history:[]});
-      if(path==="/api/chat/history")return respond({chats:[]});
+      if(path==="/api/chat/history")return respond({chats:[],automaticDelivery:true});
       if(path==="/api/chat"){
+        delivery=req.postDataJSON().delivery;
         previous=req.postDataJSON().previousJobId;
         return respond({content:"The Overview page will show a Flight filter above the attendance chart.",saved:true,
           proposal:{commit:"a1b2c3d4ef".repeat(4),jobId,inspected:["OverviewInsights.jsx","style.css"],steps:2,
@@ -42,9 +43,14 @@ try{
     });
     await page.goto(origin+"/assistant");
     const field=page.getByLabel("Ask SHAMROCK"),change=page.getByRole("region",{name:"Website change"});
+    const automatic=page.getByRole("checkbox",{name:"Auto-deploy"});
+    await automatic.waitFor();
+    assert.ok(await automatic.isChecked());
+    await automatic.uncheck();
     await field.fill("Add a Flight filter to the Overview attendance chart.");
     await field.press("Enter");
     await change.getByText("Repository checks passed").waitFor();
+    assert.equal(delivery,"review");
     assert.equal(page.url(),origin+"/assistant");assert.equal(await page.title(),"Assistant | SHAMROCK");
     assert.equal(await page.locator("vite-error-overlay").count(),0);
     await change.getByText(/Review 2 files/).click();
@@ -67,8 +73,10 @@ try{
     assert.deepEqual(actions[1],{id:jobId,deployProduction:true});
     state="failed";
     await page.reload();
+    await automatic.waitFor();
     await field.fill("Fix the filter.");await field.press("Enter");
     await change.getByText(/proposed change · browser checks/).waitFor();
+    assert.equal(delivery,"automatic");
     await change.getByRole("button",{name:"Revise change"}).click();
     assert.match(await field.inputValue(),/failing checks/);
     await field.press("Enter");

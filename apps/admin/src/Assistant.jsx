@@ -63,6 +63,7 @@ function AssistantWorkspace({ meta }) {
   const [active,setActive]=useState(null), [chats,setChats]=useState([]), [showChats,setShowChats]=useState(false);
   const [Reply,setReply]=useState(()=>PlainReply);
   const [opening,setOpening]=useState(null), [query,setQuery]=useState("");
+  const [delivery,setDelivery]=useState(null);
   const [historyState,setHistoryState]=useState("loading"), [historyAttempt,retryHistory]=useState(0);
   const page=useRef(null);
   const historyMenu=useRef(null), historyToggle=useRef(null);
@@ -89,7 +90,8 @@ function AssistantWorkspace({ meta }) {
     const controller=new AbortController();
     lastHistoryRead.current=Date.now();
     setHistoryState("loading");
-    api("/chat/history",undefined,{signal:controller.signal}).then(({chats:stored})=>{
+    api("/chat/history",undefined,{signal:controller.signal}).then(({chats:stored,automaticDelivery})=>{
+      setDelivery(current=>automaticDelivery ? current ?? "automatic" : null);
       setHistoryState("ready");
       setChats(current=>{
         const byId=new Map(stored.map(row=>[row.id,row]));
@@ -145,6 +147,7 @@ function AssistantWorkspace({ meta }) {
         loadReplyRenderer(),
         api("/chat",{
           ...(hosted ? {chatId:chat.id,chatTitle:chat.title} : {}),
+          ...(delivery && {delivery}),
           previousCohort:messages.at(-1)?.cohort?.ids,
           previousJobId:messages.findLast(m=>m.proposal?.jobId)?.proposal.jobId,
           messages:next.slice(-15).map(({role,content,wingGrant})=>({role,content:wingGrant ? "Prepared a Wing access grant for the named cadet. Awaiting owner review." : content})),
@@ -182,6 +185,10 @@ function AssistantWorkspace({ meta }) {
     <div className="assistant-toolbar">
       <button className="icon" ref={historyToggle} aria-label="Recent chats" title="Recent chats" aria-expanded={showChats} aria-controls="assistant-history" onClick={()=>{if(hosted)refreshStaleHistory();setShowChats(true);}}><PanelLeft size={20}/></button>
       <Heading title="Assistant"/>
+      {delivery && <label className="assistant-delivery" title="Publish requested software changes to GitHub and production after they pass checks">
+        <input type="checkbox" checked={delivery==="automatic"} disabled={busy}
+          onChange={event=>setDelivery(event.target.checked?"automatic":"review")}/>Auto-deploy
+      </label>}
     </div>
     <dialog ref={historyMenu} id="assistant-history" aria-label="Recent chats" className="history-drawer" onCancel={()=>setShowChats(false)} onClick={e=>{if(e.target===e.currentTarget){const r=e.currentTarget.getBoundingClientRect();if(e.clientX>r.right || e.clientX<r.left)setShowChats(false);}}}>
       <header><h2>Recent chats</h2><button className="icon" aria-label="Close recent chats" onClick={()=>setShowChats(false)}><X size={18}/></button></header>

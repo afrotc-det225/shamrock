@@ -156,10 +156,10 @@ test("only the claiming run can record a known test stage for repair",async()=>{
   assert.equal(await job("progress",{stage:"candidate/worker"}),null);
 });
 
-test("server changes can be reviewed but cannot be deployed through the production website publisher",async()=>{
+test("protected infrastructure cannot be deployed through the production website publisher",async()=>{
   const send=setup().PANEL_DB.repositoryJob;
   const job=(operation,extra={})=>send({operation,id,owner:"hash",chat,production:true,currentCommit:commit,...extra});
-  await job("create",{patch:{commit,edits:[...patch.edits,{path:"apps/worker/src/corrections.ts"}]}});
+  await job("create",{patch:{commit,edits:[...patch.edits,{path:"apps/admin/hosted/auth.mjs"}]}});
   await job("claim",{run:"1/1"});
   await job("finish",{run:"1/1",passed:true});
   await job("approve");

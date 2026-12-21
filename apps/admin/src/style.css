@@ -1783,6 +1783,9 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .assistant-page {max-width:none;margin:0}
 .assistant-toolbar,.history-drawer header,.history-new {display:flex;align-items:center;gap:.7rem}
 .assistant-toolbar {margin-bottom:.8rem}
+.assistant-delivery {display:inline-flex;align-items:center;gap:6px;margin:0 0 0 auto;min-height:40px;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}
+.assistant-delivery input {width:16px;height:16px;margin:0;accent-color:var(--navy)}
+@media(max-width:420px){.assistant-toolbar {gap:.4rem}.assistant-delivery{font-size:12px}}
 .assistant-toolbar :is(h1,.page-heading) {margin:0}
 .history-drawer {
   position:fixed;inset:0 auto 0 0;margin:0;box-sizing:border-box;
