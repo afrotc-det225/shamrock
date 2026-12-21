@@ -162,7 +162,7 @@ test("local roster lookup accepts written initials but leaves ambiguous or confl
   assert.equal(matchCadet([{...a,lastName:"O'Neil"}],"J O’Neil"),"a");
 });
 
-test("only OGV sees groups and grants evaluators. Plan updates preserve groups and Staffing can revoke a grant",async t=>{
+test("only OGV sees the full group plan and grants evaluators. Plan updates preserve groups and Staffing can revoke a grant",async t=>{
   const {assign,call,env,dispose}=await fixture();t.after(dispose);
   const current=async()=>(await call("ogv")).labs[0];
   const group={label:"Station one",evaluators:["eval","deputy"],cadets:["cadet","other"]};
@@ -181,7 +181,11 @@ test("only OGV sees groups and grants evaluators. Plan updates preserve groups a
   assert.equal((await call("eval")).labs[0].canSubmit,true);
   for (const actor of ["planner","eval","cadet","commander"]) {
     const view=await call(actor);
-    assert.doesNotMatch(JSON.stringify(view),/Station one|"groups"/);
+    assert.doesNotMatch(JSON.stringify(view),/Station two|"groups"/);
+    if (actor==="eval") {
+      assert.deepEqual(view.labs[0].myGroup,{label:group.label,cadets:group.cadets});
+      assert.equal(view.labs[0].evaluators,undefined);
+    } else assert.doesNotMatch(JSON.stringify(view),/Station one|myGroup/);
     await assert.rejects(call(actor,{...save,version:2}),{status:403});
   }
   await assert.rejects(call("ogv",save),{status:409});
@@ -247,4 +251,34 @@ test("group grants recheck active cadets and POC eligibility in the committing b
     assert.equal((await call("eval")).labs.length,0);
     await execute("UPDATE memberships SET active=1 WHERE person_id='cadet'");
   }
+});
+
+test("paperless feedback is scoped to the signed-in evaluator's current group and active cadets",async t=>{
+  const {call,execute,assign,dispose}=await fixture();t.after(dispose);
+  await assign();
+  const group={label:"Falcon",evaluators:["eval","ogv"],cadets:["cadet","deputy"]};
+  const other={label:"Eagle",evaluators:["commander"],cadets:["other"]};
+  const save={...assignment,kind:"groups",groups:[group,other]};
+  await call("ogv",save);
+  for (const id of ["ogv","eval"]) assert.deepEqual((await call(id)).labs[0].myGroup,{label:"Falcon",cadets:group.cadets});
+  const {labs:[lab]}=await call("commander");
+  assert.deepEqual(lab.myGroup,{label:"Eagle",cadets:["other"]});
+  assert.doesNotMatch(JSON.stringify(lab),/Falcon|deputy|evaluator/);
+  const direct={...row,fromGroup:true};
+  const post=rows=>({...publish(rows),version:2});
+  await assert.rejects(call("commander",post([direct])),{status:409});
+  await assert.rejects(call("eval",post([direct,{...direct,personId:"other"}])),{status:409});
+  await assert.rejects(call("eval",post([{...direct,photoId:crypto.randomUUID()}])),{status:400});
+  await execute("UPDATE memberships SET active=0 WHERE person_id='deputy'");
+  assert.deepEqual((await call("eval")).labs[0].myGroup.cadets,["cadet"]);
+  await assert.rejects(call("eval",post([{...direct,personId:"deputy"}])),{status:409});
+  assert.equal((await call("cadet")).entries.length,0);
+  const submission=post([direct]);
+  await call("ogv",{...assignment,kind:"plan",opportunities:opportunity,version:2});
+  assert.deepEqual(await call("eval",submission),{published:1});
+  await call("ogv",{...save,version:3,groups:[{...group,cadets:["other"]},{...other,cadets:["cadet"]}]});
+  await assert.rejects(call("eval",post([direct])),{status:409});
+  assert.deepEqual(await call("eval",submission),{published:1});
+  assert.equal((await call("cadet")).entries.length,1);
+  assert.equal((await call("other")).entries.length,0);
 });

@@ -87,6 +87,8 @@ unchanged. The hosted feature is off until the operator enables it.
   select **Clear unavailable assignments** and fill any gaps.
   Each evaluator gets a separate copy for their group, with names and
   Flights from the current directory, the group name and the LLAB date.
+  The page count in OGV covers the full print job. Printed page numbers
+  restart for each evaluator and appear only on multi-page copies.
 - For one-time printing from **LLAB plans**, the plan editor or **Submit feedback**, choose the
   LLAB and open **Print sheets**. With no selections, **Print blank sheet**
   leaves nine writing rows. For known groups, filter by Flight or search by
@@ -98,8 +100,14 @@ unchanged. The hosted feature is off until the operator enables it.
   roster continues after nine cadets. If there are more than seven TOs, each
   group gets a page per set of seven with the assigned AFROTCI wording.
   Keep printed sheets and saved PDFs with authorized evaluators and OGV.
-- Assigned POC and OGV can open **Submit feedback**. Collect specific observations
-  for one cadet per row. Choose the LLAB and take or upload up to ten JPEG, PNG,
+- Assigned POC and OGV open **Submit feedback**. A single LLAB opens
+  automatically. Otherwise choose the LLAB. The signed-in evaluator’s group
+  opens with active cadets in roster order. Enter an observation next to a
+  cadet and select at least one TO. Open **Training objectives** for the key.
+  Leave unobserved cadets blank. Clear both text and TOs to skip a started row.
+  **Add cadet** allows additional observations. **Type feedback** is available
+  without a group. Typed-only submissions work without OpenAI or Drive.
+- For paper sheets open **Photos**. Take or upload up to ten JPEG, PNG,
   WebP or HEIC photos, up to 12 MB each. Keep the entire page visible. Sheets may
   mix Flights. The browser prepares a smaller JPEG for transcription and retains
   the original file for upload. A draft remains in the current page only.
@@ -114,8 +122,12 @@ unchanged. The hosted feature is off until the operator enables it.
   markers, standalone absence notes and short evaluator attribution notes
   require correction or removal. Check all entries, even unflagged ones.
   Checkmarks alone generate no feedback or individual score. Old SOB numbers have
-  no automatic equivalence to TOs. **Type feedback** also works without a photo.
-- Confirm the recipients and wording, then publish up to 120 comments together.
+  no automatic equivalence to TOs.
+- **Review** shows only the comments about to be published. Check the names,
+  Flights, TOs and wording. Choose **Back to edit** or **Publish** for up to
+  120 comments together. Drafts are local to the open page. If assignments
+  change while typing, preserve the unsent observations securely before
+  reloading and confirming the new assignments.
   Delivery to the cadet and current Flight Commander is immediate on refresh.
   No email goes out. Evaluators do not gain permission to browse recipients'
   feedback. OGV opens **OGV records → Correct** to check the restricted original,
@@ -156,11 +168,16 @@ Before operational intake, rehearse on an isolated site with a fictional photo.
    rows need a manual choice and no blank row becomes feedback.
 4. Save two groups with different cadets and three evaluators across them.
    Reload and check the saved assignments in OGV and the grants in Staffing.
-   Verify that a planner and an evaluator cannot read or edit saved groups.
-   Check all three copies in a single print job. Verify no roster crosses
-   groups, and that removing an evaluator in Staffing also updates the group.
-   Confirm a second OGV session cannot overwrite a newer group revision.
-5. Retry a submission, withdraw an entry, revoke an assignment and save a
+   Verify only OGV can see or edit the full plan. Print all three copies
+   together. Check the names, page numbering per evaluator and single-page
+   copies without numbering. Remove an evaluator in Staffing and check the
+   group updates. Confirm a second OGV session cannot overwrite a newer plan.
+5. As an evaluator open the LLAB. Check only your group appears. Complete
+   one row, leave another blank, review and edit. Publish the single comment
+   without a photo. Confirm no transcription or Drive upload occurred.
+   Move a cadet to a different group during a second draft and verify the
+   stale group row prevents publication of the entire batch.
+6. Retry a submission, withdraw an entry, revoke an assignment and save a
    debrief. Verify no duplicates, no access after revocation, and no change to
    attendance totals. Confirm new semester views start empty.
 

@@ -76,7 +76,7 @@ function GroupEditor({lab,index,people,save,close}) {
         <button aria-pressed={!staff} onClick={()=>setStaff(false)}>Cadets ({cadets.size})</button>
         <button aria-pressed={staff} onClick={()=>setStaff(true)}>Evaluators ({evaluators.size})</button>
       </div>
-      {staff && <p>Selected POC can submit feedback for this LLAB. Revoke access in Staffing.</p>}
+      {staff && [...evaluators].some(id=>!lab.evaluators.includes(id)) && <p role="status">Saving grants submission access for this LLAB.</p>}
       <RosterPicker key={String(staff)} people={choices} label={staff ? "Group evaluators" : "Group cadets"}
         ids={staff ? evaluators : cadets} onChange={staff ? setEvaluators : setCadets}
         disabled={busy} evaluators={staff} blocked={blocked}/>
@@ -155,7 +155,7 @@ export default function EvaluationGroups({board,labs,lab,select,save}) {
       </button>
     </div>
     {error && <p role="alert" className="error">{error}</p>}
-    {!groups.length ? <p className="fb-subtle">Add a group to assign cadets and evaluators for this LLAB.</p> : <>
+    {!groups.length ? <p className="fb-subtle">No groups yet.</p> : <>
       <div className="group-counts">
         <b>{count(groups.length,"group")}</b><span>{count(cadets.length,"cadet")}</span>
         <span>{count(evaluators.length,"evaluator")}</span>{ready && <span>{count(pageCount,"page")}</span>}
@@ -183,9 +183,7 @@ export default function EvaluationGroups({board,labs,lab,select,save}) {
           </div></td>}
         </tr>)}</tbody>
       </table>
-      {!lab.codes.length ? <p className="fb-check">Add training objectives in the LLAB matrix before printing.</p> :
-        !ready ? <p className="fb-check">Assign at least one evaluator and one cadet to each group before printing.</p> :
-          <p className="fb-subtle">Each evaluator gets a separate copy of their group’s sheets.</p>}
+      {!lab.codes.length && <p className="fb-check">Add training objectives before printing.</p>}
     </>}
     {!!ungrouped.length && <p className="fb-subtle"><b>Awaiting group assignment</b><br/>{ungrouped.map(id=>fullName(roster.get(id))).join(", ")}</p>}
     {index!==null && <GroupEditor lab={lab} index={index} people={board.people} save={persist} close={()=>setIndex(null)}/>}

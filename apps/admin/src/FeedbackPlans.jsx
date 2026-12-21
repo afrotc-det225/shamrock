@@ -63,7 +63,6 @@ function PlanEditor({lab,people,code,level,writable,save,close}) {
   return <Drawer title="Training opportunities" modal onClose={cancel}>
     <div className="to-editor">
       <h3>{labLabel(lab)}</h3>
-      <p>Plan each target classification. At debrief, mark whether that group had a chance to practice.</p>
       <fieldset disabled={busy || !writable}>
         {assigned.length>0 && <table aria-label="Opportunities by classification">
           <thead><tr><th>Training objective</th>{levels.map(key=><th key={key}>{key}</th>)}<th/></tr></thead>
@@ -160,7 +159,7 @@ function Coverage({labs,rows}) {
   })})).filter(row=>!gaps || row.cells.some(c=>c.missing));
   return <>
     <div className="to-bar">
-      <p>Yes results out of saved LLAB plans. “No plan” marks a Table 2 classification with no saved opportunity this semester.</p>
+      <p>Opportunities provided / planned</p>
       <label><input type="checkbox" checked={gaps} onChange={e=>setGaps(e.target.checked)}/>Only gaps</label>
     </div>
     {!totals.length ? <Empty>No matching gaps.</Empty> : <div className="matrix-scroll to-scroll">

@@ -52,8 +52,10 @@ in `feedback_corrections`. Migration 0022 adds a POC role map and confirmation
 flag to each plan revision. Planners and OGV have separate term-bound grants.
 Migration 0023 adds `evaluation_groups` to each plan revision. The array
 holds labels and lists of cadet and evaluator person IDs. Existing plans
-start empty. Only OGV reads or changes the groups. Each participant may
-belong to one group per LLAB. A group evaluator must be active, POC and
+start empty. Only OGV reads or changes the full group plan. The submission
+view includes the signed-in evaluator’s group label and active cadet IDs
+for that LLAB. It resolves names and Flights from the current roster.
+Each participant may belong to one group per LLAB. A group evaluator must be active, POC and
 free of another POC duty. A cadet on a group sheet cannot be an evaluator
 at the same LLAB. The D1 commit verifies membership and eligibility.
 Planners can assign POC duties. OGV controls evaluator grants and debriefs.
@@ -62,8 +64,13 @@ group assignment leaves Staffing grants intact. Revoking access in Staffing
 also clears the corresponding group assignment in the same revision.
 Both use the same LLAB revision to reject conflicting edits. Staffing alone
 does not confirm a suggested opportunity. A change during transcription
-requires the current evaluator grant and current TOs at publication. Publishing and corrections recheck write gates and
-versions in the same transaction as the change. Original photos live in a
+requires the current evaluator grant and current TOs at publication. For
+paperless group rows marked `fromGroup`, the server also verifies each
+recipient belongs to the evaluator’s current group. A change to that plan
+during the write invalidates the batch. Extra manual entries and photo rows
+still use the LLAB-wide roster. Typed-only submissions require no photo,
+Drive upload or model call. Publishing and corrections recheck write gates
+and versions in the same transaction as the change. Original photos live in a
 restricted OGV Drive folder. The GPT-5.4 transcription request includes a
 reduced photo and the LLAB’s TO codes. The browser uses its authorized roster
 for print selection and recipient matching. No roster list is sent to the

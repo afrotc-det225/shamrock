@@ -28,7 +28,7 @@
 .fb-sheet,.fb-codes {margin:0; padding:0; border:0; min-width:0}
 .fb-success {padding:12px; background:#eaf4ef; color:#185740; border-radius:4px; font-weight:600}
 .fb-editor a {display:inline-flex; align-items:center; gap:5px; color:var(--green); margin-bottom:15px}
-.fb-sheet, .fb-publish {border-top:1px solid var(--border); padding:18px 0}
+.fb-sheet {border-top:1px solid var(--border); padding:18px 0}
 .fb-sheet > .fb-actions, .fb-row .fb-actions {justify-content:space-between; margin-bottom:12px}
 .fb-review {display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:24px; align-items:start}
 .fb-preview {position:sticky; top:90px; display:grid; width:100%; padding:6px 6px 10px}
@@ -38,8 +38,6 @@
 .fb-zoom.expanded {width:1600px; cursor:zoom-out}
 dialog.drawer:has(.fb-zoom) {width:min(960px,100vw); overflow:auto}
 .fb-row {margin:0 0 15px; border:1px solid var(--border); border-radius:6px; padding:16px}
-.fb-progress {padding:10px 0 14px; justify-content:space-between}
-.fb-progress button {padding:7px 10px}
 .fb-row .fb-codes {margin-bottom:0}
 .fb-row[data-incomplete=true] {border-left:3px solid #bb8821}
 .fb-row .fb-actions button {padding:8px}
@@ -47,9 +45,8 @@ dialog.drawer:has(.fb-zoom) {width:min(960px,100vw); overflow:auto}
 .fb-check {background:#fff5dd; padding:10px; border-left:3px solid var(--gold); color:#704700}
 .fb-codes {margin:0 0 16px; max-height:192px; overflow:auto}
 .fb-codes legend {font-size:13px; font-weight:650; padding:0 0 6px}
-.fb-codes label,.fb-publish label {display:flex; align-items:start; gap:9px; line-height:1.45; padding:6px 0; cursor:pointer}
-.fb-codes input, .fb-publish input {accent-color:var(--green); width:17px; height:17px; min-height:0; flex:none; margin:1px 0}
-.fb-publish button {margin-top:12px}
+.fb-codes label {display:flex; align-items:start; gap:9px; line-height:1.45; padding:6px 0; cursor:pointer}
+.fb-codes input {accent-color:var(--green); width:17px; height:17px; min-height:0; flex:none; margin:1px 0}
 @media(max-width:850px) {
   .fb-review {display:block}
   .fb-preview {position:static; margin-bottom:16px}
@@ -63,3 +60,58 @@ dialog.drawer:has(.fb-zoom) {width:min(960px,100vw); overflow:auto}
 .fb-read-flight {display:block; font-size:.92em}
 .fb-candidates {display:flex; gap:6px; flex-wrap:wrap; margin:0 0 12px}
 .fb-candidates button {min-height:40px; white-space:normal; overflow-wrap:anywhere; text-align:left}
+
+.fb-toolbar {display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-bottom:16px}
+.fb-toolbar .field {flex:1 1 320px; flex-direction:row; align-items:center; margin:0}
+.fb-toolbar select {min-width:0}
+.fb-tools button {min-height:39px}
+.fb-tools button[aria-expanded=true] {background:#e7eff7; color:var(--navy); border-color:#6b839e}
+.fb-photos {margin-bottom:16px; background:#f4f7fa; padding:12px; border-radius:5px}
+.fb-photos small {flex:1 1 250px; color:#42536b; line-height:1.45; font-size:.9rem}
+.fb-assigned header {display:flex; flex-wrap:wrap; align-items:baseline; gap:8px; justify-content:space-between;
+  padding:12px 14px; background:#eff4f7; border-radius:5px; color:var(--navy); overflow-wrap:anywhere}
+.fb-assigned h3 {margin:0; font-size:1.1rem}
+.fb-assigned h3 span,.fb-assignment > label span,.fb-confirm span {color:#536476; font-size:.94rem; font-weight:450}
+.fb-assigned h3 span,.fb-confirm span {margin-left:7px}
+.fb-assigned details {border:0; padding:0}
+.fb-assigned summary {padding:3px 0}
+.fb-assigned details[open] {width:100%; max-width:none}
+.fb-assigned details p {margin:4px 0 0; font-size:.95rem}
+.fb-assignment {display:grid; grid-template-columns:minmax(135px,22%) minmax(0,1fr); gap:12px; margin:0; min-width:0;
+  border:0; border-radius:0; border-bottom:1px solid var(--border); padding:14px; scroll-margin-block:90px}
+.fb-assignment:focus-within {background:#f7f9fc}
+.fb-assignment > label {display:flex; flex-direction:column; gap:4px; align-self:start; padding-top:6px;
+  overflow-wrap:anywhere; color:var(--navy); cursor:text}
+.fb-assignment textarea {display:block; min-height:60px; field-sizing:content; max-height:300px; line-height:1.45}
+.fb-targets {display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-top:6px; font-size:.92rem; color:#42536b}
+.fb-targets label {cursor:pointer; display:flex; align-items:center; gap:6px; padding:5px 9px; border:1px solid var(--border);
+  border-radius:5px; background:white; min-height:32px; font-variant-numeric:tabular-nums; font-weight:550}
+.fb-targets input {accent-color:var(--green); width:15px; height:15px; min-height:0; margin:0}
+.fb-targets label:hover {border-color:var(--green)}
+.fb-targets label:has(:checked) {color:#185740; background:#eaf4ef; border-color:#92beac}
+.fb-targets strong {color:#8a4b07; font-weight:600; margin-left:auto}
+.fb-targets svg {color:var(--green); margin-left:auto}
+.fb-progress {position:sticky; z-index:3; bottom:0; background:white; padding:12px 0 max(12px,env(safe-area-inset-bottom));
+  border-top:1px solid var(--border); justify-content:flex-end}
+.fb-progress strong {color:#704700; margin-right:auto}
+.fb-confirm h3 {color:var(--navy); margin:0 0 8px}
+.fb-confirm article {padding:16px 0; overflow-wrap:anywhere}
+.fb-confirm article+article {border-top:1px solid var(--border)}
+.fb-confirm article p {white-space:pre-wrap; margin:8px 0; line-height:1.5}
+.fb-confirm small {font-size:.92rem; color:var(--green)}
+.drawer .fb-confirm-actions p {font-style:normal; line-height:1.4; margin-bottom:12px}
+.drawer .fb-confirm-actions .error {color:#88391b}
+@media(max-width:640px) {
+  .fb-tools {width:100%}
+  .fb-tools,.fb-photos {gap:6px}
+  .fb-tools button,.fb-photos button {flex:auto; padding:8px 5px; gap:5px; min-height:44px; font-size:.92rem}
+  .fb-assignment {grid-template-columns:minmax(0,1fr); padding:14px 0; gap:9px}
+  .fb-assignment > label {padding:0; flex-direction:row; flex-wrap:wrap; justify-content:space-between; align-items:baseline}
+  .fb-assignment textarea {font-size:16px; min-height:68px}
+  .fb-targets label {min-height:40px}
+  .fb-assigned header {padding:12px 8px}
+  .fb-progress button {min-height:44px; padding:9px}
+  .fb-progress .primary {width:100%}
+  .drawer .fb-confirm-actions {padding:14px 16px max(14px,env(safe-area-inset-bottom))}
+  .fb-confirm-actions .actions {flex-wrap:wrap}
+}

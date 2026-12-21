@@ -41,15 +41,23 @@ original mixed-flight sheets through SHAMROCK.
 OGV can use **LLAB plans → Evaluation groups** to select a week, add groups
 and assign cadets and evaluators ahead of time. **Print all sheets** prints
 a copy for each assigned group evaluator with the group, evaluator, date,
-cadet names, Flights and TOs. Saving an evaluator also grants access to
-submit for that LLAB. Remove access through **Staffing**.
+cadet names, Flights and TOs. Page numbers restart for each evaluator.
+Single sheets have no page number. Saving an evaluator also grants access
+to submit for that LLAB. Remove access through **Staffing**.
 
 For a one-time sheet, OGV and assigned evaluators can open **Print sheets**
 and leave it blank or select cadets across Flights. Closing that picker
 clears the one-time selection. Saved evaluation groups are unaffected.
 
-In **Submit feedback**, assigned evaluators can take photos, upload several
-sheets or type observations. With transcription enabled, selecting a photo
+In **Submit feedback**, choose your LLAB. If you have one assignment, it opens
+automatically. Your group appears with each cadet’s name and Flight. Type next
+to the cadets you observed and select their TOs. Leave other rows blank.
+Use **Add cadet** for another observation or **Type feedback** if you have
+no group. Select **Review** to see each recipient and comment before **Publish**.
+Typed feedback stays on the page until you publish or leave.
+
+For paper sheets, open **Photos** to take a picture or upload several images.
+With transcription enabled, selecting a photo
 sends a smaller copy to OpenAI, including any names and Flights on the page.
 SHAMROCK matches names against the roster in your browser. Choose a recipient
 for unclear or conflicting matches. Check each name, TO and comment against

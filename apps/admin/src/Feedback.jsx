@@ -99,7 +99,7 @@ export default function Feedback({personId}) {
   },[personId,revision]);
   if (error) return <p role="alert">{error} <button onClick={()=>reload(r=>r+1)}>Retry</button></p>;
   if (!board) return <SkeletonStatus label="Loading feedback"><SkeletonTable rows={4} columns={2}/></SkeletonStatus>;
-  const labs=board.labs.map(l=>({...l,codes:l.codes || Object.keys(l.opportunities)}));
+  const labs=board.labs.map(l=>({...l,codes:l.codes ? [...l.codes].sort() : Object.keys(l.opportunities).sort()}));
   const assigned=labs.filter(l=>l.canSubmit);
   const tabs=["Received",...(board.flight ? ["My Flight"] : []),...(assigned.length ? ["Submit feedback"] : []),
     ...(board.lead ? ["LLAB plans"] : []),...(board.lead || board.planner ? ["Staffing"] : []),

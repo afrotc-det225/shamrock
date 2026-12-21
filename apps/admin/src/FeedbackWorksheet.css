@@ -29,8 +29,7 @@
 
 .drawer[open]:has(> .fb-picker) {display:flex; flex-direction:column; width:min(100vw,500px); height:100dvh; max-height:100dvh}
 .fb-picker {display:flex; flex-direction:column; flex:1; min-height:0; padding:0 24px}
-.fb-picker h3 {border-top:2px solid var(--gold); padding-top:16px; font-size:1rem; line-height:1.4; margin:0}
-.fb-picker p {margin:6px 0 14px; color:var(--muted); line-height:1.45; font-size:.92rem}
+.fb-picker h3 {border-top:2px solid var(--gold); padding:16px 0; font-size:1rem; line-height:1.4; margin:0}
 .fb-picker-filters {display:grid; grid-template-columns:1.4fr 1fr; align-items:end; gap:10px}
 .fb-picker-filters :is(.search,.field) {margin:0; width:100%; min-width:0}
 .fb-picker-filters :is(.search,select) {min-height:43px}

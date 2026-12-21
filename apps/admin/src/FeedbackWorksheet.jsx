@@ -18,13 +18,13 @@ export function printPages(codes,cadets,label,evaluator) {
     for (let i=0;i<assigned.length;i+=objectivesPerPage)
       pages.push({people,label,evaluator,group:assigned.slice(i,i+objectivesPerPage)});
   }
-  return pages;
+  return pages.map((page,index)=>({...page,number:index+1,total:pages.length}));
 }
 
 export function Printable({lab,pages}) {
-  return createPortal(<div className="fb-print">{pages.map(({group,people,label,evaluator},index)=>
+  return createPortal(<div className="fb-print">{pages.map(({group,people,label,evaluator,number,total},index)=>
     <section key={index}>
-      <h2>{pages.length>1 && <small>Page {index+1} of {pages.length}</small>}{labLabel(lab)}</h2>
+      <h2>{total>1 && <small>Page {number} of {total}</small>}{labLabel(lab)}</h2>
       <p>{label && <span>{/^group\b/i.test(label) ? <b>{label}</b> : <><b>Group</b> {label}</>}</span>}
         <span><b>Evaluator</b> {evaluator || "________________________________"}</span>
         <span><b>Date</b> {label && lab.startAt ? printDate.format(new Date(lab.startAt)) : "_______________"}</span>
@@ -102,7 +102,6 @@ function SheetPicker({lab,people,close}) {
     <Drawer title="Evaluation sheets" modal onClose={close}>
       <div className="fb-picker">
         <h3>{labLabel(lab)}</h3>
-        <p>Choose cadets to preprint names and Flights. Leave the list empty for a blank sheet.</p>
         <RosterPicker label="Cadets to print" people={people} ids={ids} onChange={setIds}/>
       </div>
       <footer className="fb-picker-footer">

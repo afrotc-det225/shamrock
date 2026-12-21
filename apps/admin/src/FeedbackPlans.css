@@ -68,8 +68,7 @@
 .drawer:has(.to-editor) {width:min(820px,100vw)}
 .drawer:has(.to-editor) > header h2 {font-size:1.4rem}
 .to-editor {border-top:2px solid var(--gold); margin:0 24px; padding:18px 0}
-.to-editor h3 {margin:0; color:var(--navy); overflow-wrap:anywhere}
-.to-editor p {margin:8px 0 18px; color:#526479; line-height:1.45}
+.to-editor h3 {margin:0 0 16px; color:var(--navy); overflow-wrap:anywhere}
 .to-editor fieldset {border:0; margin:0; padding:0; min-width:0}
 .to-editor table {margin-bottom:18px}
 .to-editor :is(th,td) {padding:8px 4px; color:var(--navy); font-size:.9rem}

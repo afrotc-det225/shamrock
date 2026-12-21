@@ -1,10 +1,9 @@
 .feedback:has(.fb-staffing) {max-width:none}
-.staff-tools {display:flex; gap:10px; flex-wrap:wrap; align-items:center}
+.staff-tools {display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:14px}
 .staff-tools .search {margin-right:auto; flex:1 1 220px}
 .staff-tools button {min-height:39px}
 .staff-tools button[aria-pressed=true] {background:#edf3f8; border-color:var(--navy); color:var(--navy)}
 .staff-tools button strong {padding:.12em .48em; border-radius:4px; background:#fff2d9; color:#764410}
-.staff-hint {margin:12px 0; color:#536476}
 .staff-scroll {--staff-name:166px; scroll-padding:100px 0 0 var(--staff-name)}
 .staff-table {width:max-content; min-width:100%; color:var(--navy); font-variant-numeric:tabular-nums}
 .staff-table th, .staff-table td {

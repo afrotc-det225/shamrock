@@ -11,8 +11,9 @@ For production operations, use the [D1 and original Google files runbook](D1_PRO
 ## Training Objective feedback
 
 Use [the feedback runbook](TRAINING_FEEDBACK.md) for migrations 0021–0023, semester
-OGV and LLAB planner access, Drive folder and transcription setup, LLAB staffing, evaluation groups, batch printing, debrief,
-correction, validation and rollback. The panel uses **My feedback** in the
+OGV and LLAB planner access, Drive folder and transcription setup, LLAB staffing,
+evaluation groups, paperless submission, batch printing, debrief, correction,
+validation and rollback. The panel uses **My feedback** in the
 personal workspace.
 
 ## Validate the web System tools tab

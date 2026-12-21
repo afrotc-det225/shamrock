@@ -72,6 +72,10 @@ async function context(env, actor, workspace) {
   return {db,actor,me,lead,planner,commander,labs,term,guard,writable:workspace.writable};
 }
 
+function assignedGroup(lab,me) {
+  return lab.canSubmit && lab.groups.find(group=>group.evaluators.includes(me.personId));
+}
+
 async function board({db,me,lead,planner,commander,labs,term,guard,writable}, env) {
   const evaluator=labs.some(l=>l.canSubmit);
   const query=[db.prepare(guard.sql).bind(...guard.args)];
@@ -106,12 +110,17 @@ async function board({db,me,lead,planner,commander,labs,term,guard,writable}, en
   const results=await db.batch(query);
   if (!results[0].results.length) throw denied();
   const people=roster ? results[1].results.map(p=>({...p,eligible:(lead || planner) && POC.includes(p.asYear)})) : [];
+  const active=new Set(people.map(p=>p.personId));
   return {
     me:me.personId,term:{termId:term.termId,label:term.label},lead,planner,writable,
     flight:commander ? {id:me.flightId,label:term.flight} : null,
-    labs:lead ? labs : labs.map(({evaluators,roles,groups,opportunities,...lab})=>({
-      ...lab,...(planner ? {roles,evaluators} : {}),codes:lab.canSubmit ? Object.keys(opportunities) : [],
-    })),
+    labs:labs.map(plan=>{
+      const {evaluators,roles,groups,opportunities,...lab}=plan;
+      const group=assignedGroup(plan,me);
+      const visible=lead ? plan : {...lab,...(planner ? {roles,evaluators} : {}),
+        codes:lab.canSubmit ? Object.keys(opportunities) : []};
+      return group ? {...visible,myGroup:{label:group.label,cadets:group.cadets.filter(id=>active.has(id))}} : visible;
+    }),
     people,scan:evaluator && canScan(env),archive:evaluator && canArchive(env),
     entries:results.at(-1).results.map(row=>({...row,objectives:JSON.parse(row.objectives)})),
   };
@@ -250,7 +259,8 @@ async function publish(ctx,lab,body) {
   const rows=body.rows.map(r=>{
     const entry=entryFields(r,lab.opportunities);
     if (r.photoId!=null && !uuid(r.photoId)) throw invalid("Check the attached sheets.");
-    return {...entry,photoId:r.photoId ?? null};
+    if (r.fromGroup!==undefined && (r.fromGroup!==true || r.photoId!=null)) throw invalid("Check the group feedback.");
+    return {...entry,photoId:r.photoId ?? null,...(r.fromGroup ? {fromGroup:true} : {})};
   });
   const photos=new Set(rows.map(r=>r.photoId).filter(Boolean));
   if (photos.size>maxPhotos) throw invalid("Use up to ten sheets per submission.");
@@ -258,6 +268,10 @@ async function publish(ctx,lab,body) {
   const receipt=await db.prepare("SELECT digest FROM feedback_submissions WHERE submission_id=?").bind(body.id).first();
   if (receipt && receipt.digest!==digest) throw changed();
   if (!receipt) {
+    // A debrief can advance the plan version without changing this evaluator's group.
+    // Check the latest members and let commit guard that revision through the write.
+    const members=new Set(assignedGroup(lab,ctx.me)?.cadets);
+    if (rows.some(r=>r.fromGroup && !members.has(r.personId))) throw changed();
     const test=validRecipients+` AND (SELECT COUNT(*) FROM feedback_photos ph WHERE ph.photo_id IN (SELECT value FROM json_each(?))
       AND ph.term_id=? AND ph.event_id=? AND ph.actor_id=? AND ph.archived_at IS NOT NULL
       AND NOT EXISTS(SELECT 1 FROM feedback_entries f WHERE f.photo_id=ph.photo_id))=?`;

@@ -161,8 +161,7 @@ export default function FeedbackStaffing({board,labs,save}) {
         {g.label} <strong>{columns.filter(g.test).length}</strong>
       </button>)}
     </div>
-    <p className="staff-hint">{board.writable ? "Select a week or cell to edit. " : "Staffing is read-only. "}
-      OGV assigns evaluators. LLAB planners assign all other roles.</p>
+    {!board.writable && <p className="staff-locked"><LockKeyhole size={15}/>Read-only</p>}
     {!visible.length ? <Empty>All LLABs covered for this role. <button onClick={()=>setFilter("")}>Show all LLABs</button></Empty> :
     !rows.length ? <Empty>{query ? "No matching POC." : "No POC on the current roster."}</Empty> :
     <div className="matrix-scroll staff-scroll">

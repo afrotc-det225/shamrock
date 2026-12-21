@@ -28,7 +28,6 @@ export function EntryEditor({row,people,codes,update}) {
     <Select label="Cadet" value={row.personId} onChange={personId=>update({personId})}
       options={[{label:"Choose a cadet",value:""},...people.map(p=>({value:p.personId,label:cadetLabel(p)}))]}/>
     <Field label="Feedback"><textarea value={row.comment} maxLength={1200} rows={3}
-      placeholder="Describe what the cadet did, its effect and what to try next."
       onChange={e=>update({comment:e.target.value})}/></Field>
     {issue && <p className="fb-check" role="status">{issue}</p>}
     <fieldset className="fb-codes"><legend>Training objectives</legend>
