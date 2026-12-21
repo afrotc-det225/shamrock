@@ -3,11 +3,11 @@ import {flightConflict,rosterCandidates} from "./feedback-photo";
 import {Field, Select} from "./components";
 import {objectives,observationProblem} from "../training-objectives.mjs";
 
-export const cadetLabel=p=>p.lastName+", "+p.firstName+" — "+p.flight+" Flight, "+p.asYear;
-export const labLabel=lab=>lab.week && !/^TW[- ]?\d/i.test(lab.label) ? "TW-"+lab.week+" · "+lab.label : lab.label;
+export const cadetLabel=p=>p.lastName+", "+p.firstName+" ("+p.flight+" Flight, "+p.asYear+")";
+export const labLabel=lab=>lab.week && !/^TW[- ]?\d/i.test(lab.label) ? "TW-"+lab.week+" "+lab.label : lab.label;
 export const labKey=lab=>({eventId:lab.eventId,version:lab.version,eventVersion:lab.eventVersion});
 export const labOptions=labs=>labs.map(lab=>({value:lab.eventId,label:labLabel(lab)}));
-export const byCode=code=>code+" · "+objectives[code];
+export const byCode=code=>code+" "+objectives[code];
 export function EntryEditor({row,people,codes,update}) {
   const issue=observationProblem(row.comment);
   const candidates=row.name && !row.personId ? rosterCandidates(people,row.name) : [];
@@ -16,8 +16,8 @@ export function EntryEditor({row,people,codes,update}) {
   const review=row.uncertain || !row.personId;
   return <>
     {(row.name || row.flight) && <p className={conflict || review ? "fb-check" : "fb-subtle"}>
-      {review ? "Check handwriting" : "Read from sheet"} — {row.name || "Name unclear"}
-      {row.flight && <span className="fb-read-flight">Flight on sheet — {row.flight}</span>}
+      <strong>{review ? "Check handwriting" : "Read from sheet"}</strong>
+      <span className="fb-read-flight">{row.name || "Name unclear"}{row.flight && " ("+row.flight+")"}</span>
       {conflict && <strong>Flight differs from the roster. Verify this cadet.</strong>}
     </p>}
     {candidates.length>0 && <div className="fb-candidates" role="group" aria-label="Possible roster matches">

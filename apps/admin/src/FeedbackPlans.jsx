@@ -1,4 +1,5 @@
 import React, {useEffect, useRef, useState} from "react";
+import EvaluationGroups from "./EvaluationGroups";
 import {Worksheet} from "./FeedbackWorksheet";
 import {X} from "lucide-react";
 import {Drawer, Empty, SearchBox, Select} from "./components";
@@ -11,9 +12,9 @@ import "./FeedbackPlans.css";
 const codes=Object.keys(objectives);
 const date=new Intl.DateTimeFormat("en-US",{month:"short",day:"numeric",timeZone:eventZone});
 const week=lab=>lab.week ? "TW-"+lab.week : lab.label;
-const marks={planned:"•",yes:"✓",no:"×"};
+const marks={planned:"□",yes:"✓",no:"×"};
 const statuses={planned:"Planned",yes:"Yes",no:"No"};
-const views=["LLAB matrix","Semester coverage","AFROTCI table"];
+const views=["LLAB matrix","Semester coverage","AFROTCI table","Evaluation groups"];
 const definitions={
   Ka:"Recall facts", Kb:"Explain and draw conclusions", P1:"Perform with some help",
   P2:"Perform with a spot check", P3:"Perform accurately and teach others",
@@ -74,7 +75,7 @@ function PlanEditor({lab,people,code,level,writable,save,close}) {
               <label><span>{key}</span>
                 <select aria-label={"TO "+c+" "+key} value={plan[c][key] || ""} data-status={plan[c][key]}
                   onChange={e=>change(c,key,e.target.value)}>
-                  <option value="">—</option>
+                  <option value="">None</option>
                   {Object.entries(statuses).map(([value,label])=><option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
@@ -133,14 +134,14 @@ function Matrix({labs,active,rows,level,edit}) {
           const cells=lab.opportunities[code] || {};
           const targets=level ? [level] : levels.filter(key=>cells[key]);
           const description=targets.map(key=>key+" "+(statuses[cells[key]] || "unassigned")).join(", ");
-          const label=labLabel(lab)+" · TO "+code+" · "+(description || "Unassigned");
+          const label=labLabel(lab)+", TO "+code+", "+(description || "Unassigned");
           return <td key={lab.eventId} data-status={level ? cells[level] : undefined}>
             <button title={label} aria-label={label} tabIndex={r || c ? -1 : 0} onClick={()=>edit(lab,code)}>
-              {level ? statuses[cells[level]] || "—" : targets.length ? <span className="to-targets">
+              {level ? statuses[cells[level]] || "" : targets.length ? <span className="to-targets">
                 {levels.map(key=><span key={key} data-status={cells[key]}>
                   {cells[key] && marks[cells[key]]+" "+key}
                 </span>)}
-              </span> : "—"}
+              </span> : ""}
             </button>
           </td>;
         })}
@@ -169,7 +170,7 @@ function Coverage({labs,rows}) {
           <th scope="row">{byCode(code)}</th>
           {cells.map(({level,count,yes,pending,missing})=><td key={level}
             data-status={missing ? "gap" : count ? yes ? "yes" : pending ? "planned" : "no" : undefined}>
-            {count ? <>{yes} / {count}{!!pending && <small>{pending} planned</small>}</> : missing ? "No plan" : "—"}
+            {count ? <>{yes} / {count}{!!pending && <small>{pending} planned</small>}</> : missing ? "No plan" : ""}
           </td>)}
         </tr>)}</tbody>
       </table>
@@ -179,7 +180,7 @@ function Coverage({labs,rows}) {
 
 function Reference({rows}) {
   return <>
-    <p>AFROTCI 36-2011, Volume 1 · AY 2026–27 · Tables 1 and 2</p>
+    <p>AFROTCI 36-2011, Volume 1, AY 2026–27, Tables 1 and 2</p>
     <dl className="to-key">{Object.entries(definitions).map(([key,text])=>
       <div key={key}><dt>{key}</dt><dd>{text}</dd></div>)}</dl>
     <div className="matrix-scroll to-scroll">
@@ -189,7 +190,7 @@ function Reference({rows}) {
         <tbody>{rows.map((code,i)=><React.Fragment key={code}>
           {code[0]!==rows[i-1]?.[0] && <tr><th className="to-group" colSpan={6}>{objectiveGroups[code[0]]}</th></tr>}
           <tr><th scope="row">{code}</th><td>{objectiveDetails[code]}</td>
-            {levels.map(key=><td key={key} title={definitions[proficiency[code][key]]}>{proficiency[code][key] || "—"}</td>)}
+            {levels.map(key=><td key={key} title={definitions[proficiency[code][key]]}>{proficiency[code][key] || ""}</td>)}
           </tr>
         </React.Fragment>)}</tbody>
       </table>
@@ -212,15 +213,16 @@ export default function FeedbackPlans({board,labs,save}) {
   }
   return <section className="to-plans">
     <div className="to-bar">
-      <div className="to-switch" role="group" aria-label="Training opportunities">
+      <div className="to-switch to-views" role="group" aria-label="Training opportunities">
         {views.map(name=><button key={name} aria-pressed={view===name}
           onClick={()=>{setView(name);setQuery("");}}>{name}</button>)}
       </div>
-      <SearchBox type="search" placeholder="Find a TO" value={query} onChange={setQuery}/>
+      {view!==views[3] && <SearchBox type="search" placeholder="Find a TO" value={query} onChange={setQuery}/>}
     </div>
     {!rows.length ? <Empty>No matching objectives.</Empty>
       : view===views[2] ? <Reference rows={rows}/>
       : !lab ? <Empty>No active LLABs this semester.</Empty>
+      : view===views[3] ? <EvaluationGroups key={lab.eventId} board={board} labs={labs} lab={lab} select={setEvent} save={save}/>
       : view===views[1] ? <Coverage rows={rows} labs={labs}/>
       : <>
         <div className="to-bar to-lab">
@@ -235,7 +237,7 @@ export default function FeedbackPlans({board,labs,save}) {
           </div>
           <label><input type="checkbox" checked={assignedOnly} onChange={e=>setAssignedOnly(e.target.checked)}/>Assigned TOs only</label>
           <div className="to-legend">{Object.entries(statuses).map(([key,label])=>
-            <span key={key} data-status={key}>{marks[key]} {label}</span>)}<span>— Unassigned</span></div>
+            <span key={key} data-status={key}>{marks[key]} {label}</span>)}<span>Blank cells are unassigned</span></div>
         </div>
         {assigned.length ? <Matrix labs={labs} active={lab} rows={assigned} level={level} edit={edit}/>
           : <Empty>No assigned objectives match these filters.</Empty>}

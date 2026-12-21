@@ -1,0 +1,38 @@
+.eval-groups {max-width:1080px}
+.group-counts {display:flex; flex-wrap:wrap; margin:20px 0 12px; gap:8px 22px; color:#526479; font-size:.95rem}
+.group-counts b {color:var(--navy)}
+.eval-groups .fb-check button {margin:6px 8px}
+.group-list {width:100%; border-collapse:collapse; table-layout:fixed}
+.group-list :is(td,th) {
+  text-align:left; vertical-align:top; position:static; border-bottom:1px solid var(--border);
+  white-space:normal; overflow-wrap:anywhere; padding:14px 12px; line-height:1.55; color:var(--navy);
+  font-size:.95rem; letter-spacing:normal; text-transform:none;
+}
+.group-list thead th {background:#edf3f8; font-size:.88rem}
+.group-list th:empty {width:144px}
+.group-list tbody th {background:none}
+.group-list th small {display:block; color:#924200; font-weight:600}
+.group-list details {border:0; padding:0; margin:0}
+.group-list summary {color:#11573f; cursor:pointer; font-weight:600}
+.group-list .actions {gap:6px}
+.group-list button {padding:9px 12px}
+.group-mobile-label {display:none}
+.group-editor .field {margin:10px 0}
+.group-editor .fb-picker-filters .field {margin:0}
+.group-editor .to-switch {margin:4px 0 12px}
+.group-editor .to-switch button {flex:1}
+.group-editor .fb-pick-list label:has(:disabled:not(:checked)) {background:#f5f7f9; color:#526479; cursor:default}
+.group-editor .fb-pick-list label:has(:disabled:not(:checked)) small {color:#8a460d}
+.group-footer button {min-height:44px}
+.drawer .group-footer .error {color:#88391b; font-style:normal}
+@media(max-width:720px) {
+  .group-counts {font-size:.88rem; gap:6px 14px}
+  .group-list,.group-list tbody,.group-list :is(td,th) {display:block}
+  .group-list thead {display:none}
+  .group-list tr {display:grid; grid-template-columns:1fr 1fr; margin-bottom:12px; border:1px solid var(--border); border-radius:5px}
+  .group-list tr :is(td,th) {padding:10px 12px; border:0}
+  .group-list tbody th {grid-column:1/-1; background:#edf3f8}
+  .group-list td:has(.actions) {grid-column:1/-1; border-top:1px solid var(--border)}
+  .group-list button {min-height:42px}
+  .group-mobile-label {display:block; font-weight:600; color:#536476; font-size:.82rem}
+}

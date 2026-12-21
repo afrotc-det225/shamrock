@@ -161,3 +161,90 @@ test("local roster lookup accepts written initials but leaves ambiguous or confl
   assert.deepEqual(rosterCandidates([a,b,c],"Reed, J."),[a,c]);
   assert.equal(matchCadet([{...a,lastName:"O'Neil"}],"J O’Neil"),"a");
 });
+
+test("only OGV sees groups and grants evaluators. Plan updates preserve groups and Staffing can revoke a grant",async t=>{
+  const {assign,call,env,dispose}=await fixture();t.after(dispose);
+  const current=async()=>(await call("ogv")).labs[0];
+  const group={label:"Station one",evaluators:["eval","deputy"],cadets:["cadet","other"]};
+  const draft={label:"Station two",evaluators:[],cadets:[]};
+  const groups=[group,draft];
+  const save={...assignment,kind:"groups",groups};
+  assert.deepEqual((await current()).groups,[]);
+  await assign(["commander"]);
+  await assert.rejects(call("planner",save),{status:403});
+  await call("ogv",save);
+  const granted=await current();
+  assert.equal(granted.version,2);
+  assert.equal(granted.confirmed,0);
+  assert.deepEqual(granted.evaluators,["commander","eval","deputy"]);
+  assert.deepEqual(granted.groups,groups);
+  assert.equal((await call("eval")).labs[0].canSubmit,true);
+  for (const actor of ["planner","eval","cadet","commander"]) {
+    const view=await call(actor);
+    assert.doesNotMatch(JSON.stringify(view),/Station one|"groups"/);
+    await assert.rejects(call(actor,{...save,version:2}),{status:403});
+  }
+  await assert.rejects(call("ogv",save),{status:409});
+  const roles={planner:"POCIC"};
+  await call("planner",{...assignment,kind:"staffing",version:2,roles});
+  await call("ogv",{...assignment,kind:"plan",opportunities:opportunity,version:3});
+  assert.deepEqual((await current()).groups,groups);
+  await assign(["commander","deputy"],4);
+  assert.deepEqual((await current()).groups,[{...group,evaluators:["deputy"]},draft]);
+  assert.equal((await call("eval")).labs.length,0);
+  await call("ogv",{...save,version:5,groups:[]});
+  const cleared=await current();
+  assert.deepEqual(cleared.groups,[]);
+  assert.deepEqual(cleared.evaluators,["commander","deputy"]);
+  assert.deepEqual(cleared.roles,roles);
+  assert.deepEqual(cleared.opportunities,opportunity);
+  assert.equal(cleared.confirmed,1);
+  const history=await env.DB.prepare("SELECT evaluation_groups FROM feedback_plans WHERE version=2").first();
+  assert.deepEqual(JSON.parse(history.evaluation_groups),groups);
+});
+
+test("group edits reject duplicate assignments, cross-office conflicts and malformed or stale members",async t=>{
+  const {assign,call,dispose}=await fixture();t.after(dispose);
+  const group={label:"One",evaluators:["eval"],cadets:["cadet"]};
+  const other={label:"Two",evaluators:[],cadets:[]};
+  const save={...assignment,kind:"groups",groups:[group]};
+  await call("planner",{...assignment,kind:"staffing",version:0,roles:{deputy:"Walkthrough"}});
+  for (const extra of [{roles:{}},{evaluators:[]},{opportunities:{}},{confirmed:1}])
+    await assert.rejects(call("ogv",{...save,...extra}),{status:403});
+  await assert.rejects(call("ogv",{...save,kind:"staffing",evaluators:[]}),{status:403});
+  await assert.rejects(call("ogv",{...save,kind:"plan",opportunities:opportunity}),{status:403});
+  for (const groups of [
+    null,{},[null],[{...group,extra:true}],[{...group,cadets:"cadet"}],[{...group,evaluators:[null]}],
+    ...[""," One","x".repeat(49),"A\nB"].map(label=>[{...group,label}]),
+    [group,{...other,label:"oNe"}],[group,{...other,cadets:["cadet"]}],[group,{...other,evaluators:["eval"]}],
+    [group,{...other,cadets:["eval"]}],[{...group,cadets:["cadet","cadet"]}],[{...group,evaluators:["deputy"]}],
+  ]) await assert.rejects(call("ogv",{...save,groups}),{status:400});
+  for (const bad of [{cadets:["unknown"]},{evaluators:["other"]}])
+    await assert.rejects(call("ogv",{...save,groups:[{...group,...bad}]}),{status:409});
+  await assign(["commander"],1);
+  await assert.rejects(call("ogv",{...save,version:2,groups:[{...group,cadets:["commander"]}]}),{status:400});
+  await call("ogv",{...save,version:2,groups:[{...group,cadets:["ogv"]}]});
+  await assert.rejects(assign(["commander","eval","ogv"],3),{status:400});
+  await assert.rejects(call("planner",{...assignment,kind:"staffing",version:3,roles:{eval:"POCIC"}}),{status:400});
+});
+
+test("group grants recheck active cadets and POC eligibility in the committing batch",async t=>{
+  const {env,execute,call,dispose}=await fixture();t.after(dispose);
+  const save={...assignment,kind:"groups",version:0,groups:[{label:"One",evaluators:["eval"],cadets:["cadet"]}]};
+  const db=env.DB;
+  // Simulate a Directory change after the LLAB read and before the write.
+  for (const sql of [
+    "UPDATE memberships SET active=0 WHERE person_id='cadet'",
+    "UPDATE directory_profiles SET as_year='AS200' WHERE person_id='eval'",
+  ]) {
+    env.DB={prepare:q=>db.prepare(q),batch:async statements=>{
+      await execute(sql);
+      return db.batch(statements);
+    }};
+    await assert.rejects(call("ogv",save),{status:409});
+    env.DB=db;
+    assert.equal((await call("ogv")).labs[0].version,0);
+    assert.equal((await call("eval")).labs.length,0);
+    await execute("UPDATE memberships SET active=1 WHERE person_id='cadet'");
+  }
+});

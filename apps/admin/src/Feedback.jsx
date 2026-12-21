@@ -25,7 +25,7 @@ function Correction({entry,board,close,save}) {
   }
   return <Drawer title="Correct feedback" modal onClose={()=>!busy && close()}>
     <div className="fb-editor">
-      <p>{labLabel(entry)} · {entry.recipient}</p>
+      <p><b>{entry.recipient}</b><br/>{labLabel(entry)}</p>
       {entry.driveId && <a href={"https://drive.google.com/open?id="+encodeURIComponent(entry.driveId)}
         target="_blank" rel="noopener noreferrer">Open original in Drive <ExternalLink size={14}/></a>}
       {removing ? <p>Withdraw this comment from the cadet and Flight Commander? OGV retains the change history.</p>
@@ -74,10 +74,10 @@ function Records({board,mode,save}) {
           </header>}
           <p>{e.comment}</p>
           <details className="fb-topics">
-            <summary>{e.objectives.map(c=>objectives[c]).join(" · ")}</summary>
-            {e.objectives.map(c=><p key={c}><b>TO {c}</b> · {objectiveDetails[c]}</p>)}
+            <summary>{e.objectives.map(c=>objectives[c]).join(", ")}</summary>
+            {e.objectives.map(c=><p key={c}><b>TO {c}</b> {objectiveDetails[c]}</p>)}
           </details>
-          {ogv && <small>Evaluator · {e.evaluator}</small>}
+          {ogv && <small>Evaluated by {e.evaluator}</small>}
         </article>)}
       </section>;
     })}</div>}
@@ -108,6 +108,19 @@ export default function Feedback({personId}) {
   const post=(body,sheet)=>api("/feedback",{...body,termId:board.term.termId,personIdForSession:personId},{sheet});
   const save=async body=>{
     const receipt=await post(body);
+    if (body.kind==="groups") {
+      // Keep the LLAB selected and use the saved revision before allowing another edit.
+      try {
+        const latest=await api("/feedback");
+        if (!latest.lead || latest.me!==personId || latest.term.termId!==board.term.termId) throw Error();
+        setBoard(latest);
+        setMessage("Saved evaluation groups for "+labLabel(labs.find(l=>l.eventId===body.eventId))+".");
+      } catch {
+        setBoard(null);
+        setError("Groups saved. Reload to check the latest assignments.");
+      }
+      return;
+    }
     setMessage(({plan:"LLAB plan saved.",staffing:"Staffing saved.",correct:"Correction published.",withdraw:"Feedback withdrawn.",
       publish:"Published "+receipt.published+(receipt.published===1 ? " comment." : " comments.")})[body.kind]);
     if (["staffing","plan"].includes(body.kind)) window.scrollTo(0,0);

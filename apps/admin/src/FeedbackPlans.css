@@ -128,3 +128,13 @@
   .to-editor tbody th {grid-column:1/-1; grid-row:1; padding-right:42px}
   .to-editor + footer button:has(svg) {flex-basis:100%}
 }
+@media(max-width:720px) {
+  .to-views {display:grid; grid-template-columns:1fr 1fr}
+  .to-views button:nth-child(n) {margin:0; border-radius:0}
+  .to-views button:nth-child(even) {margin-left:-1px}
+  .to-views button:nth-child(n+3) {margin-top:-1px}
+  .to-views button:first-child {border-top-left-radius:5px}
+  .to-views button:nth-child(2) {border-top-right-radius:5px}
+  .to-views button:nth-child(3) {border-bottom-left-radius:5px}
+  .to-views button:last-child {border-bottom-right-radius:5px}
+}

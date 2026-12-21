@@ -6,7 +6,10 @@
   .fb-print section {height:9.9in; break-inside:avoid; display:grid; grid-template-rows:auto auto auto 1fr}
   .fb-print section + section {break-before:page}
   .fb-print h2 {font:700 14pt/1.2 Arial,sans-serif; margin:0}
-  .fb-print p {margin:5pt 0}
+  .fb-print p {margin:6pt 0; display:flex; flex-wrap:wrap; gap:4pt 12pt; font-size:10pt; overflow-wrap:anywhere}
+  .fb-print p span:last-child {margin-left:auto}
+  .fb-print p b {margin-right:4pt}
+  .fb-print h2 {overflow-wrap:anywhere}
   .fb-print dl {display:grid; grid-template-columns:36pt 1fr; gap:2pt 3pt; margin:2pt 0 7pt; font-size:9pt}
   .fb-print dt {font-weight:bold}
   .fb-print dd {margin:0}
@@ -47,6 +50,12 @@
   .fb-picker {padding:0 14px}
   .drawer .fb-picker-footer {padding:12px 14px max(12px,env(safe-area-inset-bottom))}
   .fb-picker-footer button {padding:10px}
+}
+@media(max-width:370px) {
+  .fb-picker-filters {grid-template-columns:minmax(0,1fr) 42%; gap:7px}
+  .fb-picker-filters .search {padding:0 7px; gap:5px}
+  .fb-picker-filters select {padding-left:7px; --select-chevron-gap:4px; --select-chevron-inset:7px; --select-chevron-size:12px}
+  .fb-picker-filters :is(.search input,select) {font-size:15px}
 }
 @media screen and (max-height:560px) {
   .drawer[open]:has(> .fb-picker) {display:block}

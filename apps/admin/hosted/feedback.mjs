@@ -61,10 +61,11 @@ async function context(env, actor, workspace) {
   const poc=POC.includes(term.asYear);
   const labs=lead || planner || poc ? (await db.prepare(`SELECT d.event_id AS eventId,e.label,d.training_week AS week,
     d.start_at AS startAt,d.version AS eventVersion,
-    (SELECT json_object('version',p.version,'confirmed',p.confirmed,'evaluators',json(p.evaluators),'roles',json(p.roles),'opportunities',json(p.opportunities))
+    (SELECT json_object('version',p.version,'confirmed',p.confirmed,'evaluators',json(p.evaluators),'roles',json(p.roles),
+      'groups',json(p.evaluation_groups),'opportunities',json(p.opportunities))
      FROM feedback_plans p WHERE p.term_id=d.term_id AND p.event_id=d.event_id ORDER BY p.version DESC LIMIT 1) AS plan
     ${currentLab} ORDER BY d.display_order,d.event_id`).bind(term.termId).all()).results.map(({plan,...lab})=>({
-      ...lab,...(plan ? JSON.parse(plan) : {version:0,confirmed:0,evaluators:[],roles:{},opportunities:suggestedPlan(term,lab)}),
+      ...lab,...(plan ? JSON.parse(plan) : {version:0,confirmed:0,evaluators:[],roles:{},groups:[],opportunities:suggestedPlan(term,lab)}),
     })).map(lab=>({...lab,canSubmit:lead || (poc && lab.evaluators.includes(me.personId))}))
     .filter(lab=>planner || lab.canSubmit) : [];
   const guard={sql:sql+" AND d.version=? AND t.term_id=?",args:[...args,term.version,term.termId]};
@@ -108,7 +109,7 @@ async function board({db,me,lead,planner,commander,labs,term,guard,writable}, en
   return {
     me:me.personId,term:{termId:term.termId,label:term.label},lead,planner,writable,
     flight:commander ? {id:me.flightId,label:term.flight} : null,
-    labs:lead ? labs : labs.map(({evaluators,roles,opportunities,...lab})=>({
+    labs:lead ? labs : labs.map(({evaluators,roles,groups,opportunities,...lab})=>({
       ...lab,...(planner ? {roles,evaluators} : {}),codes:lab.canSubmit ? Object.keys(opportunities) : [],
     })),
     people,scan:evaluator && canScan(env),archive:evaluator && canArchive(env),
@@ -142,19 +143,48 @@ async function commit(ctx, lab, test, args, statements) {
 const validRecipients=`(SELECT COUNT(*) ${activeRoster} AND d.person_id IN (SELECT value FROM json_each(?)))=?`;
 const recipients=ids=>[JSON.stringify([...ids]),ids.size];
 
+function groupMembers(groups) {
+  if (!Array.isArray(groups)) throw invalid("Check the list of evaluation groups.");
+  const names=new Set(), evaluators=new Set(), cadets=new Set();
+  for (const group of groups) {
+    if (!group || typeof group.label!=="string" || !group.label || group.label.length>48 ||
+        group.label.trim()!==group.label || /[\x00-\x1f\x7f]/.test(group.label) || names.has(group.label.toLowerCase()))
+      throw invalid("Give each group a different name of up to 48 characters.");
+    names.add(group.label.toLowerCase());
+    if (!Array.isArray(group.evaluators) || !Array.isArray(group.cadets) ||
+        Object.keys(group).some(key=>!["label","cadets","evaluators"].includes(key)))
+      throw invalid("Check the evaluators and cadets in each group.");
+    for (const [ids,members] of [[group.evaluators,evaluators],[group.cadets,cadets]]) {
+      for (const id of ids) {
+        if (typeof id!=="string" || !id || id.length>128) throw invalid("Select a current roster member.");
+        if (members.has(id)) throw invalid("Assign each person to only one group per LLAB.");
+        members.add(id);
+      }
+    }
+  }
+  return {evaluators,cadets};
+}
+
 async function plan(ctx,lab,body) {
   const {db,term,actor}=ctx;
-  // Both offices share a version. A planner cannot change evaluator grants
-  // and a staffing save never overwrites an opportunity decision.
-  const staffing=body.kind==="staffing";
-  if (staffing) {
+  // Each editor owns only its fields. The shared revision protects against
+  // concurrent changes to the other offices' assignments and debriefs.
+  const staffing=body.kind==="staffing", grouping=body.kind==="groups";
+  if (grouping) {
+    if (!ctx.lead || Object.keys(body).some(key=>!["kind","termId","personIdForSession","eventId","eventVersion","version","groups"].includes(key)))
+      throw denied();
+  } else if ("groups" in body) throw denied();
+  else if (staffing) {
     if ((!ctx.planner && !ctx.lead) || (!ctx.planner && "roles" in body) ||
         (!ctx.lead && "evaluators" in body) || "opportunities" in body) throw denied();
     if (!("roles" in body || "evaluators" in body)) throw invalid("Choose an assignment.");
   } else if (!ctx.lead || "roles" in body || "evaluators" in body) throw denied();
-  const opportunities=staffing ? lab.opportunities : body.opportunities;
+  const opportunities=body.kind==="plan" ? body.opportunities : lab.opportunities;
   validatePlan(opportunities);
-  const ids="evaluators" in body ? body.evaluators : lab.evaluators;
+  const members=grouping ? groupMembers(body.groups) : null;
+  // A group may grant evaluator access. Only Staffing may revoke it.
+  const ids=grouping ? [...new Set([...lab.evaluators,...members.evaluators])] :
+    "evaluators" in body ? body.evaluators : lab.evaluators;
   const roles="roles" in body ? body.roles : lab.roles;
   if (!Array.isArray(ids) || ids.length>100 || ids.some(id=>typeof id!=="string" || !id) || new Set(ids).size!==ids.length)
     throw invalid("Check the evaluator list.");
@@ -169,14 +199,25 @@ async function plan(ctx,lab,body) {
     if (label==="POCIC" && pocic) throw invalid("Choose one POCIC per LLAB.");
     if (label==="POCIC") pocic=true;
   }
-  // Revalidate the editable side. A retired assignee on the other side
-  // must not prevent that office from clearing its own assignments.
-  const edited=[...("roles" in body ? Object.keys(roles) : []),...("evaluators" in body ? ids : [])];
+  let groups=grouping ? body.groups : lab.groups;
+  if ("evaluators" in body)
+    groups=groups.map(g=>({...g,evaluators:g.evaluators.filter(id=>ids.includes(id))}));
+  if (groups.some(g=>g.cadets.some(id=>ids.includes(id))))
+    throw invalid("An evaluator cannot be a cadet in an evaluation group at the same LLAB.");
+
+  // Revalidate everyone in the edited assignment, including retained group
+  // members. Retired assignees on the other side cannot block a removal.
+  const edited=grouping ? [...members.evaluators] :
+    [...("roles" in body ? Object.keys(roles) : []),...("evaluators" in body ? ids : [])];
   const test=`(SELECT COUNT(*) ${activeRoster} AND d.person_id IN (SELECT value FROM json_each(?))
     AND d.as_year IN (SELECT value FROM json_each(?)))=?`;
-  await commit(ctx,lab,test,[JSON.stringify(edited),JSON.stringify(POC),edited.length],[
-    db.prepare("INSERT INTO feedback_plans(term_id,event_id,version,actor_id,recorded_at,evaluators,opportunities,roles,confirmed) VALUES(?,?,?,?,?,?,?,?,?)")
-      .bind(term.termId,lab.eventId,lab.version+1,actor,ctx.now,JSON.stringify(ids),JSON.stringify(opportunities),JSON.stringify(roles),staffing ? lab.confirmed : 1),
+  const args=[JSON.stringify(edited),JSON.stringify(POC),edited.length];
+  if (grouping) args.push(...recipients(members.cadets));
+  await commit(ctx,lab,grouping ? test+" AND "+validRecipients : test,args,[
+    db.prepare(`INSERT INTO feedback_plans(term_id,event_id,version,actor_id,recorded_at,evaluators,opportunities,roles,confirmed,evaluation_groups)
+      VALUES(?,?,?,?,?,?,?,?,?,?)`)
+      .bind(term.termId,lab.eventId,lab.version+1,actor,ctx.now,JSON.stringify(ids),JSON.stringify(opportunities),
+        JSON.stringify(roles),body.kind==="plan" ? 1 : lab.confirmed,JSON.stringify(groups)),
   ]);
   return {saved:true};
 }
@@ -264,7 +305,7 @@ export async function feedback(env, actor, workspace, body, bytes, send) {
   if (!lab) throw denied();
   if (lab.eventVersion!==body.eventVersion || !Number.isSafeInteger(body.version) ||
       body.version<0 || body.version>lab.version) throw changed();
-  if (body.kind==="plan" || body.kind==="staffing") {
+  if (body.kind==="plan" || body.kind==="staffing" || body.kind==="groups") {
     if (lab.version!==body.version) throw changed();
     return plan(ctx,lab,body);
   }

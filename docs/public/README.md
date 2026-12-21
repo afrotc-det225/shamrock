@@ -38,9 +38,15 @@ a comment for the full TO. Flight Commanders can choose **My Flight** and filter
 by cadet or LLAB, including cadets with no comments yet. Only OGV can open the
 original mixed-flight sheets through SHAMROCK.
 
-OGV and assigned evaluators can open **Print sheets** for an LLAB. Print
-a blank sheet or select cadets across Flights, review the group and print
-their names and Flights. Closing the picker clears the selection.
+OGV can use **LLAB plans → Evaluation groups** to select a week, add groups
+and assign cadets and evaluators ahead of time. **Print all sheets** prints
+a copy for each assigned group evaluator with the group, evaluator, date,
+cadet names, Flights and TOs. Saving an evaluator also grants access to
+submit for that LLAB. Remove access through **Staffing**.
+
+For a one-time sheet, OGV and assigned evaluators can open **Print sheets**
+and leave it blank or select cadets across Flights. Closing that picker
+clears the one-time selection. Saved evaluation groups are unaffected.
 
 In **Submit feedback**, assigned evaluators can take photos, upload several
 sheets or type observations. With transcription enabled, selecting a photo

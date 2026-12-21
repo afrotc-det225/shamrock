@@ -34,6 +34,8 @@ function StaffingEditor({board, lab, personId, people, save, close}) {
   const stale = [...draft].find(([id,r])=>canEdit(r) && !people.get(id)?.eligible);
   const invalidName = [...draft].find(([,r])=>canEdit(r) && invalid(r));
   const ready = board.writable && changed && !busy && !invalidName && !stale;
+  const groupedCadets=new Set(lab.groups?.flatMap(g=>g.cadets));
+  const affected=lab.groups?.filter(g=>g.evaluators.some(id=>!evaluators.includes(id))) || [];
   const activeEvaluators = evaluators.filter(id=>people.get(id)?.eligible).length;
   const priority = p => p.personId===personId ? 0 : original.has(p.personId) ? 1 : 2;
   const shown = [...people.values()].filter(p=>(p.eligible || original.has(p.personId)) && matches(p,search))
@@ -82,7 +84,7 @@ function StaffingEditor({board, lab, personId, people, save, close}) {
     <div className="staff-editor">
       <div className="staff-intro">
         <h3>{labLabel(lab)}</h3>
-        <p>{pocic && people.get(pocic)?.eligible ? "POCIC · "+fullName(people.get(pocic)) : "No POCIC"} · {activeEvaluators} evaluator{activeEvaluators===1 ? "" : "s"}</p>
+        <p>{pocic && people.get(pocic)?.eligible ? fullName(people.get(pocic))+" is POCIC" : "No POCIC assigned"}. {activeEvaluators} evaluator{activeEvaluators===1 ? "" : "s"} assigned.</p>
         <SearchBox value={search} onChange={setSearch} type="search" placeholder="Search POC"/>
       </div>
       <div className="staff-list">
@@ -93,7 +95,7 @@ function StaffingEditor({board, lab, personId, people, save, close}) {
           const custom = typeof role==="object";
           return <div className="staff-person" key={id} data-selected={id===personId}>
             <div><strong>{name}</strong>
-              <small>{p.eligible ? p.flight+" · "+p.asYear : "No longer eligible"}</small>
+              <small>{p.eligible ? p.flight+" Flight, "+p.asYear : "No longer eligible"}</small>
             </div>
             {locked ? <span className="staff-locked">
               <LockKeyhole size={13} aria-hidden/>{duty(role) || "Available"}
@@ -101,7 +103,9 @@ function StaffingEditor({board, lab, personId, people, save, close}) {
             <select aria-label={"Role for "+name} disabled={busy} value={custom ? "Other" : role || ""}
               onChange={e=>change(id,e.target.value==="Other" ? {label:""} : e.target.value)}>
               <option value="">Unassigned</option>
-              {board.lead && <option disabled={!p.eligible}>Evaluator</option>}
+              {board.lead && <option value="Evaluator" disabled={!p.eligible || groupedCadets.has(id)}>
+                {groupedCadets.has(id) ? "Evaluator (in cadet group)" : "Evaluator"}
+              </option>}
               {board.planner && [...standard,"Other"].map(r=><option key={r} disabled={!p.eligible}>{r}</option>)}
             </select>}
             {!locked && custom && <input aria-label={"Other role for "+name} maxLength={48} disabled={busy || !p.eligible}
@@ -111,6 +115,7 @@ function StaffingEditor({board, lab, personId, people, save, close}) {
         })}
       </div>
       <footer>
+        {!!affected.length && <p role="status">Saving will also remove evaluators from {affected.map(g=>g.label).join(", ")}. Review those groups before printing.</p>}
         {stale && <p role="alert">Remove the assignment for {fullName(people.get(stale[0]))} before saving.</p>}
         {invalidName && <p role="alert">Enter a role name for {fullName(people.get(invalidName[0]))}. Use the menu for POCIC or evaluator assignments.</p>}
         {error && <p role="alert" className="error">{error}</p>}
@@ -179,15 +184,15 @@ export default function FeedbackStaffing({board,labs,save}) {
           const count=columns.filter(c=>c.booked.get(id)==="Evaluator").length;
           return <tr key={id}>
             <th scope="row">{fullName(p)}
-              <small>{p.eligible ? p.flight+" · "+p.asYear : "No longer eligible"}</small>
-              <small>{total} LLAB{total===1 ? "" : "s"} · {count} eval{count===1 ? "" : "s"}</small>
+              <small>{p.eligible ? p.flight+" Flight, "+p.asYear : "No longer eligible"}</small>
+              <small>{total} LLAB{total===1 ? "" : "s"}, {count} eval{count===1 ? "" : "s"}</small>
             </th>
             {visible.map(({lab,booked},c)=>{
               const role=booked.get(id);
-              const label=[fullName(p),labLabel(lab),role || (p.eligible ? "Available" : "Ineligible")].join(" · ");
+              const label=[fullName(p),labLabel(lab),role || (p.eligible ? "Available" : "Ineligible")].join(", ");
               return <td key={lab.eventId} data-duty={role && (!p.eligible ? "inactive" : ["Evaluator",...standard].includes(role) ? role : "custom")}>
                 <button title={label} aria-label={label} tabIndex={r || c ? -1 : 0}
-                  onClick={()=>setEditing({lab,people,personId:id})}>{role || "—"}</button>
+                  onClick={()=>setEditing({lab,people,personId:id})}>{role || ""}</button>
               </td>;
             })}
           </tr>;

@@ -50,7 +50,16 @@ Migration 0021 adds versioned `feedback_plans`, `feedback_photos` metadata,
 `feedback_submissions`, recipient-specific `feedback_entries` and prior values
 in `feedback_corrections`. Migration 0022 adds a POC role map and confirmation
 flag to each plan revision. Planners and OGV have separate term-bound grants.
+Migration 0023 adds `evaluation_groups` to each plan revision. The array
+holds labels and lists of cadet and evaluator person IDs. Existing plans
+start empty. Only OGV reads or changes the groups. Each participant may
+belong to one group per LLAB. A group evaluator must be active, POC and
+free of another POC duty. A cadet on a group sheet cannot be an evaluator
+at the same LLAB. The D1 commit verifies membership and eligibility.
 Planners can assign POC duties. OGV controls evaluator grants and debriefs.
+Saving a group grants its evaluators LLAB submission access. Removing a
+group assignment leaves Staffing grants intact. Revoking access in Staffing
+also clears the corresponding group assignment in the same revision.
 Both use the same LLAB revision to reject conflicting edits. Staffing alone
 does not confirm a suggested opportunity. A change during transcription
 requires the current evaluator grant and current TOs at publication. Publishing and corrections recheck write gates and
@@ -58,8 +67,9 @@ versions in the same transaction as the change. Original photos live in a
 restricted OGV Drive folder. The GPT-5.4 transcription request includes a
 reduced photo and the LLAB’s TO codes. The browser uses its authorized roster
 for print selection and recipient matching. No roster list is sent to the
-model. Printed names and Flights remain visible on the photo. Print groups
-and transcription drafts remain outside D1. Feedback
+model. Printed names and Flights remain visible on the photo. One-time print
+selections, generated print pages and transcription drafts remain outside D1.
+Saved OGV groups remain in plan history. Feedback
 is excluded from workbook publication, assistant chat, attendance and mail.
 See [the operating procedure](../runbooks/TRAINING_FEEDBACK.md).
 

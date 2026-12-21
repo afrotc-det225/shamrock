@@ -6,11 +6,12 @@ unchanged. The hosted feature is off until the operator enables it.
 
 ## Set up a semester
 
-1. Apply the reviewed D1 migrations through `0022_llab_staffing.sql` to the
+1. Apply the reviewed D1 migrations through `0023_evaluation_groups.sql` to the
    records database following the backup, pause, rehearsal and verification
    steps in the [D1 runbook](D1_PRODUCTION_CUTOVER.md). Verify the migration
-   ledger, foreign keys and five feedback tables, including `roles` and `confirmed` on `feedback_plans`. Do not apply it to the sign-in
-   store. The migration has no real records or account grants.
+   ledger, foreign keys and five feedback tables, including `roles`,
+   `confirmed` and `evaluation_groups` on `feedback_plans`. Verify old plan
+   revisions have empty group lists. Do not apply it to the sign-in store. The migration has no real records or account grants.
 2. On the unified site, set private `OGV_TERM_ID` to the current semester key
    and `OGV_PERSON_IDS` to comma-separated, reviewed Directory person IDs for
    the OGV chief and deputy. Set `LLAB_PLANNER_PERSON_IDS` to the separate,
@@ -65,7 +66,28 @@ unchanged. The hosted feature is off until the operator enables it.
   preserve the opportunity decisions and leave suggestions unconfirmed.
   A planner who is also assigned to evaluate gets submission access for
   that LLAB. Planner duties alone grant no access to other cadets’ comments.
-- From **LLAB plans**, the plan editor or **Submit feedback**, choose the
+- OGV opens **LLAB plans → Evaluation groups**, chooses a week and selects
+  **Add group**. Enter a unique name, choose cadets by name or Flight and
+  open **Evaluators** to select one or more eligible POC. **Save group**
+  stores both lists for that week. You can return to finish a partial group.
+  **Edit** changes one group. To move someone, remove them from the first
+  group and save before adding them to the second.
+- Evaluators selected here also receive the LLAB assignment in **Staffing**.
+  A person may join one group per LLAB. An LLAB evaluator cannot also be a
+  cadet on a group sheet. POC with planner duties cannot evaluate that LLAB.
+  Removing a group or deselecting a group evaluator leaves their Staffing
+  assignment in place. To revoke submission access, remove the evaluator in
+  **Staffing**. This also removes them from their group. Assign a replacement
+  if needed. Group changes preserve debrief decisions and TO confirmation.
+- Select **Print all sheets** to print all saved groups for the selected
+  LLAB in one job. Each group needs at least one evaluator and one cadet,
+  and the LLAB needs TOs. Check for evaluators without groups. They get no
+  sheet. SHAMROCK checks the latest plan and current roster before printing.
+  If access or the plan changed, refresh and review. For inactive members
+  select **Clear unavailable assignments** and fill any gaps.
+  Each evaluator gets a separate copy for their group, with names and
+  Flights from the current directory, the group name and the LLAB date.
+- For one-time printing from **LLAB plans**, the plan editor or **Submit feedback**, choose the
   LLAB and open **Print sheets**. With no selections, **Print blank sheet**
   leaves nine writing rows. For known groups, filter by Flight or search by
   name. Select individuals or use **Select all** for the displayed results.
@@ -132,7 +154,13 @@ Before operational intake, rehearse on an isolated site with a fictional photo.
    picker clears names. Scan a sheet with a blank preprinted row, an initial,
    a duplicate surname and a conflicting Flight. Confirm ambiguous or conflicting
    rows need a manual choice and no blank row becomes feedback.
-4. Retry a submission, withdraw an entry, revoke an assignment and save a
+4. Save two groups with different cadets and three evaluators across them.
+   Reload and check the saved assignments in OGV and the grants in Staffing.
+   Verify that a planner and an evaluator cannot read or edit saved groups.
+   Check all three copies in a single print job. Verify no roster crosses
+   groups, and that removing an evaluator in Staffing also updates the group.
+   Confirm a second OGV session cannot overwrite a newer group revision.
+5. Retry a submission, withdraw an entry, revoke an assignment and save a
    debrief. Verify no duplicates, no access after revocation, and no change to
    attendance totals. Confirm new semester views start empty.
 
