@@ -10,6 +10,13 @@ If a feature document conflicts with this spec, this spec wins.
 
 The production System tools monitor reads bounded queue and notification aggregates under current Wing administrator authority. The production workbook publisher reports a timestamp, outcome and allowlisted failure category through its signed bridge. The installation’s private control store retains the newest report, the most recent confirmed publication and the latest reported failure. A monitoring delivery failure preserves the underlying publication result. Optional Cloudflare analytics supplies aggregate daily reads and writes for one configured D1 database. Operators use their personal web change history to confirm a save and the Google publication evidence to confirm its downstream delivery.
 
+The [shared semester draft](../runbooks/D1_TRANSITIONS.md#shared-draft-storage)
+is editable working data in the private panel control store. Only Wing
+administrators with full access and organization edit permission may read
+or change it. Saves compare revisions and never prepare or activate a term.
+Reopened imports require fresh review. D1 remains authoritative for operational
+records and reviewed transitions.
+
 Web semester plans can include a versioned Wing organization. Preparation and
 activation require current Wing edit authority and the reviewed chart version.
 Activation records the new chart revision and Directory changes atomically

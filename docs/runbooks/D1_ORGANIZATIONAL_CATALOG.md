@@ -167,13 +167,33 @@ columns. Add `Reports To` with the exact parent appointment title when the file
 covers several branches. Newly imported positions without a parent are added
 under the selected position. Review the draft reporting lines and save.
 
-Use **Semester planning → Permanent catalog changes** to create or rename
+Use **Semester planning → Permanent catalog** to create or rename
 catalog entries and to reassign a Flight to another Squadron. Review the exact
 change and reason. When native permissions are enabled, download the reviewed
 command and apply it through the private native permission-manager workflow
 described above. Reopen the catalog after the manager publishes the update.
 This keeps roster and Google protections synchronized. The existing limits
 on Blue and Gold names and retiring referenced Flights still apply.
+
+### Share a semester draft
+
+Use **Save draft** on the semester page or **Save shared draft** inside
+Leadership or Flights. The time beside the button confirms a server save.
+An incomplete schedule, unassigned cadets and unresolved names are allowed.
+Close the preview with **Save and close** to keep changes or **Discard edits**
+to return to your last local plan.
+
+An authorized Wing administrator can open **Resume draft** or **Plan Flights
+and Squadrons** from the saved summary. Recheck names, the current Directory
+and the chart. A saved review never transfers the previous editor's approval.
+Use **Add assignments to plan** before reviewing the semester for preparation.
+Saving is separate from preparation, archiving, activation and publication.
+
+Changes are shared on explicit save. If a newer save wins, keep a record of
+the edits you still need, select **Load latest**, confirm replacement and
+reapply them. To remove the shared copy, resume it and confirm **Remove shared
+draft** on the semester page. Closing an editor or removing an import alone
+does not remove the shared copy.
 
 ### Import a semester
 
@@ -227,8 +247,8 @@ on Blue and Gold names and retiring referenced Flights still apply.
    Flight to use the cadet workspace, attendance and excusals. Confirm the
    review, choose **Add assignments to plan** and inspect the draft chart.
    **Review imported assignments** reopens the draft. **Remove import** drops
-   the draft and keeps individual exceptions. Reloading before preparation
-   discards the browser draft.
+   the local import and keeps individual exceptions. Reloading discards
+   unsaved changes. Save the shared draft before leaving.
 7. Review the schedule, progression and commissioning exceptions. Prepare the
    semester and wait for archive verification. For Google permission updates,
    use the reviewed activation command and private permission manager as above.

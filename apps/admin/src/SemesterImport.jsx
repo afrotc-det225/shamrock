@@ -4,6 +4,7 @@ import {Drawer,Field,Select,Table} from "./components";
 import {api,name} from "./api";
 import {importFields,previewSemesterRows} from "./semester-import.mjs";
 import {activePeople,draftOffices,mergeAssignments} from "./oplan.mjs";
+import {DraftActions} from "./SemesterDraft";
 import AssignmentEditor,{MatchRow} from "./AssignmentEditor";
 import FlightPlanner from "./FlightPlanner";
 import LeadershipChart from "./LeadershipChart";
@@ -13,7 +14,7 @@ import "./semester-import.css";
 const labels={personId:"Cadet ID",cadet:"Full name",firstName:"First name",lastName:"Last name",
   flight:"Flight",squadron:"Squadron",role:"Duty title"};
 const quantity=(n,unit)=>n+" "+unit+(n===1?"":"s");
-export default function SemesterImport({snapshot,meta,onApply,onClose,target,initial,project,overrides,startFlights}) {
+export default function SemesterImport({snapshot,meta,onApply,onClose,target,initial,project,overrides,startFlights,draft,saveDraft,formDirty}) {
   const [file,setFile]=useState(initial?.file),[doc,setDoc]=useState(initial?.doc);
   const [error,setError]=useState(""),[mapping,setMapping]=useState(initial?.mapping||{});
   const [jobs,setJobs]=useState(initial?.jobs||[]),[settings,setSettings]=useState(initial?.settings);
@@ -148,7 +149,7 @@ export default function SemesterImport({snapshot,meta,onApply,onClose,target,ini
     const occupants=node.assigned || node.people;
     const label=issue?"Needs correction":job.notes.length && !job.reviewed?"Source note":"";
     return <button className={compact?"review-job":(deputy?"command-deputy":"command-primary")+" review-job"}
-      type="button" data-flag={issue?"issue":label?"note":undefined} aria-label={"Edit "+job.title+(label?" · "+label:"")}
+      type="button" data-flag={issue?"issue":label?"note":undefined} aria-label={"Edit "+job.title+(label?", "+label:"")}
       onClick={()=>edit(job)}>
       {!compact && job.code && <small className="office-symbol">{job.code}</small>}
       <strong>{compact?job.title:deputy?"Deputy":node.title}</strong>
@@ -163,33 +164,45 @@ export default function SemesterImport({snapshot,meta,onApply,onClose,target,ini
     if(oplan) {setDoc(null);setJobs([]);setChart(null);setFlightChart(null);setSettings(null);}
     else {setFile(null);setCorrections({});}
   };
-  return <Drawer modal title={review?(doc?.term || target || "Semester")+" · Plan assignments":"Import semester assignments"} onClose={onClose}>
+  const state={file,doc,jobs,settings,mapping,chart,flightChart,useChart,clearOld,corrections,board,restoredKey:initial?.restoredKey,flightsFirst:tab==="flights"};
+  const previewData={assignments,organization:result.organization,flightPlan:plan};
+  const edited=initial ? ["file","doc","jobs","mapping","clearOld","corrections","board"]
+    .some(key=>initial[key]!==state[key]) : !!(file || doc || history.length>1);
+  const [closing,setClosing]=useState(false);
+  const close=()=>{
+    if(draft.busy==="saving")return;
+    if(review && edited && draft.enabled) setClosing(true);
+    else onClose();
+  };
+  const section={flights:"Flight Assignments",leadership:"Leadership",sheet:"Flight Roster",review:"Assignment Review"};
+  const heading=(doc?.term || target || "Semester")+" "+section[tab];
+  const positionCount=doc?.saved ? jobs.length : doc?.positions.length;
+  return <Drawer modal title={review?heading:"Import semester assignments"} onClose={close}>
     <div className="fields semester-import" data-review={review} key={review?"review":"files"}>
       {!review ? <>
-        <p>Choose either file or both. Cadets without a new Flight start unassigned. You can balance them across Flights in the preview.</p>
+        <h3>Upload one or both files</h3>
         <div className="import-grid">
           <div className="import-upload">
             <FileText aria-hidden="true"/>
             {doc ? <h3>OPLAN</h3> : <Field label="OPLAN" type="file" accept=".docx,.png,.jpg,.jpeg" disabled={!!reading} onChange={e=>load(e,true)}/>}
-            {doc ? <><strong>{doc.filename}</strong><p>{doc.term && doc.term+" · "}{doc.positions.length ? quantity(doc.positions.length,"position")+" in tables" : "Chart only"}</p>
+            {doc ? <><strong>{doc.filename}</strong><p>{doc.term && <span>{doc.term} </span>}{positionCount ? quantity(positionCount,"position") : "Chart only"}</p>
               <button disabled={!!reading} onClick={()=>remove(true)}>Remove OPLAN</button></> :
-              <p>In Google Docs, choose File → Download → Microsoft Word (.docx). You can also use a PNG or JPEG chart.</p>}
+              <p>Word document (.docx) or chart image (PNG, JPEG)</p>}
           </div>
           <div className="import-upload">
             <Sheet aria-hidden="true"/>
             {file ? <h3>Flight assignments</h3> : <Field label="Flight assignments" type="file" accept=".xlsx,.csv,.tsv" disabled={!!reading} onChange={e=>load(e,false)}/>}
-            {file ? <><strong>{file.filename}</strong><p>{file.sheet && file.sheet+" · "}{quantity(file.data.length,"row")}</p>
+            {file ? <><strong>{file.filename}</strong><p>{quantity(file.data.length,"row")}{file.sheet && " from "+file.sheet}</p>
               <button disabled={!!reading} onClick={()=>remove(false)}>Remove spreadsheet</button></> :
-              <p>Use the first visible Excel sheet, CSV or TSV with Name and Flight columns, or one column per Flight.</p>}
+              <p>Excel, CSV or TSV with Name and Flight columns, or one column per Flight.</p>}
           </div>
         </div>
         {doc?.image && <>
           <details><summary>View chart from OPLAN</summary><img src={doc.image} alt="Wing chart from the selected OPLAN"/>{doc.flightImage && <img src={doc.flightImage} alt="Flight diagram from the selected OPLAN"/>}</details>
           {meta.assistantAvailable ? <label className="import-check"><input type="checkbox" checked={useChart} disabled={!!reading || !doc.positions.length}
-            onChange={e=>{setJobs([]);setUseChart(e.target.checked);}}/>Read the {doc.flightImage?"Wing and Flight diagrams":"Wing diagram"} with OpenAI. Preview sends only the chart {doc.flightImage?"images":"image"}, including names and ranks. The document and spreadsheet stay in your browser.</label> :
+            onChange={e=>{setJobs([]);setUseChart(e.target.checked);}}/>Read the {doc.flightImage?"Wing and Flight diagrams":"Wing diagram"} with OpenAI. Sends chart images with names and ranks.</label> :
             <p>Chart reading is unavailable for this account. {doc.positions.length?"Review the positions table and duty descriptions.":"This OPLAN needs chart reading."}</p>}
         </>}
-        {doc && !doc.image && <p>No diagram detected. Preview uses the positions table and duty descriptions.</p>}
         {file && <details><summary>Match spreadsheet columns</summary><div className="import-grid">{Object.keys(importFields).map(field=><Select key={field} label={labels[field]}
           disabled={!!reading} value={String(mapping[field])} options={[{value:"-1",label:"Skip column"},...file.headers.map((label,index)=>({value:String(index),label:label || "Column "+(index+1)}))]}
           onChange={value=>{setCorrections({});setMapping({...mapping,[field]:Number(value)});}}/>)}</div></details>}
@@ -201,41 +214,43 @@ export default function SemesterImport({snapshot,meta,onApply,onClose,target,ini
             {doc && <button type="button" aria-pressed={tab==="leadership"} onClick={()=>setTab("leadership")}>Leadership</button>}
             <button type="button" aria-pressed={tab==="flights"} onClick={()=>setTab("flights")}>Flights <span className="wide-label">{missing.length} unassigned</span></button>
             {doc && <button type="button" aria-pressed={tab==="review"} onClick={()=>setTab("review")}>Review <span>{reviewJobs.length}</span></button>}
-            {file && <button type="button" aria-pressed={tab==="sheet"} onClick={()=>setTab("sheet")}>Spreadsheet {rows.some(r=>r.error) && "· Check rows"}</button>}
+            {file && <button type="button" aria-pressed={tab==="sheet"} onClick={()=>setTab("sheet")}>Spreadsheet {rows.some(r=>r.error) && <TriangleAlert size={15} aria-label="Check rows"/>}</button>}
           </nav>
+          <DraftActions compact draft={draft} dirty={edited || formDirty} onSave={()=>saveDraft(state,tab==="flights",previewData)}/>
           {doc && tab==="leadership" && <button type="button" aria-label="Add position" onClick={()=>edit({id:"job:"+crypto.randomUUID(),title:"",code:"",source:"Manual",parentId:"wing",seats:[],notes:[]})}><Plus size={16}/><span className="wide-label">Add position</span></button>}
         </div>
         {doc?.term && target && doc.term!==target && <p className="error">The OPLAN says {doc.term}. Your plan is for {target}. Check the semester before continuing.</p>}
         {problem && <p role="alert" className="error">{problem}</p>}
         <div className="import-summary" data-clear={!result.errors.size}>
-          <span role="status">{doc && quantity(selected.length,"position")+" · "+quantity(count,"matched appointment")+" · "+vacant+" vacant · "}{file && quantity(rows.length,"spreadsheet row")+" · "}{result.errors.size ? result.errors.size+" to fix" : "Ready for review"}</span>
+          <div className="placement-totals" role="status">
+            {doc && <><span>{quantity(selected.length,"position")}</span><span>{quantity(count,"matched appointment")}</span><span>{vacant} vacant</span></>}
+            {file && <span>{quantity(rows.length,"spreadsheet row")}</span>}
+            {!!result.errors.size && <span className="import-block">{result.errors.size} to fix</span>}
+          </div>
           {firstIssue ? <button className="import-jump" type="button" onClick={()=>edit(firstIssue)}>Review {firstIssue.title || "position"} →</button> :
             rows.some(r=>r.error) && <button type="button" onClick={()=>setTab("sheet")}>Review spreadsheet errors →</button>}
         </div>
         {!!jobs.filter(excluded).length && <p className="import-note">{quantity(jobs.filter(excluded).length,"position")} excluded with their Flight. Reinclude the Flight to restore them.</p>}
         {tab==="leadership" && doc && <>
-          <p className="review-hint">Select a position to edit it. Highlighted positions need a correction or have a source note. {useChart && "OpenAI read the diagram. Check names against the original."}</p>
           <LeadershipChart roster={roster} draftPositions={positions} query={query} onQueryChange={setQuery} reviewPosition={reviewPosition}/>
         </>}
         {tab==="flights" && <FlightPlanner duties={jobs.filter(j=>!j.skip)} overrides={overrides} snapshot={snapshot} roster={roster} locked={locked} plan={plan} moves={moves} commit={commit} undo={undo} canUndo={history.length>1}/>}
         {tab==="sheet" && <div>
           <h3>Flight assignments and spreadsheet duties</h3>
-          <p>Choose a name to correct the match. To change a Flight, use the Flights tab. For other errors, adjust the column mapping or correct the spreadsheet.</p>
           <Table headers={["Row","Source","Cadet","Squadron","Flight","Duty title","Review"]}>
             {rows.map(row=><tr key={row.number}>
               <td>{row.number}</td><td>{row.sourceName}</td>
               <td><button type="button" onClick={()=>setEditingRow(row)}>{row.personId ? row.cadet : "Find cadet"}</button></td>
-              <td>{row.squadron || "—"}</td><td>{row.flight || "—"}</td><td>{row.role || "—"}</td>
+              <td>{row.squadron}</td><td>{row.flight}</td><td>{row.role}</td>
               <td className={row.error?"error":""}>{row.error || (row.abbreviated ? "Check short name" : "Ready")}</td>
             </tr>)}
           </Table>
         </div>}
         {tab==="review" && doc && <div className="source-review">
           {!!result.outgoing.length && <details><summary>Previous duty titles ({result.outgoing.length})</summary>
-            {result.outgoing.map(p=><p key={p.personId}>{name(p)} · {p.role}</p>)}</details>}
+            {result.outgoing.map(p=><p key={p.personId}><strong>{name(p)}</strong> {p.role}</p>)}</details>}
           {doc.image && <details><summary>Check the source diagram</summary><img src={doc.image} alt="Wing chart from the selected OPLAN"/>{doc.flightImage && <img src={doc.flightImage} alt="Flight diagram from the selected OPLAN"/>}</details>}
           <h3>Corrections and source notes</h3>
-          <p>The positions table takes priority when sources disagree. Confirm ranks, abbreviated names and supervisors before adding the draft.</p>
           {!reviewJobs.length && <p>No positions flagged for review.</p>}
           {reviewJobs.map(job=><button type="button" className="review-line" disabled={excluded(job)} key={jobs.indexOf(job)} onClick={()=>{
             if(job.skip){setVerified(false);setJobs(jobs.map(j=>j===job?{...j,skip:false}:j));}else edit(job);
@@ -248,16 +263,27 @@ export default function SemesterImport({snapshot,meta,onApply,onClose,target,ini
     <footer className="actions">
       <button type="button" onClick={review?reset:onClose}>{review?"Back":"Cancel"}</button>
       {review && <div className="import-confirm">
-        {!!missing.length && <span>{missing.length} unassigned · Cadet workspace, attendance and excusals require a Flight.</span>}
+        {!!missing.length && <span>{missing.length} unassigned. A Flight is required for cadet access.</span>}
         {doc && !!result.outgoing.length && <label className="import-check"><input type="checkbox" checked={clearOld}
           onChange={e=>{setVerified(false);setClearOld(e.target.checked);}}/>Clear previous duty titles for {quantity(result.outgoing.length,"cadet")} without new appointments.</label>}
-        {doc && <label className="import-check"><input type="checkbox" checked={verified} onChange={e=>setVerified(e.target.checked)}/>I checked the assignments, vacancies and reporting lines. Replace the Wing chart at activation.</label>}
+        {doc && <label className="import-check"><input type="checkbox" checked={verified} onChange={e=>setVerified(e.target.checked)}/>I checked the assignments and reporting lines for activation.</label>}
         {abbreviated && !doc && <label className="import-check"><input type="checkbox" checked={verified} onChange={e=>setVerified(e.target.checked)}/>I checked the matches for abbreviated names against the Flight roster.</label>}
       </div>}
-      {review ? <button className="primary" type="button" disabled={stop}
-        onClick={()=>onApply({assignments,organization:result.organization,flightPlan:plan},{file,doc,jobs,settings,mapping,chart,flightChart,useChart,clearOld,corrections,board})}>Add assignments to plan</button> :
-        <button type="button" className="primary" disabled={!!reading || (!file&&!doc && !startFlights && !initial) || (doc && !doc.positions.length&&!useChart)} onClick={preview}>Preview assignments</button>}
+      {review ? <button className="primary" type="button" disabled={stop || !!draft.busy}
+        onClick={()=>onApply(previewData,state)}>Add assignments to plan</button> :
+        <button type="button" className="primary" disabled={!!reading || (!file&&!doc && !startFlights && !initial) || (doc && !positionCount&&!useChart)} onClick={preview}>Preview assignments</button>}
     </footer>
+    {closing && <Drawer modal title="Unsaved assignments" onClose={()=>setClosing(false)}>
+      <footer className="actions draft-close">
+        <button type="button" disabled={!!draft.busy} onClick={()=>setClosing(false)}>Keep editing</button>
+        <button type="button" disabled={!!draft.busy} onClick={onClose}>Discard edits</button>
+        {!draft.needsOpen && <button type="button" className="primary" disabled={!!draft.busy} onClick={async()=>{
+          const saved=await saveDraft(state,tab==="flights",previewData);
+          setClosing(false);
+          if(saved) onClose();
+        }}>Save and close</button>}
+      </footer>
+    </Drawer>}
     {editing && <AssignmentEditor job={editing} adding={!jobs.includes(editing)} problem={result.errors.get(editing)}
       people={people} parents={parents} close={()=>setEditing(null)} save={save}/>}
     {editingRow && <MatchRow row={editingRow} people={people} close={()=>setEditingRow(null)} correct={id=>correct(editingRow,id)}/>}

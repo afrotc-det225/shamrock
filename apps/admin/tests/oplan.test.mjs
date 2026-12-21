@@ -156,3 +156,27 @@ test("chart transport limits image bytes and validates both PNG and JPEG dimensi
   assert(!validChartImage("data:image/jpeg;base64,/9j/"+'A'.repeat(100)));
   assert(!validChartImage("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABAAAAAIA"+'A'.repeat(maxChartBytes)));
 });
+
+test("shared draft restores review work and excludes files, unrelated cells, contact data and approvals",async()=>{
+  const {makeDraft,reopenReview,validateDraft}=await import("../semester-draft.mjs");
+  const doc={...document(),image:"private-image",term:"Spring",filename:"private-name"};
+  const file=readSemesterFile("Name,Flight,Extra\nTaylor Hayes,Bravo,unrelated-column");
+  const review={doc,file,mapping:file.mapping,clearOld:true,settings,corrections:{1:"sample-0"},
+    board:{plan:{squadrons:[],flights:[{id:"a",label:"Aurora",omit:false}]},moves:{"sample-2":null}},
+    jobs:draftOffices(doc,[],snapshot),verified:true,chart:"raw-output"};
+  const meeting={weekday:3,hour:8,minute:30,durationMinutes:60};
+  const form={title:"Spring",first:"",weeks:15,schedule:{mando:meeting,llab:meeting},
+    changes:{"sample-3":{flightId:null,role:"",privateField:"private-contact"}},
+    groupRules:{"fall-spring":{"AF Civ":"AF Civ",AS100:"AS150"}}};
+  const draft=makeDraft(form,review,true);
+  assert.doesNotMatch(JSON.stringify(draft),/private-|unrelated-column|raw-output|verified|paragraphs|Retired staff|More text/);
+  assert.deepEqual(draft.changes,{"sample-3":{flightId:null,role:""}});
+  assert.deepEqual(draft.groupRules,form.groupRules);
+  const restored=reopenReview(validateDraft(JSON.parse(JSON.stringify(draft))).review,settings);
+  assert.deepEqual(restored.board,review.board);
+  const result=r=>mergeAssignments(snapshot,previewSemesterRows(r.file,r.mapping,snapshot,r.corrections),r.jobs,settings,r.clearOld);
+  assert.deepEqual(result(restored).assignments,result(review).assignments);
+  assert.deepEqual(result(restored).organization,result(review).organization);
+  assert.throws(()=>validateDraft({...draft,changes:JSON.parse('{"__proto__":{}}')}));
+  assert.throws(()=>validateDraft({...draft,review:{...draft.review,board:{...draft.review.board,moves:{invalid:3}}}}));
+});

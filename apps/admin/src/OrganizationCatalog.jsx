@@ -63,7 +63,7 @@ export default function OrganizationCatalog({onClose,onSaved}) {
   const squadLabel=id=>catalog?.squadrons.find(s=>s.squadronId===id)?.label;
   const lockedName=!flight && ["blue","gold"].includes(old?.label.toLowerCase());
   return <Drawer modal title="Permanent Flight and Squadron catalog" onClose={close}>
-    <p className="catalog-warning">Changes here affect the current semester. For temporary names and exclusions, use Plan Flights and Squadrons.</p>
+    {review && <p className="catalog-warning">This changes the active catalog immediately.</p>}
     <fieldset className="organization-editor permanent-catalog" disabled={busy || !catalog}>
       <div className="organization-map" aria-label="Squadrons and their Flights">
         {catalog?.squadrons.map(s=><React.Fragment key={s.squadronId}>
@@ -81,7 +81,7 @@ export default function OrganizationCatalog({onClose,onSaved}) {
           <h3>{edit.version ? "Edit" : "Add"} {flight ? "Flight" : "Squadron"}</h3>
           <Field label="Name" value={edit.label} required maxLength={120} disabled={lockedName}
             onChange={e=>update({label:e.target.value})}/>
-          {lockedName && <p>Blue and Gold identify the excusal queues. Use a semester name in the planner to change how this Squadron appears in Leadership.</p>}
+          {lockedName && <p>Blue and Gold identify the excusal queues.</p>}
           {flight && <Select label="Squadron" value={edit.squadronId} required
             options={catalog.squadrons.map(s=>({value:s.squadronId,label:s.label}))} onChange={squadronId=>update({squadronId})}/>}
           {flight && !!edit.version && <label><input type="checkbox" checked={edit.active} onChange={e=>update({active:e.target.checked})}/> Active Flight</label>}
@@ -103,7 +103,7 @@ export default function OrganizationCatalog({onClose,onSaved}) {
           </> : <button type="button" className="primary" onClick={apply}>{busy ? "Applying…" : "Apply catalog change"}</button>}
         </div>}
         {!catalog && !error && <SkeletonStatus label="Loading Flights and Squadrons"><SkeletonTable columns={3} rows={4}/></SkeletonStatus>}
-        {catalog && !edit && <p>Select a Flight or Squadron to edit its details and reporting line.</p>}
+        {catalog && !edit && <h3>Choose a Flight or Squadron</h3>}
       </div>
     </fieldset>
     {error && <p className="error" role="alert">{error} <button type="button" onClick={()=>{

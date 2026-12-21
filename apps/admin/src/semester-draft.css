@@ -1,0 +1,48 @@
+.draft-actions,.draft-heading,.draft-state,.placement-totals,.semester-wing>header {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:.6rem;
+}
+.draft-actions:not(.draft-mini) {
+  padding:.85rem 1rem;
+  margin:.65rem 0 1rem;
+  border:1px solid var(--border);
+  border-radius:.55rem;
+  background:#f5f8fb;
+}
+.draft-heading {color:var(--navy);margin-right:auto}
+.draft-welcome {background:#f5f8fb;border:1px solid var(--border);border-radius:.65rem;padding:clamp(1rem,3vw,2rem);margin:1rem 0}
+.draft-welcome h2 {font-size:1.65rem;margin:1rem 0 .5rem;overflow-wrap:anywhere}
+.draft-welcome footer {border-top:1px solid var(--border);display:flex;gap:.7rem;align-items:center;flex-wrap:wrap;padding-top:1rem;margin-top:1.2rem}
+.draft-welcome footer .draft-state {margin-left:auto}
+.draft-heading span,.draft-state {color:#4e6476;font-size:.9rem}
+.draft-heading span {padding:.2rem .55rem;background:#e4edf5;border-radius:.3rem}
+.draft-state:has(svg) {color:#14583f}
+.draft-error {color:#a42d11;max-width:34rem}
+.draft-actions .draft-remove,.semester-wing>header button {background:none;border:0;text-decoration:underline;text-underline-offset:3px}
+.draft-mini {margin-left:auto;gap:.5rem}
+.draft-mini .draft-state {font-size:.85rem}
+.draft-mini button {min-height:38px}
+.semester-wing>header {justify-content:space-between}
+.semester-wing>header h2 {margin:0}
+.semester-wing>.section-actions {margin:.7rem 0}
+.placement-totals {color:var(--navy);font-size:.92rem;gap:.4rem 1.2rem;font-weight:600}
+.placement-totals span {white-space:nowrap}
+.drawer:has(.draft-close) {
+  inset:0;margin:auto;width:min(38rem,95vw);height:fit-content;max-height:90dvh;
+  border:0;border-radius:.75rem;padding:1.25rem;box-shadow:0 12px 60px #0c234032;
+}
+.drawer:has(.draft-close)::backdrop {background:#0a203d66}
+.drawer .draft-close {display:flex;gap:.5rem;flex-wrap:wrap;position:static}
+@media (max-width:680px) {
+  .draft-heading {flex-basis:100%}
+  .draft-actions:not(.draft-mini) {gap:.45rem;padding:.65rem}
+  .draft-actions button {font-size:.9rem}
+  .draft-actions .draft-state {margin-right:auto}
+  .draft-mini {margin:0;flex:1}
+  .draft-mini .draft-state {font-size:.8rem}
+  .draft-mini button {padding:.5rem;min-height:40px}
+  .semester-wing>.section-actions button {flex-grow:1}
+  .placement-totals {font-size:.86rem;gap:.3rem .9rem}
+}

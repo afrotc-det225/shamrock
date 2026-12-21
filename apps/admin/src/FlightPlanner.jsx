@@ -36,7 +36,7 @@ export default function FlightPlanner({snapshot,roster,plan,moves,locked,commit,
       onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();transfer(e.dataTransfer.getData("application/x-shamrock-cadet"),id);}}>
       <header><h4>{label}</h4><b>{members.length}</b></header>
       {!!members.length && <div className="flight-composition">{[...counts].sort(([a],[b])=>a.localeCompare(b)).map(([year,count])=>
-        <span key={year}>{year} · <b>{count}</b></span>)}</div>}
+        <span key={year}>{year} <b>({count})</b></span>)}</div>}
       {current && current.flightId!==id && <button type="button" className="move-here" onClick={()=>transfer(selected,id)}>Move here</button>}
       <div className="flight-members-list">{visible.map(p=>{
         const fixed=locked.has(p.personId);
@@ -72,13 +72,12 @@ export default function FlightPlanner({snapshot,roster,plan,moves,locked,commit,
         {settings?<><Check size={16}/>Done editing</>:"Edit Flights and Squadrons"}</button>
       <button type="button" disabled={!canUndo} onClick={()=>{undo();setNotice("Undid the last change.");setSelected("");}}><Undo2 size={16}/>Undo</button>
       <button className="primary" type="button" disabled={!remaining.length || !roster.flights.some(f=>f.label.toLowerCase()!=="abroad")}
-        onClick={()=>{const fill=balanceFlights(roster,locked);move(fill,"Assigned "+Object.keys(fill).length+" remaining cadets. Existing assignments stayed in place.");setQuery("");}}>
+        onClick={()=>{const fill=balanceFlights(roster,locked);move(fill,"Assigned "+Object.keys(fill).length+" remaining cadets.");setQuery("");}}>
         <Scale size={17}/>Balance unassigned ({remaining.length})</button>
     </div>
     {settings && <div className="flight-settings">
       <h3>Semester names and participation</h3>
-      <p>These names appear in Leadership. Rosters and excusal queues use the permanent catalog names shown above each field.
-        Excluding a Flight also removes its OPLAN positions from this plan and returns its cadets to Unassigned. Reinclude it to restore those positions. Individual exceptions take priority.</p>
+      <p>Names appear in Leadership. Excluding a Flight unassigns its cadets and removes its duties.</p>
       <div className="squad-settings">{snapshot.squadrons.map(s=><section key={s.squadronId}>
         {rename("squadrons",s,s.squadronId)}
         {snapshot.flights.filter(f=>f.squadronId===s.squadronId).map(f=>rename("flights",f,f.flightId))}
@@ -89,7 +88,7 @@ export default function FlightPlanner({snapshot,roster,plan,moves,locked,commit,
       <Select label="Move to" value={current.flightId||""} options={choices} onChange={id=>transfer(selected,id||null)}/>
       <span>Or select a cadet in another Flight to swap.</span>
       <button type="button" onClick={()=>setSelected("")}>Cancel move</button>
-    </div> : <p className="planner-help">Select a cadet to move or swap.<span className="wide-label"> You can also drag between Flights. Balance fills the smallest Flights first and spreads AS years across them. Locked assignments follow duties and individual exceptions.</span></p>}
+    </div> : <p className="planner-help">Drag or select a cadet to move or swap.</p>}
     {notice && <p role="status">{notice}</p>}
     <div className="flight-board">
       {group(null,"Unassigned")}

@@ -13,7 +13,7 @@ function CadetSearch({people,seat,select,vacancy=false}) {
   });
   const person=people.find(p=>p.personId===seat.personId);
   const candidate=!seat.personId && people.find(p=>p.personId===seat.candidateId);
-  const label=p=>[p.asYear,p.rank,p.university].filter(Boolean).join(" · ");
+  const label=p=>[p.asYear,p.rank,p.university].filter(Boolean).join(", ");
   function choice(p) {
     return <button type="button" key={p.personId} onClick={()=>select(p.personId)} aria-pressed={seat.personId===p.personId}>
       <strong>{name(p)}</strong><span>{label(p)}</span>{seat.personId===p.personId && <Check size={16}/>}
@@ -52,7 +52,7 @@ export default function AssignmentEditor({job,problem,people,parents,close,save,
       {problem && <p className="import-block">{problem}</p>}
       {job.notes.map((note,i)=><p className="import-note" key={i}>{note}</p>)}
       {draft.seats.map((seat,i)=><section key={i}>
-        <h3>{seat.name?"OPLAN · "+seat.name:"Appointment "+(i+1)}</h3>
+        <h3>{seat.name?"OPLAN lists "+seat.name:"Appointment "+(i+1)}</h3>
         <CadetSearch key={seat.personId} seat={seat} people={people} select={personId=>updateSeat(i,{personId})} vacancy/>
         <Field label="Rank" placeholder="Keep current" value={seat.rank} maxLength={24} onChange={e=>updateSeat(i,{rank:e.target.value})}/>
       </section>)}
@@ -63,8 +63,8 @@ export default function AssignmentEditor({job,problem,people,parents,close,save,
         {!job.fixed && <Select label="Reports to" options={[{label:"Choose an office",value:""},...parents.filter(p=>p.value!==job.id)]}
           value={parents.some(p=>p.value===draft.parentId)?draft.parentId:""} onChange={parentId=>change({parentId})}/>}
       </div>
-      <p>{job.source} · {job.original || job.title} {job.group && "("+job.group+")"}</p>
-      {job.chart && <p>Diagram · {job.chart.title} {job.chart.code} {job.chart.reportsTo && " · Reports to "+job.chart.reportsTo}</p>}
+      <p><strong>{job.source}</strong> {job.original || job.title} {job.group && "("+job.group+")"}</p>
+      {job.chart && <p><strong>Diagram</strong> {job.chart.title} {job.chart.code} {job.chart.reportsTo && "reports to "+job.chart.reportsTo}</p>}
       {job.duty && <p>Duty description reports to {job.duty}.</p>}
     </div>
     <footer className="actions">

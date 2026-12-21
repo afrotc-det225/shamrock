@@ -220,6 +220,12 @@ For the D1 web panel, follow [Import a semester](D1_ORGANIZATIONAL_CATALOG.md#im
 to preview the OPLAN, plan Flight assignments and verify activation.
 Publish and verify the dedicated [managed Forms](D1_MANAGED_FORMS.md)
 adapter that handles empty Flight assignments before the web release.
+Rehearse [shared drafts](D1_ORGANIZATIONAL_CATALOG.md#share-a-semester-draft)
+with fictional records and two authorized accounts. Reopen an incomplete
+review after a restart, check its saved schedule and Flight placements and
+verify that concurrent saves reject stale edits. Check that a scoped account
+and View as cannot open a draft. A web rollback leaves the private draft key
+intact. Restore a compatible build to resume it.
 Test the planner with a partial roster, inspect unassigned counts and verify
 a move, a swap and Undo. Close the preview without preparing a transition
 during production smoke checks. Verify the current term and roster did not
