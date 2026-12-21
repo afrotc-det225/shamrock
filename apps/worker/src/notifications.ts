@@ -164,7 +164,7 @@ export function planFromSnapshot(snapshot: FrontendSnapshot & Partial<Pick<Notif
   const attendance = report.matrices.flatMap(matrix => matrix.rows.flatMap(person => person.cells.filter(cell => eventIds.has(cell.eventId)&&cell.eligible!==false).map(cell => {
     const flightId=rosterFlights.get(JSON.stringify([cell.eventId,person.personId]));
     if(!flightId||!flightsById.has(flightId))throw new HttpError(409,'NOTIFICATION_ROSTER_INCOMPLETE','Resolve the captured Flight before planning attendance notices.');
-    return {eventId:cell.eventId,personId:person.personId,flightId,displayName:`${person.lastName}, ${person.firstName}`,
+    return {eventId:cell.eventId,personId:person.personId,flightId,firstName:person.firstName,lastName:person.lastName,
       eligible:cell.eligible,code:cell.effectiveCode,pendingRequest:cell.requests.some(request=>request.status==='Submitted')};
   })));
   return planScheduledNotices({ template, now: recipe.asOf, mode: 'staging', events, flights, attendance });

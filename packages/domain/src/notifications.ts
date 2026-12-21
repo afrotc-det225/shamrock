@@ -15,8 +15,9 @@ export interface NoticeEvent {
   eventId: string; termId: string; label: string; type: 'Mando PT' | 'Secondary PT' | 'LLAB' | 'Other';
   startsAt: string; status: 'active' | 'cancelled' | 'inactive' | 'archived'; flightIds: string[];
 }
-export interface NoticeAttendance {
-  eventId: string; personId: string; flightId: string; displayName: string;
+export interface AttendanceName { firstName: string; lastName: string }
+export interface NoticeAttendance extends AttendanceName {
+  eventId: string; personId: string; flightId: string;
   eligible: boolean | null; code: AttendanceCode | null; pendingRequest: boolean;
 }
 export interface NotificationIntent {
@@ -93,18 +94,35 @@ export function weekOf(date: string): string {
   return new Date(date + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
+/** Keep roster order by surname while reading each name in natural order. */
+export function attendanceList(heading: string, people: AttendanceName[], indent = ''): string {
+  if (!people.length) return '';
+  const sorted = [...people].sort((a, b) => a.lastName.localeCompare(b.lastName, 'en') || a.firstName.localeCompare(b.firstName, 'en'));
+  return [
+    `${indent}${heading} (${people.length})`,
+    ...sorted.map(p => `${indent}  • ${p.firstName} ${p.lastName}`),
+  ].join('\n');
+}
+
 function facts(rows: NoticeAttendance[], template: NoticeTemplate): string {
   const legacyTemplate = template === 1;
   const current = template === NOTICE_TEMPLATE;
   const sections: [string, (row: NoticeAttendance) => boolean][] = [
     ['Approved excusals', r => ['E', 'ES', 'MED'].includes(r.code ?? '')],
     ['Pending excusal requests', r => r.pendingRequest],
-    [legacyTemplate ? 'Absent / unexcused records requiring follow-up' : 'Absences to follow up on', r => r.code === 'A' || r.code === 'U'],
-    [current ? 'Attendance not yet marked' : 'Attendance not yet established', r =>
-      !(current && r.pendingRequest) && (r.eligible === null || r.code === null || r.code === 'R' || r.code === 'D')],
   ];
+  if (current) {
+    sections.push(['Absent', r => r.code === 'A'], ['Unexcused', r => r.code === 'U']);
+  } else {
+    sections.push([legacyTemplate ? 'Absent / unexcused records requiring follow-up' : 'Absences to follow up on',
+      r => r.code === 'A' || r.code === 'U']);
+  }
+  sections.push([current ? 'Attendance not yet marked' : 'Attendance not yet established', r =>
+    !(current && r.pendingRequest) && (r.eligible === null || r.code === null || r.code === 'R' || r.code === 'D')]);
   return sections.flatMap(([heading, select]) => {
-    const names = rows.filter(select).map(r => `- ${r.displayName}`).sort().join('\n');
+    const selected = rows.filter(select);
+    if (current) return selected.length ? [attendanceList(heading, selected)] : [];
+    const names = selected.map(r => `- ${r.lastName}, ${r.firstName}`).sort().join('\n');
     return names || legacyTemplate ? [`${heading}:\n${names || 'None recorded'}`] : [];
   }).join('\n\n');
 }
@@ -141,7 +159,7 @@ export function planScheduledNotices(input: ScheduledNoticeInput): NotificationI
   });
   const byEventFlight = new Map<string, NoticeAttendance[]>();
   input.attendance.forEach(row => {
-    id(row.personId); label(row.displayName);
+    id(row.personId); label(row.firstName); label(row.lastName);
     if (!events.has(row.eventId) || !flights.has(row.flightId) || ![true, false, null].includes(row.eligible)
       || typeof row.pendingRequest !== 'boolean' || ![null, 'P', 'T', 'A', 'R', 'D', 'U', 'E', 'ES', 'MED', 'N/A'].includes(row.code)) throw Error('Invalid notification attendance fact.');
     const key = JSON.stringify([row.personId, row.eventId]); if (pairs.has(key)) throw Error('Duplicate notification attendance fact.'); pairs.add(key);

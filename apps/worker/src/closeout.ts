@@ -254,9 +254,11 @@ async function noticeRows(env: Env, snapshot: FrontendSnapshot, run: Run, matrix
         rows: matrix.rows.flatMap(person => person.cells.flatMap(cell => {
             const item = keys.get(JSON.stringify([cell.eventId, person.personId]));
             if (!item) return [];
+            const event = events.get(cell.eventId)!;
             return [{
-                flightId: item.flight_id, personId: person.personId, name: `${person.lastName}, ${person.firstName} (${person.asYear})`,
-                eventId: cell.eventId, eventLabel: events.get(cell.eventId)!.label, code: cell.effectiveCode,
+                flightId: item.flight_id, personId: person.personId,
+                firstName: person.firstName, lastName: person.lastName, asYear: person.asYear,
+                eventId: cell.eventId, eventLabel: event.label, startAt: event.startAt, code: cell.effectiveCode,
                 needsReview: cell.needsReview, closeoutNeedsReview: item.state === 'needs-review',
             }];
         })) });

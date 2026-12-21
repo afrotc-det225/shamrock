@@ -300,7 +300,8 @@ handoff to the provider. Inbox receipt is a separate check.
 
 - Starting at 5:00 a.m. local time, SHAMROCK queues an event-day summary for each Flight in scope when an active Mando PT or LLAB is scheduled. The Flight Commander receives the email and the deputy is copied. If the commander’s address is missing, the deputy receives it directly.
 - The subject names the event and Flight. The email lists approved excusals, pending requests and absences. Before roll call, more than three unmarked cadets appear as a count. Once attendance starts, the email lists remaining names. Open **My Flight** for the full roster and to submit attendance after the event.
-- Sunday closeout starts at 5:00 p.m. local time and covers the previous Sunday through Saturday. The email lists absences and items that still need attention for that Flight.
+- Sunday closeout starts at 5:00 p.m. local time and covers the previous Sunday through Saturday. It groups follow-up by event in chronological order. **Absent**, **Unexcused** and **Pending review** each have their own list. An absence that also needs review appears once with both labels.
+- Daily and Sunday lists show a count beside each heading and one cadet per line, first name followed by last name. Names are sorted by last name. AS years stay in the roster.
 
 ## Live Menu Progress
 

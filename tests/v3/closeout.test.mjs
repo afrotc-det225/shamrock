@@ -40,7 +40,7 @@ test('missing Flight reports still finalize blanks and denials once, preserve ot
  const first=await f.advance(prepared.body);assert.equal(first.status,200,JSON.stringify(first.body));assert.equal(first.body.changed,3);assert.equal(first.body.state,'notifying');
  assert.deepEqual(await f.advance(prepared.body),first);const done=await f.advance(first.body);assert.equal(done.status,200,JSON.stringify(done.body));assert.equal(done.body.state,'complete');
  const rows=(await f.db.prepare("SELECT person_id,code FROM attendance_corrections WHERE reason=? ORDER BY person_id").bind(CLOSEOUT_POLICY.version).all()).results;assert.deepEqual(rows.map(r=>[r.person_id,r.code]),[[f.people[0],'A'],[f.people[1],'U'],[f.people[7],'U']]);
- const notice=await f.db.prepare('SELECT * FROM notification_intents').first();assert.equal(notice.state,'suppressed');assert.deepEqual(JSON.parse(notice.to_json),['commander@example.invalid']);assert.match(notice.body,/Pending or needs review:\n- Example, Cadet 4/);assert.equal(await f.count('notification_attempts'),0);
+ const notice=await f.db.prepare('SELECT * FROM notification_intents').first();assert.equal(notice.state,'suppressed');assert.deepEqual(JSON.parse(notice.to_json),['commander@example.invalid']);assert.match(notice.body,/Pending review \(1\)\n    • Cadet 4 Example/);assert.equal(await f.count('notification_attempts'),0);
  assert.deepEqual(await f.advance(first.body),done);assert.equal(await f.count('notification_intents'),1);assert.equal((await f.db.prepare('PRAGMA foreign_key_check').all()).results.length,0);
  await f.db.prepare('UPDATE closeout_authorities SET active=0').run();assert.equal((await f.advance(first.body)).status,403);assert.equal((await f.prepare()).status,403);
 });
@@ -60,7 +60,7 @@ test('automatic closeout and final summary keep the event Flight after a later D
  assert.equal((await f.db.prepare('SELECT flight_id FROM closeout_items').first()).flight_id,'alpha');
  const step=await f.advance(prepared.body);assert.equal(step.status,200);assert.equal(step.body.changed,1);
  const done=await f.advance(step.body);assert.equal(done.status,200);assert.equal(done.body.state,'complete');
- const notice=await f.db.prepare('SELECT scope_id,to_json,body FROM notification_intents').first();assert.equal(notice.scope_id,'alpha');assert.deepEqual(JSON.parse(notice.to_json),['commander@example.invalid']);assert.match(notice.body,/Example, Cadet 0/);
+ const notice=await f.db.prepare('SELECT scope_id,to_json,body FROM notification_intents').first();assert.equal(notice.scope_id,'alpha');assert.deepEqual(JSON.parse(notice.to_json),['commander@example.invalid']);assert.match(notice.body,/Cadet 0 Example/);
  assert.equal((await f.db.prepare('SELECT code FROM attendance_corrections').first()).code,'A');
 });
 test('concurrent late presence invalidates the whole step and retry uses current effective attendance',async t=>{
@@ -177,12 +177,12 @@ test('Flight closeout emails spell out attendance outcomes and keep review items
  const [alpha, bravo] = closeoutNotices({
   asOf: '2026-01-04T22:00:00.000Z', flights, scopedFlightIds: ['alpha', 'bravo'],
   rows: [
-   { flightId: 'alpha', personId: 'p1', name: 'Example Cadet', eventId: 'llab', eventLabel: 'LLAB', code: 'U', needsReview: false },
-   { flightId: 'bravo', personId: 'p2', name: 'Other Cadet', eventId: 'llab', eventLabel: 'LLAB', code: 'P', needsReview: false },
+   { flightId: 'alpha', personId: 'p1', firstName: 'Example', lastName: 'Cadet', asYear: 'AS100', startAt: null, eventId: 'llab', eventLabel: 'LLAB', code: 'U', needsReview: false },
+   { flightId: 'bravo', personId: 'p2', firstName: 'Other', lastName: 'Cadet', asYear: 'AS100', startAt: null, eventId: 'llab', eventLabel: 'LLAB', code: 'P', needsReview: false },
   ],
   reviewCounts: new Map([['alpha', 1]]),
  });
- assert.match(alpha.body, /Example Cadet — LLAB \(Unexcused\)/);
+ assert.match(alpha.body, /LLAB\n  Unexcused \(1\)\n    • Example Cadet/);
  assert.equal(alpha.subject, 'Alpha Flight Attendance Follow-Up (Week of Dec 28)');
  assert.equal(bravo.subject, 'Bravo Flight Attendance (Week of Dec 28)');
  assert.ok([alpha, bravo].every(n => n.body.includes('https://shamrock.afrotc.org/me/flight')));
@@ -190,4 +190,41 @@ test('Flight closeout emails spell out attendance outcomes and keep review items
  assert.doesNotMatch(alpha.body, /snapshot|catalog|blank eligible cells/);
  assert.match(bravo.body, /Bravo Flight is all set for the week of Dec 28/);
  assert.doesNotMatch(bravo.body, /Example Cadet|needs review/);
+});
+
+test('Sunday groups each event once and lists names by surname under each outcome', () => {
+ const event = { flightId: 'alpha', eventId: 'first', eventLabel: 'TW-1 Mando', startAt: '2025-12-29T10:00:00Z',
+  asYear: 'AS100', code: 'A', needsReview: false };
+ const first = { ...event, personId: 'p1', firstName: 'Zed', lastName: 'Example' };
+ const second = { ...event, personId: 'p2', firstName: 'A', lastName: 'Sample' };
+ const input = {
+  asOf: '2026-01-04T22:00:00.000Z', scopedFlightIds: ['alpha'], reviewCounts: new Map(),
+  flights: [{ flightId: 'alpha', label: 'Alpha', operational: true, commander: { email: 'leader@example.invalid', displayName: 'Leader' } }],
+  rows: [
+   { ...first, eventId: 'second', eventLabel: 'TW-1 LLAB', startAt: '2025-12-30T10:00:00Z', code: 'U' },
+   second, first,
+   { ...event, personId: 'p3', firstName: 'B', lastName: 'Sample', code: 'R' },
+   { ...event, personId: 'p4', firstName: 'C', lastName: 'Sample', needsReview: true },
+   { ...event, personId: 'p5', firstName: 'D', lastName: 'Sample', code: 'P' },
+  ],
+ };
+ const [notice] = closeoutNotices(input);
+ assert.ok(notice.body.includes([
+  'TW-1 Mando',
+  '  Absent (2)',
+  '    • Zed Example',
+  '    • A Sample',
+  '  Absent, needs review (1)',
+  '    • C Sample',
+  '  Pending review (1)',
+  '    • B Sample',
+  '',
+  'TW-1 LLAB',
+  '  Unexcused (1)',
+  '    • Zed Example',
+ ].join('\n')));
+ assert.doesNotMatch(notice.body, /AS100|D Sample|—/);
+ assert.equal(closeoutNotices({ ...input, rows: [...input.rows].reverse() })[0].body, notice.body);
+ const [retained] = closeoutNotices({ ...input, template: 2 });
+ assert.ok(retained.body.includes('- Example, Zed (AS100) — TW-1 LLAB (Unexcused)'));
 });
