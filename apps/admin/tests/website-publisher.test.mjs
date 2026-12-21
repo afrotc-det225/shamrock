@@ -36,7 +36,7 @@ test("runner applies new and repeated file edits, and the publisher rejects unre
     assert.equal(websiteOnly([...patch.edits,edit(extra,"a","b")]),false);
 });
 
-const assets=new Map([["/_headers",Buffer.from("headers")],["/index.html",Buffer.from("Home")],
+const assets=new Map([["/_headers",Buffer.from("headers")],["/index.html",Buffer.from("<body>Home</body>")],["/assets/main-123.css",Buffer.from("CSS")],
   ["/assets/main-123.js",Buffer.from("JS")],["/workspace-start/leadership/overview/index.html",Buffer.from("Overview")]]);
 const revision="b".repeat(40);
 function fixture(){
@@ -54,11 +54,11 @@ function fixture(){
     }
     if(path.endsWith("/versions"))return {items:[{id:"base"}]};
     if(path.endsWith("/assets-upload-session")){
-      assert.equal(Object.keys(body.manifest).length,3);
+      assert.equal(Object.keys(body.manifest).length,4);
       return {jwt:"session",buckets:[Object.values(body.manifest).map(v=>v.hash)]};
     }
     if(path.endsWith("/assets/upload?base64=true")){
-      assert.equal(auth,"session");assert.equal([...body.keys()].length,3);
+      assert.equal(auth,"session");assert.equal([...body.keys()].length,4);
       return {jwt:"completion"};
     }
     if(path.endsWith("/versions?bindings_inherit=strict")){
@@ -110,4 +110,21 @@ test("both website hosts must serve matching assets and deny anonymous record re
   await verifyWebsite(assets,send);
   assert.equal(seen.size,2);
   await assert.rejects(verifyWebsite(assets,async url=>url.endsWith(".js")?new Response("old"):send(url)));
+});
+
+test("only the custom hostname may append Cloudflare JavaScript Detections to the exact page",async()=>{
+  const script="<script>(function(){window.__CF$cv$params={};let src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';})();</script>";
+  const check=(extra,home="Home",canonical=false)=>verifyWebsite(assets,async url=>{
+    const {hostname,pathname}=new URL(url);
+    if(pathname==="/health")return Response.json({controlStore:{ready:true}});
+    if(pathname==="/api/state")return new Response(null,{status:401});
+    if(pathname==="/" && (canonical || hostname==="shamrock.afrotc.org"))
+      return new Response("<body>"+home+extra+"</body>");
+    return new Response(assets.get(pathname==="/"?"/index.html":pathname));
+  });
+  await check(script);
+  await assert.rejects(check(script,"Changed"));
+  await assert.rejects(check(script,"Home",true));
+  await assert.rejects(check(script+script));
+  await assert.rejects(check("<script>unexpected()</script>"));
 });

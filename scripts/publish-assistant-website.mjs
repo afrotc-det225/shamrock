@@ -37,16 +37,35 @@ export async function uploadAssets(api,assets){
   return jwt;
 }
 
+// Cloudflare can append JavaScript Detections immediately before </body>
+// on the custom domain. The canonical page and every asset stay byte-exact.
+function matchesHome(actual,expected,origin){
+  if(hash(actual)===hash(expected))return true;
+  if(origin!==publicOrigin)return false;
+  const end=expected.lastIndexOf("</body>");
+  if(end<0 || actual.length<=expected.length || actual.length>expected.length+4096)return false;
+  const insertionEnd=end+actual.length-expected.length;
+  if(!actual.subarray(0,end).equals(expected.subarray(0,end)) ||
+     !actual.subarray(insertionEnd).equals(expected.subarray(end)))return false;
+  const added=actual.subarray(end,insertionEnd).toString();
+  return added.startsWith("<script>(function(){") && added.endsWith("})();</script>") &&
+    !added.slice(8,-9).includes("<") && added.includes("window.__CF$cv$params=") &&
+    added.includes("/cdn-cgi/challenge-platform/scripts/jsd/main.js") && !added.includes("://");
+}
+
 export async function verifyWebsite(assets,send=fetch,canary){
   const client=[...assets.keys()].find(key=>/^\/assets\/main-[\w-]+\.js$/.test(key));
-  assert.ok(client);
+  const style=[...assets.keys()].find(key=>/^\/assets\/main-[\w-]+\.css$/.test(key));
+  assert.ok(client && style);
   for(const origin of canary ? [upstreamOrigin] : [upstreamOrigin,publicOrigin]){
     const headers=canary ? {"Cloudflare-Workers-Version-Overrides":'shamrock="'+canary+'"'} : {};
     const read=path=>send(origin+path,{...requestOptions,headers,signal:AbortSignal.timeout(12000)});
-    for(const path of ["/",client]){
+    for(const path of ["/",client,style]){
       const result=await read(path);
       assert.equal(result.status,200);
-      assert.equal(hash(Buffer.from(await result.arrayBuffer())),hash(assets.get(path==="/"?"/index.html":path)));
+      const actual=Buffer.from(await result.arrayBuffer());
+      if(path==="/")assert.ok(matchesHome(actual,assets.get("/index.html"),origin),"Unexpected home page");
+      else assert.equal(hash(actual),hash(assets.get(path)));
     }
     assert.equal((await (await read("/health")).json()).controlStore?.ready,true);
     assert.equal((await read("/api/state?profile=attendance")).status,401);
