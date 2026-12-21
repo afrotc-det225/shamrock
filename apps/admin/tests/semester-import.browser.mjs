@@ -57,22 +57,26 @@ try {
     await route.fulfill({response,status:200,json:data});
   });
   // Exercise the same layout with more rows than can fit on a single screen.
-  const large=await browser.newPage({viewport:{width:1280,height:800}});
-  await large.route("**/api/state*",async route=>{
-    const response=await route.fetch(),data=await response.json();
-    const snapshot=await service.snapshot();
-    const people=Array.from({length:90},(_,i)=>({...snapshot.people[i%4],personId:"sample-"+i,lastName:"Sample "+i,role:""}));
-    const flights=["Charlie","Alpha","Bravo","Foxtrot","Echo","Delta"].map(label=>({
-      label,flightId:label.toLowerCase(),squadronId:/^[ABC]/.test(label)?"blue":"gold",
-    }));
-    await route.fulfill({response,json:{...data,snapshot:{...snapshot,people,flights},reporting:{}}});
-  });
-  large.on("pageerror",e=>errors.push(e.message));
-  large.on("console",m=>{if(["warning","error"].includes(m.type()))errors.push(m.text());});
-  await large.goto(url);
+  async function openBoard(options) {
+    const board=await browser.newPage(options);
+    await board.route("**/api/state*",async route=>{
+      const response=await route.fetch(),data=await response.json();
+      const snapshot=await service.snapshot();
+      const people=Array.from({length:90},(_,i)=>({...snapshot.people[i%4],personId:"sample-"+i,lastName:"Sample "+i,role:""}));
+      const flights=["Charlie","Alpha","Bravo","Foxtrot","Echo","Delta"].map(label=>({
+        label,flightId:label.toLowerCase(),squadronId:/^[ABC]/.test(label)?"blue":"gold",
+      }));
+      await route.fulfill({response,json:{...data,snapshot:{...snapshot,people,flights},reporting:{}}});
+    });
+    board.on("pageerror",e=>errors.push(e.message));
+    board.on("console",m=>{if(["warning","error"].includes(m.type()))errors.push(m.text());});
+    await board.goto(url);
+    await board.getByRole("button",{name:"Plan Flights and Squadrons"}).click();
+    await board.getByRole("button",{name:"Balance unassigned (90)"}).waitFor({timeout:12000});
+    return board;
+  }
+  const large=await openBoard({viewport:{width:1280,height:800}});
   const largeAction=name=>large.getByRole("button",{name,exact:true});
-  await largeAction("Plan Flights and Squadrons").click();
-  await largeAction("Balance unassigned (90)").waitFor({timeout:12000});
   const listsFit=()=>large.locator(".flight-members-list").evaluateAll(lists=>
     lists.length===7 && lists.every(list=>list.scrollHeight<=list.clientHeight+1));
   assert(await listsFit());
@@ -157,6 +161,9 @@ try {
     assert(await large.locator(".semester-import").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   }
   await large.close();
+  const mobile=await openBoard({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  await checkTouchBoard(mobile);
+  await mobile.close();
   await page.goto(url);
   const button=name=>page.getByRole("button",{name,exact:true});
   await page.getByLabel("First training-week Sunday").fill("2027-01-10");
@@ -473,3 +480,112 @@ try {
   assert.deepEqual(errors,[]);
   console.log("Verified",url,await page.title(),"DOCX, XLSX, review, mobile and preparation without activation.");
 } finally {await browser.close();server.close();await local.dispose();}
+
+async function checkTouchBoard(mobile) {
+  const action=name=>mobile.getByRole("button",{name,exact:true});
+  const cdp=await mobile.context().newCDPSession(mobile);
+  const send=(type,...points)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints:points.map(({x,y},id)=>({x,y,id}))});
+  const centerOf=async row=>{
+    const b=await row.boundingBox();
+    return {x:b.x+b.width/2,y:b.y+b.height/2};
+  };
+  const pool=mobile.getByRole("region",{name:"Unassigned"});
+  const scroller=mobile.locator(".semester-import");
+  const ghost=mobile.locator(".flight-touch-preview");
+  const snap=async title=>{if(process.env.SHAMROCK_QA_DIR)await mobile.screenshot({path:process.env.SHAMROCK_QA_DIR+"/"+title+".png"});};
+  const first=pool.locator(".plan-member").first();
+  const dialogs=()=>mobile.getByRole("dialog").count();
+  async function lift(row) {
+    const p=await centerOf(row);
+    await send("touchStart",p);
+    await ghost.waitFor({state:"visible",timeout:2500});
+    return p;
+  }
+  const moveTo=p=>send("touchMove",p);
+  const endTouch=()=>send("touchEnd");
+  const resetTop=async()=>scroller.evaluate(el=>el.scrollTop=0);
+  const visibleRow=async row=>row.evaluate(el=>el.scrollIntoView({block:"center"}));
+  const checkReleased=async()=>{
+    await ghost.waitFor({state:"hidden",timeout:2000});
+    assert.equal(await dialogs(),1);
+    assert.equal(await mobile.locator("[data-target=true],[data-lifted=true]").count(),0);
+  };
+  const holdAtEdge=async(target,down)=>{
+    await moveTo({x:195,y:down?803:25});
+    await mobile.waitForFunction(({el,down})=>{
+      const b=el.getBoundingClientRect();
+      return down?b.top<360:b.top>270;
+    },{el:await target.elementHandle(),down},{timeout:12000});
+    await moveTo({x:194,y:438});
+  };
+
+  // A tap opens the picker. A swipe and an unmoved hold leave the roster alone.
+  await first.tap();
+  await mobile.getByRole("button",{name:"Swap",exact:true}).waitFor({timeout:2500});
+  await mobile.keyboard.press("Escape");
+  const p=await centerOf(first);
+  await send("touchStart",p);
+  await moveTo({x:p.x,y:p.y-45});
+  await moveTo({x:p.x,y:p.y-145});
+  await mobile.waitForFunction(()=>document.querySelector(".semester-import").scrollTop>60,null,{timeout:3000});
+  await endTouch();
+  await checkReleased();
+  await resetTop();
+  await lift(first);
+  await endTouch();
+  await checkReleased();
+  assert.equal(await pool.locator(".plan-member").count(),90);
+
+  // Cross the full unassigned list, then move between Squadrons.
+  const alpha=mobile.getByRole("region",{name:"Alpha Flight"});
+  const delta=mobile.getByRole("region",{name:"Delta Flight"});
+  const who=await first.getAttribute("aria-label");
+  await lift(first);
+  await holdAtEdge(alpha,true);
+  await moveTo(await centerOf(action("Add cadet to Alpha Flight")));
+  await ghost.getByText("Alpha Flight",{exact:true}).waitFor({timeout:2000});
+  await snap("touch-alpha");
+  await endTouch();
+  await checkReleased();
+  const member=alpha.getByRole("button",{name:who,exact:true});
+  await member.waitFor({timeout:2500});
+  assert.equal(await pool.locator(".plan-member").count(),89);
+  await action("Balance unassigned (89)").tap();
+  await action("Balance unassigned (0)").waitFor({timeout:3000});
+  await visibleRow(member);
+  await lift(member);
+  await holdAtEdge(delta,true);
+  const commander=action("Assign Delta Flight Commander");
+  await moveTo(await centerOf(commander));
+  await ghost.getByText("Assign Delta Flight Commander").waitFor({timeout:2000});
+  await snap("touch-commander");
+  await endTouch();
+  await checkReleased();
+
+  const assigned=action("Delta Flight Commander, "+who.split(",")[0]);
+  await assigned.waitFor({timeout:3000});
+
+  // Occupied seats, extra touches and a cancelled drag must not move anyone.
+  const returning=delta.locator(".plan-member").first();
+  await visibleRow(assigned);
+  await lift(returning);
+  await moveTo(await centerOf(assigned));
+  assert(!await mobile.locator("[data-target=true]").count());
+  await endTouch();
+  await checkReleased();
+  assert(await assigned.isVisible());
+  await visibleRow(returning);
+  const held=await lift(returning);
+  await send("touchStart",held,{x:held.x+40,y:held.y+40});
+  await send("touchCancel");
+  await checkReleased();
+  await lift(returning);
+  await holdAtEdge(alpha,false);
+  await moveTo(await centerOf(action("Add cadet to Alpha Flight")));
+  await ghost.getByText("Alpha Flight",{exact:true}).waitFor({timeout:2000});
+  await send("touchCancel");
+  await checkReleased();
+  assert.equal(await alpha.locator(".plan-member").count(),14);
+  assert.equal(await delta.locator(".plan-member").count(),15);
+  assert.equal(await mobile.evaluate(()=>window.scrollY),0);
+}

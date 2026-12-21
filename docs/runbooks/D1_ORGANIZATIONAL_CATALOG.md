@@ -252,6 +252,10 @@ does not remove the shared copy.
    On a long roster, drag a cadet toward the bottom edge to scroll down
    to the next Squadron. Check the reverse direction at the top edge.
    Verify that scrolling stops in the middle, on drop and on cancellation.
+   On touchscreens, check that a swipe scrolls, a tap opens the picker and
+   a short hold lifts a cadet. Drag to a different Squadron and release
+   over a highlighted Flight or vacant seat. Verify the destination and
+   cadet counts. Check that adding a second finger cancels the move.
    Selecting or dropping on **Commander** or **Deputy** fills a vacancy.
    Confirm that named OPLAN seats and spreadsheet command duties appear
    once. A column-per-Flight roster can label rows FLT/CC and FLT/CD or
