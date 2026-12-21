@@ -31,7 +31,12 @@ export function originalWorkbookSharing(grants: Grant[]): string {
   }).sort());
 }
 
-export function inspectOriginalWorkbook(pin: OriginalWorkbookPin, read: (url: string) => Record<string, any>, sha256: (text: string) => string) {
+export interface InheritedEditors {
+  reviewedIds: string[];
+  folderId: string;
+}
+
+export function inspectOriginalWorkbook(pin: OriginalWorkbookPin, read: (url: string) => Record<string, any>, sha256: (text: string) => string, editors?: InheritedEditors) {
   if (!pin.id || !pin.title || (!!pin.driveId === !!pin.ownerId) || !/^[a-f0-9]{64}$/.test(pin.sharingSha256)) invalid();
   const url = 'https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(pin.id);
   const file = read(url + '?supportsAllDrives=true&fields=id,name,mimeType,trashed,driveId,owners(permissionId),capabilities(canModifyContent)');
@@ -52,6 +57,21 @@ export function inspectOriginalWorkbook(pin: OriginalWorkbookPin, read: (url: st
     if (typeof token !== 'string' || tokens.has(token)) invalid();
     tokens.add(token);
   } while (token);
-  if (sha256(originalWorkbookSharing(grants)) !== pin.sharingSha256) invalid();
+  // Validate every page, including duplicates and published grants, before filtering.
+  const sharing = originalWorkbookSharing(grants);
+  if (sha256(sharing) !== pin.sharingSha256) {
+    if (!pin.driveId || !editors || !Array.isArray(editors.reviewedIds)
+      || typeof editors.folderId !== 'string' || !editors.folderId) invalid();
+    const reviewed = new Set(editors.reviewedIds);
+    const baseline = grants.filter(p => {
+      if (reviewed.has(p.id) || p.role !== 'writer' || p.permissionDetails?.length !== 1) return true;
+      const [detail] = p.permissionDetails;
+      return !(detail.inherited && detail.role === 'writer' && (
+        (detail.permissionType === 'member' && detail.inheritedFrom === pin.driveId)
+        || (detail.permissionType === 'file' && detail.inheritedFrom === editors.folderId)
+      ));
+    });
+    if (sha256(originalWorkbookSharing(baseline)) !== pin.sharingSha256) invalid();
+  }
   return file;
 }

@@ -5,7 +5,7 @@ import { assertPermissionFenceClear, permissionPolicyAccess, PERMISSION_FENCE_PR
 import { createNativePermissionApi, desiredPermissionMemberships } from './permissions-native.js';
 import type {ScheduledHints} from './scheduled-runtime.js';
 /** Optional staging-only frontend consumer. All IO is explicit; loading performs no work. */
-import {inspectOriginalWorkbook, type OriginalWorkbookPin} from './original-workbook.js';
+import {inspectOriginalWorkbook, type InheritedEditors, type OriginalWorkbookPin} from './original-workbook.js';
 import { AdapterError, validateAdapterConfig, type AdapterConfig, type SignedRequest, type Signer, type Transport } from './index.js';
 import { createGoogleSigner, createGoogleTransport, type ScriptLockPort, type UtilitiesPort } from './apps-script.js';
 import {createPagedFrontendTransport} from './frontend-page-client.js';
@@ -608,6 +608,7 @@ export function consumeFrontendRefresh(runtime: FrontendRefreshPorts): { status:
 }
 
 export interface NativeFrontendConfig {
+  inheritedMainEditors?: InheritedEditors;
   version: 1; environment: 'staging' | 'production'; generation: number; enabled: boolean;
   resourceReview: 'EXISTING_FICTIONAL_FRONTEND_REVIEWED_FOR_STAGING' | 'EXISTING_REAL_DATA_FRONTEND_REVIEWED_FOR_STAGING' | 'ORIGINAL_FRONTEND_REVIEWED_FOR_PRODUCTION';
   workerId: string; principalId: string; stateFileId: string;
@@ -821,7 +822,7 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
     if(appliedPermissions){config.access=permissionPolicyAccess(config.access,appliedPermissions,permissionConfiguration?.config.webOnlyEditors);if(supplemental)supplemental.excusals.access=permissionPolicyAccess(supplemental.excusals.access,appliedPermissions,permissionConfiguration?.config.webOnlyEditors);}
     const nativePermissionApi=createNativePermissionApi(services,()=>fail('frontend_permissions','A permission repair session is required.'));
     function inspectFrontendBook(bookId:string,editors:string[],kind:'main'|'excusals'){
-      if (original) return inspectOriginalWorkbook(kind === 'main' ? original.main : original.excusals, api, signer.sha256);
+      if (original) return inspectOriginalWorkbook(kind === 'main' ? original.main : original.excusals, api, signer.sha256, kind === 'main' ? config.inheritedMainEditors : undefined);
       const managed=permissionRepair||!!appliedPermissions,metadata=inspectFile(bookId,host.expectedAutomationEmail,editors,managed);
       if(appliedPermissions&&permissionConfiguration){
         const book={spreadsheetId:bookId,kind,fixedReaders:kind==='main'?permissionConfiguration.config.mainReaders:permissionConfiguration.config.excusalReaders,fixedAccess:kind==='main'?config.access:supplemental!.excusals.access};
@@ -1184,7 +1185,7 @@ export function createNativeFrontendRuntime(services: NativeFrontendServices,
         runtime.refreshReads?.(); if(!permissionRepair)assertInputSessionPolicy(runtime,allowPausedInput);
         return inputOperation({config, automationEmail: host.expectedAutomationEmail, adapter: runtime.config, signer, transport: runtime.transport, nowSeconds: now, state,
           ...(original ? {verifyOriginalSharing() {
-            inspectOriginalWorkbook(original.main, api, signer.sha256);
+            inspectOriginalWorkbook(original.main, api, signer.sha256, config.inheritedMainEditors);
             inspectOriginalWorkbook(original.excusals, api, signer.sha256);
           }} : {}),
           ...{protectionInput:(bookId:string)=>{invalidateReads();if(bookId===config.main.spreadsheetId)return protectionInput(false);if(supplemental&&bookId===supplemental.excusals.spreadsheetId)return excusalProtectionInput(false);return fail('frontend_permissions','Unknown permission workbook.');}},

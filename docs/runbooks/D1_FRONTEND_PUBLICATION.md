@@ -185,3 +185,16 @@ configuration. A normal refresh cannot substitute for either effect.
    ordinary pause settings. Leave the central staging command gate closed.
 
 When a new attendance row or event has an unresolved reporting cell, publication leaves that cell blank and protected. Existing held values retain their published baseline. A resolved projection can release the protected blank without an operator copying attendance.
+
+### Main inherited editors
+
+The private production workbook configuration can set `inheritedMainEditors` with
+`reviewedIds` (permission IDs from the original verified sharing snapshot) and
+`folderId` (the reviewed Old Semesters folder on the Cadet Wing Info drive).
+Verify the original snapshot against the installed digest before enabling this.
+Main accepts additional individual writers with one inherited grant from that
+folder or membership in the pinned shared drive, even before Directory onboarding.
+This creates no account or permission. Direct grants, other sources, elevated
+roles and changes to the original grants still require review. Excusals remains
+exact. Remove the setting to restore exact matching. After a change verify a fresh
+publisher report and a drained refresh queue in System tools.

@@ -26,3 +26,19 @@ test('the Management workbook must retain its sole owner and grant set',()=>{
   assert.equal(inspectOriginalWorkbook(personalPin,read(personal,ownerGrants),hash),personal);
   assert.throws(()=>inspectOriginalWorkbook(personalPin,read({...personal,owners:[]},ownerGrants),hash));
 });
+test('Main allows only new individual writers inherited from reviewed sources',()=>{
+  const policy={reviewedIds:grants.map(p=>p.id),folderId:'folder'};
+  const writer={id:'new',type:'user',role:'writer',permissionDetails:[
+    {role:'writer',permissionType:'file',inherited:true,inheritedFrom:'folder'}]};
+  const member={...writer,id:'member',permissionDetails:[
+    {role:'writer',permissionType:'member',inherited:true,inheritedFrom:'drive'}]};
+  const check=actual=>inspectOriginalWorkbook(pin,read(file,actual),hash,policy);
+  assert.equal(check([writer,...grants,member]),file);
+  assert.throws(()=>inspectOriginalWorkbook(pin,read(file,[...grants,writer]),hash));
+  for (const change of [{inherited:false},{inheritedFrom:'other'},{role:'organizer'}])
+    assert.throws(()=>check([...grants,{...writer,permissionDetails:[{...writer.permissionDetails[0],...change}]}]));
+  for (const extra of [{...writer,type:'group'},{...writer,role:'organizer'},{...writer,permissionDetails:[...writer.permissionDetails,...member.permissionDetails]}])
+    assert.throws(()=>check([...grants,extra]));
+  assert.throws(()=>check([...grants.slice(1),writer]));
+  assert.throws(()=>check([...grants.slice(1),{...writer,id:grants[0].id}]));
+});
