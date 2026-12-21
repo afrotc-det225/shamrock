@@ -55,9 +55,10 @@ unchanged. The hosted feature is off until the operator enables it.
   AY 2026–27, October interim update, Tables 1 and 2. Search the wording or
   objective number. The reference describes the year’s targets.
 - Use **LLAB matrix** to review the current semester. Each column is an
-  active LLAB. Filter by classification or show only assigned objectives.
-  Select a cell or week to edit that LLAB. Use the arrow keys to move between
-  cells. The Spring 2027 suggestions follow the populated cells of the OGV
+  active LLAB. Use **Filters** to select a classification or show only
+  assigned objectives. Select a week header or cell to open its plan.
+  Use the arrow keys to move between cells. Dashed outlines mark opportunities
+  awaiting confirmation. The Spring 2027 suggestions follow the populated cells of the OGV
   planning sheet. Review incomplete weeks, especially TW-31 and TW-32.
   For other terms add the TOs manually. Leave untargeted cells blank and
   use **Planned** for each intended opportunity. Save the LLAB plan.
@@ -66,7 +67,10 @@ unchanged. The hosted feature is off until the operator enables it.
   see the other’s assignments and edit only its own. Select a week or cell
   and save one LLAB at a time. Only one person may be POCIC, and each POC
   can hold one assignment per LLAB. Clear conflicting duties before reassigning
-  them. Use **No POCIC** or **No evaluator** to find gaps. Staffing changes
+  them. The grid and assignment editor use Directory order by AS year, then
+  last and first name. Selecting a cell scrolls to the POC in that order.
+  A gold line marks weeks missing a POCIC or evaluator. Under **All LLABs**,
+  choose **No POCIC** or **No evaluator** to find those weeks. Staffing changes
   preserve the opportunity decisions and leave suggestions unconfirmed.
   A planner who is also assigned to evaluate gets submission access for
   that LLAB. Planner duties alone grant no access to other cadets’ comments.
@@ -74,8 +78,10 @@ unchanged. The hosted feature is off until the operator enables it.
   **Add group**. Enter a unique name, find cadets by name, Flight or AS year and
   open **Evaluators** to select one or more eligible POC. **Save group**
   stores both lists for that week. You can return to finish a partial group.
-  **Edit** changes one group. To move someone, remove them from the first
-  group and save before adding them to the second.
+  The roster shows each cadet and Flight. Use the pencil beside a group to
+  edit it. To delete it, choose **Remove group** in the editor and confirm.
+  To move someone, remove them from the first group and save before adding
+  them to the second.
 - Evaluators selected here also receive the LLAB assignment in **Staffing**.
   A person may join one group per LLAB. An LLAB evaluator cannot also be a
   cadet on a group sheet. POC with planner duties cannot evaluate that LLAB.
@@ -93,9 +99,9 @@ unchanged. The hosted feature is off until the operator enables it.
   Flights from the current directory, the group name and the LLAB date.
   The page count in OGV covers the full print job. Printed page numbers
   restart for each evaluator and appear only on multi-page copies.
-- For one-time printing from **LLAB plans**, the plan editor or **Submit feedback**, choose the
-  LLAB and open **Print sheets**. With no selections, **Print blank sheet**
-  leaves nine writing rows. Search for a name in either order or filter by
+- For one-time printing, select the week in **LLAB matrix** to open its
+  plan, or choose the LLAB in **Submit feedback**. Select **Print sheets**.
+  With no selections, **Print blank sheet** leaves nine writing rows. Search for a name in either order or filter by
   Flight and AS year. **Select all** includes every eligible cadet. With a
   filter, **Select matches** includes only eligible results. A partial check
   means some results are selected. **Deselect matches** keeps selections
@@ -140,14 +146,14 @@ unchanged. The hosted feature is off until the operator enables it.
   draft to check current recipients and TOs before publishing.
   Delivery to the cadet and current Flight Commander is immediate on refresh.
   No email goes out. Evaluators do not gain permission to browse recipients'
-  feedback. OGV opens **OGV records → Correct** to check the restricted original,
-  fix a recipient, TO or comment, or withdraw the entry. Changes take effect on
-  the next read. Handle misdirected disclosures through the detachment's normal
+  feedback. OGV selects the pencil beside an entry in **OGV records** to check
+  the restricted original, fix a recipient, TO or comment, or withdraw the
+  entry. Changes take effect on the next read. Handle misdirected disclosures through the detachment's normal
   reporting process. Withdrawal cannot recall already viewed material.
 - After debrief, change each planned classification to **Yes** or **No** based
   on the opportunity to practice. **Semester coverage** counts yes results
   against confirmed targets, including pending debriefs in the denominator.
-  **Only gaps** identifies classifications with an AFROTCI target and no
+  A **No plan** cell marks a classification with an AFROTCI target and no
   confirmed opportunities this semester. Coverage does not determine
   proficiency, attendance or credit for any individual.
 - Cadets see the newest LLAB first, with all comments grouped under each
@@ -195,7 +201,9 @@ Before operational intake, rehearse on an isolated site with a fictional photo.
    View as. Move a fictional cadet and verify the former commander loses access.
 3. Use separate OGV and planner accounts. Assign a POCIC, walkthrough and
    evaluator to one LLAB. Verify no double booking or stale save is accepted.
-   Check the AFROTCI reference and coverage totals. Print blank and mixed-Flight
+   Compare the POC order with the Directory in both the grid and editor.
+   Confirm the week headers show only the training week. Check the AFROTCI
+   reference and coverage totals. Print blank and mixed-Flight
    sheets, including a tenth cadet on a second page. Verify that closing the
    picker clears names. Scan a sheet with a blank preprinted row, an initial,
    a duplicate surname and a conflicting Flight. Confirm ambiguous or conflicting

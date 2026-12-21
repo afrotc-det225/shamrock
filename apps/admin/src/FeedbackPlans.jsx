@@ -3,18 +3,18 @@ import EvaluationGroups from "./EvaluationGroups";
 import {Worksheet} from "./FeedbackWorksheet";
 import {X} from "lucide-react";
 import {Drawer, Empty, SearchBox, Select} from "./components";
-import {byCode, labLabel, labOptions, labKey} from "./FeedbackFields";
-import {eventZone} from "./time";
+import {byCode, labLabel, labKey} from "./FeedbackFields";
+import {ToolbarFilters} from "./ToolbarFilters";
 import {levels, objectives, objectiveDetails, objectiveGroups, proficiency} from "../training-objectives.mjs";
 import {move} from "./feedback-matrix";
 import "./FeedbackPlans.css";
 
 const codes=Object.keys(objectives);
-const date=new Intl.DateTimeFormat("en-US",{month:"short",day:"numeric",timeZone:eventZone});
 const week=lab=>lab.week ? "TW-"+lab.week : lab.label;
 const marks={planned:"□",yes:"✓",no:"×"};
 const statuses={planned:"Planned",yes:"Yes",no:"No"};
 const views=["LLAB matrix","Semester coverage","AFROTCI table","Evaluation groups"];
+const shortViews=["Matrix","Coverage","AFROTCI","Groups"];
 const definitions={
   Ka:"Recall facts", Kb:"Explain and draw conclusions", P1:"Perform with some help",
   P2:"Perform with a spot check", P3:"Perform accurately and teach others",
@@ -119,9 +119,7 @@ function Matrix({labs,active,rows,level,edit}) {
         {labs.map(lab=><th key={lab.eventId} scope="col" data-selected={lab===active}
           ref={lab===active ? column : null}>
           <button title={labLabel(lab)} aria-label={"Edit "+week(lab)} onClick={()=>edit(lab)}>
-            <strong>{week(lab)}</strong>
-            {lab.startAt && <time dateTime={lab.startAt}>{date.format(new Date(lab.startAt))}</time>}
-            {!lab.confirmed && <span>{lab.codes.length ? "Suggested" : "No plan"}</span>}
+            {week(lab)}
           </button>
         </th>)}
       </tr></thead>
@@ -131,8 +129,9 @@ function Matrix({labs,active,rows,level,edit}) {
           const cells=lab.opportunities[code] || {};
           const targets=level ? [level] : levels.filter(key=>cells[key]);
           const description=targets.map(key=>key+" "+(statuses[cells[key]] || "unassigned")).join(", ");
-          const label=labLabel(lab)+", TO "+code+", "+(description || "Unassigned");
-          return <td key={lab.eventId} data-status={level ? cells[level] : undefined}>
+          const unconfirmed=!lab.confirmed && !!(level ? cells[level] : targets.length);
+          const label=labLabel(lab)+", TO "+code+", "+(description || "Unassigned")+(unconfirmed ? ", unconfirmed" : "");
+          return <td key={lab.eventId} data-status={level ? cells[level] : undefined} data-unconfirmed={unconfirmed}>
             <button title={label} aria-label={label} tabIndex={r || c ? -1 : 0} onClick={()=>edit(lab,code)}>
               {level ? statuses[cells[level]] || "" : targets.length ? <span className="to-targets">
                 {levels.map(key=><span key={key} data-status={cells[key]}>
@@ -148,38 +147,30 @@ function Matrix({labs,active,rows,level,edit}) {
 }
 
 function Coverage({labs,rows}) {
-  const [gaps,setGaps]=useState(false);
   const saved=labs.filter(lab=>lab.confirmed);
-  const totals=rows.map(code=>({code,cells:levels.map(level=>{
-    const marks=saved.map(lab=>lab.opportunities[code]?.[level]).filter(Boolean);
-    return {level,count:marks.length,yes:marks.filter(m=>m==="yes").length,pending:marks.filter(m=>m==="planned").length,
-      missing:!marks.length && !!proficiency[code][level]};
-  })})).filter(row=>!gaps || row.cells.some(c=>c.missing));
-  return <>
-    <div className="to-bar">
-      <p>Opportunities provided / planned</p>
-      <label><input type="checkbox" checked={gaps} onChange={e=>setGaps(e.target.checked)}/>Only gaps</label>
-    </div>
-    {!totals.length ? <Empty>No matching gaps.</Empty> : <div className="matrix-scroll to-scroll">
-      <table className="to-table to-coverage" aria-label="Semester opportunities">
-        <thead><tr><th scope="col">Training objective</th>{levels.map(key=><th scope="col" key={key}>{key}</th>)}</tr></thead>
-        <tbody>{totals.map(({code,cells})=><tr key={code}>
-          <th scope="row">{byCode(code)}</th>
-          {cells.map(({level,count,yes,pending,missing})=><td key={level}
+  return <div className="matrix-scroll to-scroll">
+    <table className="to-table to-coverage" aria-label="Semester opportunities">
+      <thead><tr><th scope="col">Training objective</th>{levels.map(key=><th scope="col" key={key}>{key}</th>)}</tr></thead>
+      <tbody>{rows.map(code=><tr key={code}>
+        <th scope="row">{byCode(code)}</th>
+        {levels.map(level=>{
+          const marks=saved.map(lab=>lab.opportunities[code]?.[level]).filter(Boolean);
+          const count=marks.length,yes=marks.filter(m=>m==="yes").length;
+          const pending=marks.filter(m=>m==="planned").length;
+          const missing=!count && !!proficiency[code][level];
+          const detail=count ? yes+" of "+count+" provided, "+pending+" pending" : undefined;
+          return <td key={level} title={detail} aria-label={detail}
             data-status={missing ? "gap" : count ? yes ? "yes" : pending ? "planned" : "no" : undefined}>
             {count ? <>{yes} / {count}{!!pending && <small>{pending} planned</small>}</> : missing ? "No plan" : ""}
-          </td>)}
-        </tr>)}</tbody>
-      </table>
-    </div>}
-  </>;
+          </td>;
+        })}
+      </tr>)}</tbody>
+    </table>
+  </div>;
 }
 
 function Reference({rows}) {
   return <>
-    <p>AFROTCI 36-2011, Volume 1, AY 2026–27, Tables 1 and 2</p>
-    <dl className="to-key">{Object.entries(definitions).map(([key,text])=>
-      <div key={key}><dt>{key}</dt><dd>{text}</dd></div>)}</dl>
     <div className="matrix-scroll to-scroll">
       <table className="to-table to-reference" aria-label="AFROTCI training objectives">
         <thead><tr><th scope="col">TO</th><th scope="col">Training objective</th>
@@ -192,6 +183,9 @@ function Reference({rows}) {
         </React.Fragment>)}</tbody>
       </table>
     </div>
+    <dl className="to-key">{Object.entries(definitions).map(([key,text])=>
+      <div key={key}><dt>{key}</dt><dd>{text}</dd></div>)}</dl>
+    <p className="fb-subtle">AFROTCI 36-2011, Volume 1, AY 2026–27, Tables 1 and 2</p>
   </>;
 }
 
@@ -210,11 +204,20 @@ export default function FeedbackPlans({board,labs,save}) {
   }
   return <section className="to-plans">
     <div className="to-bar">
-      <div className="to-switch to-views" role="group" aria-label="Training opportunities">
-        {views.map(name=><button key={name} aria-pressed={view===name}
-          onClick={()=>{setView(name);setQuery("");}}>{name}</button>)}
+      <div className="to-views" role="group" aria-label="Training opportunities">
+        {views.map((name,i)=><button key={name} aria-label={name} aria-pressed={view===name}
+          onClick={()=>{setView(name);setQuery("");}}>
+          <span>{name}</span><span>{shortViews[i]}</span>
+        </button>)}
       </div>
-      {view!==views[3] && <SearchBox type="search" placeholder="Find a TO" value={query} onChange={setQuery}/>}
+      {view!==views[3] && <div className="to-tools">
+        <SearchBox type="search" placeholder="Find a TO" value={query} onChange={setQuery}/>
+        {view===views[0] && <ToolbarFilters compact active={!!level || assignedOnly}>
+          <Select label="Classification" value={level} onChange={setLevel}
+            options={[{value:"",label:"All"},...levels]}/>
+          <label><input type="checkbox" checked={assignedOnly} onChange={e=>setAssignedOnly(e.target.checked)}/>Assigned TOs only</label>
+        </ToolbarFilters>}
+      </div>}
     </div>
     {!rows.length ? <Empty>No matching objectives.</Empty>
       : view===views[2] ? <Reference rows={rows}/>
@@ -222,23 +225,17 @@ export default function FeedbackPlans({board,labs,save}) {
       : view===views[3] ? <EvaluationGroups key={lab.eventId} board={board} labs={labs} lab={lab} select={setEvent} save={save}/>
       : view===views[1] ? <Coverage rows={rows} labs={labs}/>
       : <>
-        <div className="to-bar to-lab">
-          {labs.length===1 ? <strong>{labLabel(lab)}</strong> :
-            <Select label="LLAB" value={lab.eventId} onChange={setEvent} options={labOptions(labs)}/>}
-          <button onClick={()=>edit(lab)}>{board.writable ? "Edit plan" : "View plan"}</button>
-          {!!lab.codes.length && !editing && <Worksheet key={lab.eventId} lab={lab} people={board.people}/>}
-        </div>
-        <div className="to-bar">
-          <div className="to-switch" role="group" aria-label="Classification">
-            {["",...levels].map(key=><button key={key} aria-pressed={level===key}
-              onClick={()=>setLevel(key)}>{key || "All"}</button>)}
+        {(level || assignedOnly) && <button className="to-reset" onClick={()=>{setLevel("");setAssignedOnly(false);}}>
+          {level} {assignedOnly && "Assigned TOs only"}<X size={15} aria-label="Clear filters"/>
+        </button>}
+        {assigned.length ? <>
+          <Matrix labs={labs} active={lab} rows={assigned} level={level} edit={edit}/>
+          <div className="to-legend">
+            {!level && Object.entries(statuses).map(([key,label])=>
+              <span key={key}><b data-status={key}>{marks[key]}</b>{label}</span>)}
+            {labs.some(l=>!l.confirmed && l.codes.length>0) && <span><b className="to-unconfirmed"/>Unconfirmed</span>}
           </div>
-          <label><input type="checkbox" checked={assignedOnly} onChange={e=>setAssignedOnly(e.target.checked)}/>Assigned TOs only</label>
-          <div className="to-legend">{Object.entries(statuses).map(([key,label])=>
-            <span key={key} data-status={key}>{marks[key]} {label}</span>)}<span>Blank cells are unassigned</span></div>
-        </div>
-        {assigned.length ? <Matrix labs={labs} active={lab} rows={assigned} level={level} edit={edit}/>
-          : <Empty>No assigned objectives match these filters.</Empty>}
+        </> : <Empty>No assigned objectives match these filters.</Empty>}
       </>}
     {editing && <PlanEditor {...editing} people={board.people} writable={board.writable} level={level} save={save} close={()=>setEditing(null)}/>}
   </section>;

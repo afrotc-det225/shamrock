@@ -40,15 +40,17 @@ comment counts, even for cadets with no feedback yet. Only OGV can open the
 original mixed-flight sheets through SHAMROCK.
 
 OGV can use **LLAB plans → Evaluation groups** to select a week, add groups
-and assign cadets and evaluators ahead of time. **Print all sheets** prints
+and assign cadets and evaluators ahead of time. On phones, use **Plans → Groups**.
+Each group lists its evaluators, cadets and Flights. Use the pencil to edit or
+remove a group. **Print all sheets** prints
 a copy for each assigned group evaluator with the group, evaluator, date,
 cadet names, Flights and TOs. Page numbers restart for each evaluator.
 Single sheets have no page number. Saving an evaluator also grants access
 to submit for that LLAB. Remove access through **Staffing**.
 
-For a one-time sheet, OGV and assigned evaluators can open **Print sheets**
-and leave it blank or select cadets across Flights. Search by name or filter
-by Flight and AS year. **Select matches** applies to the filtered list and
+For a one-time sheet, select a week in the **LLAB matrix** or open
+**Submit feedback**. Choose **Print sheets** to print a blank form or
+select cadets across Flights. Search by name or filter by Flight and AS year. **Select matches** applies to the filtered list and
 keeps earlier selections from other Flights. Use **Review selected** to check
 the whole list. Closing the picker clears only the one-time selection.
 
@@ -68,17 +70,22 @@ A draft is removed when published or discarded, or after 30 days of inactivity
 on the next draft check. Clearing site data or leaving private browsing can
 erase it sooner. Drafts do not sync across devices.
 
-For paper sheets, choose **Take photo** or **Upload photos**. Select the
+For paper sheets, choose **Take photo** or **Upload photos**. On phones,
+the toolbar uses **Upload** and **Print** for those actions. Select the
 preview to enlarge it, zoom in or move around the sheet. With transcription
 enabled, selecting a photo sends a smaller copy to OpenAI, including any
 names and Flights on the page.
 SHAMROCK matches names against the roster in your browser. Choose a recipient
 for unclear or conflicting matches. Check each name, TO and comment against
 the sheet before publishing. Feedback appears immediately on refresh. Ask OGV
-to correct or withdraw errors. **Staffing** shows POC by week. OGV assigns
-evaluators and LLAB planners assign POCIC, walkthroughs and supporting duties.
-OGV uses **LLAB plans** for the TO matrix, AFROTCI table, semester coverage
-and debrief outcomes by classification.
+to correct or withdraw errors.
+
+**Staffing** lists POC in Directory order by AS year, then last name.
+Select a week or cell to assign duties. OGV assigns evaluators and LLAB
+planners assign POCIC, walkthroughs and supporting duties. Use **All LLABs**
+to filter for weeks missing a POCIC or evaluator. In **LLAB plans**, OGV can
+select a week or TO cell to edit opportunities, use **Filters** to choose a
+classification and review **Semester coverage** against the **AFROTCI table**.
 
 See [setup, validation and recovery](../runbooks/TRAINING_FEEDBACK.md).
 

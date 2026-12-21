@@ -191,10 +191,12 @@ function SubmissionEditor({board,labs,lab,event,setEvent,post,save,saved,remembe
           <input hidden type="file" aria-label="Camera" accept={accept} capture="environment" ref={camera} onChange={e=>addPhotos(e.target)}/>
           <input hidden type="file" aria-label="Evaluation sheets" accept={accept} multiple ref={files} onChange={e=>addPhotos(e.target)}/>
           <button disabled={locked || parsing} onClick={()=>camera.current.click()}><Camera size={17}/>Take photo</button>
-          <button disabled={locked || parsing} onClick={()=>files.current.click()}><ImagePlus size={17}/>Upload photos</button>
+          <button aria-label="Upload photos" disabled={locked || parsing} onClick={()=>files.current.click()}>
+            <ImagePlus size={17}/><span>Upload<span className="fb-full"> photos</span></span>
+          </button>
         </>}
-        <button disabled={locked || parsing} onClick={()=>setAdding(true)}>
-          <Plus size={16}/>{people.length ? "Add cadet" : "Type feedback"}
+        <button aria-label={people.length ? "Add cadet" : "Type feedback"} disabled={locked || parsing} onClick={()=>setAdding(true)}>
+          <Plus size={16}/>{people.length ? "Add cadet" : <span>Type<span className="fb-full"> feedback</span></span>}
         </button>
         <Worksheet key={lab.eventId} lab={lab} people={board.people}/>
       </div>}

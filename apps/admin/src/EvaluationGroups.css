@@ -1,21 +1,28 @@
-.eval-groups {max-width:1080px}
-.group-counts {display:flex; flex-wrap:wrap; margin:20px 0 12px; gap:8px 22px; color:#526479; font-size:.95rem}
+.eval-groups .to-lab .field {margin-right:auto}
+.eval-groups .to-lab > strong {margin-right:auto}
+.group-counts {display:flex; flex-wrap:wrap; margin:6px 0 12px; gap:8px 20px; color:#526479; font-size:.92rem}
 .group-counts b {color:var(--navy)}
 .eval-groups .fb-check button {margin:6px 8px}
-.group-list {width:100%; border-collapse:collapse; table-layout:fixed}
+.group-list {width:100%; border-collapse:separate; border-spacing:0; table-layout:fixed; border:1px solid var(--border);
+  border-radius:6px; overflow:hidden}
 .group-list :is(td,th) {
-  text-align:left; vertical-align:top; position:static; border-bottom:1px solid var(--border);
-  white-space:normal; overflow-wrap:anywhere; padding:14px 12px; line-height:1.55; color:var(--navy);
-  font-size:.95rem; letter-spacing:normal; text-transform:none;
+  text-align:left; vertical-align:top; position:static; white-space:normal; overflow-wrap:anywhere; line-height:1.4;
+  padding:14px 16px; color:var(--navy); font-size:.93rem; letter-spacing:normal; text-transform:none; border:0;
 }
-.group-list thead th {background:#edf3f8; font-size:.88rem}
-.group-list th:empty {width:144px}
-.group-list tbody th {background:none}
-.group-list th small {display:block; color:#924200; font-weight:600}
-.group-list details {border:0; padding:0; margin:0}
-.group-list summary {color:#11573f; cursor:pointer; font-weight:600}
-.group-list .actions {gap:6px}
-.group-list button {padding:9px 12px}
+.group-list thead th {background:#edf3f8; border-bottom:1px solid var(--border); font-size:.88rem; padding-block:11px}
+.group-list thead th:first-child {width:155px}
+.group-list thead th:nth-child(2) {width:190px}
+.group-list tbody tr > * {background:white}
+.group-list tbody tr+tr > * {border-top:1px solid var(--border)}
+.group-list tbody tr:is(:hover,:focus-within) > * {background:#f7fafc}
+.group-list tbody th > div {display:flex; align-items:center; justify-content:space-between; gap:4px; margin-top:-8px; min-height:36px}
+.group-size {display:block; color:#526479; font-weight:450; font-size:.85rem}
+.group-list tbody th small {display:block; color:#924200; font-weight:600}
+.group-list td > div+div {margin-top:6px}
+.group-list ul {display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,158px),1fr)); gap:12px 18px; padding:0; margin:0; list-style:none}
+.group-list li small {display:block; margin-top:1px; color:#526479; font-size:.84rem}
+.group-list button {width:36px; height:36px; padding:0; flex:none; border:0; background:transparent; color:#47627b}
+.group-list button:hover {background:#deebf5; color:var(--navy)}
 .group-mobile-label {display:none}
 .group-editor .field {margin:10px 0}
 .group-editor .fb-picker-filters .field {margin:0}
@@ -25,14 +32,28 @@
 .group-editor .fb-pick-list label:has(:disabled:not(:checked)) small {color:#8a460d}
 .group-footer button {min-height:44px}
 .drawer .group-footer .error {color:#88391b; font-style:normal}
-@media(max-width:720px) {
-  .group-counts {font-size:.88rem; gap:6px 14px}
+.group-footer .actions {width:100%; justify-content:flex-end; flex-wrap:wrap}
+.group-footer .group-remove {margin-right:auto; color:#943824; border-color:transparent; padding-inline:7px}
+.group-footer .group-remove:hover {background:#fbe5df}
+@container feedback (max-width:719px) {
+  .group-counts {font-size:.85rem; gap:6px 14px}
   .group-list,.group-list tbody,.group-list :is(td,th) {display:block}
+  .group-list {border:0}
   .group-list thead {display:none}
-  .group-list tr {display:grid; grid-template-columns:1fr 1fr; margin-bottom:12px; border:1px solid var(--border); border-radius:5px}
-  .group-list tr :is(td,th) {padding:10px 12px; border:0}
-  .group-list tbody th {grid-column:1/-1; background:#edf3f8}
-  .group-list td:has(.actions) {grid-column:1/-1; border-top:1px solid var(--border)}
-  .group-list button {min-height:42px}
-  .group-mobile-label {display:block; font-weight:600; color:#536476; font-size:.82rem}
+  .group-list tr {display:block; width:100%; margin-bottom:14px; border:1px solid var(--border); border-radius:6px; overflow:hidden}
+  .group-list tbody tr > :is(td,th) {padding:10px 14px; border:0}
+  .group-list tbody tr > th:first-child {background:#edf3f8; padding-block:3px}
+  .group-list tbody th > div {margin-top:0}
+  .group-size {display:none}
+  .group-list tbody th small {margin-bottom:6px}
+  .group-list td > div {display:inline-block; margin-right:12px}
+  .group-list td > div+div {margin-top:0}
+  .group-list tbody td:last-child {padding:0 14px 14px}
+  .group-list ul {grid-template-columns:repeat(auto-fill,minmax(min(145px,45%),1fr)); gap:10px 14px}
+  .group-list button {width:42px; height:42px; margin-right:-8px}
+  .group-mobile-label {display:block; font-weight:600; color:#536476; font-size:.82rem; margin-bottom:4px}
+}
+@media(max-width:460px) {
+  .group-footer .group-remove {min-width:42px}
+  .group-footer .group-remove span {display:none}
 }

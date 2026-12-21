@@ -12,6 +12,7 @@ import FeedbackStaffing from "./FeedbackStaffing";
 import "./feedback.css";
 
 import {cadetLabel, labLabel, EntryEditor} from "./FeedbackFields";
+const compactTab={"Submit feedback":"Submit","LLAB plans":"Plans","OGV records":"Records"};
 const shortDate=value=>new Date(value).toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"America/Indiana/Indianapolis"});
 
 function Correction({entry,board,close,save}) {
@@ -71,7 +72,7 @@ function Records({board,mode,save}) {
         {rows.map(e=><article key={e.entryId}>
           {!mine && <header>
             <strong>{roster.has(e.personId) ? cadetLabel(roster.get(e.personId)) : e.recipient}</strong>
-            {ogv && board.writable && <button onClick={()=>setEditing(e)}><Pencil size={14}/>Correct</button>}
+            {ogv && board.writable && <button title="Correct feedback" aria-label={"Correct feedback for "+e.recipient} onClick={()=>setEditing(e)}><Pencil size={16}/></button>}
           </header>}
           <p>{e.comment}</p>
           <div className="fb-topics">
@@ -134,7 +135,7 @@ export default function Feedback({personId}) {
         const latest=await api("/feedback");
         if (!latest.lead || latest.me!==personId || latest.term.termId!==board.term.termId) throw Error();
         setBoard(latest);
-        setMessage("Saved evaluation groups for "+labLabel(labs.find(l=>l.eventId===body.eventId))+".");
+        setMessage("Groups saved.");
       } catch {
         setBoard(null);
         setError("Groups saved. Reload to check the latest assignments.");
@@ -147,17 +148,19 @@ export default function Feedback({personId}) {
   };
   const matrix=selected==="LLAB plans" || selected==="Staffing";
   return <section className={matrix ? "feedback fb-wide" : "feedback"}>
-    <header className="fb-title"><h2>{board.term.label}</h2>
-      {selected!=="Submit feedback" && <button aria-label="Refresh feedback"
-        onClick={()=>{setMessage("");setBoard(null);reload(r=>r+1);}}><RefreshCw size={16}/>Refresh</button>}</header>
-    {tabs.length>1 && <nav aria-label="Feedback views">{tabs.map(tab=><button key={tab}
-      aria-pressed={selected===tab} onClick={()=>{
-        // Refresh records after the editor has cleared the published draft.
-        if (published.current && tab!==selected) {
-          published.current=false;setBoard(null);reload(r=>r+1);
-        }
-        setMode(tab);setMessage("");
-      }}>{tab}</button>)}</nav>}
+    <header className="fb-title">
+      <h2>{board.term.label}</h2>
+      {tabs.length>1 && <nav aria-label="Feedback views">{tabs.map(tab=><button key={tab} aria-label={tab}
+        aria-pressed={selected===tab} onClick={()=>{
+          // Refresh records after the editor has cleared the published draft.
+          if (published.current && tab!==selected) {
+            published.current=false;setBoard(null);reload(r=>r+1);
+          }
+          setMode(tab);setMessage("");
+        }}><span>{tab}</span><span>{compactTab[tab] || tab}</span></button>)}</nav>}
+      {selected!=="Submit feedback" && <button aria-label="Refresh feedback" title="Refresh feedback"
+        onClick={()=>{setMessage("");setBoard(null);reload(r=>r+1);}}><RefreshCw size={17}/></button>}
+    </header>
     {message && <p role="status" className="fb-success">{message}</p>}
     {selected==="Submit feedback" ? <FeedbackSubmission board={board} labs={assigned} post={post} save={save} saved={saved} remember={remember}/>
       : selected==="Staffing" ? <FeedbackStaffing board={board} labs={labs} save={save}/>

@@ -1,13 +1,12 @@
-import React, {useEffect, useState} from "react";
+import React, {useEffect, useRef, useState} from "react";
 import {LockKeyhole} from "lucide-react";
-import {Drawer, Empty, SearchBox} from "./components";
+import {Drawer, Empty, SearchBox, Select} from "./components";
 import {filterPeople} from "./FeedbackPicker";
 import {labKey, labLabel} from "./FeedbackFields";
 import {move} from "./feedback-matrix";
-import {eventZone} from "./time";
+import {compareCadetsForDisplay} from "../../../packages/domain/src/cadet-display-order";
 import "./FeedbackStaffing.css";
 
-const date = new Intl.DateTimeFormat("en-US", {timeZone:eventZone, month:"short", day:"numeric"});
 const fullName = p => [p.firstName, p.lastName].filter(Boolean).join(" ");
 const standard = ["POCIC", "Assistant", "Walkthrough"];
 const slots = lab => new Map([
@@ -36,9 +35,11 @@ function StaffingEditor({board, lab, personId, people, save, close}) {
   const groupedCadets=new Set(lab.groups?.flatMap(g=>g.cadets));
   const affected=lab.groups?.filter(g=>g.evaluators.some(id=>!evaluators.includes(id))) || [];
   const activeEvaluators = evaluators.filter(id=>people.get(id)?.eligible).length;
-  const priority = p => p.personId===personId ? 0 : original.has(p.personId) ? 1 : 2;
-  const shown = filterPeople([...people.values()],search).filter(p=>p.eligible || original.has(p.personId))
-    .sort((a,b)=>priority(a)-priority(b));
+  const selected=useRef(null);
+  const shown = filterPeople([...people.values()],search).filter(p=>p.eligible || original.has(p.personId));
+  useEffect(()=>{
+    selected.current?.scrollIntoView({block:"center"});
+  },[personId]);
 
   useEffect(()=>{
     if (!changed) return;
@@ -92,7 +93,7 @@ function StaffingEditor({board, lab, personId, people, save, close}) {
           const id = p.personId, role = draft.get(id), name = fullName(p);
           const locked = !canEdit(role);
           const custom = typeof role==="object";
-          return <div className="staff-person" key={id} data-selected={id===personId}>
+          return <div className="staff-person" key={id} ref={id===personId ? selected : null} data-selected={id===personId}>
             <div><strong>{name}</strong>
               <small>{p.eligible ? p.flight+" Flight, "+p.asYear : "No longer eligible"}</small>
             </div>
@@ -134,15 +135,15 @@ export default function FeedbackStaffing({board,labs,save}) {
   const [filter,setFilter] = useState("");
   if (!labs.length) return <Empty>No active LLABs this semester.</Empty>;
 
-  const people = new Map(board.people.filter(p=>p.eligible).map(p=>[p.personId,p]));
+  const roster = new Map(board.people.filter(p=>p.eligible).map(p=>[p.personId,p]));
   const directory = new Map(board.people.map(p=>[p.personId,p]));
   let former = 0;
   const columns = labs.map(lab=>{
     const booked = slots(lab);
     for (const id of booked.keys()) {
-      if (!people.has(id)) people.set(id,directory.get(id) || {personId:id,firstName:"Former POC "+(++former)});
+      if (!roster.has(id)) roster.set(id,directory.get(id) || {personId:id,firstName:"Former POC "+(++former),lastName:"",asYear:""});
     }
-    const active = id=>people.get(id)?.eligible;
+    const active = id=>roster.get(id)?.eligible;
     const pocic = [...booked].some(([id,role])=>role==="POCIC" && active(id));
     return {lab,booked,pocic,count:lab.evaluators.filter(active).length};
   });
@@ -151,14 +152,17 @@ export default function FeedbackStaffing({board,labs,save}) {
     {key:"eval",label:"No evaluator",test:c=>!c.count},
   ];
   const visible = filter ? columns.filter(gaps.find(g=>g.key===filter).test) : columns;
-  const rows = filterPeople([...people.values()],query);
+  const ordered=[...roster.values()].sort(compareCadetsForDisplay);
+  const rows=filterPeople(ordered,query);
+  function edit(lab,personId) {
+    setEditing({lab,personId,people:new Map(ordered.map(p=>[p.personId,p]))});
+  }
 
   return <section className="fb-staffing">
     <div className="staff-tools">
       <SearchBox value={query} onChange={setQuery} placeholder="Search POC or Flight" type="search"/>
-      {gaps.map(g=><button key={g.key} aria-pressed={filter===g.key} onClick={()=>setFilter(filter===g.key ? "" : g.key)}>
-        {g.label} <strong>{columns.filter(g.test).length}</strong>
-      </button>)}
+      <Select label="Staffing filter" value={filter} onChange={setFilter}
+        options={[{value:"",label:"All LLABs"},...gaps.map(g=>({value:g.key,label:g.label+" ("+columns.filter(g.test).length+")"}))]}/>
     </div>
     {!board.writable && <p className="staff-locked"><LockKeyhole size={15}/>Read-only</p>}
     {!visible.length ? <Empty>All LLABs covered for this role. <button onClick={()=>setFilter("")}>Show all LLABs</button></Empty> :
@@ -166,21 +170,20 @@ export default function FeedbackStaffing({board,labs,save}) {
     <div className="matrix-scroll staff-scroll">
       <table className="staff-table" aria-label="LLAB staffing">
         <thead><tr>
-          <th scope="col">POC <small>Semester totals</small></th>
-          {visible.map(({lab,pocic,count})=><th key={lab.eventId} scope="col">
-            <button title={labLabel(lab)} aria-label={"Staff "+labLabel(lab)} onClick={()=>setEditing({lab,people})}>
-              <strong>{lab.week ? "TW-"+lab.week : lab.label}</strong>
-              {lab.startAt && <time dateTime={lab.startAt}>{date.format(new Date(lab.startAt))}</time>}
-              <span className={pocic ? "" : "staff-gap"}>{pocic ? "POCIC ✓" : "No POCIC"}</span>
-              <span className={count ? "" : "staff-gap"}>{count} eval{count===1 ? "" : "s"}</span>
-            </button>
-          </th>)}
+          <th scope="col">POC</th>
+          {visible.map(({lab,pocic,count})=>{
+            const coverage=(pocic ? "POCIC assigned" : "No POCIC")+", "+count+" evaluator"+(count===1 ? "" : "s");
+            return <th key={lab.eventId} scope="col" data-gap={!pocic || !count}>
+              <button title={labLabel(lab)+" ("+coverage+")"} aria-label={"Staff "+labLabel(lab)} aria-description={coverage}
+                onClick={()=>edit(lab)}>{lab.week ? "TW-"+lab.week : lab.label}</button>
+            </th>;
+          })}
         </tr></thead>
         <tbody onKeyDown={move}>{rows.map((p,r)=>{
           const id=p.personId;
           const total=columns.filter(c=>c.booked.has(id)).length;
           const count=columns.filter(c=>c.booked.get(id)==="Evaluator").length;
-          return <tr key={id}>
+          return <tr key={id} data-year-start={r>0 && rows[r-1].asYear!==p.asYear}>
             <th scope="row">{fullName(p)}
               <small>{p.eligible ? p.flight+" Flight, "+p.asYear : "No longer eligible"}</small>
               <small>{total} LLAB{total===1 ? "" : "s"}, {count} eval{count===1 ? "" : "s"}</small>
@@ -190,7 +193,7 @@ export default function FeedbackStaffing({board,labs,save}) {
               const label=[fullName(p),labLabel(lab),role || (p.eligible ? "Available" : "Ineligible")].join(", ");
               return <td key={lab.eventId} data-duty={role && (!p.eligible ? "inactive" : ["Evaluator",...standard].includes(role) ? role : "custom")}>
                 <button title={label} aria-label={label} tabIndex={r || c ? -1 : 0}
-                  onClick={()=>setEditing({lab,people,personId:id})}>{role || ""}</button>
+                  onClick={()=>edit(lab,id)}>{role || ""}</button>
               </td>;
             })}
           </tr>;

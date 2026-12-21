@@ -116,7 +116,9 @@ function SheetPicker({lab,people,close}) {
 export function Worksheet({lab,people}) {
   const [open,setOpen]=useState(false);
   return <>
-    <button type="button" onClick={()=>setOpen(true)}><Printer size={16}/>Print sheets</button>
+    <button type="button" aria-label="Print sheets" onClick={()=>setOpen(true)}>
+      <Printer size={16}/><span>Print<span className="fb-full"> sheets</span></span>
+    </button>
     {open ? <SheetPicker lab={lab} people={people} close={()=>setOpen(false)}/>
       : <Printable lab={lab} pages={printPages(lab.codes,[])}/>}
   </>;

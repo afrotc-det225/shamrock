@@ -1,7 +1,8 @@
 import React, {useEffect, useRef, useState} from "react";
 import {flushSync} from "react-dom";
-import {Plus, Printer, Trash2} from "lucide-react";
+import {Pencil, Plus, Printer, Trash2} from "lucide-react";
 import {api} from "./api";
+import {compareCadetsForDisplay} from "../../../packages/domain/src/cadet-display-order";
 import {Drawer, Field, Select} from "./components";
 import {labKey, labLabel} from "./FeedbackFields";
 import {Printable, printPages, RosterPicker, sheetCount} from "./FeedbackWorksheet";
@@ -47,8 +48,8 @@ function GroupEditor({lab,index,people,save,close}) {
   } else {
     for (const id of [...lab.evaluators,...evaluators]) blocked.set(id,"LLAB evaluator");
   }
-  const priority=p=>blocked.has(p.personId) ? 2 : staff && lab.evaluators.includes(p.personId) ? 0 : 1;
-  const choices=people.filter(p=>!staff || p.eligible).sort((a,b)=>priority(a)-priority(b));
+  const choices=staff ? people.filter(p=>p.eligible).sort(compareCadetsForDisplay)
+    : [...people].sort((a,b)=>Number(blocked.has(a.personId))-Number(blocked.has(b.personId)));
   useEffect(()=>{
     if (!changed) return;
     const warn=e=>{e.preventDefault();e.returnValue="";};
@@ -58,10 +59,13 @@ function GroupEditor({lab,index,people,save,close}) {
   function cancel() {
     if (!busy && (!changed || window.confirm("Discard unsaved group changes?"))) close();
   }
-  async function submit() {
-    if (busy || !label || duplicate) return;
+  async function submit(remove=false) {
+    if (busy || (!remove && (!label || duplicate))) return;
     const groups=[...lab.groups];
-    groups[index]=draft;
+    if (remove) {
+      if (!window.confirm("Remove "+original.label+" from this LLAB? Evaluators keep submission access until removed in Staffing.")) return;
+      groups.splice(index,1);
+    } else groups[index]=draft;
     setBusy(true);
     try {await save(groups);close();}
     catch(e) {setError(e.message);setBusy(false);}
@@ -84,8 +88,10 @@ function GroupEditor({lab,index,people,save,close}) {
     <footer className="group-footer">
       {(duplicate || error) && <p className="error" role="alert">{duplicate ? "Choose a different group name." : error}</p>}
       <div className="actions">
+        {original && <button className="group-remove" aria-label={"Remove "+original.label} title="Remove group"
+          disabled={busy} onClick={()=>submit(true)}><Trash2 size={16}/><span>Remove group</span></button>}
         <button disabled={busy} onClick={cancel}>Cancel</button>
-        <button className="primary" disabled={busy || !label || duplicate || (!changed && !!original)} onClick={submit}>
+        <button className="primary" disabled={busy || !label || duplicate || (!changed && !!original)} onClick={()=>submit()}>
           {busy ? "Saving…" : "Save group"}
         </button>
       </div>
@@ -105,7 +111,7 @@ export default function EvaluationGroups({board,labs,lab,select,save}) {
   const ready=groups.length>0 && lab.codes.length>0 && !issues.some(Boolean);
   const pageCount=groups.reduce((n,g)=>n+sheetCount(lab.codes,g.cadets)*g.evaluators.length,0);
   const options=labs.map(l=>({value:l.eventId,
-    label:labLabel(l)+(l.groups.length ? " ("+count(l.groups.length,"group")+")" : "")}));
+    label:labLabel(l)+(l!==lab && l.groups.length ? " ("+count(l.groups.length,"group")+")" : "")}));
   useEffect(()=>{
     const reset=()=>setPages(null);
     window.addEventListener("afterprint",reset);
@@ -167,21 +173,23 @@ export default function EvaluationGroups({board,labs,lab,select,save}) {
           "Remove inactive cadets and ineligible evaluators from all groups for this LLAB?")}>Clear unavailable assignments</button>}
       </div>}
       <table className="group-list" aria-label="Evaluation groups">
-        <thead><tr><th>Group</th><th>Evaluators</th><th>Cadets</th>{board.writable && <th/>}</tr></thead>
+        <thead><tr><th scope="col">Group</th><th scope="col">Evaluators</th><th scope="col">Cadets</th></tr></thead>
         <tbody>{groups.map((g,i)=><tr key={g.label}>
-          <th scope="row">{g.label}{issues[i] && <small>{issues[i]}</small>}</th>
+          <th scope="row">
+            <div>{g.label}
+              {board.writable && <button disabled={!!busy || outdated} title={"Edit "+g.label}
+                aria-label={"Edit "+g.label} onClick={()=>{setIndex(i);setError("");}}><Pencil size={16}/></button>}
+            </div>
+            <span className="group-size">{count(g.cadets.length,"cadet")}</span>
+            {issues[i] && <small>{issues[i]}</small>}
+          </th>
           <td><span className="group-mobile-label">Evaluators</span>
             {g.evaluators.length ? g.evaluators.map(id=><div key={id}>{fullName(roster.get(id))}</div>) : "Unassigned"}</td>
-          <td><span className="group-mobile-label">Cadets</span>
-            {g.cadets.length===1 ? fullName(roster.get(g.cadets[0])) : g.cadets.length ? <details>
-              <summary>{count(g.cadets.length,"cadet")}</summary>
-              {g.cadets.map(id=><div key={id}>{fullName(roster.get(id))} {roster.has(id) && "("+roster.get(id).flight+")"}</div>)}
-            </details> : "Unassigned"}</td>
-          {board.writable && <td><div className="actions">
-            <button disabled={!!busy || outdated} aria-label={"Edit "+g.label} onClick={()=>{setIndex(i);setError("");}}>Edit</button>
-            <button disabled={!!busy || outdated} aria-label={"Remove "+g.label} onClick={()=>replace(groups.filter((_,j)=>j!==i),
-              "Remove "+g.label+" from this LLAB? Evaluators keep submission access until removed in Staffing.")}><Trash2 size={16}/></button>
-          </div></td>}
+          <td><span className="group-mobile-label">{count(g.cadets.length,"cadet")}</span>
+            {g.cadets.length ? <ul>{g.cadets.map(id=>{
+              const person=roster.get(id);
+              return <li key={id}>{fullName(person)}{person && <small>{person.flight}</small>}</li>;
+            })}</ul> : "Unassigned"}</td>
         </tr>)}</tbody>
       </table>
       {!lab.codes.length && <p className="fb-check">Add training objectives before printing.</p>}
