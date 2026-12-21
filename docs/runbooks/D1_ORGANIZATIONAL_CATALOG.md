@@ -201,7 +201,11 @@ on Blue and Gold names and retiring referenced Flights still apply.
    and ranks. The source files stay in the browser. Disable chart reading to
    use tables and text alone. A diagram-only OPLAN requires chart reading.
    If unavailable, try a smaller chart or use a table and add missing jobs.
-5. Check **Source notes** against the original. The table supplies the primary
+5. Open **Preview reporting lines** to inspect the hierarchy before finishing
+   the matches. Choose an office to edit it, or jump to the first correction
+   from the review summary. If an initial differs, confirm the identity with
+   the administrator who issued the roster. A shared surname alone does not
+   resolve conflicting initials. Check **Source notes** against the original. The table supplies the primary
    appointments. Diagrams can add missing offices and suggest corrections
    for duplicated Flight symbols. Written reporting lines and diagram
    connectors inform the hierarchy. Check suggested parents, symbols, shared

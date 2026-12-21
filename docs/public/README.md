@@ -499,6 +499,7 @@ lines from duty descriptions and, when selected, the diagrams. Reading diagrams
 sends the displayed chart images, including names and ranks, to OpenAI. You
 can turn this off when the OPLAN has a positions table.
 
+Open **Preview reporting lines** and choose any office to edit it.
 Resolve uncertain matches, check vacancies and previous titles, then choose
 **Add assignments to plan** and **Preview draft chart**. Changes take effect
 when you activate the reviewed semester. See the

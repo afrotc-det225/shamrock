@@ -179,8 +179,17 @@ export function draftOffices(doc,chart,snapshot,flightChart=[]) {
       // An abbreviated source never resolves two cadets with the same surname.
       // Surface the original spelling alongside any suggested match for review.
       const suggestion=unique(people.filter(person=>nameKey(person.lastName)===nameKey(o.fullName || o.name)));
-      if (suggestion) notes.push("Check surname-only match for "+o.name+".");
-      return {...o,personId:suggestion?.personId || ""};
+      if (suggestion) {
+        notes.push("Check surname-only match for "+o.name+".");
+        return {...o,personId:suggestion.personId};
+      }
+      const initial=nameKey(o.name).match(/^(\S) (.+)$/);
+      const candidate=initial && unique(people.filter(person=>nameKey(person.lastName)===initial[2]));
+      if (candidate && !nameKey(candidate.firstName).startsWith(initial[1])) {
+        notes.push("The first initial for "+o.name+" differs from the Directory. Verify the cadet before selecting a match.");
+        return {...o,personId:"",candidateId:candidate.personId};
+      }
+      return {...o,personId:""};
     });
     return {...p,title,original:p.title,id:builtin||"job:oplan-"+i,fixed:!!builtin,flight,flightId:f?.flightId,
       seats,notes,parentId:"",skip:false};

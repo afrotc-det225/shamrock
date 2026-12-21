@@ -25,3 +25,16 @@
   .drawer:has(.semester-import) footer.actions {padding:1rem;gap:.5rem}
   .drawer:has(.semester-import) footer.actions button {padding-inline:.7rem}
 }
+.import-jump {color:#7c3b08;white-space:normal;text-align:left}
+.import-candidate {grid-column:1/-1}
+.import-outline {padding:0;list-style:none}
+.import-outline li {border-left:2px solid #c4d1e0;padding-left:.45rem}
+.import-outline [data-level="0"] {border-color:#b88c2d}
+.import-outline [data-level="1"] {margin-left:3%}
+.import-outline [data-level="2"] {margin-left:6%}
+.import-outline [data-level="3"] {margin-left:9%}
+.import-outline [data-level="4"] {margin-left:12%}
+.import-outline button {display:block;width:100%;border:0;border-bottom:1px solid var(--border);text-align:left;white-space:normal;padding:.6rem}
+.import-outline small {font-weight:400;color:#526479}
+.import-outline span {display:block;margin-top:.15rem;font-size:.9rem;font-weight:400}
+.import-office {scroll-margin-top:.5rem}

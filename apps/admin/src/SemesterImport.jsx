@@ -1,4 +1,4 @@
-import React,{useMemo,useState} from "react";
+import React,{useMemo,useState,useRef} from "react";
 import {FileText,Sheet} from "lucide-react";
 import {Drawer,Field,Select,Table} from "./components";
 import {api,name} from "./api";
@@ -11,11 +11,35 @@ const labels={personId:"Cadet ID",cadet:"Full name",firstName:"First name",lastN
 const quantity=(n,unit)=>n+" "+unit+(n===1?"":"s");
 const emptySeat=()=>({name:"",personId:"",rank:""});
 
-function Office({job,problem,people,parents,change}) {
+// Show the parsed hierarchy before any Directory matches are accepted.
+// Walk each row at most once, even while a duplicate or cycle is being corrected.
+function ReportingLines({jobs,people,errors,edit}) {
+  const seen=new Set(), lines=[];
+  function visit(job,level) {
+    if(seen.has(job)) return;
+    seen.add(job);
+    const seats=job.seats.filter(s=>s.personId!==":vacant").map(s=>{
+      const person=people.find(p=>p.personId===s.personId);
+      return person ? name(person) : (s.name || "Unmatched")+" (check match)";
+    });
+    lines.push(<li key={lines.length} data-level={Math.min(level,4)}>
+      <button type="button" onClick={()=>edit(job)}>
+        <strong>{job.title || "New duty title"}</strong> <small>{job.code}</small>
+        <span>{seats.join(" · ") || "Vacant"}{errors.has(job) && " · Needs correction"}</span>
+      </button>
+    </li>);
+    for(const report of jobs) if(report.parentId===job.id) visit(report,level+1);
+  }
+  for(const job of jobs) if(!job.parentId) visit(job,0);
+  for(const job of jobs) if(!seen.has(job)) visit(job,0);
+  return <ol className="import-outline" aria-label="OPLAN reporting lines">{lines}</ol>;
+}
+
+function Office({job,problem,people,parents,change,officeRef}) {
   const [open,setOpen]=useState(false);
   const updateSeat=(index,patch)=>change({seats:job.seats.map((s,i)=>i===index?{...s,...patch}:s)});
   const supervisor=parents.find(p=>p.value===job.parentId);
-  return <details className="import-office" data-issue={!!problem} onToggle={e=>setOpen(e.currentTarget.open)}>
+  return <details ref={officeRef} className="import-office" data-issue={!!problem} onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>
       <span>{job.title || "New duty title"} {job.skip ? " (skipped)" : ""}</span>
       <small>{[job.code,supervisor && "Reports to "+supervisor.label,job.source].filter(Boolean).join(" · ")}</small>
@@ -39,6 +63,9 @@ function Office({job,problem,people,parents,change}) {
             value={parents.some(p=>p.value===job.parentId)?job.parentId:""} onChange={parentId=>change({parentId})}/>}
         </div>
         {job.seats.map((seat,i)=><div className="import-grid" key={i}>
+          {!seat.personId && seat.candidateId && <p className="import-candidate">
+            Same surname in the Directory · {people.filter(p=>p.personId===seat.candidateId).map(p=>name(p)+" · "+p.asYear)}
+          </p>}
           <Select label={seat.name ? "Match "+seat.name : "Assign cadet"} value={seat.personId} onChange={personId=>updateSeat(i,{personId})}
             options={[{label:"Choose a cadet",value:""},{label:"Leave vacant",value:":vacant"},
               ...people.map(p=>({value:p.personId,label:name(p)+" · "+p.asYear+" · "+p.personId.slice(-6)}))]}/>
@@ -63,6 +90,20 @@ export default function SemesterImport({snapshot,meta,onApply,onClose,target,ini
   const [clearOld,setClearOld]=useState(initial?.clearOld??true),[verified,setVerified]=useState(false);
   const [corrections,setCorrections]=useState(initial?.corrections||{});
   const [filter,setFilter]=useState("all");
+  const offices=useRef([]);
+  const outline=useRef(null);
+  function edit(job) {
+    const index=jobs.indexOf(job);
+    if(outline.current) outline.current.open=false;
+    setFilter("all");
+    requestAnimationFrame(()=>{
+      const office=offices.current[index];
+      if (!office) return;
+      office.open=true;
+      office.querySelector("summary").focus({preventScroll:true});
+      office.scrollIntoView({block:"start"});
+    });
+  }
   const people=useMemo(()=>activePeople(snapshot).sort((a,b)=>name(a).localeCompare(name(b))),[snapshot]);
   const rows=useMemo(()=>file && review ? previewSemesterRows(file,mapping,snapshot,corrections) : [],[file,mapping,snapshot,review,corrections]);
   const result=useMemo(()=>mergeAssignments(snapshot,rows,jobs,settings,clearOld),[snapshot,rows,jobs,settings,clearOld]);
@@ -133,6 +174,8 @@ export default function SemesterImport({snapshot,meta,onApply,onClose,target,ini
   const abbreviated=rows.some(r=>r.abbreviated);
   const stop=!!result.problem || !!result.errors.size || ((!!doc || abbreviated) && !verified);
   const selected=jobs.filter(j=>!j.skip);
+  const firstIssue=selected.find(j=>result.errors.has(j));
+  const vacant=selected.filter(j=>!j.seats.some(s=>s.personId!==":vacant")).length;
   const count=selected.reduce((n,j)=>n+j.seats.filter(s=>s.personId && s.personId!==":vacant").length,0);
   const visible=j=>filter==="all" || (filter==="issues" ? result.errors.has(j) : !j.skip && !!j.notes.length);
   const remove=oplan=>{
@@ -176,7 +219,14 @@ export default function SemesterImport({snapshot,meta,onApply,onClose,target,ini
         <h3>{doc?.term || target || "Semester"} review</h3>
         {doc?.term && target && doc.term!==target && <p className="error">The OPLAN says {doc.term}. Your plan is for {target}. Check the semester before continuing.</p>}
         {result.problem && <p role="alert" className="error">{result.problem}</p>}
-        <p role="status">{doc && quantity(selected.length,"position")+" · "+quantity(count,"matched appointment")+" · "}{file && quantity(rows.length,"spreadsheet row")+" · "}{result.errors.size ? result.errors.size+" to fix" : "Matches ready for review"}</p>
+        <p role="status">{doc && quantity(selected.length,"position")+" · "+quantity(count,"matched appointment")+" · "+vacant+" vacant · "}{file && quantity(rows.length,"spreadsheet row")+" · "}{result.errors.size ? result.errors.size+" to fix" : "Matches ready for review"}</p>
+        {doc && <>
+          {firstIssue && <button className="import-jump" type="button" onClick={()=>edit(firstIssue)}>Review {firstIssue.title || "position"} →</button>}
+          <details ref={outline}><summary>Preview reporting lines</summary>
+            <p>Choose an office to review its assignments. Unmatched names stay open for correction.</p>
+            <ReportingLines jobs={selected} people={people} errors={result.errors} edit={edit}/>
+          </details>
+        </>}
         {!!rows.length && <details open={abbreviated || rows.some(r=>r.error)}><summary>Flight assignments and spreadsheet duties</summary>
           <p>Match unknown names here. For other errors, correct the spreadsheet or adjust the column mapping.</p>
           <Table headers={["Row","Source","Cadet","Squadron","Flight","Duty title","Review"]}>
@@ -198,7 +248,7 @@ export default function SemesterImport({snapshot,meta,onApply,onClose,target,ini
           <p>Open a position to correct its assignments. {doc.positions.length>0 && useChart && "The positions table takes priority when the diagram differs. "}Check abbreviated names, ranks and reporting lines.</p>
           {useChart && <p className="import-note">The diagram was read with OpenAI. Check the source for missing names and transcription errors.</p>}
           <Select label="Show positions" value={filter} options={[{value:"all",label:"All positions"},{value:"issues",label:"Needs correction"},{value:"notes",label:"Source notes"}]} onChange={setFilter}/>
-          {jobs.map((job,i)=>visible(job) && <Office key={i} job={job} people={people} parents={parents} problem={result.errors.get(job)}
+          {jobs.map((job,i)=>visible(job) && <Office key={i} officeRef={el=>{offices.current[i]=el;}} job={job} people={people} parents={parents} problem={result.errors.get(job)}
             change={patch=>{setVerified(false);setJobs(jobs.map(j=>j===job?{...j,...patch}:j));}}/>)}
           <button onClick={()=>{setFilter("all");setVerified(false);setJobs([...jobs,{id:"job:"+crypto.randomUUID(),title:"",code:"",source:"Manual",parentId:"wing",seats:[],notes:[]}]);}}>Add position</button>
           {!!result.outgoing.length && <>

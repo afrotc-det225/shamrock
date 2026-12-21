@@ -9,7 +9,7 @@ const rows=[
   ["Symbol","Office Title/Function","Rank","Name"],
   ["Wing Staff"],
   ["225 CW/CC","Cadet Wing Commander","C/Col","J. Reed"],
-  ["225 CW/XP","Chief of Wing Plans & Exercises","C/Lt Col","A. Morgan"],
+  ["225 CW/XP","Chief of Wing Plans & Exercises","C/Lt Col","Z. Morgan"],
   ["225 CW/XPL","LLAB Operations","C/Maj","T. Hayes"],
   ["225 CW/XPLA","LLAB Operations Advising Team","TBD","TBD"],
 ];
@@ -63,12 +63,24 @@ try {
   };
   await shot("upload");
   await button("Preview assignments").click();
+  await page.getByText(/4 positions · 2 matched appointments · 1 vacant · 1 spreadsheet row · 1 to fix/).waitFor();
+  await page.getByText("Preview reporting lines").click();
+  const outline=dialog.getByRole("list",{name:"OPLAN reporting lines"});
+  assert.equal(await outline.getByRole("listitem").count(),4);
+  await shot("outline");
+  await outline.getByRole("button",{name:/Z. Morgan .*check match/}).click();
+  await dialog.getByText(/Same surname in the Directory/).waitFor();
+  const match=dialog.getByLabel("Match Z. Morgan",{exact:true});
+  assert.equal(await match.inputValue(),"");
+  const choice=await match.locator("option").filter({hasText:"Morgan"}).getAttribute("value");
+  await match.selectOption(choice);
   await page.getByText(/4 positions · 3 matched appointments/).waitFor();
-  await page.getByText("LLAB Operations",{exact:true}).click();
+  await dialog.locator("summary").filter({hasText:"Chief of Wing Plans"}).first().click();
+  await dialog.locator("summary").getByText("LLAB Operations",{exact:true}).click();
   await page.getByText(/Duty description reports to/).waitFor();
   assert.equal(await dialog.getByLabel("Reports to",{exact:true}).inputValue(),"job:oplan-1");
   assert(await button("Add assignments to plan").isDisabled());
-  await page.getByText("LLAB Operations",{exact:true}).click();
+  await dialog.locator("summary").getByText("LLAB Operations",{exact:true}).click();
   await shot("review");
   await page.setViewportSize({width:390,height:844});
   await shot("mobile");

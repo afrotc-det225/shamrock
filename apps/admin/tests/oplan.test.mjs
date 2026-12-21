@@ -67,6 +67,12 @@ test("ambiguous initials, implausible ranks, competing Flights and reporting cyc
   assert.match(suggested.notes.join(" "),/surname-only/);
   const [ambiguous]=draftOffices({positions:[]},image,{...snapshot,people:[...people,{...people[1],personId:"other"}]});
   assert.equal(ambiguous.seats[0].personId,"");
+  const mismatch=[{...image[0],occupants:[{name:"Z. Morgan",rank:""}]}];
+  const [conflict]=draftOffices({positions:[]},mismatch,snapshot);
+  assert.equal(conflict.seats[0].personId,"");
+  assert.equal(conflict.seats[0].candidateId,"sample-1");
+  assert.match(conflict.notes.join(" "),/first initial/);
+  assert.equal(mergeAssignments(snapshot,[],[conflict],settings).errors.size,1);
   const jobs=draftOffices(document(),[],snapshot);
   const file=readSemesterFile("Name,Flight\nAlex Morgan,Bravo");
   const rows=previewSemesterRows(file,file.mapping,snapshot);
