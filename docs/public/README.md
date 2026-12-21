@@ -33,8 +33,9 @@ See [account setup and recovery](../../apps/admin/hosted/README.md#password-acco
 ## Training Objective feedback
 
 When enabled, open **My feedback** to see your written LLAB feedback for the
-current semester, grouped by LLAB with the newest first. The TO number and
-wording appear below each comment. Flight Commanders can open **My Flight**,
+current semester, grouped by LLAB with the newest first. **Received** and
+**My Flight** show the evaluator’s name under each comment, followed by the
+TO number and wording. Flight Commanders can open **My Flight**,
 filter by LLAB and search their Flight by name or AS year. The results include
 comment counts, even for cadets with no feedback yet. Only OGV can open the
 original mixed-flight sheets through SHAMROCK.

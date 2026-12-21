@@ -46,6 +46,12 @@ also read feedback for active members of their current Flight. Deputy access
 to attendance does not grant this permission. OGV authority requires reviewed,
 term-specific person IDs. Only OGV or active POC assigned to the LLAB may submit.
 
+Each visible entry includes the current Directory name of the original
+submitter, resolved from `feedback_submissions.actor_id`. A correction or
+staffing change preserves that attribution. The name is available even
+when the evaluator is outside the reader’s Flight. It grants no additional
+roster access. Original Drive references and edit versions remain OGV-only.
+
 Migration 0021 adds versioned `feedback_plans`, `feedback_photos` metadata,
 `feedback_submissions`, recipient-specific `feedback_entries` and prior values
 in `feedback_corrections`. Migration 0022 adds a POC role map and confirmation

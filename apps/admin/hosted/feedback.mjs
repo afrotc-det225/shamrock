@@ -96,13 +96,14 @@ async function board({db,actor,me,lead,planner,commander,labs,term,guard,writabl
   const flight=`f.person_id IN (SELECT d.person_id ${activeRoster} AND d.flight_id=?)`;
   const scope=lead ? "1" : commander ? "("+own+" OR "+flight+")" : own;
   query.push(db.prepare(`SELECT f.entry_id AS entryId,f.person_id AS personId,f.objectives,f.comment,
-    s.event_id AS eventId,e.label,d.training_week AS week,d.start_at AS startAt,s.submitted_at AS submittedAt
-    ${lead ? `,f.version,ph.drive_id AS driveId,author.last_name||', '||author.first_name AS evaluator,
+    s.event_id AS eventId,e.label,d.training_week AS week,d.start_at AS startAt,s.submitted_at AS submittedAt,
+    trim(author.first_name||' '||author.last_name) AS evaluator
+    ${lead ? `,f.version,ph.drive_id AS driveId,
        recipient.last_name||', '||recipient.first_name AS recipient` : ""}
     FROM feedback_entries f JOIN feedback_submissions s USING(submission_id)
     JOIN events e ON e.event_id=s.event_id JOIN event_details d ON d.event_id=e.event_id AND d.term_id=s.term_id
+    JOIN principals p ON p.principal_id=s.actor_id LEFT JOIN directory_profiles author ON author.person_id=p.person_id
     ${lead ? `LEFT JOIN feedback_photos ph ON ph.photo_id=f.photo_id
-      JOIN principals p ON p.principal_id=s.actor_id LEFT JOIN directory_profiles author ON author.person_id=p.person_id
       LEFT JOIN directory_profiles recipient ON recipient.person_id=f.person_id` : ""}
     WHERE s.term_id=? AND f.withdrawn=0 AND ${scope}
     ORDER BY d.display_order DESC,s.submitted_at DESC,f.entry_id`).bind(term.termId,

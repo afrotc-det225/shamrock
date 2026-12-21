@@ -27,7 +27,11 @@ test("mixed Flight sheets produce scoped feedback. OGV corrections, withdrawals,
   assert.equal(mine.entries.length,1);
   assert.equal(flight.entries.length,1);
   assert.equal(flight.entries[0].comment,row.comment);
-  assert.doesNotMatch(JSON.stringify(flight),/Private observation|driveId|evaluator|@/);
+  for (const view of [mine,flight]) {
+    assert.equal(view.entries[0].evaluator,"Sam Sample");
+    assert.doesNotMatch(JSON.stringify(view),/Private observation|driveId|actorId|evaluators|@/);
+    assert.ok(!view.people.some(p=>p.personId==="eval"));
+  }
   assert.equal((await call("deputy")).entries.length,0);
   assert.equal((await call("eval")).entries.length,0);
   const ogv=await call("ogv");
@@ -40,6 +44,7 @@ test("mixed Flight sheets produce scoped feedback. OGV corrections, withdrawals,
   assert.equal((await call("cadet")).entries.length,0);
   assert.equal((await call("commander")).entries.length,0);
   assert.equal((await call("other")).entries.length,2);
+  assert.equal((await call("other")).entries.find(e=>e.comment==="Updated.").evaluator,"Sam Sample");
   await call("ogv",{...edit,kind:"withdraw",version:2});
   assert.equal((await call("other")).entries.length,1);
   assert.equal((await env.DB.prepare("SELECT count(*) AS n FROM feedback_corrections").first()).n,2);
@@ -60,6 +65,19 @@ test("mixed Flight sheets produce scoped feedback. OGV corrections, withdrawals,
   await execute("UPDATE terms SET is_current=1 WHERE term_id='fall'");
   assert.equal((await call("ogv")).lead,false);
   assert.equal((await call("ogv")).entries.length,0);
+});
+test("comments from the same LLAB retain each submitter's name after staffing changes",async t=>{
+  const {assign,call,dispose}=await fixture();t.after(dispose);
+  await assign(["eval","commander"]);
+  await call("eval",publish([{...row,evaluator:"Wrong name"}]));
+  await call("commander",publish([{...row,comment:"You gave a clear handoff."}]));
+  await assign([],1);
+  for (const viewer of ["cadet","commander","ogv"]) {
+    const {entries}=await call(viewer);
+    assert.deepEqual(Object.fromEntries(entries.map(e=>[e.comment,e.evaluator])),{
+      [row.comment]:"Sam Sample","You gave a clear handoff.":"Taylor Morgan",
+    });
+  }
 });
 test("transcription is a draft only. Restricted Drive archive precedes a reviewed submission and retries deduplicate",async t=>{
   const {assign,call,execute,env,provider,dispose}=await fixture();t.after(dispose);
@@ -91,7 +109,12 @@ test("transcription is a draft only. Restricted Drive archive precedes a reviewe
   await call("eval",submission);
   await assert.rejects(call("eval",publish([{...row,photoId}])),{status:409});
   assert.ok((await call("ogv")).entries[0].driveId);
-  assert.equal((await call("cadet")).entries[0].driveId,undefined);
+  for (const viewer of ["cadet","commander"]) {
+    const [entry]=(await call(viewer)).entries;
+    assert.equal(entry.evaluator,"Sam Sample");
+    assert.equal(entry.driveId,undefined);
+    assert.equal(entry.version,undefined);
+  }
   await execute("UPDATE system_control SET accepting_commands=0");
   await assert.rejects(call("eval",publish([row])),{status:409});
   await execute("UPDATE principals SET active=0 WHERE principal_id='commander'");
@@ -280,6 +303,7 @@ test("paperless feedback is scoped to the signed-in evaluator's current group an
   await assert.rejects(call("eval",post([direct])),{status:409});
   assert.deepEqual(await call("eval",submission),{published:1});
   assert.equal((await call("cadet")).entries.length,1);
+  assert.equal((await call("cadet")).entries[0].evaluator,"Sam Sample");
   assert.equal((await call("other")).entries.length,0);
 });
 

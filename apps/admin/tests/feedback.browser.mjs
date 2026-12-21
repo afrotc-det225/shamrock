@@ -462,9 +462,12 @@ try {
   await cadets.first().click();
   await choose("reed jamie");
   await page.getByText(/You explained/).waitFor();
+  const byline=page.getByText("Evaluated by Sam Sample",{exact:true});
+  await byline.waitFor();
   assert.doesNotMatch(await page.locator("main").innerText(),/Ask for input|Correct feedback|OGV records/);
   await shot("flight-feedback");
   await page.setViewportSize({width:320,height:568});
+  assert.ok(await byline.isVisible());
   await shot("flight-mobile");
   await open("ogv",1280);
   await button("OGV records").click();
@@ -483,12 +486,14 @@ try {
   await open("cadet",390);
   await page.getByText(/Your briefing/).waitFor();
   assert.equal(await page.locator(".fb-log article").count(),1);
+  assert.ok(await byline.isVisible());
   assert.equal(await page.getByLabel("Training objective",{exact:true}).count(),0);
   await shot("cadet-feedback");
   assert.equal(await page.locator(".fb-topics summary").count(),0);
   await page.getByText(/communicate effectively to inspire teams/).waitFor();
   await page.reload();
   await page.getByText(/Your briefing/).waitFor();
+  assert.ok(await byline.isVisible());
   await open("eval",1280);
   await button("Submit feedback").click();
   const message="You checked each team’s understanding before starting the exercise.";
@@ -560,6 +565,7 @@ try {
   await open("cadet",390);
   await page.getByText(message).waitFor();
   assert.equal(await page.locator(".fb-log article").count(),2);
+  assert.equal(await byline.count(),2);
   // OGV can also be assigned to a group. The roster follows the selected week.
   await open("ogv",1280);
   await button("Submit feedback").click();

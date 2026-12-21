@@ -157,7 +157,9 @@ unchanged. The hosted feature is off until the operator enables it.
   confirmed opportunities this semester. Coverage does not determine
   proficiency, attendance or credit for any individual.
 - Cadets see the newest LLAB first, with all comments grouped under each
-  event. The TO number and wording appear directly below each comment.
+  event. **Received** and **My Flight** show the name of the evaluator who
+  published each comment, followed by the TO number and wording. OGV
+  corrections preserve the original evaluator’s name.
   Flight Commanders and OGV can search their rosters and filter by LLAB.
   Each search result shows the cadet’s semester comment count.
 
@@ -205,7 +207,9 @@ Before operational intake, rehearse on an isolated site with a fictional photo.
 1. Use two Flights and a duplicate surname. Check the scan against the photo on
    a phone, correct it and confirm the original is in the intended restricted
    Drive folder. Verify the original's checksum, file permissions and readability.
-2. Confirm the two recipients see separate comments and no original links. Check
+2. Confirm the two recipients see separate comments and no original links.
+   Have two evaluators submit for one cadet at the same LLAB. Check both
+   names in **Received** and **My Flight** before and after a correction. Check
    a Flight Commander, a deputy, another cadet, an unassigned evaluator and
    View as. Move a fictional cadet and verify the former commander loses access.
 3. Use separate OGV and planner accounts. Assign a POCIC, walkthrough and

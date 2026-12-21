@@ -77,10 +77,10 @@ function Records({board,mode,save}) {
             {ogv && board.writable && <button title="Correct feedback" aria-label={"Correct feedback for "+e.recipient} onClick={()=>setEditing(e)}><Pencil size={16}/></button>}
           </header>}
           <p>{e.comment}</p>
+          <small>{e.evaluator ? <>Evaluated by <strong>{e.evaluator}</strong></> : "Evaluator unavailable"}</small>
           <div className="fb-topics">
             {e.objectives.map(c=><p key={c}><b>TO {c} {objectives[c]}</b>{objectiveDetails[c]}</p>)}
           </div>
-          {ogv && <small>Evaluated by {e.evaluator}</small>}
         </article>)}
       </section>;
     })}</div>}
