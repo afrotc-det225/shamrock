@@ -191,6 +191,15 @@ Run `npm run check`, then in `apps/admin` run `npm run build:domain`,
 `node tests/feedback.browser.mjs`. Set `SHAMROCK_CHROMIUM_PATH` for an installed
 Chrome binary. Local tests use fictional records and simulated providers.
 
+Check **My feedback** on a narrow phone and in landscape. Scroll to the last
+row in each planning view and **Staffing**. Pan the week grids to the last
+LLAB and check that the week heading and row label remain visible. Verify
+all four columns of **Coverage** fit without panning. Open a group and the
+print picker, search with the keyboard open and check that you can reach
+the last result and the save or print action. Repeat from **Submit feedback**
+and check the outlined photo, typing and print controls. Check a correction
+and return to the same record.
+
 Before operational intake, rehearse on an isolated site with a fictional photo.
 
 1. Use two Flights and a duplicate surname. Check the scan against the photo on

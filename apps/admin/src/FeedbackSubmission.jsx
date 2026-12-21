@@ -186,7 +186,7 @@ function SubmissionEditor({board,labs,lab,event,setEvent,post,save,saved,remembe
       {labs.length===1 ? <h3>{labLabel(labs[0])}</h3> : <Select label="LLAB" value={event} disabled={locked || unsafe || parsing} onChange={setEvent}
         options={[{value:"",label:"Choose an assigned LLAB"},...labOptions(labs).map(option=>
           saved.has(option.value) && option.value!==event ? {...option,label:option.label+" (Draft)"} : option)]}/>}
-      {!!lab?.codes.length && <div className="fb-actions fb-tools">
+      {!!lab?.codes.length && <div className="toolbar-actions fb-tools">
         {board.archive && <>
           <input hidden type="file" aria-label="Camera" accept={accept} capture="environment" ref={camera} onChange={e=>addPhotos(e.target)}/>
           <input hidden type="file" aria-label="Evaluation sheets" accept={accept} multiple ref={files} onChange={e=>addPhotos(e.target)}/>

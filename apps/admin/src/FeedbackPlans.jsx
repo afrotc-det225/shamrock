@@ -6,7 +6,7 @@ import {Drawer, Empty, SearchBox, Select} from "./components";
 import {byCode, labLabel, labKey} from "./FeedbackFields";
 import {ToolbarFilters} from "./ToolbarFilters";
 import {levels, objectives, objectiveDetails, objectiveGroups, proficiency} from "../training-objectives.mjs";
-import {move} from "./feedback-matrix";
+import {move, pinWeekHeader} from "./feedback-matrix";
 import "./FeedbackPlans.css";
 
 const codes=Object.keys(objectives);
@@ -112,8 +112,8 @@ function Matrix({labs,active,rows,level,edit}) {
       scroller.scrollLeft+=offset-frozen;
   },[active,level,rows.length]);
 
-  return <div className="matrix-scroll to-scroll">
-    <table className="to-table to-matrix" aria-label="Semester training opportunities">
+  return <div className="matrix-scroll to-scroll fb-weeks">
+    <table ref={pinWeekHeader} className="to-table to-matrix" aria-label="Semester training opportunities">
       <thead><tr>
         <th scope="col">Training objective</th>
         {labs.map(lab=><th key={lab.eventId} scope="col" data-selected={lab===active}
@@ -178,7 +178,9 @@ function Reference({rows}) {
         <tbody>{rows.map((code,i)=><React.Fragment key={code}>
           {code[0]!==rows[i-1]?.[0] && <tr><th className="to-group" colSpan={6}>{objectiveGroups[code[0]]}</th></tr>}
           <tr><th scope="row">{code}</th><td>{objectiveDetails[code]}</td>
-            {levels.map(key=><td key={key} title={definitions[proficiency[code][key]]}>{proficiency[code][key] || ""}</td>)}
+            {levels.map(key=><td key={key} title={definitions[proficiency[code][key]]}>
+              {proficiency[code][key] && <><span aria-hidden="true">{key} </span>{proficiency[code][key]}</>}
+            </td>)}
           </tr>
         </React.Fragment>)}</tbody>
       </table>
@@ -210,7 +212,7 @@ export default function FeedbackPlans({board,labs,save}) {
           <span>{name}</span><span>{shortViews[i]}</span>
         </button>)}
       </div>
-      {view!==views[3] && <div className="to-tools">
+      {view!==views[3] && <div className="toolbar to-tools">
         <SearchBox type="search" placeholder="Find a TO" value={query} onChange={setQuery}/>
         {view===views[0] && <ToolbarFilters compact active={!!level || assignedOnly}>
           <Select label="Classification" value={level} onChange={setLevel}
@@ -229,12 +231,12 @@ export default function FeedbackPlans({board,labs,save}) {
           {level} {assignedOnly && "Assigned TOs only"}<X size={15} aria-label="Clear filters"/>
         </button>}
         {assigned.length ? <>
-          <Matrix labs={labs} active={lab} rows={assigned} level={level} edit={edit}/>
           <div className="to-legend">
             {!level && Object.entries(statuses).map(([key,label])=>
               <span key={key}><b data-status={key}>{marks[key]}</b>{label}</span>)}
             {labs.some(l=>!l.confirmed && l.codes.length>0) && <span><b className="to-unconfirmed"/>Unconfirmed</span>}
           </div>
+          <Matrix labs={labs} active={lab} rows={assigned} level={level} edit={edit}/>
         </> : <Empty>No assigned objectives match these filters.</Empty>}
       </>}
     {editing && <PlanEditor {...editing} people={board.people} writable={board.writable} level={level} save={save} close={()=>setEditing(null)}/>}

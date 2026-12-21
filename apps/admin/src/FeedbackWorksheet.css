@@ -27,7 +27,7 @@
   .fb-print td:first-child {font-weight:bold}
 }
 
-.drawer[open]:has(> .fb-picker) {display:flex; flex-direction:column; width:min(100vw,500px); height:100dvh; max-height:100dvh}
+.drawer[open]:has(> .fb-picker) {display:flex; flex-direction:column; width:min(100vw,500px)}
 .fb-picker {display:flex; flex-direction:column; flex:1; min-height:0; padding:0 24px}
 .fb-picker h3 {border-top:2px solid var(--gold); padding:16px 0; font-size:1rem; line-height:1.4; margin:0}
 .fb-picker-filters {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px}
@@ -63,9 +63,8 @@
   .fb-picker-actions button,.fb-all {padding:7px 4px; font-size:.88rem}
   .fb-picker-filters .search {padding:0 7px; gap:5px}
   .fb-picker-filters select {padding-left:7px; --select-chevron-gap:4px; --select-chevron-inset:7px; --select-chevron-size:12px}
-  .fb-picker-filters :is(.search input,select) {font-size:15px}
 }
-@media screen and (max-height:560px) {
-  .drawer[open]:has(> .fb-picker) {display:block}
+@container fb-drawer (max-height:660px) {
+  .fb-picker {display:block; overflow:auto}
   .fb-pick-list {overflow:visible}
 }

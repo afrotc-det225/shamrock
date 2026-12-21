@@ -21,13 +21,12 @@
 .group-list td > div+div {margin-top:6px}
 .group-list ul {display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,158px),1fr)); gap:12px 18px; padding:0; margin:0; list-style:none}
 .group-list li small {display:block; margin-top:1px; color:#526479; font-size:.84rem}
-.group-list button {width:36px; height:36px; padding:0; flex:none; border:0; background:transparent; color:#47627b}
-.group-list button:hover {background:#deebf5; color:var(--navy)}
+.group-list button {width:36px; height:36px; padding:0; flex:none}
 .group-mobile-label {display:none}
 .group-editor .field {margin:10px 0}
 .group-editor .fb-picker-filters .field {margin:0}
-.group-editor .to-switch {margin:4px 0 12px}
-.group-editor .to-switch button {flex:1}
+.group-editor .to-views {margin:4px 0 12px}
+.group-editor .to-views button {flex:1; min-height:44px; padding-inline:5px}
 .group-editor .fb-pick-list label:has(:disabled:not(:checked)) {background:#f5f7f9; color:#526479; cursor:default}
 .group-editor .fb-pick-list label:has(:disabled:not(:checked)) small {color:#8a460d}
 .group-footer button {min-height:44px}
@@ -42,7 +41,7 @@
   .group-list thead {display:none}
   .group-list tr {display:block; width:100%; margin-bottom:14px; border:1px solid var(--border); border-radius:6px; overflow:hidden}
   .group-list tbody tr > :is(td,th) {padding:10px 14px; border:0}
-  .group-list tbody tr > th:first-child {background:#edf3f8; padding-block:3px}
+  .group-list tbody tr > th:first-child {background:#edf3f8; padding-block:6px}
   .group-list tbody th > div {margin-top:0}
   .group-size {display:none}
   .group-list tbody th small {margin-bottom:6px}
@@ -50,7 +49,7 @@
   .group-list td > div+div {margin-top:0}
   .group-list tbody td:last-child {padding:0 14px 14px}
   .group-list ul {grid-template-columns:repeat(auto-fill,minmax(min(145px,45%),1fr)); gap:10px 14px}
-  .group-list button {width:42px; height:42px; margin-right:-8px}
+  .group-list button {width:44px; height:44px; margin-right:-6px}
   .group-mobile-label {display:block; font-weight:600; color:#536476; font-size:.82rem; margin-bottom:4px}
 }
 @media(max-width:460px) {

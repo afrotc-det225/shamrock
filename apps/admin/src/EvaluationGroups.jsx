@@ -76,7 +76,7 @@ function GroupEditor({lab,index,people,save,close}) {
       <Field label="Group name">
         <input value={name} maxLength={48} disabled={busy} onChange={e=>setName(e.target.value)} aria-invalid={duplicate}/>
       </Field>
-      <div className="to-switch" role="group" aria-label="Group assignments">
+      <div className="to-views" role="group" aria-label="Group assignments">
         <button aria-pressed={!staff} onClick={()=>setStaff(false)}>Cadets ({cadets.size})</button>
         <button aria-pressed={staff} onClick={()=>setStaff(true)}>Evaluators ({evaluators.size})</button>
       </div>

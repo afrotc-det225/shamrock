@@ -5,6 +5,11 @@ body:has(.fb-modal[open]) {overflow:hidden}
 }
 .fb-modal[open] {display:flex; flex-direction:column}
 .fb-modal::backdrop {background:#08172b99}
+.fb-modal.fb-find {
+  container:fb-search / size;
+  top:var(--fb-top,0px); bottom:calc(100dvh - var(--fb-height,100dvh) - var(--fb-top,0px));
+  height:min(660px, var(--fb-height,100dvh) * .94);
+}
 .fb-modal > header,.fb-scale {display:flex; align-items:center; gap:8px}
 .fb-modal > header {padding:14px 20px; border-bottom:1px solid var(--border)}
 .fb-modal h2 {font-size:1.22rem; margin:0 auto 0 0}
@@ -38,9 +43,18 @@ body:has(.fb-modal[open]) {overflow:hidden}
 .fb-cadet small {display:inline-block; margin-left:6px}
 @media(max-width:540px) {
   .fb-modal > header {padding:8px 12px}
-  .fb-modal > header button {width:37px; height:42px}
+  .fb-modal > header button {width:42px; height:44px}
   .fb-modal h2 {font-size:1.1rem}
   .fb-modal.fb-viewer {width:100vw; height:100dvh; border-radius:0}
   .fb-find .fb-picker-filters,.fb-results button,.fb-match-count {padding-inline:14px}
   .fb-cadet small {display:block; margin-left:0}
+}
+@container fb-search (max-height:360px) {
+  .fb-modal > header {padding:3px 12px}
+  .fb-find .fb-picker-filters {padding:6px 12px 0; gap:6px}
+  .fb-match-count {padding:5px 12px}
+}
+@container fb-search (max-height:260px) {
+  .fb-find-body {display:block; overflow:auto}
+  .fb-results {overflow:visible}
 }

@@ -39,6 +39,11 @@ filter by LLAB and search their Flight by name or AS year. The results include
 comment counts, even for cadets with no feedback yet. Only OGV can open the
 original mixed-flight sheets through SHAMROCK.
 
+In **LLAB plans** and **Staffing**, scroll down the page to see all rows.
+Swipe across the grid for later weeks. The week headings and the objective or
+POC stay in view. On phones, **Coverage** shows BC, BCL, ICL and SCL together.
+**AFROTCI** lists the proficiency targets below each objective.
+
 OGV can use **LLAB plans → Evaluation groups** to select a week, add groups
 and assign cadets and evaluators ahead of time. On phones, use **Plans → Groups**.
 Each group lists its evaluators, cadets and Flights. Use the pencil to edit or
@@ -49,7 +54,7 @@ Single sheets have no page number. Saving an evaluator also grants access
 to submit for that LLAB. Remove access through **Staffing**.
 
 For a one-time sheet, select a week in the **LLAB matrix** or open
-**Submit feedback**. Choose **Print sheets** to print a blank form or
+**Submit feedback**. Choose **Print sheets** (**Print** on phones) to print a blank form or
 select cadets across Flights. Search by name or filter by Flight and AS year. **Select matches** applies to the filtered list and
 keeps earlier selections from other Flights. Use **Review selected** to check
 the whole list. Closing the picker clears only the one-time selection.

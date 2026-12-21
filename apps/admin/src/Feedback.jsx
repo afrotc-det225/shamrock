@@ -27,7 +27,7 @@ function Correction({entry,board,close,save}) {
     } catch(e) {setError(e.message); setBusy(false);}
   }
   return <Drawer title="Correct feedback" modal onClose={()=>!busy && close()}>
-    <div className="fb-editor">
+    <div className="fields fb-editor">
       <p><b>{entry.recipient}</b><br/>{labLabel(entry)}</p>
       {entry.driveId && <a href={"https://drive.google.com/open?id="+encodeURIComponent(entry.driveId)}
         target="_blank" rel="noopener noreferrer">Open original in Drive <ExternalLink size={14}/></a>}
@@ -35,9 +35,11 @@ function Correction({entry,board,close,save}) {
         : <EntryEditor row={row} people={board.people} codes={Object.keys(objectives)}
           update={patch=>setRow({...row,...patch})}/>}
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="fb-actions"><button disabled={busy} onClick={()=>setRemoving(!removing)}>{removing ? "Cancel" : "Withdraw"}</button>
-        <button className="primary" disabled={busy} onClick={apply}>{removing ? "Confirm withdrawal" : "Save correction"}</button></div>
     </div>
+    <footer className="actions">
+      <button disabled={busy} onClick={()=>setRemoving(!removing)}>{removing ? "Cancel" : "Withdraw"}</button>
+      <button className="primary" disabled={busy} onClick={apply}>{removing ? "Confirm withdrawal" : "Save correction"}</button>
+    </footer>
   </Drawer>;
 }
 
@@ -91,6 +93,27 @@ export default function Feedback({personId}) {
   const [mode,setMode]=useState(""),[message,setMessage]=useState("");
   const [saved,setSaved]=useState(()=>new Map());
   const published=useRef(false);
+  // On phones an on-screen keyboard can shrink the visible area without
+  // changing 100dvh. The picker and editor dialogs are portaled under body.
+  useEffect(()=>{
+    const viewport=window.visualViewport;
+    if (!viewport) return;
+    const style=document.body.style;
+    function fit() {
+      if (viewport.scale!==1) return;
+      style.setProperty("--fb-height",viewport.height+"px");
+      style.setProperty("--fb-top",viewport.offsetTop+"px");
+    }
+    fit();
+    viewport.addEventListener("resize",fit);
+    viewport.addEventListener("scroll",fit);
+    return ()=>{
+      viewport.removeEventListener("resize",fit);
+      viewport.removeEventListener("scroll",fit);
+      style.removeProperty("--fb-height");
+      style.removeProperty("--fb-top");
+    };
+  },[]);
   const remember=useCallback((event,hasDraft)=>setSaved(previous=>{
     if (hasDraft && previous.has(event) && previous.get(event)===Math.max(...previous.values())) return previous;
     const next=new Map(previous);
@@ -143,7 +166,6 @@ export default function Feedback({personId}) {
       return;
     }
     setMessage(({plan:"LLAB plan saved.",staffing:"Staffing saved.",correct:"Correction published.",withdraw:"Feedback withdrawn."})[body.kind]);
-    if (["staffing","plan"].includes(body.kind)) window.scrollTo(0,0);
     reload(r=>r+1);
   };
   const matrix=selected==="LLAB plans" || selected==="Staffing";

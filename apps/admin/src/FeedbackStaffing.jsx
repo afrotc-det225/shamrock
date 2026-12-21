@@ -3,7 +3,7 @@ import {LockKeyhole} from "lucide-react";
 import {Drawer, Empty, SearchBox, Select} from "./components";
 import {filterPeople} from "./FeedbackPicker";
 import {labKey, labLabel} from "./FeedbackFields";
-import {move} from "./feedback-matrix";
+import {move, pinWeekHeader} from "./feedback-matrix";
 import {compareCadetsForDisplay} from "../../../packages/domain/src/cadet-display-order";
 import "./FeedbackStaffing.css";
 
@@ -167,8 +167,8 @@ export default function FeedbackStaffing({board,labs,save}) {
     {!board.writable && <p className="staff-locked"><LockKeyhole size={15}/>Read-only</p>}
     {!visible.length ? <Empty>All LLABs covered for this role. <button onClick={()=>setFilter("")}>Show all LLABs</button></Empty> :
     !rows.length ? <Empty>{query ? "No matching POC." : "No POC on the current roster."}</Empty> :
-    <div className="matrix-scroll staff-scroll">
-      <table className="staff-table" aria-label="LLAB staffing">
+    <div className="matrix-scroll staff-scroll fb-weeks">
+      <table ref={pinWeekHeader} className="staff-table" aria-label="LLAB staffing">
         <thead><tr>
           <th scope="col">POC</th>
           {visible.map(({lab,pocic,count})=>{

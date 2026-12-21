@@ -43,10 +43,42 @@ const records=()=>page.evaluate(async()=>{
 });
 const button=name=>page.getByRole("button",{name,exact:true});
 const shot=async name=>{
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.equal(await page.locator("vite-error-overlay").count(),0);
   if (evidence) await page.screenshot({path:evidence+"/"+name+".png",animations:"disabled"});
 };
+async function checkGrid(selector,name) {
+  const grid=page.locator(selector);
+  const before=await grid.evaluate(table=>{
+    const box=table.parentElement;
+    const left=box.scrollLeft;
+    table.tBodies[0].lastElementChild.scrollIntoView({block:"center",inline:"nearest"});
+    box.scrollLeft=box.scrollWidth;
+    return left;
+  });
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  const problems=await grid.evaluate(table=>{
+    const box=table.parentElement,errors=[];
+    const rect=el=>el.getBoundingClientRect();
+    const last=table.tBodies[0].lastElementChild;
+    const top=document.querySelector(".mobile-bar")?.getBoundingClientRect().bottom || 0;
+    if (box.scrollHeight>box.clientHeight+1) errors.push("nested vertical scrolling");
+    if (!box.classList.contains("fb-weeks") && box.scrollWidth>box.clientWidth+1) errors.push("horizontal clipping");
+    if (rect(last).bottom>innerHeight+1 || rect(last).top<top) errors.push("last row obscured");
+    if (getComputedStyle(table.tHead).position!=="absolute") {
+      const first=rect(table.tHead.rows[0].cells[0]);
+      if (Math.abs(first.top-Math.max(top,rect(table).top))>2 ||
+        !table.tHead.contains(document.elementFromPoint(first.x+8,first.y+8))) errors.push("hidden column header");
+      if (Math.abs(rect(last.cells[0]).left-rect(box).left)>2) errors.push("missing row label");
+      if (Math.abs(rect(last.lastElementChild).right-rect(box).right)>2) errors.push("last column obscured");
+    }
+    return errors;
+  });
+  assert.deepEqual(problems,[],name);
+  await shot(name);
+  await grid.evaluate((table,left)=>{table.parentElement.scrollLeft=left;window.scrollTo(0,0);},before);
+}
 await page.route("**/*",async route=>{
   const req=route.request(),url=new URL(req.url());
   if (url.origin!==origin) return route.abort();
@@ -105,6 +137,15 @@ try {
   await page.getByText("Staffing saved.").waitFor();
   await page.getByRole("button",{name:/Dana Planner, TW-22.*POCIC/}).waitFor();
   await shot("planner-mobile");
+  await page.setViewportSize({width:320,height:320});
+  await checkGrid(".staff-table","staffing-end");
+  await page.locator(".staff-table tbody button").first().focus();
+  for (let i=0;i<9;i++) await page.keyboard.press("ArrowRight");
+  assert.ok(await page.locator(".staff-table tbody button:focus").evaluate(button=>{
+    const rect=button.getBoundingClientRect();
+    return button.closest("td").cellIndex===10 && rect.right<=button.closest(".matrix-scroll").getBoundingClientRect().right+1
+      && button.contains(document.elementFromPoint(rect.x+8,rect.y+8));
+  }));
   await open("ogv",1280);
   await button("Staffing").click();
   const staffingFilter=page.getByLabel("Staffing filter");
@@ -148,6 +189,7 @@ try {
   assert.equal(await savedCell.evaluate(el=>el.closest("td").dataset.unconfirmed),"false");
   await page.evaluate(()=>window.scrollTo(0,0));
   await shot("llab-plan");
+  await checkGrid(".to-matrix","llab-end");
   await button("Edit TW-22").click();
   await button("Print sheets").click();
   await picker.waitFor();
@@ -208,6 +250,11 @@ try {
   assert.equal(await choice(/Sample, Sam/).isDisabled(),true);
   await choice(/Morgan, Taylor/).check();
   await shot("group-editor-mobile");
+  await page.setViewportSize({width:320,height:568});
+  await page.locator(".fb-pick-list label").last().scrollIntoViewIfNeeded();
+  assert.ok(await page.locator(".fb-pick-list").evaluate(list=>list.clientHeight>=96));
+  await shot("small-group-editor");
+  await page.setViewportSize({width:390,height:880});
   await saveGroup();
   await shot("groups-mobile");
   const list=page.locator(".group-list");
@@ -267,13 +314,24 @@ try {
   await button("AFROTCI table").click();
   assert.equal(await page.locator(".to-reference tbody tr:has(td)").count(),30);
   await shot("reference");
+  await checkGrid(".to-reference","reference-end");
+  await page.setViewportSize({width:320,height:568});
+  await shot("reference-mobile");
+  await checkGrid(".to-reference","reference-mobile-end");
+  await page.setViewportSize({width:1280,height:880});
   await button("Semester coverage").click();
   await page.getByRole("table",{name:"Semester opportunities"}).waitFor();
   assert.equal(await page.getByText(/Only gaps|Opportunities provided/).count(),0);
   assert.equal(await page.locator(".to-coverage tbody tr").count(),30);
   await shot("coverage");
+  await checkGrid(".to-coverage","coverage-end");
+  await page.setViewportSize({width:320,height:568});
+  await checkGrid(".to-coverage","coverage-small-end");
   await page.setViewportSize({width:390,height:880});
+  await shot("coverage-mobile");
+  await checkGrid(".to-coverage","coverage-mobile-end");
   await button("LLAB matrix").click();
+  await checkGrid(".to-matrix","matrix-mobile-end");
   await button("Edit TW-22").click();
   await page.getByLabel("TO 3.5 BC",{exact:true}).waitFor();
   await shot("mobile-debrief");
@@ -293,7 +351,16 @@ try {
   await shot("mobile-submit");
   const controls=page.locator(".fb-tools button");
   assert.equal(await controls.count(),4);
+  const outlined=()=>controls.evaluateAll(bs=>bs.every(b=>{
+    const style=getComputedStyle(b);
+    return style.borderStyle==="solid" && style.borderWidth==="1px" && style.borderColor!=="rgba(0, 0, 0, 0)";
+  }));
+  assert.ok(await outlined());
   assert.equal(await controls.evaluateAll(bs=>new Set(bs.map(b=>b.getBoundingClientRect().top)).size),1);
+  await page.setViewportSize({width:320,height:568});
+  await shot("submit-small");
+  assert.ok(await controls.evaluateAll(bs=>bs.every(b=>b.clientHeight>=42 && b.scrollWidth<=b.clientWidth)));
+  await page.setViewportSize({width:390,height:880});
   await button("Print sheets").click();
   await picker.getByRole("checkbox",{name:"Select all (10)"}).check();
   assert.equal(await printed.locator("section").count(),2);
@@ -335,6 +402,7 @@ try {
   await page.setViewportSize({width:1280,height:880});
   await page.evaluate(()=>window.scrollTo(0,0));
   await shot("evaluation-review");
+  assert.ok(await outlined());
   await page.setViewportSize({width:390,height:880});
   await page.locator(".fb-row textarea").first().fill("Edited after transcription");
   await saved();
@@ -368,6 +436,11 @@ try {
   await finder.getByLabel("Flight",{exact:true}).selectOption("bravo");
   assert.equal(await results.count(),1);
   await shot("find-mobile");
+  await page.setViewportSize({width:320,height:360});
+  assert.ok(await search.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=16));
+  assert.ok(await finder.locator(".fb-results").evaluate(el=>el.clientHeight>=96));
+  await shot("search-short");
+  await page.setViewportSize({width:390,height:880});
   await results.first().click();
   await page.getByText(/Flight differs from the roster/).waitFor();
   await cadets.first().click();
@@ -391,9 +464,14 @@ try {
   await page.getByText(/You explained/).waitFor();
   assert.doesNotMatch(await page.locator("main").innerText(),/Ask for input|Correct feedback|OGV records/);
   await shot("flight-feedback");
+  await page.setViewportSize({width:320,height:568});
+  await shot("flight-mobile");
   await open("ogv",1280);
   await button("OGV records").click();
+  await page.setViewportSize({width:390,height:844});
+  await shot("records-mobile");
   await page.locator(".fb-log article").filter({hasText:"You explained"}).getByRole("button",{name:/Correct feedback for/}).click();
+  await shot("correction-mobile");
   await page.locator(".fb-editor .fb-cadet button").click();
   await finder.waitFor();
   await finder.getByLabel("AS year",{exact:true}).selectOption("AS200");

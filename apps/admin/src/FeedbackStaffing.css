@@ -2,7 +2,7 @@
 .staff-tools .search {min-width:0; flex:1; max-width:320px}
 .staff-tools .field {margin:0}
 .staff-tools .field > span {position:absolute; clip-path:inset(50%)}
-.staff-scroll {--staff-name:180px; scroll-padding:46px 0 0 var(--staff-name)}
+.staff-scroll {--staff-name:180px; scroll-padding-left:var(--staff-name)}
 .staff-table {width:max-content; min-width:100%; color:var(--navy); font-variant-numeric:tabular-nums}
 .staff-table th, .staff-table td {
   text-transform:none; letter-spacing:normal; color:inherit; padding:0; font-size:.9rem;
@@ -51,18 +51,24 @@
 .staff-locked {display:flex; gap:6px; align-items:center; font-weight:600; color:#526479; font-size:.93rem}
 .staff-locked svg {flex:none}
 .staff-editor footer p[role=alert] {color:#88391b; font-style:normal}
+@container fb-drawer (max-height:490px) {
+  .staff-editor {display:block; overflow:auto}
+  .staff-list {overflow:visible}
+}
 @container feedback (max-width:540px) {
   .staff-tools {gap:8px}
   .staff-tools .search,.staff-tools select {min-height:44px}
-  .staff-tools .field {max-width:49%}
-  .staff-tools select {font-size:.9rem; padding-left:7px; --select-chevron-gap:4px; --select-chevron-inset:6px}
+  .staff-tools select {padding-left:7px; --select-chevron-gap:4px; --select-chevron-inset:6px}
   .staff-tools .search {padding:0 8px; gap:5px}
-  .staff-tools .search input {font-size:.9rem}
   .staff-scroll {--staff-name:clamp(115px,36cqw,150px)}
   .staff-table th:first-child {padding:7px}
   .staff-table :is(th,td):not(:first-child) {min-width:84px}
   .staff-table button {padding:6px 3px}
   .staff-table small {font-size:.76rem}
+}
+@container feedback (max-width:375px) {
+  .staff-tools {display:grid; grid-template-columns:minmax(0,1fr)}
+  .staff-tools .search {max-width:none}
 }
 @media(max-width:640px) {
   .drawer:has(.staff-editor) > header {padding:16px 16px 0}
