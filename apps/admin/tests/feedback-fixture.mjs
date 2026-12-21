@@ -1,0 +1,82 @@
+import {Miniflare,Log,LogLevel} from "miniflare";
+import {createHash} from "node:crypto";
+import {readMigrationSources,splitMigrationSql} from "../../../scripts/lib/v3-migrations.mjs";
+import {feedback} from "../hosted/feedback.mjs";
+
+export const assignment={eventId:"llab",version:1,eventVersion:1};
+export const opportunity={"3.5":{BC:"planned",BCL:"yes",ICL:"no"},"3.1":{BCL:"planned"}};
+export const row={personId:"cadet",objectives:["3.5"],comment:"Your briefing gave the team a clear goal."};
+
+export async function fixture() {
+  const mf=new Miniflare({modules:true,script:'export default {fetch(){return new Response("fixture")}}',
+    d1Databases:{DB:"feedback-test"},compatibilityDate:"2026-07-01",log:new Log(LogLevel.NONE)});
+  const db=await mf.getD1Database("DB");
+  const {users,execute}=await seedFeedback(db);
+  return service(mf,db,users,execute);
+}
+export async function seedFeedback(db,environment="local") {
+  const sources=await readMigrationSources(new URL("../../../database/migrations/",import.meta.url));
+  await db.batch(sources.flatMap(source=>splitMigrationSql(source.sql)).map(sql=>db.prepare(sql)));
+  const execute=sql=>db.prepare(sql).run();
+  await db.batch([
+
+    "INSERT INTO organizational_units VALUES('alpha','Alpha',1),('bravo','Bravo',1)",
+    "INSERT INTO terms VALUES('spring','Spring 2027',1,1),('fall','Fall 2027',2,0)",
+    "INSERT INTO adapter_sources VALUES('test','admin-staging-web',1)",
+    "INSERT INTO command_registry VALUES('binding','admin')",
+    "INSERT INTO events VALUES('llab','Air Operations Center',1)",
+  ].map(sql=>db.prepare(sql)));
+  await db.prepare("INSERT INTO system_control VALUES(1,?,1,1)").bind(environment).run();
+  const users={};
+  for (const [id,flight,first,last,year,role="Cadet"] of [
+    ["ogv","bravo","Alex","Example","AS400"],["eval","bravo","Sam","Sample","AS300"],
+    ["cadet","alpha","Jamie","Reed","AS200"],["other","bravo","Riley","Lake","AS100"],
+    ["deputy","alpha","Jordan","Lake","AS300","Deputy Flight Commander"],
+    ["commander","alpha","Taylor","Morgan","AS400","Flight Commander"],
+  ]) {
+    const email=id+"@example.invalid";
+    await db.batch([
+      db.prepare("INSERT INTO people VALUES(?,?)").bind(id,first),
+      db.prepare("INSERT INTO principals VALUES(?,?,1)").bind(id,id),
+      db.prepare("INSERT INTO memberships VALUES(?,?,1)").bind(id,flight),
+      db.prepare("INSERT INTO principal_accounts VALUES(?,?,'authenticated-confirmation','binding')").bind(id,email),
+      db.prepare(`INSERT INTO directory_profiles VALUES(?,1,?,?,?,?,'',?,'',?,'','','','','','','','','','Active 3/4','','2026-12-01')`)
+        .bind(id,flight,last,first,year,role,email),
+    ]);
+    users[id]={profile:{version:1,personId:id,flightId:flight,firstName:first,lastName:last,role,email},flightCommander:role.includes("Commander"),
+      linked:true,writable:true,registration:false,feedback:true,flights:[{flightId:"alpha",label:"Alpha"},{flightId:"bravo",label:"Bravo"}]};
+  }
+  await execute("INSERT INTO event_details VALUES('llab',1,'spring','llab',22,1,'LLAB','ALL','active','2027-02-16T13:00:00Z',NULL,'','','2026-12-01','ogv','2026-12-01')");
+  return {users,execute};
+}
+function service(mf,db,users,execute) {
+  const env={DB:db,ENVIRONMENT:"local",GENERATION:"1",OGV_PERSON_IDS:"ogv",OGV_TERM_ID:"spring",
+    OGV_DRIVE_FOLDER:"fictional",OGV_DRIVE_CLIENT_ID:"fixture",OGV_DRIVE_CLIENT_SECRET:"fixture",
+    OGV_DRIVE_REFRESH_TOKEN:"fixture",ASSISTANT_KEY:"fixture",PANEL_DB:{reserveAssistant:async()=>true}};
+  const provider={restricted:true,scans:0,uploads:0};
+  const send=async(url,options)=>{
+    if (url.endsWith("/responses")) {
+      provider.scans++;
+      const input=JSON.parse(options.body);
+      if (input.store!==false || input.instructions.includes("Reed") || !input.input[0].content[0].image_url.startsWith("data:image/jpeg;base64,")) throw Error();
+      return Response.json({status:"completed",output:[{type:"message",content:[{type:"output_text",
+        text:JSON.stringify({rows:[{name:"Reed",comment:"Clear brief",objectives:["3.5","8.2"],uncertain:false},
+          {name:"Lake",comment:"Ask for input",objectives:["3.1"],uncertain:true}]})}]}]});
+    }
+    if (url.endsWith("/token")) return Response.json({access_token:"fixture"});
+    if (url.includes("/permissions?")) return Response.json({permissions:[{type:provider.public ? "anyone" : "user"}]});
+    if (url.includes("generateIds")) return Response.json({ids:[crypto.randomUUID()]});
+    if (url.includes("inheritedPermissionsDisabled")) return Response.json({mimeType:"application/vnd.google-apps.folder",
+      inheritedPermissionsDisabled:provider.restricted,capabilities:{canAddChildren:true}});
+    if (options.method==="POST") return new Response(null,{headers:{location:"https://www.googleapis.com/upload/drive/fixture"}});
+    if (options.method==="PUT") {
+      provider.uploads++;
+      provider.digest=createHash("sha256").update(options.body).digest("hex");
+      return new Response(null);
+    }
+    return Response.json({parents:["fictional"],sha256Checksum:provider.digest});
+  };
+  const call=(id,body,bytes)=>feedback(env,id,users[id],body && {termId:"spring",personIdForSession:id,...body},bytes,send);
+  const assign=(evaluators=["eval"],version=0)=>call("ogv",{kind:"plan",...assignment,version,evaluators,opportunities:opportunity});
+  return {call,assign,env,users,execute,provider,dispose:()=>mf.dispose()};
+}

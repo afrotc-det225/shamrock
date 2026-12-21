@@ -52,13 +52,13 @@ test('production catch-up requires a closed Google boundary and rejects a stagin
  const {input,old,oldSource}=fixture(t);
  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
  const schema=await productionBootstrap(2,'b'.repeat(40));db.exec(schema.sql);
- input.context={...input.context,environment:'production',generation:2,schemaVersion:19};
+ input.context={...input.context,environment:'production',generation:2,schemaVersion:21};
  input.before.shamrock_migrations=db.prepare('SELECT * FROM shamrock_migrations').all();
  assert.throws(()=>createProductionIncrementalImportPlan(input),/PRODUCTION_BOUNDARY/);
  input.review.googleWritersFenced=true;
  const plan=createProductionIncrementalImportPlan(input);
  const target={name:'shamrock',environment:'production',accountId:'account',databaseId:'original'};
- const observed={...target,generation:2,schemaVersion:19,acceptingCommands:false,notificationMode:'suppressed',dailyRecipientBudget:0};
+ const observed={...target,generation:2,schemaVersion:21,acceptingCommands:false,notificationMode:'suppressed',dailyRecipientBudget:0};
  assertProductionIncrementalImportTarget(plan,target,observed,plan.executionSha256);
  assert.throws(()=>assertIncrementalImportTarget(plan,target,observed,plan.executionSha256));
  assert.throws(()=>assertProductionIncrementalImportTarget(plan,target,{...observed,databaseId:'other'},plan.executionSha256));
@@ -86,7 +86,7 @@ test('production can retain new audit evidence without changing an attendance re
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   db.exec((await productionBootstrap(2,'b'.repeat(40))).sql);
-  input.context = {...input.context,environment:'production',generation:2,schemaVersion:19};
+  input.context = {...input.context,environment:'production',generation:2,schemaVersion:21};
   input.before.shamrock_migrations = db.prepare('SELECT * FROM shamrock_migrations').all();
   input.review.googleWritersFenced = true;
   input.desired = {};

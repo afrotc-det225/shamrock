@@ -1,5 +1,5 @@
 import { PanelError } from "../errors.mjs";
-export async function boundedJson(message, max = 65536) {
+export async function boundedBytes(message, max) {
   const reader = message.body?.getReader();
   if (!reader) throw new PanelError("INVALID_REQUEST", "The request is empty.");
   const chunks = [];
@@ -28,6 +28,10 @@ export async function boundedJson(message, max = 65536) {
     bytes.set(c, offset);
     offset += c.length;
   }
+  return bytes;
+}
+export async function boundedJson(message, max = 65536) {
+  const bytes = await boundedBytes(message, max);
   try {
     return JSON.parse(new TextDecoder().decode(bytes));
   } catch {

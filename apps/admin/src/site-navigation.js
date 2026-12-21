@@ -1,4 +1,4 @@
-import {CalendarDays, ChevronsUp, ClipboardCheck, ClipboardList, FileCheck2, Home, Layers, Mail, Send, Settings, Signature, Sparkles, UserRound, Users} from "lucide-react";
+import {MessageSquareText, CalendarDays, ChevronsUp, ClipboardCheck, ClipboardList, FileCheck2, Home, Layers, Mail, Send, Settings, Signature, Sparkles, UserRound, Users} from "lucide-react";
 
 const labels = {
   Overview: "Wing overview",
@@ -33,7 +33,8 @@ export function leadershipPages(full, preview, assistantAvailable = false, mailA
 export function personalPages(state) {
   if (!state || state.registration) return [];
   return [
-    [personalHome, ClipboardList], ["My excusals", FileCheck2], ["My profile", UserRound],
+    [personalHome, ClipboardList], ["My excusals", FileCheck2],
+    ...(state.feedback ? [["My feedback", MessageSquareText]] : []), ["My profile", UserRound],
     ...(state.flightCommander ? [["My Flight", Users]] : []),
     ...(state.squadron ? [["Attendance reviews", ClipboardCheck]] : []),
     ...(state.squadron || state.flightCommander ? [["Excusals", FileCheck2]] : []),
@@ -43,7 +44,7 @@ export function personalPages(state) {
 }
 
 const personalGroups = [
-  ["My records", [personalHome, "My excusals", "My profile"]],
+  ["My records", [personalHome, "My excusals", "My feedback", "My profile"]],
   ["Attendance operations", ["My Flight", "Attendance reviews", "Excusals", "Submit attendance", "Attendance"]],
   ["Wing resources", ["Overview", "Cadets", "Leadership", "Signature Block"]],
 ];

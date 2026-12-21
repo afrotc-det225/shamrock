@@ -55,7 +55,7 @@ async function fixture(t, backendScript, viewAsEnabled = false, envOverrides = {
         scriptPath: resolve(root, ".build/admin/hosted-test.mjs"),
         compatibilityDate: "2026-07-01",
         compatibilityFlags: ["nodejs_compat"],
-        d1Databases: { PANEL_DB: "panel-test" },
+        d1Databases: { PANEL_DB: "panel-test", ...(envOverrides.FEEDBACK_ENABLED ? {DB:"feedback-records"} : {}) },
         serviceBindings: { BACKEND: "backend", ASSETS: "assets" },
         bindings: {
           TEST_SECRET: "fictional-local-secret",
@@ -1055,4 +1055,45 @@ test('matching cadet profiles connect through audited enrollment without a brows
  const expanded=await f.mf.dispatchFetch(origin+'/api/cadet?section=report-all%3Aevent',{headers});
  assert.equal(expanded.status,200);
  assert.equal((await expanded.json()).section,'report-all:event');
+});
+
+test("feedback hosted route uses school identity, CSRF, operational D1 and excludes View as",async t=>{
+  const {siteOrigin}=await import("../hosted/site.mjs");
+  const {seedFeedback}=await import("./feedback-fixture.mjs");
+  const email="ogv@example.invalid",csrf=random(),token=random(),key=await sha(token);
+  const config={APP_ORIGIN:siteOrigin,BACKEND_ORIGIN:siteOrigin,BACKEND_SERVICE_NAME:"shamrock",
+    STAGING_DATASET:"real",SOURCE_KIND:"test",SOURCE_RESOURCE:"admin-staging-web",
+    OGV_TERM_ID:"spring",OGV_PERSON_IDS:"ogv",FEEDBACK_ENABLED:"1",GOOGLE_CLIENT_SECRET:"test-secret"};
+  const script=`export default {async fetch(request){
+    const b=await request.json();
+    if (b.principalId!=="ogv" || b.section!=="profile" || b.email!=="ogv@example.invalid" || b.action) throw Error();
+    return Response.json({profile:{personId:"ogv",flightId:"bravo",version:1,email:b.email},linked:true,writable:true});
+  }}`;
+  const f=await fixture(t,script,true,config);
+  const db=await f.mf.getD1Database("DB","panel");
+  await seedFeedback(db,"staging");
+  await f.run("INSERT INTO identity_bindings VALUES('example-sub','ogv',1)");
+  await f.run("INSERT INTO sessions VALUES(?,?,?,?)",key,"example-sub",csrf,Date.now()+60000);
+  const cookie="__Host-shamrock-v2="+token+"; __Host-shamrock-school="+await sealSchoolEmail(email,config,key);
+  const url=siteOrigin+"/api/feedback";
+  const read=()=>f.mf.dispatchFetch(url,{headers:{cookie}});
+  assert.equal((await f.mf.dispatchFetch(url)).status,401);
+  const result=await read();
+  assert.equal(result.status,200);
+  assert.equal(result.headers.get("cache-control"),"no-store");
+  assert.equal((await result.json()).lead,true);
+  const headers={cookie,origin:siteOrigin,"content-type":"application/json"};
+  const body=JSON.stringify({kind:"plan",termId:"spring",personIdForSession:"ogv",eventId:"llab",eventVersion:1,version:0,
+    evaluators:["eval"],opportunities:{"3.5":{BC:"planned"}}});
+  assert.equal((await f.mf.dispatchFetch(url,{headers,method:"POST",body})).status,403);
+  headers["x-shamrock-csrf"]=csrf;
+  assert.equal((await f.mf.dispatchFetch(url,{headers,method:"POST",body})).status,200);
+  assert.equal((await (await read()).json()).labs[0].version,1);
+  const binary={...headers,"content-type":"application/octet-stream","x-shamrock-sheet":encodeURIComponent(JSON.stringify({
+    ...JSON.parse(body),version:1,kind:"archive"}))};
+  const bad=await f.mf.dispatchFetch(url,{headers:binary,method:"POST",body:"not a photo"});
+  assert.equal((await bad.json()).error.code,"INVALID_PHOTO");
+  await f.run("INSERT INTO session_previews VALUES(?,?,?,'ready')",key,"other","entry");
+  assert.equal((await read()).status,403);
+  assert.equal((await f.mf.dispatchFetch(url,{headers,method:"POST",body})).status,403);
 });

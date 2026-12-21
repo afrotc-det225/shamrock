@@ -8,6 +8,13 @@ This runbook describes how operators and developers deploy, operate, repair, and
 
 For production operations, use the [D1 and original Google files runbook](D1_PRODUCTION_CUTOVER.md). The numbered sections below describe the legacy installation retained for recovery. Coordinate a writer handoff before restoring legacy triggers or running legacy repair commands.
 
+## Training Objective feedback
+
+Use [the feedback runbook](TRAINING_FEEDBACK.md) for migration 0021, semester
+OGV access, Drive folder and transcription setup, LLAB assignments, debrief,
+correction, validation and rollback. The panel uses **My feedback** in the
+personal workspace.
+
 ## Validate the web System tools tab
 
 1. Open **System tools** in your own Wing administrator workspace. Compare the workbook publisher time with its five-minute Apps Script trigger. If a spreadsheet sync fails, match the displayed time and failure category to the production Apps Script execution. If the publisher is overdue, check that the trigger is enabled and inspect its recent executions. Reports can also stop when the connection to SHAMROCK fails.

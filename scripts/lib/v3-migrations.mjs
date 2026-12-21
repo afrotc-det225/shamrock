@@ -125,9 +125,11 @@ export async function readMigrationSources(directory) {
 }
 
 function ledgerInsert(migration, commit) {
+  const rows=Array.isArray(migration) ? migration : [migration];
+  const values=rows.map(() => "(?,?,?,?,'staging',strftime('%Y-%m-%dT%H:%M:%fZ','now'))");
   return {
-    sql: `INSERT INTO ${ledgerName}(version,name,sha256,source_commit,environment,applied_at) VALUES(?,?,?,?,'staging',strftime('%Y-%m-%dT%H:%M:%fZ','now'))`,
-    params: [migration.version, migration.name, migration.sha256, commit],
+    sql: `INSERT INTO ${ledgerName}(version,name,sha256,source_commit,environment,applied_at) VALUES${values.join(',')}`,
+    params: rows.flatMap(row => [row.version, row.name, row.sha256, commit]),
   };
 }
 
@@ -185,10 +187,17 @@ export function createMigrationPlan(input, commit, generation) {
  * transaction. Existing databases must use the backed-up, versioned upgrade path. */
 export function createFreshDatabaseBatch(plan) {
   assertPlan(plan);
+  // For an empty database the entire bootstrap is atomic. Pack ledger
+  // records together within the parameter limit to preserve the batch bound.
+  const ledger = [];
+  for (let i = 0; i < plan.migrations.length; i += 16) {
+    ledger.push(ledgerInsert(plan.migrations.slice(i, i+16), plan.sourceCommit));
+  }
   const batch = [
     ...plan.bootstrap.batch.slice(0, 2),
     { sql: plan.migrations.length === 1 ? legacyLedgerSql : ledgerSql },
-    ...plan.migrations.flatMap(m => [...m.statements.map(sql => ({ sql })), ledgerInsert(m, plan.sourceCommit)]),
+    ...plan.migrations.flatMap(m => m.statements.map(sql => ({ sql }))),
+    ...ledger,
     { sql: "INSERT INTO system_control(singleton,environment,generation,accepting_commands) VALUES(1,'staging',?,0)", params: [plan.generation] },
     { sql: `DROP TABLE ${bootstrapGuard}` },
   ];

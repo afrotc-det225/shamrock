@@ -37,6 +37,24 @@ both mailboxes; contact email and name/birth-date matches are never authenticati
 evidence. Duplicate, revoked and unrelated identities fail closed, and View as
 cannot change account credentials. See the [hosted account contract](../../apps/admin/hosted/README.md#password-accounts-alternate-emails-and-onboarding).
 
+## Training Objective records
+
+The unified Worker checks the signed-in school identity against the active
+principal, Directory profile, membership, generation and current semester.
+View as is excluded. A cadet reads their own current feedback. Flight Commanders
+also read feedback for active members of their current Flight. Deputy access
+to attendance does not grant this permission. OGV authority requires reviewed,
+term-specific person IDs. Only OGV or active POC assigned to the LLAB may submit.
+
+Migration 0021 adds versioned `feedback_plans`, `feedback_photos` metadata,
+`feedback_submissions`, recipient-specific `feedback_entries` and prior values
+in `feedback_corrections`. Assignment and debrief revisions are independent
+of individual comments. Publishing and corrections recheck write gates and
+versions in the same transaction as the change. Original photos live in a
+restricted OGV Drive folder. Transcription drafts remain outside D1. Feedback
+is excluded from workbook publication, assistant chat, attendance and mail.
+See [the operating procedure](../runbooks/TRAINING_FEEDBACK.md).
+
 ## 2. Supported Baseline
 The checked-in source and this documentation describe the supported SHAMROCK v2 baseline.
 

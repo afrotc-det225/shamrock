@@ -30,6 +30,22 @@ methods do not change Google Sheets or Forms access. Validate an existing accoun
 a new profile, alternate-email recovery, reset and revoked access after release.
 See [account setup and recovery](../../apps/admin/hosted/README.md#password-accounts-alternate-emails-and-onboarding).
 
+## Training Objective feedback
+
+When enabled, open **My feedback** to see your written LLAB feedback for the
+current semester. Filter by TO. Flight Commanders can choose **My Flight** and
+select a cadet, including cadets with no comments yet. Only OGV can open the
+original mixed-flight sheets through SHAMROCK.
+
+In **Submit feedback**, assigned evaluators can take photos, upload several
+sheets or type observations. With transcription enabled, selecting a photo
+sends a smaller copy to OpenAI. Check each name, TO and comment against the
+sheet before publishing. Feedback appears immediately on refresh. Ask OGV
+to correct or withdraw errors. OGV assigns evaluators and records debrief
+outcomes by classification in **LLAB plans**.
+
+See [setup, validation and recovery](../runbooks/TRAINING_FEEDBACK.md).
+
 ## Feature Index
 
 | Feature | Primary Surfaces | Entry Points | Status |

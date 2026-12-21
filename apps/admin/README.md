@@ -11,6 +11,14 @@ To publish or refresh Drive portraits, prepare a private JSON array of reviewed 
 
 Attendance and History share the Overall and LLAB color scale from coral at 80% or below through amber to green at 100%. Blank and N/A marks are gray, Present is green, and Unexcused is white on deep red. Both matrices show Cadet, Overall, LLAB and event columns. Use the Flight and AS year filters or the Sort by menu to organize the rows. The code key opens from either page heading. Corrections are available on eligible current attendance cells. History displays the saved semester report.
 
+## Training Objective feedback
+
+The personal **My feedback** page uses the unified Worker and records D1.
+See the [OGV runbook](../../docs/runbooks/TRAINING_FEEDBACK.md) for setup and
+validation. The browser loads the HEIC decoder only when native image decoding
+fails. The pinned [heic-to package](https://www.npmjs.com/package/heic-to)
+uses LGPL-3.0. Verify its worker packaging and a real HEIC sample on upgrades.
+
 ## Try the panel
 
 From the repository root, with the root dependencies already installed:

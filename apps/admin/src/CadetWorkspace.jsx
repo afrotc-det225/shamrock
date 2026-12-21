@@ -608,6 +608,7 @@ function Flight({ state, save, disabled }) {
     </>
   );
 }
+const Feedback = React.lazy(()=>import("./Feedback"));
 const sectionAuthority = state => JSON.stringify([
   state.profile?.personId, state.linked, state.registration, state.readOnly,
   state.flightCommander, state.squadron, state.profile?.flightId, state.writable,
@@ -624,7 +625,7 @@ export default function CadetWorkspace({ session, requireSignIn }) {
   const pending = useRef(null),
     active = useRef(false),
     preview = !!session.viewAs;
-  const section = tab==="Overview" ? "overview" : tab==="Cadets" ? "directory" : tab==="Leadership" ? "leadership" : tab==="Excusals" ? "excusals" : tab==="My profile" ? "profile" : tab==="Signature Block" ? "signature" : tab==="Submit attendance" ? "report" : tab==="My attendance" ? "attendance" : "";
+  const section = tab==="Overview" ? "overview" : tab==="Cadets" ? "directory" : tab==="Leadership" ? "leadership" : tab==="Excusals" ? "excusals" : ["My profile","My feedback"].includes(tab) ? "profile" : tab==="Signature Block" ? "signature" : tab==="Submit attendance" ? "report" : tab==="My attendance" ? "attendance" : "";
   const currentSection=useRef(section);
   currentSection.current=section;
   const [readError,setReadError] = useState(null);
@@ -839,6 +840,9 @@ export default function CadetWorkspace({ session, requireSignIn }) {
           return new Map(previous).set("signature",{...signature,signatureMiddleName:middleName});
         })}/>}
       {page==="Attendance reviews" && <AttendanceReviews state={state} save={save} disabled={disabled}/>}
+      {page==="My feedback" && !preview && <React.Suspense fallback={<PageSkeleton page={page} member/>}>
+        <Feedback key={state.profile.personId} personId={state.profile.personId}/>
+      </React.Suspense>}
       {page==="My attendance" && <PersonalAttendance state={state} flags={flags} save={save} disabled={disabled}/>}
       {page==="Submit attendance" && <FlightReport key={(session.viewAs?.entryAuditId || "self")+state.profile.personId} previewId={session.viewAs?.entryAuditId} state={state} save={save} disabled={disabled}/>}
       {page === "My Flight" && !state.section && (

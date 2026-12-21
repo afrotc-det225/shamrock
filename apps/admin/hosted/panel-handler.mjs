@@ -11,7 +11,9 @@ import { HostedBackend } from "./backend.mjs";
 import { ProposalStore } from "./store.mjs";
 import { AdminService } from "../service-core.mjs";
 import { PanelError } from "../errors.mjs";
-import { json, boundedJson, secure } from "./http.mjs";
+import { feedback } from "./feedback.mjs";
+import { maxPhotoBytes } from "../training-objectives.mjs";
+import { json, boundedJson, boundedBytes, secure } from "./http.mjs";
 import { TRANSITION_POLICY } from "../../../packages/domain/src/transitions.ts";
 import { previewFromSession, previewResponse, changePreview } from "./view-as.mjs";
 import { browseState, browseProfiles } from "./browse.mjs";
@@ -100,6 +102,27 @@ export default {
           backend,
           new ProposalStore(env.PANEL_DB, backend.binding, user.principal_id, preview ? null : user.token_hash),
         );
+      const feedbackEnabled = env.FEEDBACK_ENABLED==="1" && isUnifiedSite(env) && !preview && !!user.schoolEmail;
+      if (url.pathname === "/api/feedback" && ["GET","POST"].includes(request.method)) {
+        if (!feedbackEnabled) throw new PanelError("FEEDBACK_ACCESS","Use your own school account to open feedback.",403);
+        const saving=request.method==="POST";
+        if (saving) await csrfCheck(request,env,user);
+        const principalId=user.principal_id.startsWith("school.") ? "google."+await sha(user.schoolEmail) : user.principal_id;
+        const workspace=await backend.post("/v1/cadet/workspace",{...backend.identity(),principalId,email:user.schoolEmail,section:"profile"});
+        let input, bytes;
+        if (saving) {
+          const type=request.headers.get("content-type")?.split(";")[0];
+          if (type==="application/octet-stream") {
+            try {input=JSON.parse(decodeURIComponent(request.headers.get("x-shamrock-sheet")));} catch {}
+            if (!["scan","archive"].includes(input?.kind)) throw new PanelError("INVALID_REQUEST","Check the evaluation sheet.");
+            bytes=await boundedBytes(request,input.kind==="scan" ? 3000000 : maxPhotoBytes);
+          } else if (type==="application/json") input=await boundedJson(request,640000);
+          else throw new PanelError("INVALID_REQUEST","Use the feedback form.");
+        }
+        const result=secure(json(await feedback(env,principalId,workspace,input,bytes)));
+        result.headers.set("X-Shamrock-D1-Rows-Read","unknown");
+        return result;
+      }
       let body;
       if (request.method === "POST") {
         await csrfCheck(request, env, user);
@@ -144,7 +167,7 @@ export default {
           if (include === "personal") {
             if (!user.schoolEmail && !preview) return secure(json({}));
             const {registration, flightCommander, squadron} = await cadetWorkspace("profile");
-            return secure(json({personal:{registration, flightCommander:!!flightCommander, squadron:!!squadron}}));
+            return secure(json({personal:{registration, feedback:feedbackEnabled, flightCommander:!!flightCommander, squadron:!!squadron}}));
           }
           if (include === "leadership") {
             if (user.principal_id.startsWith("school.") && !user.wingAccess) return secure(json({}));
@@ -177,6 +200,7 @@ export default {
           })));
         }
         const workspace=await cadetWorkspace(section);
+        if (feedbackEnabled && workspace.linked) workspace.feedback=true;
         if (section==="signature" && workspace.profile && request.method==="GET" && !preview && env.PANEL_DB.account) {
           const {middleName}=await env.PANEL_DB.account({op:"signatureMiddleName",email:user.schoolEmail});
           workspace.signatureMiddleName=middleName;
