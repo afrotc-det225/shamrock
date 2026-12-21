@@ -1,0 +1,149 @@
+// Run from an independently reviewed checkout on a trusted deployment host.
+// No credential is supplied to Git, Docker, a browser, or the coding model.
+import assert from "node:assert/strict";
+import {mkdtempSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {setTimeout as wait} from "node:timers/promises";
+import {publicOrigin,upstreamOrigin} from "../apps/hostname-proxy/protocol.mjs";
+import {buildWebsite,hash} from "./assistant-website-build.mjs";
+
+const media={html:"text/html",css:"text/css",js:"application/javascript",svg:"image/svg+xml",
+  png:"image/png",woff:"font/woff",woff2:"font/woff2"};
+const sorted=bindings=>[...bindings].sort((a,b)=>a.name.localeCompare(b.name));
+const requestOptions={redirect:"error",cache:"no-store"};
+async function uploadAssets(api,assets){
+  const manifest={},content=new Map();
+  for(const [path,bytes] of assets){
+    if(path==="/_headers")continue;
+    const digest=hash(bytes).slice(0,32);
+    const type=media[path.split(".").pop()];
+    assert.ok(type && !path.startsWith("/_"));
+    manifest[path]={hash:digest,size:bytes.length};
+    content.set(digest,new Blob([bytes.toString("base64")],{type}));
+  }
+  const session=await api("/scripts/shamrock/assets-upload-session",{manifest});
+  let jwt=session.jwt;
+  for(const bucket of session.buckets ?? []){
+    const form=new FormData();
+    for(const digest of bucket){
+      assert.ok(content.has(digest));
+      form.append(digest,content.get(digest),digest);
+    }
+    const uploaded=await api("/assets/upload?base64=true",form,session.jwt);
+    if(uploaded?.jwt)jwt=uploaded.jwt;
+  }
+  assert.ok(jwt);
+  return jwt;
+}
+
+export async function verifyWebsite(assets,send=fetch){
+  const client=[...assets.keys()].find(key=>/^\/assets\/main-[\w-]+\.js$/.test(key));
+  assert.ok(client);
+  for(const origin of [upstreamOrigin,publicOrigin]){
+    const read=path=>send(origin+path,{...requestOptions,signal:AbortSignal.timeout(12000)});
+    for(const path of ["/",client]){
+      const result=await read(path);
+      assert.equal(result.status,200);
+      assert.equal(hash(Buffer.from(await result.arrayBuffer())),hash(assets.get(path==="/"?"/index.html":path)));
+    }
+    assert.equal((await (await read("/health")).json()).controlStore?.ready,true);
+    assert.equal((await read("/api/state?profile=attendance")).status,401);
+  }
+}
+
+export async function publishWebsite({api,build,preflight,database,verify=verifyWebsite,pause=wait}){
+  const panel=(suffix,body)=>api("/scripts/shamrock"+suffix,body);
+  const active=async()=>(await panel("/deployments")).deployments[0].versions;
+  const deploy=versions=>panel("/deployments",{strategy:"percentage",versions});
+  const before=await active();
+  assert.ok(before.length===1 && before[0].percentage===100);
+  const base=before[0].version_id;
+  const {bindings,script_runtime:runtime}=(await panel("/versions/"+base)).resources;
+  const byName=Object.fromEntries(bindings.map(item=>[item.name,item]));
+  assert.ok(database && byName.DB?.id===database && byName.GENERATION?.text==="2" &&
+    byName.ENVIRONMENT?.text==="production" && byName.APP_ORIGIN?.text===upstreamOrigin &&
+    byName.BACKEND_SERVICE_NAME?.text==="shamrock" && !byName.STAGING_DATASET && !byName.REHEARSAL_DB);
+  assert.equal(await preflight(),true);
+  const {revision,worker,assets}=build();
+  const config=runtime.assets;
+  assert.equal(assets.get("/_headers").toString(),config.raw_headers);
+  const jwt=await uploadAssets(api,assets);
+  const metadata={
+    main_module:"worker.mjs",compatibility_date:runtime.compatibility_date,compatibility_flags:runtime.compatibility_flags,
+    bindings:bindings.map(({name,type})=>({name,type:type==="assets"?"assets":"inherit"})),
+    assets:{jwt,config:{html_handling:config.html_handling,not_found_handling:config.not_found_handling,
+      _headers:config.raw_headers,run_worker_first:config.raw_run_worker_first}},
+    annotations:{"workers/message":"SHAMROCK website "+revision},
+  };
+  const form=new FormData();
+  form.append("metadata",new Blob([JSON.stringify(metadata)],{type:"application/json"}));
+  form.append("worker.mjs",new Blob([worker],{type:"application/javascript+module"}),"worker.mjs");
+  assert.equal((await panel("/versions")).items[0].id,base);
+  const {id}=await panel("/versions?bindings_inherit=strict",form);
+  assert.ok(id && id!==base);
+  const next=(await panel("/versions/"+id)).resources;
+  assert.deepEqual(sorted(next.bindings),sorted(bindings));
+  assert.deepEqual(next.script_runtime,runtime);
+  assert.equal(await preflight(),true);
+  assert.deepEqual(await active(),before);
+  const target=[{version_id:id,percentage:100}];
+  try{
+    await deploy(target);
+    assert.deepEqual(await active(),target);
+    for(let attempt=1;attempt<=4;attempt++){
+      try{await verify(assets);break;}
+      catch(error){if(attempt===4)throw error;await pause(3000);}
+    }
+    assert.deepEqual(await active(),target);
+    return revision;
+  }catch(error){
+    const serving=await active();
+    if(serving.length===1 && serving[0].version_id===id && serving[0].percentage===100){
+      await deploy(before);
+      assert.deepEqual(await active(),before);
+    }
+    throw error;
+  }
+}
+
+async function run(){
+  const {WEBSITE_PUBLISHER_KEY:key,CLOUDFLARE_ACCOUNT_ID:account,CLOUDFLARE_API_TOKEN:token,SHAMROCK_PRODUCTION_DATABASE_ID:database}=process.env;
+  assert.ok(/^[a-f0-9]{64}$/.test(key) && /^[a-f0-9]{32}$/.test(account) && token && database);
+  const control=async(action,body={})=>{
+    const res=await fetch(upstreamOrigin+"/api/website-publisher/"+action,{...requestOptions,
+      method:"POST",signal:AbortSignal.timeout(20000),headers:{authorization:"Bearer "+key,"content-type":"application/json"},body:JSON.stringify(body)});
+    assert.ok(res.ok);
+    return res.json();
+  };
+  const api=async(path,body,auth=token)=>{
+    const headers={authorization:"Bearer "+auth};
+    if(body && !(body instanceof FormData)){body=JSON.stringify(body);headers["content-type"]="application/json";}
+    const res=await fetch("https://api.cloudflare.com/client/v4/accounts/"+account+"/workers"+path,
+      {...requestOptions,signal:AbortSignal.timeout(60000),headers,method:body?"POST":"GET",body});
+    const data=await res.json();
+    if(!res.ok || !data.success)throw Error("Cloudflare request failed");
+    return data.result;
+  };
+  const job=await control("claim");
+  if(!job)return;
+  const lease={id:job.id,run:job.run};
+  const directory=mkdtempSync(join(tmpdir(),"shamrock-website-"));
+  let revision;
+  try{
+    revision=await publishWebsite({api,database,preflight:()=>control("preflight",lease),build:()=>buildWebsite(directory,job)});
+  }finally{
+    rmSync(directory,{recursive:true,force:true});
+    const result=await control("finish",{...lease,passed:Boolean(revision),revision});
+    assert.equal(result?.state,revision?"live":"release_failed");
+  }
+  console.log("Verified SHAMROCK website release",revision);
+}
+
+if(import.meta.main){
+  process.umask(0o077);
+  run().catch(()=>{
+    console.error("Website publication could not be confirmed. Check the active version and job before retrying.");
+    process.exitCode=1;
+  });
+}

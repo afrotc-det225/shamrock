@@ -146,6 +146,7 @@ function AssistantWorkspace({ meta }) {
         api("/chat",{
           ...(hosted ? {chatId:chat.id,chatTitle:chat.title} : {}),
           previousCohort:messages.at(-1)?.cohort?.ids,
+          previousJobId:messages.findLast(m=>m.proposal?.jobId)?.proposal.jobId,
           messages:next.slice(-15).map(({role,content,wingGrant})=>({role,content:wingGrant ? "Prepared a Wing access grant for the named cadet. Awaiting owner review." : content})),
         }),
       ]);
@@ -203,7 +204,8 @@ function AssistantWorkspace({ meta }) {
         {(m.cohort?.names || m.rosterLookup || m.adminDirectory) && <AdministratorList lookup={m.rosterLookup} cohort={m.cohort}/>}
         {m.wingGrant && <WingGrantApproval action={m.wingGrant}/>}
         {m.eventAction && <EventApproval action={m.eventAction}/>}
-        {m.proposal && <ReplyBoundary fallback={<p role="status">The saved proposal could not be displayed.</p>}><MaintenanceProposal proposal={m.proposal} autoTest={m.autoTest}/></ReplyBoundary>}
+        {m.proposal && <ReplyBoundary fallback={<p role="status">The saved proposal could not be displayed.</p>}><MaintenanceProposal proposal={m.proposal} autoTest={m.autoTest}
+          onRevise={m===messages.at(-1) && !busy ? ()=>{setText(draft=>draft || "Revise the previous change to fix the failing checks.");input.current?.focus();} : null}/></ReplyBoundary>}
       </article>)}
       {busy && <p className="hint" role="status">Thinking…</p>}
     </div>

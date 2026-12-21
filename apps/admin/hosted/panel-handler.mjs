@@ -3,6 +3,7 @@ import { browserOrigin } from "./public-hostname.mjs";
 import { directoryPortrait,profileWithPortrait } from "./directory-photo.mjs";
 import {workspaceDocument} from "../src/page-url.js";
 import {isUnifiedSite, isProductionSite} from "./site.mjs";
+import {changeStatus,isMaintainer,publisherRequest} from "./website-changes.mjs";
 import {runnerOperation,wakeRunner} from "./repository-jobs.mjs";
 import { checkChatId, readChats, saveTurn } from "./chat-history.mjs";
 import { available, answer, model } from "./openai-assistant.mjs";
@@ -63,10 +64,12 @@ export default {
         response.headers.set("Content-Security-Policy", "default-src 'none'; script-src 'wasm-unsafe-eval'; connect-src 'none'");
         return response;
       }
-      const runnerRoute=/^\/api\/repository-runner\/(claim|finish)$/.exec(url.pathname);
+      const publisher=/^\/api\/website-publisher\/(claim|preflight|finish)$/.exec(url.pathname);
+      if(publisher && request.method==="POST")return secure(json(await publisherRequest(request,env,publisher[1])));
+      const runnerRoute=/^\/api\/repository-runner\/(claim|progress|finish)$/.exec(url.pathname);
       if(isUnifiedSite(env) && runnerRoute && request.method==="POST"){
         const input=await runnerOperation(request,runnerRoute[1]);
-        return secure(json(await env.PANEL_DB.repositoryJob(input)));
+        return secure(json(await env.PANEL_DB.repositoryJob({...input,currentCommit:env.maintenanceSource?.commit})));
       }
       const auth = await authRoute(request, env);
       if (auth) return secure(auth);
@@ -380,7 +383,7 @@ export default {
         const {access}=await backend.panelAuthority();
         if (!access.capabilities.fullSnapshot || !available(env,user,preview,access.capabilities))
           throw new PanelError("FORBIDDEN","Assistant access is restricted.",403);
-        const releaseOwner=env.ENVIRONMENT==="staging" && env.ASSISTANT_OWNER_SUB && env.ASSISTANT_OWNER_SUB===user.google_sub;
+        const releaseOwner=isMaintainer(env,user);
         if(testJob && !releaseOwner)throw new PanelError("FORBIDDEN","Website tests and releases require the SHAMROCK owner.",403);
         if(approveWing){
           if(body?.approved!==true)throw new PanelError("INVALID_REQUEST","Review and approve the named account.");
@@ -408,15 +411,12 @@ export default {
           return {...panel,workbook};
         };
         if(adminDirectory)return secure(json(await readAccessDirectory()));
+        const owner=await sha(user.google_sub);
         if(testJob){
-          const approve=request.method==="POST";
-          const id=checkChatId(approve?body?.id:url.searchParams.get("id"));
-          if(approve && body.publishWebsite!==true)throw new PanelError("INVALID_REQUEST","Confirm that you want to update the website.");
-          const result=await env.PANEL_DB.repositoryJob({operation:approve?"release":"status",id,currentCommit:env.maintenanceSource?.commit});
-          if(approve && result?.state==="approved")await wakeRunner(env);
-          return secure(json(result ?? {state:"expired"}));
+          const jobId=request.method==="POST"?body?.id:url.searchParams.get("id");
+          return secure(json(await changeStatus(env,user,jobId,body,owner)));
         }
-        const prefix="assistant/chat/v1/"+env.GENERATION+"/"+await sha(user.google_sub)+"/";
+        const prefix="assistant/chat/v1/"+env.GENERATION+"/"+owner+"/";
         if(chatHistory){
           if(!env.HISTORY_FILES)throw new PanelError("UNAVAILABLE","Saved chats are unavailable.",503);
           const history=await readChats(env.HISTORY_FILES,prefix,url.searchParams.get("id"));
@@ -428,10 +428,14 @@ export default {
         const reply=rosterQuestion(body?.messages) ?? await eventCancellationReply(body?.messages?.at(-1),backend,service) ?? await answer(env,body,env.operatorGuide,fetch,()=>wingCharts(backend),async profile=>{
           const view=await browseState(backend,await backend.panelAuthority(),profile==="careers"?"cadets":profile);
           return reportTotals(profile,view.tables);
-        },readRoster,readAccessDirectory,personId=>prepareWingGrant(env,user.principal_id,personId,sha));
-        if(releaseOwner && isUnifiedSite(env) && reply.proposal){
+        },readRoster,readAccessDirectory,personId=>prepareWingGrant(env,user.principal_id,personId,sha),
+          ()=>releaseOwner && body.previousJobId ? env.PANEL_DB.repositoryJob({operation:"previous",
+            owner,chat:id,id:checkChatId(body.previousJobId),currentCommit:env.maintenanceSource?.commit}) : null);
+        if(releaseOwner && reply.proposal){
+          const fresh=(await backend.panelAuthority()).access.capabilities;
+          if(!fresh.fullSnapshot || !available(env,user,preview,fresh))throw new PanelError("FORBIDDEN","Assistant access is restricted.",403);
           const {area,path,commit,before,after,edits}=reply.proposal;
-          reply.proposal.jobId=await env.PANEL_DB.repositoryJob({operation:"create",id:crypto.randomUUID(),patch:{area,path,commit,before,after,edits}});
+          reply.proposal.jobId=await env.PANEL_DB.repositoryJob({operation:"create",id:crypto.randomUUID(),owner,chat:id,production:isProductionSite(env),patch:{area,path,commit,before,after,edits}});
           if(reply.proposal.jobId)reply.proposal.dispatch=await wakeRunner(env);
         }
         let saved=false;

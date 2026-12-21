@@ -10,6 +10,12 @@ If a feature document conflicts with this spec, this spec wins.
 
 The production System tools monitor reads bounded queue and notification aggregates under current Wing administrator authority. The production workbook publisher reports a timestamp, outcome and allowlisted failure category through its signed bridge. The installation’s private control store retains the newest report, the most recent confirmed publication and the latest reported failure. A monitoring delivery failure preserves the underlying publication result. Optional Cloudflare analytics supplies aggregate daily reads and writes for one configured D1 database. Operators use their personal web change history to confirm a save and the Google publication evidence to confirm its downstream delivery.
 
+### Hosted Assistant software changes
+
+The release build reads regular files at the committed revision under the source policy in `apps/admin/hosted/maintenance.mjs`. The coding model receives bounded chat and public source excerpts. Its tools are literal search, excerpt selection and structured edit proposals. It has no shell, credentials or deployment authority. Server-side validation resolves all changes against the same original bytes, rejects ambiguous or overlapping substitutions and limits creation to new panel modules and tests. Existing tests and deployment controls are protected.
+
+The installation control store records test state and binds revisions to the verified owner, chat and source commit. GitHub workload identity authenticates repository checks and public branch creation. Owner approval of a tested branch and approval of a production update are distinct actions. Only the separately authenticated publisher can claim an approved production update. It verifies the candidate tree, deployment target and existing bindings. A successful production receipt requires the new Worker to report the candidate revision. These jobs never perform a D1 schema migration, a Google deployment or an Apps Script menu action.
+
 ## 1. System Summary
 SHAMROCK is an Apps Script system (TypeScript, V8 runtime) that provisions and operates a multi-workbook HR/accountability solution.
 

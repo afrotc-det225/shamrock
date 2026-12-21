@@ -12,6 +12,13 @@ function ledger(times) {
 }
 test("shared budget serializes dispatches and rolls over only expired reservations", async () => {
   const fresh=ledger([]);assert.equal(await reserve(fresh,now),true);assert.equal(await reserve(fresh,now+1),true);
+  const coding=ledger(Array(196).fill(now-2*day));
+  assert.equal(await reserve(coding,now,4),true);
+  assert.equal(await reserve(coding,now,1,true),"monthly");
+  const dayLimit=ledger(Array(94).fill(now-1));
+  assert.equal(await reserve(dayLimit,now,4),true);
+  assert.equal(await reserve(dayLimit,now,1),true);
+  assert.equal(await reserve(dayLimit,now,1,true),"daily");
   const last = ledger(Array(199).fill(now - 2 * day));
   assert.deepEqual(await Promise.all([reserve(last, now), reserve(last, now)]), [true, false]);
   assert.equal(await reserve(last, now + day), false);
@@ -59,25 +66,27 @@ test("bounded text-only call ignores client settings and fails closed before dis
   await assert.rejects(answer(env,{messages:[{role:"user",content:"🍀".repeat(1001)}]},"Guide",send));
   assert.equal(sent,1);
 });
-test("maintenance charges three slots against existing reservations and binds the unique edit to release code", async () => {
+test("coding reserves each model round and binds the unique edit to release code", async () => {
   assert.equal(await reserve(ledger(Array(198).fill(now-2*day)),now,3),false);
   const book=ledger(Array(197).fill(now-2*day));
   assert.equal(await reserve(book,now,3),true);
   assert.equal(await reserve(book,now+day,1),false);
   const area="Excusal queue", source="export function currentExcusalRequests(s){return s.requests;}";
+  const weights=[];
   const config={...env,maintenanceSource:{commit:"a".repeat(40),files:{[area]:source}},
-    PANEL_DB:{reserveAssistant:async weight=>weight===3}};
+    PANEL_DB:{reserveAssistant:async weight=>{weights.push(weight);return true;}}};
   const messages=[{role:"user",content:"We are working on the excusal queue"},{role:"user",content:"Handle missing requests"}];
   const send=async (_,opts)=>{
     const q=JSON.parse(opts.body);
     if(q.questions){assert.equal(_,"https://api.openai.com/v1/decisions");return decision(q,"patch",area);}
-    assert.equal(q.model,"gpt-5.3-codex");
-    assert.equal(q.reasoning.effort,"low");assert.equal(q.max_output_tokens,2200);
-    assert.equal(JSON.parse(q.input).source,source);assert.ok(q.input.includes(messages.at(-1).content));
+    assert.equal(q.model,"gpt-5.4-2026-03-05");
+    assert.equal(q.reasoning.effort,"medium");assert.equal(q.max_output_tokens,4600);
+    assert.equal(JSON.parse(q.input).excerpts[0].source,source);assert.ok(q.input.includes(messages.at(-1).content));
     return Response.json({output:[{type:"message",content:[{type:"output_text",text:JSON.stringify({
-      summary:"Handle missing requests.",before:"s.requests;",after:"s.requests ?? [];",args:["{}"],expected:"[]"})}]}]});
+      summary:"Handle missing requests.",edits:[{path:"apps/admin/src/attendance-events.mjs",before:"s.requests;",after:"s.requests ?? [];"}],args:["{}"],expected:"[]"})}]}]});
   };
   const r=await answer(config,{mode:"maintenance",area,messages},"Guide",send);
+  assert.deepEqual(weights,[3,4]);
   assert.deepEqual(r.proposal.example,{args:[{}],expected:[]});
   assert.equal(r.proposal.source,source);
   assert.equal(r.proposal.routing,"Decisions");
