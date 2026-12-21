@@ -507,7 +507,17 @@ duty title. **Job roster** shows duty titles, office symbols, and current
 occupants, including vacant positions. Wing administrators can add positions,
 set reporting lines, and enter symbols through **Edit organization**.
 
-In **Semester planning**, open **Import OPLAN and assignments**. Download the
+In **Semester planning**, Wing administrators can start with **Save draft**
+or choose **Save shared draft** during assignment review, even with unfinished
+matches. Return to **Resume draft** or go straight to **Plan Flights and
+Squadrons**. All Wing administrators with organization edit access share one
+draft for the upcoming semester. Saving does not prepare or activate it.
+
+If another admin saved first, your edits stay on screen. Check them before
+choosing **Load latest** and reapply your changes to the newer draft.
+Only saved edits are available to other admins.
+
+To import files, open **Import OPLAN and assignments**. Download the
 OPLAN from Google Docs as Microsoft Word (.docx) and choose it alongside the
 Flight assignments (.xlsx, .csv or .tsv). Use Name and Flight columns or one
 column per Flight. You can also import either file alone.
@@ -515,7 +525,9 @@ column per Flight. You can also import either file alone.
 **Preview assignments** combines the Cadet Wing Positions tables, reporting
 lines from duty descriptions and, when selected, the diagrams. Reading diagrams
 sends the displayed chart images, including names and ranks, to OpenAI. You
-can turn this off when the OPLAN has a positions table.
+can turn this off when the OPLAN has a positions table. A shared draft
+includes the extracted appointments, source notes and mapped spreadsheet
+fields. The uploaded files and diagrams stay out of the draft.
 
 Select any position in the **Leadership** preview or job roster to correct
 it. Highlights show issues and source notes. Check the suggested match,

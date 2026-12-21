@@ -27,6 +27,7 @@ export function panelControlStore(env) {
     first: async () => (await call("execute", [{sql, values}]))[0].results[0] ?? null,
   });
   return {
+    semesterDraft: input => call("semesterDraft",input),
     publisherStatus: () => call("publisherStatus"),
     recordPublisherReport: report => call("recordPublisherReport",report),
     account: async input => {

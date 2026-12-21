@@ -27,6 +27,8 @@ import {eventCancellationReply} from "./event-action.mjs";
 import { eventsState } from "./events-list.mjs";
 import { dailyLimitResponse } from "./provider-errors.mjs";
 import { memberCharts, wingCharts } from "./wing-charts.mjs";
+import {semesterDraft} from "./semester-draft.mjs";
+import {draftLimit} from "../semester-draft.mjs";
 import { semesterHistory } from "./semester-history.mjs";
 export default {
   async fetch(request, env, controlStoreFactory) {
@@ -115,7 +117,7 @@ export default {
             "INVALID_REQUEST",
             "Use the SHAMROCK panel to make this change.",
           );
-        body = await boundedJson(request, url.pathname==="/api/semester/chart" ? maxChartBytes+1024 : undefined);
+        body = await boundedJson(request, url.pathname==="/api/semester/chart" ? maxChartBytes+1024 : url.pathname==="/api/semester/draft" ? draftLimit : undefined);
       }
       const cadetWorkspace = async section => {
         if (preview) {
@@ -204,6 +206,9 @@ export default {
         "GET /api/state", "GET /api/wing-charts", "POST /api/page", "GET /api/history/list", "POST /api/history/page", "POST /api/history/report",
       ].includes(`${request.method} ${url.pathname}`))
         throw new PanelError("VIEW_AS_READ_ONLY", "Exit View as before making changes.", 403);
+      if (url.pathname==="/api/semester/draft" && ["GET","POST"].includes(request.method))
+        return secure(json(await semesterDraft({backend,store:env.PANEL_DB.semesterDraft,
+          method:request.method,open:url.searchParams.get("open")==="1",body})));
       if (request.method==="POST" && url.pathname==="/api/semester/chart") {
         const {access}=await backend.panelAuthority();
         if (!access.capabilities.fullSnapshot || !available(env,user,preview,access.capabilities) ||

@@ -464,3 +464,64 @@ test("the deployed panel entry shares its control store across browser addresses
       browserHost + "/auth/callback");
   }
 });
+
+test("shared semester drafts survive restart, require Wing edit access and reject concurrent replacement",async t=>{
+  const persist=await mkdtemp(join(tmpdir(),"semester-draft-test-"));
+  t.after(()=>rm(persist,{recursive:true,force:true}));
+  const bootstrap=seed(p=>{
+    for(const key of ["second","reader","limited"])
+      p.tables.identity_bindings.push({google_sub:key+"-sub",principal_id:key,active:1});
+  });
+  // A save may only perform the two authority reads. No operational command exists here.
+  const backendScript=`export default {async fetch(req) {
+    const {principalId}=await req.json();
+    const path=new URL(req.url).pathname;
+    if(path==="/v1/admin/panel/access") return Response.json({access:{capabilities:{fullSnapshot:principalId!=="limited"}}});
+    if(path==="/v1/admin/wing-organization") return Response.json({canEdit:principalId!=="reader",termId:"current",version:1,positions:[]});
+    throw Error("Unexpected action");
+  }}`;
+  let host=await fixture(t,{persist,bootstrap,backendScript});
+  async function signin(subject){
+    const response=await (await login(host,{subject,emailHash:null})).complete();
+    const cookie=response.headers.getSetCookie().find(v=>v.startsWith("__Host-shamrock-v2=")).split(";")[0];
+    const auth=await host.mf.dispatchFetch(origin+"/api/session",{method:"POST",headers:{origin,cookie}});
+    return {cookie,csrf:(await auth.json()).csrf};
+  }
+  const request=({cookie,csrf},input,open=false)=>host.mf.dispatchFetch(origin+"/api/semester/draft"+(open?"?open=1":""),{
+    method:input?"POST":"GET",headers:{cookie,origin,"x-shamrock-csrf":csrf,"content-type":"application/json"},
+    body:input?JSON.stringify(input):undefined,
+  });
+  const owner=await signin("owner-sub"),second=await signin("second-sub");
+  const meeting={hour:6,minute:0,weekday:1,durationMinutes:60};
+  const draft={title:"Spring",first:"",weeks:"",schedule:{mando:meeting,llab:meeting},changes:{},groupRules:{},review:null};
+  const save={operation:"save",termId:"current",revision:null,draft};
+  assert.equal((await request({...owner,csrf:random()},save)).status,403);
+  for(const user of ["reader-sub","limited-sub"]){
+    const session=await signin(user);
+    assert.equal((await request(session)).status,403);
+    assert.equal((await request(session,save)).status,403);
+  }
+  assert.equal((await request(owner,{...save,termId:"expired"})).status,409);
+  assert.equal((await request(owner,{...save,draft:{...draft,changes:{bad:{role:[]}}}})).status,400);
+  const initial=await request(owner,save);
+  assert.equal(initial.status,200);
+  const {revision}=(await initial.json()).head;
+  assert.deepEqual((await (await request(second,undefined,true)).json()).draft,draft);
+  const writes=await Promise.all([owner,second].map((admin,i)=>request(admin,{...save,revision,draft:{...draft,weeks:String(12+i)}})));
+  assert.deepEqual(writes.map(r=>r.status).sort(),[200,409]);
+  const winner=writes.findIndex(r=>r.status===200);
+  const next=(await writes[winner].json()).head.revision;
+  assert.equal((await request(second,{...save,revision,operation:"discard"})).status,409);
+  await host.dispose();
+  host=await fixture(t,{persist,bootstrap,backendScript});
+  const again=await signin("second-sub");
+  const status=await (await request(again)).json();
+  assert.equal(status.draft,undefined);
+  assert.equal(status.head.revision,next);
+  assert.equal((await (await request(again,undefined,true)).json()).draft.weeks,String(12+winner));
+  assert.equal((await request(again,{...save,revision:next,operation:"discard"})).status,200);
+  assert.equal((await (await request(again)).json()).head,null);
+  await host.run("INSERT INTO session_previews VALUES(?,?,?,'ready')",hash(again.cookie.split("=")[1]),"fixture-preview","fixture-entry");
+  assert.equal((await request(again)).status,403);
+  assert.equal((await request(again,save)).status,403);
+});

@@ -1,3 +1,5 @@
+import {DraftActions,useSemesterDraft} from "./SemesterDraft";
+import {reopenReview} from "../semester-draft.mjs";
 import LeadershipChart from "./LeadershipChart";
 import {semesterCatalog} from "./flight-plan.mjs";
 import OrganizationCatalog from "./OrganizationCatalog";
@@ -11,7 +13,12 @@ import { semesterDefaults } from './schedule.mjs';
 import { useReceipts, ReceiptStatus } from './receipts';
 const SemesterImport=lazy(()=>import("./SemesterImport"));
 
-export default function Semester({
+export default function Semester(props) {
+  const term=props.snapshot.terms.find(t=>t.isCurrent);
+  return <SemesterPlan key={term?.termId} {...props}/>;
+}
+
+function SemesterPlan({
   snapshot: s,
   propose,
   busy,
@@ -91,9 +98,39 @@ export default function Semester({
     ...previous, [p.personId]: {...previous[p.personId], [key]:value},
   }));
   const commissioning=planned.filter(p=>assignments[p.personId]?.role && p.role && p.flightPathStatus==="Commissioned");
-  const submit = (e) => {
+  const form={title,first,weeks,schedule,changes,groupRules};
+  const draft=useSemesterDraft(current?.termId,(data,settings,flights)=>{
+    setTitle(data.title);
+    setFirst(data.first);
+    setWeeks(data.weeks);
+    setSchedule(data.schedule);
+    setGroupRules(data.groupRules);
+    setChanges(data.changes);
+    setDirty(false);
+    setSearch("");
+    setShowChart(false);
+    setChartSearch("");
+    const review=reopenReview(data.review,settings);
+    if(review) review.restoredKey=crypto.randomUUID();
+    setImported(review ? {review,pending:true,flightPlan:review.board.plan} : null);
+    setImporting(flights || data.review?.flightsFirst ? "flights" : !!review);
+    if(settings && data.review.chartVersion!==settings.version)
+      notify("Leadership changed since this draft was saved. Check the updated chart.");
+  });
+  const awaitingResume=draft.head && draft.needsOpen && !dirty && !draft.conflict && !importing;
+  async function saveDraft(review=imported?.review,flightsFirst=review?.flightsFirst ?? false,preview) {
+    if(!await draft.save(form,review,flightsFirst)) return false;
+    if(preview) {
+      setImported({...preview,review:{...review,flightsFirst},pending:true});
+      setShowChart(false);
+    }
+    setDirty(false);
+    return true;
+  }
+  const submit = async (e) => {
     e.preventDefault();
-    if (commissioning.length) return;
+    if (commissioning.length || imported?.pending || draft.needsOpen || draft.busy) return;
+    if (draft.enabled && !await draft.verify()) return;
     propose("transition.prepare", {
       plan: {
         transitionId: crypto.randomUUID(),
@@ -120,38 +157,36 @@ export default function Semester({
   };
   return (
     <>
-      <Heading
-        title="Semester planning"
-      />
-      <section className="form-section">
-        <h2>Wing organization</h2>
-        {imported ? <p role="status">Planned assignments for {Object.keys(assignments).length} cadets{imported.organization ? " and a new Wing chart" : ""}. Individual exceptions take priority. Nothing changes until activation.</p>
-          : <p>Upload the OPLAN, a Flight roster or both. Review the draft before adding it to this semester.</p>}
-        <p>Flights start unassigned. New assignments come from Flight duties in the OPLAN, the roster or individual exceptions.</p>
-        {!!unassigned.length && <details className="semester-unassigned">
-          <summary>{unassigned.length} {unassigned.length===1?"cadet":"cadets"} without a Flight in this plan</summary>
-          <p>These cadets stay listed in the Directory. They need a Flight for cadet workspace access, attendance and excusals.</p>
-          <p>{unassigned.map(name).join(", ")}</p>
-        </details>}
+      <Heading title="Semester planning" />
+      <DraftActions draft={draft} dirty={dirty} onSave={()=>saveDraft()}/>
+      {!awaitingResume && <section className="form-section semester-wing" inert={!!draft.busy && draft.busy!=="checking" ? true : undefined}>
+        <header>
+          <h2>Wing organization</h2>
+          {meta.hosted && <button type="button" onClick={()=>setCatalogOpen(true)}>Permanent catalog</button>}
+        </header>
         <div className="section-actions">
           <button className="primary" type="button" onClick={()=>setImporting(true)}>{imported ? "Review imported assignments" : "Import OPLAN and assignments"}</button>
-          {imported?.organization && <button type="button" aria-expanded={showChart} onClick={()=>setShowChart(!showChart)}>{showChart?"Hide draft chart":"Preview draft chart"}</button>}
-          {imported && <button type="button" onClick={()=>{setImported(null);setShowChart(false);}}>Remove import</button>}
           <button type="button" onClick={()=>setImporting("flights")}>Plan Flights and Squadrons</button>
+          {imported?.organization && !imported.pending && <button type="button" aria-expanded={showChart} onClick={()=>setShowChart(!showChart)}>{showChart?"Hide draft chart":"Preview draft chart"}</button>}
+          {imported && <button type="button" onClick={()=>{setImported(null);setShowChart(false);setDirty(true);}}>Remove import</button>}
         </div>
-        {meta.hosted && <details><summary>Permanent catalog changes</summary>
-          <p>Use the planner for semester names and exclusions. Adding a new Flight or Squadron to the permanent catalog changes the current organization immediately.</p>
-          <button type="button" onClick={()=>setCatalogOpen(true)}>Manage permanent catalog</button>
-        </details>}
-      </section>
+        {imported?.pending ? <p role="status">Review assignments before preparing this semester.</p> :
+          <div className="placement-totals" role="status">
+            <span>{nextRoster.people.filter(p=>p.active && p.flightId).length} assigned</span>
+            <span>{unassigned.length} unassigned</span>
+            {imported?.organization && <span>{imported.organization.positions.length} positions</span>}
+          </div>}
+      </section>}
       {showChart && imported?.organization && <LeadershipChart roster={nextRoster} query={chartSearch}
         onQueryChange={setChartSearch} draftPositions={imported.organization.positions}/>}
       {catalogOpen && <OrganizationCatalog onClose={()=>setCatalogOpen(false)} onSaved={()=>{
         notify("Catalog changes saved.");
         void refresh?.(true);
       }}/>}
-      {importing && <Suspense fallback={<p role="status">Opening import…</p>}><SemesterImport snapshot={s} project={project} overrides={changes} startFlights={importing==="flights"} meta={meta} target={title} initial={imported?.review}
-        onClose={()=>setImporting(false)} onApply={({assignments,organization,flightPlan},review)=>{
+      {importing && <Suspense fallback={<p role="status">Opening import…</p>}><SemesterImport
+        key={imported?.review?.restoredKey || "editor"}
+        draft={draft} saveDraft={saveDraft} formDirty={dirty} snapshot={s} project={project} overrides={changes} startFlights={importing==="flights"} meta={meta} target={title} initial={imported?.review}
+        onClose={()=>{if(draft.busy!=="saving")setImporting(false);}} onApply={({assignments,organization,flightPlan},review)=>{
           setImported({assignments,organization,flightPlan,review});
           setChartSearch("");
           setDirty(true);
@@ -234,12 +269,12 @@ export default function Semester({
           )}
         </section>
       )}
-      <form onSubmit={submit} data-dirty={dirty} onChangeCapture={() => setDirty(true)}>
+      {!awaitingResume && <form onSubmit={submit} inert={!!draft.busy && draft.busy!=="checking" ? true : undefined} data-dirty={dirty} onChangeCapture={e=>{if(e.target.type!=="search")setDirty(true);}}>
         <section className="form-section semester-schedule">
           <h2>Schedule</h2>
           <div className="form-grid">
             <Field
-              label="New semester name"
+              label="New semester name" maxLength={120}
               required
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -337,7 +372,6 @@ export default function Semester({
         </section>
         <section className="form-section">
           <h2>Individual exceptions</h2>
-          <p>Use the Flight planner for moves and swaps. Add a cadet here to override their AS year, Flight or appointment.</p>
           <Field label="Find a cadet" type="search" value={search} onChange={e => setSearch(e.target.value)} />
           {search.trim() && !matches.length && <p>No matching cadets to add.</p>}
           {matches.length > 0 && <div className="section-actions">
@@ -398,7 +432,7 @@ export default function Semester({
                         onClick={() => {
                           const next = { ...changes };
                           delete next[p.personId];
-                          setChanges(next);
+                          setChanges(next);setDirty(true);
                         }}
                       >
                         {assignments[p.personId]?"Reset override":"Remove exception"}
@@ -412,12 +446,13 @@ export default function Semester({
         </section>
         <section className="form-section">
           {!!commissioning.length && <p className="error">Check the Flight Path for {commissioning.map(row=>name(s.people.find(p=>p.personId===row.personId))).join(", ")}. Commissioning cadets have new appointments.</p>}
-          {!!unassigned.length && <p><strong>{unassigned.length} {unassigned.length===1?"cadet will have no Flight":"cadets will have no Flight"} at activation.</strong> They need a Flight for cadet workspace access, attendance and excusals.</p>}
-          <button className="primary" disabled={busy || !current || !!commissioning.length}>
+          {!imported?.pending && !!unassigned.length && <p><strong>{unassigned.length} {unassigned.length===1?"cadet will have no Flight":"cadets will have no Flight"} at activation.</strong> They need a Flight for cadet workspace access, attendance and excusals.</p>}
+          {imported?.pending && <button type="button" onClick={()=>setImporting(true)}>Finish assignment review</button>}
+          <button className="primary" disabled={busy || !!draft.busy || draft.needsOpen || !!imported?.pending || !current || !!commissioning.length}>
             Review semester plan
           </button>
         </section>
-      </form>
+      </form>}
     </>
   );
 }

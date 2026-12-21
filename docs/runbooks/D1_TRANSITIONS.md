@@ -8,6 +8,28 @@ rehearsals and final pause state; source completion does not establish those
 provider results. Keep staging paused between controlled runs and operational
 notification recipients suppressed.
 
+## Shared draft storage
+
+The authenticated web panel uses `/api/semester/draft` for one working copy
+bound to the current source term and installation. Reads and writes require
+full Wing access and current organization edit permission. View as is blocked.
+The summary includes the revision, title, save time, dates and position count.
+Opening the draft retrieves working data and current chart settings. The
+server validates a bounded projection of the form, individual exceptions,
+parsed offices and seat matches, mapped spreadsheet fields, corrections and
+Flight board. The request limit is 450,000 bytes. Original files, diagram
+images, unused columns, full Directory records and approval flags are excluded.
+
+The private panel Durable Object compares revision tokens and updates its
+single draft key in a synchronous transaction. A stale save or removal returns
+a conflict. Each saved version has a server timestamp and editor principal.
+A confirmed removal deletes the working copy. When the source term changes,
+the previous copy becomes inaccessible and the next save replaces it. There
+is no D1 migration. Local rehearsals use an in-memory copy per test server.
+The draft produces no operational command, archive, Google publication or
+notification. Usual proposal, authority, archive and activation checks remain
+in force when an administrator later prepares a reviewed plan.
+
 ## Operational policy and review
 
 Both transition kinds preserve people and assignments by default. The caller

@@ -1,3 +1,5 @@
+import {semesterDraft,semesterDraftStore} from "./hosted/semester-draft.mjs";
+import {draftLimit} from "./semester-draft.mjs";
 import {workspaceDocument} from "./src/page-url.js";
 import http from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -16,6 +18,8 @@ import {
 const base = fileURLToPath(new URL("./", import.meta.url));
 export function createPanelServer(service, { assistantKey, port = 4173 } = {}) {
   const sessions = new Map();
+  const drafts=new Map();
+  const store=input=>semesterDraftStore({get:key=>drafts.get(key),put:(key,value)=>drafts.set(key,value),delete:key=>drafts.delete(key)},input);
   const equal = (a, b) =>
     typeof a === "string" &&
     typeof b === "string" &&
@@ -69,7 +73,7 @@ export function createPanelServer(service, { assistantKey, port = 4173 } = {}) {
           let raw = "";
           for await (const chunk of req) {
             raw += chunk;
-            if (Buffer.byteLength(raw) > 65536)
+            if (Buffer.byteLength(raw) > (url.pathname==="/api/semester/draft" ? draftLimit : 65536))
               throw new PanelError(
                 "TOO_LARGE",
                 "Please make a smaller request.",
@@ -125,6 +129,8 @@ export function createPanelServer(service, { assistantKey, port = 4173 } = {}) {
             "Reload before saving a change.",
             403,
           );
+        if (url.pathname==="/api/semester/draft" && ["GET","POST"].includes(req.method))
+          return json(200,await semesterDraft({backend:service.backend,store,method:req.method,open:url.searchParams.get("open")==="1",body}));
         if (req.method === "GET" && url.pathname === "/api/state") {
           const backend = service.backend;
           const meta = {
