@@ -6,15 +6,18 @@ unchanged. The hosted feature is off until the operator enables it.
 
 ## Set up a semester
 
-1. Apply the reviewed D1 migration through `0021_training_feedback.sql` to the
+1. Apply the reviewed D1 migrations through `0022_llab_staffing.sql` to the
    records database following the backup, pause, rehearsal and verification
    steps in the [D1 runbook](D1_PRODUCTION_CUTOVER.md). Verify the migration
-   ledger, foreign keys and five feedback tables. Do not apply it to the sign-in
+   ledger, foreign keys and five feedback tables, including `roles` and `confirmed` on `feedback_plans`. Do not apply it to the sign-in
    store. The migration has no real records or account grants.
 2. On the unified site, set private `OGV_TERM_ID` to the current semester key
    and `OGV_PERSON_IDS` to comma-separated, reviewed Directory person IDs for
-   the OGV chief and deputy. Review access at turnover. OGV access expires when
-   the current term changes. A chart title or Wing admin grant confers no access.
+   the OGV chief and deputy. Set `LLAB_PLANNER_PERSON_IDS` to the separate,
+   comma-separated list of reviewed planner IDs for that term. A person who
+   serves both functions must be on both lists. Review access at turnover.
+   Both grants expire when the current term changes. Neither a chart title
+   nor Wing admin access confers these permissions.
 3. In the POC Drive, use a dedicated **OGV / Evaluation sheets** folder with
    limited access. Review every direct member and group, including the upload
    identity. Keep only authorized OGV readers and required custodians. Check
@@ -41,15 +44,29 @@ unchanged. The hosted feature is off until the operator enables it.
 
 ## LLAB operations
 
-- OGV opens **LLAB plans** and selects an active LLAB in the current semester.
-  Confirm objectives and target classifications against the approved guidance.
-  The Spring 2027 defaults follow the populated cells of the OGV planning sheet.
-  Review incomplete weeks, especially TW-31 and TW-32. For other terms add the
-  TOs manually. Leave unassigned cells blank and use **Planned** for each
-  intended opportunity. Coordinate with XP, verify qualifications and conflicts,
-  and select the designated POC evaluators. Save the plan. Printing generates
-  a blank sheet with that LLAB's TOs, nine rows, and space for full names,
-  Flights and written observations.
+- Open **LLAB plans → AFROTCI table** for the 30 training objectives and
+  target proficiency by BC, BCL, ICL and SCL from AFROTCI 36-2011 Volume 1,
+  AY 2026–27, October interim update, Tables 1 and 2. Search the wording or
+  objective number. The reference describes the year’s targets.
+- Use **LLAB matrix** to review the current semester. Each column is an
+  active LLAB. Filter by classification or show only assigned objectives.
+  Select a cell or week to edit that LLAB. Use the arrow keys to move between
+  cells. The Spring 2027 suggestions follow the populated cells of the OGV
+  planning sheet. Review incomplete weeks, especially TW-31 and TW-32.
+  For other terms add the TOs manually. Leave untargeted cells blank and
+  use **Planned** for each intended opportunity. Save the LLAB plan.
+- In **Staffing**, OGV assigns qualified POC evaluators. LLAB planners
+  assign POCIC, Assistant, Walkthrough or another named duty. Each office can
+  see the other’s assignments and edit only its own. Select a week or cell
+  and save one LLAB at a time. Only one person may be POCIC, and each POC
+  can hold one assignment per LLAB. Clear conflicting duties before reassigning
+  them. Use **No POCIC** or **No evaluator** to find gaps. Staffing changes
+  preserve the opportunity decisions and leave suggestions unconfirmed.
+  A planner who is also assigned to evaluate gets submission access for
+  that LLAB. Planner duties alone grant no access to other cadets’ comments.
+- **Print blank sheet** includes the assigned AFROTCI wording and nine
+  numbered rows for names, Flight, TOs and comments. Use another sheet for
+  overflow. Long lists split into groups of up to seven TOs per page.
 - Assigned POC and OGV can open **Submit feedback**. Collect specific observations
   for one cadet per row. Choose the LLAB and take or upload up to ten JPEG, PNG,
   WebP or HEIC photos, up to 12 MB each. Keep the entire page visible. Sheets may
@@ -58,6 +75,9 @@ unchanged. The hosted feature is off until the operator enables it.
 - Compare each draft against its image. Resolve unclear or duplicate names using
   the full name, Flight and AS year. Replace unreadable text, expand shorthand,
   check the assigned TOs and remove unrelated names. Add missing rows manually.
+  **Next incomplete comment** jumps to missing fields. Common unreadable-text
+  markers, standalone absence notes and short evaluator attribution notes
+  require correction or removal. Check all entries, even unflagged ones.
   Checkmarks alone generate no feedback or individual score. Old SOB numbers have
   no automatic equivalence to TOs. **Type feedback** also works without a photo.
 - Confirm the recipients and wording, then publish up to 120 comments together.
@@ -68,9 +88,14 @@ unchanged. The hosted feature is off until the operator enables it.
   the next read. Handle misdirected disclosures through the detachment's normal
   reporting process. Withdrawal cannot recall already viewed material.
 - After debrief, change each planned classification to **Yes** or **No** based
-  on the opportunity to practice. **Semester opportunities** counts yes results
-  against all saved opportunities, including those still planned. This does
-  not determine proficiency, attendance, or credit for any individual.
+  on the opportunity to practice. **Semester coverage** counts yes results
+  against confirmed targets, including pending debriefs in the denominator.
+  **Only gaps** identifies classifications with an AFROTCI target and no
+  confirmed opportunities this semester. Coverage does not determine
+  proficiency, attendance or credit for any individual.
+- Cadets see the newest LLAB first, with all comments grouped under each
+  event. Select the topic beneath a comment to see the number and wording.
+  Flight Commanders and OGV can filter by cadet and LLAB.
 
 ## Validation and recovery
 
@@ -87,7 +112,10 @@ Before operational intake, rehearse on an isolated site with a fictional photo.
 2. Confirm the two recipients see separate comments and no original links. Check
    a Flight Commander, a deputy, another cadet, an unassigned evaluator and
    View as. Move a fictional cadet and verify the former commander loses access.
-3. Retry a submission, withdraw an entry, revoke an assignment and save a
+3. Use separate OGV and planner accounts. Assign a POCIC, walkthrough and
+   evaluator to one LLAB. Verify no double booking or stale save is accepted.
+   Check the AFROTCI reference, the printed sheet and the coverage totals.
+4. Retry a submission, withdraw an entry, revoke an assignment and save a
    debrief. Verify no duplicates, no access after revocation, and no change to
    attendance totals. Confirm new semester views start empty.
 

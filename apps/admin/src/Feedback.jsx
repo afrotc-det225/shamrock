@@ -3,12 +3,13 @@ import {ExternalLink, Pencil, RefreshCw} from "lucide-react";
 import {api} from "./api";
 import {Drawer, Empty, Select} from "./components";
 import {SkeletonStatus,SkeletonTable} from "./LoadingSkeleton";
-import {objectives} from "../training-objectives.mjs";
+import {objectives,objectiveDetails} from "../training-objectives.mjs";
 import FeedbackSubmission from "./FeedbackSubmission";
 import FeedbackPlans from "./FeedbackPlans";
+import FeedbackStaffing from "./FeedbackStaffing";
 import "./feedback.css";
 
-import {cadetLabel, labLabel, byCode, EntryEditor} from "./FeedbackFields";
+import {cadetLabel, labLabel, EntryEditor} from "./FeedbackFields";
 const shortDate=value=>new Date(value).toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"America/Indiana/Indianapolis"});
 
 function Correction({entry,board,close,save}) {
@@ -38,34 +39,48 @@ function Correction({entry,board,close,save}) {
 }
 
 function Records({board,mode,save}) {
-  const [cadet,setCadet]=useState(""),[code,setCode]=useState(""),[editing,setEditing]=useState(null);
+  const [cadet,setCadet]=useState(""),[event,setEvent]=useState(""),[editing,setEditing]=useState(null);
   const mine=mode==="Received", ogv=mode==="OGV records";
   const people=board.people.filter(p=>ogv || p.flightId===board.flight?.id);
   const roster=new Map(people.map(p=>[p.personId,p]));
   const entries=board.entries.filter(e=>mine ? e.personId===board.me : ogv || roster.has(e.personId));
-  const counts=new Map();
-  for (const e of entries) counts.set(e.personId,(counts.get(e.personId)||0)+1);
-  const codes=[...new Set(entries.flatMap(e=>e.objectives))].sort();
-  const shown=entries.filter(e=>(!cadet || cadet===e.personId) && (!code || e.objectives.includes(code)));
+  const counts=new Map(), events=new Map(), groups=new Map();
+  for (const e of entries) {
+    counts.set(e.personId,(counts.get(e.personId)||0)+1);
+    events.set(e.eventId,labLabel(e));
+    if ((cadet && cadet!==e.personId) || (event && event!==e.eventId)) continue;
+    if (!groups.has(e.eventId)) groups.set(e.eventId,[]);
+    groups.get(e.eventId).push(e);
+  }
   return <>
-    <div className="fb-filters">
-      {!mine && <Select label="Cadet" value={cadet} onChange={setCadet} options={[
+    {!mine && <div className="fb-filters">
+      <Select label="Cadet" value={cadet} onChange={setCadet} options={[
         {value:"",label:ogv ? "All cadets" : "All of "+board.flight.label+" Flight"},
-        ...people.map(p=>({value:p.personId,label:cadetLabel(p)+" ("+(counts.get(p.personId)||0)+")"}))]}/>}
-      {!!entries.length && <Select label="Training objective" value={code} onChange={setCode}
-        options={[{value:"",label:"All objectives"},...codes.map(c=>({value:c,label:byCode(c)}))]}/>}
-    </div>
-    {!shown.length ? <Empty>{entries.length ? "No feedback matches these filters." :
+        ...people.map(p=>({value:p.personId,label:cadetLabel(p)+" ("+(counts.get(p.personId)||0)+")"}))]}/>
+      {events.size>1 && <Select label="LLAB" value={event} onChange={setEvent}
+        options={[{value:"",label:"All LLABs"},...Array.from(events,([value,label])=>({value,label}))]}/>}
+      {(event || cadet) && <button onClick={()=>{setCadet("");setEvent("");}}>Clear filters</button>}
+    </div>}
+    {!groups.size ? <Empty>{entries.length ? "No comments for this selection." :
       mine ? "Your evaluator comments will appear here after LLAB." : "No feedback has been published this semester."}</Empty>
-    : <div className="fb-log">{shown.map(e=><article key={e.entryId}>
-      <header><div>
-        {!mine && <h3>{roster.has(e.personId) ? cadetLabel(roster.get(e.personId)) : e.recipient}</h3>}
-        <div className="fb-event">{labLabel(e)} · {shortDate(e.startAt || e.submittedAt)}</div>
-      </div>{ogv && board.writable && <button onClick={()=>setEditing(e)}><Pencil size={14}/>Correct</button>}</header>
-      <p>{e.comment}</p>
-      <div className="fb-tags">{e.objectives.map(c=><span key={c}>TO {byCode(c)}</span>)}</div>
-      {ogv && <small>Evaluator · {e.evaluator}</small>}
-    </article>)}</div>}
+    : <div className="fb-log">{Array.from(groups,([eventId,rows])=>{
+      const first=rows[0], date=first.startAt || first.submittedAt;
+      return <section key={eventId} className="fb-week">
+        <header><h3>{labLabel(first)}</h3><time dateTime={date}>{shortDate(date)}</time></header>
+        {rows.map(e=><article key={e.entryId}>
+          {!mine && <header>
+            <strong>{roster.has(e.personId) ? cadetLabel(roster.get(e.personId)) : e.recipient}</strong>
+            {ogv && board.writable && <button onClick={()=>setEditing(e)}><Pencil size={14}/>Correct</button>}
+          </header>}
+          <p>{e.comment}</p>
+          <details className="fb-topics">
+            <summary>{e.objectives.map(c=>objectives[c]).join(" · ")}</summary>
+            {e.objectives.map(c=><p key={c}><b>TO {c}</b> · {objectiveDetails[c]}</p>)}
+          </details>
+          {ogv && <small>Evaluator · {e.evaluator}</small>}
+        </article>)}
+      </section>;
+    })}</div>}
     {editing && <Correction entry={editing} board={board} close={()=>setEditing(null)} save={save}/>}
   </>;
 }
@@ -85,25 +100,29 @@ export default function Feedback({personId}) {
   if (error) return <p role="alert">{error} <button onClick={()=>reload(r=>r+1)}>Retry</button></p>;
   if (!board) return <SkeletonStatus label="Loading feedback"><SkeletonTable rows={4} columns={2}/></SkeletonStatus>;
   const labs=board.labs.map(l=>({...l,codes:l.codes || Object.keys(l.opportunities)}));
-  const tabs=["Received",...(board.flight ? ["My Flight"] : []),...(labs.length ? ["Submit feedback"] : []),
-    ...(board.lead ? ["OGV records","LLAB plans"] : [])];
+  const assigned=labs.filter(l=>l.canSubmit);
+  const tabs=["Received",...(board.flight ? ["My Flight"] : []),...(assigned.length ? ["Submit feedback"] : []),
+    ...(board.lead ? ["LLAB plans"] : []),...(board.lead || board.planner ? ["Staffing"] : []),
+    ...(board.lead ? ["OGV records"] : [])];
   const selected=tabs.includes(mode) ? mode : "Received";
   const post=(body,sheet)=>api("/feedback",{...body,termId:board.term.termId,personIdForSession:personId},{sheet});
   const save=async body=>{
     const receipt=await post(body);
-    setMessage(({plan:"LLAB plan saved.",correct:"Correction published.",withdraw:"Feedback withdrawn.",
+    setMessage(({plan:"LLAB plan saved.",staffing:"Staffing saved.",correct:"Correction published.",withdraw:"Feedback withdrawn.",
       publish:"Published "+receipt.published+(receipt.published===1 ? " comment." : " comments.")})[body.kind]);
-    if (body.kind==="plan") window.scrollTo(0,0);
+    if (["staffing","plan"].includes(body.kind)) window.scrollTo(0,0);
     reload(r=>r+1);
   };
-  return <section className="feedback">
+  const matrix=selected==="LLAB plans" || selected==="Staffing";
+  return <section className={matrix ? "feedback fb-wide" : "feedback"}>
     <header className="fb-title"><h2>{board.term.label}</h2>
-      {!["Submit feedback","LLAB plans"].includes(selected) && <button aria-label="Refresh feedback"
-        onClick={()=>{setBoard(null);reload(r=>r+1);}}><RefreshCw size={16}/>Refresh</button>}</header>
+      {selected!=="Submit feedback" && <button aria-label="Refresh feedback"
+        onClick={()=>{setMessage("");setBoard(null);reload(r=>r+1);}}><RefreshCw size={16}/>Refresh</button>}</header>
     {tabs.length>1 && <nav aria-label="Feedback views">{tabs.map(tab=><button key={tab}
       aria-pressed={selected===tab} onClick={()=>{setMode(tab);setMessage("");}}>{tab}</button>)}</nav>}
     {message && <p role="status" className="fb-success">{message}</p>}
-    {selected==="Submit feedback" ? <FeedbackSubmission board={board} labs={labs} post={post} save={save}/>
+    {selected==="Submit feedback" ? <FeedbackSubmission board={board} labs={assigned} post={post} save={save}/>
+      : selected==="Staffing" ? <FeedbackStaffing board={board} labs={labs} save={save}/>
       : selected==="LLAB plans" ? <FeedbackPlans board={board} labs={labs} save={save}/>
       : <Records key={selected} board={board} mode={selected} save={save}/>}
   </section>;

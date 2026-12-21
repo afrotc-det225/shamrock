@@ -33,16 +33,19 @@ See [account setup and recovery](../../apps/admin/hosted/README.md#password-acco
 ## Training Objective feedback
 
 When enabled, open **My feedback** to see your written LLAB feedback for the
-current semester. Filter by TO. Flight Commanders can choose **My Flight** and
-select a cadet, including cadets with no comments yet. Only OGV can open the
+current semester, grouped by LLAB with the newest first. Open the topic below
+a comment for the full TO. Flight Commanders can choose **My Flight** and filter
+by cadet or LLAB, including cadets with no comments yet. Only OGV can open the
 original mixed-flight sheets through SHAMROCK.
 
 In **Submit feedback**, assigned evaluators can take photos, upload several
 sheets or type observations. With transcription enabled, selecting a photo
 sends a smaller copy to OpenAI. Check each name, TO and comment against the
 sheet before publishing. Feedback appears immediately on refresh. Ask OGV
-to correct or withdraw errors. OGV assigns evaluators and records debrief
-outcomes by classification in **LLAB plans**.
+to correct or withdraw errors. **Staffing** shows POC by week. OGV assigns
+evaluators and LLAB planners assign POCIC, walkthroughs and supporting duties.
+OGV uses **LLAB plans** for the TO matrix, AFROTCI table, semester coverage
+and debrief outcomes by classification.
 
 See [setup, validation and recovery](../runbooks/TRAINING_FEEDBACK.md).
 

@@ -1,7 +1,7 @@
 import {chromium} from "playwright";
 import assert from "node:assert/strict";
 import {createPanelServer} from "../server.mjs";
-import {fixture} from "./feedback-fixture.mjs";
+import {fixture,addSemester} from "./feedback-fixture.mjs";
 
 const f=await fixture(), server=createPanelServer();
 await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
@@ -10,7 +10,7 @@ const browser=await chromium.launch(process.env.SHAMROCK_CHROMIUM_PATH ? {execut
 const evidence=process.env.SHAMROCK_QA_DIR;
 let user="ogv";
 const page=await browser.newPage({viewport:{width:1280,height:880}});
-page.setDefaultTimeout(25000);
+page.setDefaultTimeout(45000);
 const errors=[];
 page.on("pageerror",e=>errors.push(e.message));
 page.on("console",m=>{if (["warning","error"].includes(m.type())) errors.push(m.text().slice(0,160));});
@@ -51,16 +51,50 @@ async function open(id,width) {
   assert.equal(page.url(),origin+"/me/feedback");
 }
 try {
+  await addSemester(f);
+  await open("planner",390);
+  await button("Staffing").click();
+  assert.equal(await button("OGV records").count(),0);
+  assert.equal(await button("Submit feedback").count(),0);
+  await button("Staff TW-22 · Air Operations Center").click();
+  await page.getByLabel("Role for Dana Planner").selectOption("POCIC");
+  await page.getByLabel("Role for Jordan Lake").selectOption("Walkthrough");
+  await button("Save staffing").click();
+  await page.getByText("Staffing saved.").waitFor();
+  await page.getByRole("button",{name:/Dana Planner · TW-22.*POCIC/}).waitFor();
+  await shot("planner-mobile");
   await open("ogv",1280);
+  await button("Staffing").click();
+  await button("Staff TW-22 · Air Operations Center").click();
+  assert.equal(await page.getByLabel("Role for Dana Planner").count(),0);
+  await page.getByLabel("Role for Sam Sample").selectOption("Evaluator");
+  await button("Save staffing").click();
+  await page.getByText("Staffing saved.").waitFor();
+  await page.getByRole("button",{name:/Sam Sample · TW-22.*Evaluator/}).waitFor();
+  await shot("staffing");
   await button("LLAB plans").click();
-  await page.getByLabel("Add evaluator").selectOption("eval");
+  await button("Edit TW-22").click();
   await page.getByLabel("TO 3.5 BC",{exact:true}).selectOption("yes");
+  await shot("debrief");
   await button("Save LLAB plan").click();
   await page.getByText("LLAB plan saved.").waitFor();
-  await page.getByLabel("Add evaluator").locator("option[value=eval]").waitFor({state:"detached"});
+  await page.locator(".to-matrix th[data-selected=true] button span").waitFor({state:"detached"});
   await page.evaluate(()=>window.scrollTo(0,0));
   await shot("llab-plan");
-  if (evidence) await page.pdf({path:evidence+"/blank-sheet.pdf",format:"Letter",margin:{top:".45in",bottom:".45in",left:".5in",right:".5in"}});
+  if (evidence) await page.pdf({path:evidence+"/blank-sheet.pdf",format:"Letter",preferCSSPageSize:true});
+  await button("AFROTCI table").click();
+  assert.equal(await page.locator(".to-reference tbody tr:has(td)").count(),30);
+  await shot("reference");
+  await button("Semester coverage").click();
+  await page.getByRole("table",{name:"Semester opportunities"}).waitFor();
+  await shot("coverage");
+  await page.setViewportSize({width:390,height:880});
+  await button("LLAB matrix").click();
+  await button("Edit TW-22").click();
+  await page.getByLabel("TO 3.5 BC",{exact:true}).waitFor();
+  await shot("mobile-debrief");
+  await button("Cancel").click();
+  await shot("mobile-matrix");
   await open("eval",390);
   await button("Submit feedback").click();
   await shot("mobile-submit");
@@ -90,9 +124,11 @@ try {
   await page.locator(".fb-zoom.expanded").waitFor();
   await button("Fit photo").click();
   await button("Close editor").click();
+  await button("Next incomplete comment").click();
+  assert.ok(await cadets.last().evaluate(e=>e===document.activeElement));
   await cadets.last().selectOption("other");
   await page.locator(".fb-row textarea").first().fill("You explained the mission clearly and gave each team a specific task. Next time, ask for a readback before the team starts.");
-  await page.getByLabel(/I checked the recipients/).check();
+  await page.getByLabel(/I checked each recipient/).check();
   await button("Publish 2 comments").click();
   await page.getByText("Published 2 comments.").waitFor();
   assert.equal(f.provider.uploads,1);
@@ -111,13 +147,16 @@ try {
   await open("cadet",390);
   await page.getByText(/Your briefing/).waitFor();
   assert.equal(await page.locator(".fb-log article").count(),1);
+  assert.equal(await page.getByLabel("Training objective",{exact:true}).count(),0);
   await shot("cadet-feedback");
+  await page.locator(".fb-topics summary").click();
+  await page.getByText(/communicate effectively to inspire teams/).waitFor();
   await page.reload();
   await page.getByText(/Your briefing/).waitFor();
   assert.deepEqual(errors,[]);
   console.log(origin+"/me/feedback","passed LLAB assignments, review, publication, Flight and cadet scopes, correction and reload");
 } catch(e) {
-  console.error(errors,await page.locator("body").innerText().then(s=>s.slice(-750)));
+  console.error(e.message,errors,await page.locator("body").innerText().then(s=>s.slice(-750)));
   throw e;
 } finally {
   await browser.close();server.close();await f.dispose();

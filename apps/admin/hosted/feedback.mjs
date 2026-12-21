@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { POC } from "../../../.build/admin/domain.mjs";
 import { PanelError } from "../errors.mjs";
 import { canArchive, canScan, imageType, openArchive, transcribe } from "./feedback-photos.mjs";
-import { levels, maxEntries, maxPhotos, objectives, suggestedPlan } from "../training-objectives.mjs";
+import { levels, maxEntries, maxPhotos, objectives, suggestedPlan, observationProblem } from "../training-objectives.mjs";
 
 const denied=()=>new PanelError("FEEDBACK_ACCESS","This feedback action is unavailable for your account.",403);
 const changed=()=>new PanelError("FEEDBACK_CHANGED","The semester, assignment or feedback changed. Reload My feedback before continuing.",409);
@@ -32,8 +32,10 @@ function entryFields(row, planned) {
       codes.some(code=>typeof code!=="string" || !Object.hasOwn(objectives,code) || (planned && !Object.hasOwn(planned,code))))
     throw invalid("Choose the LLAB objectives for each comment.");
   const comment=typeof row.comment==="string" && row.comment.trim();
-  if (!comment || comment.includes("[?]") || comment.length>1200 || /[\x00-\x08\x0b-\x1f\x7f]/.test(comment))
+  if (!comment || comment.length>1200 || /[\x00-\x08\x0b-\x1f\x7f]/.test(comment))
     throw invalid("Each cadet needs a written observation of up to 1,200 characters.");
+  const issue=observationProblem(comment);
+  if (issue) throw invalid(issue);
   return {personId:row.personId,objectives:codes,comment};
 }
 
@@ -51,29 +53,40 @@ async function context(env, actor, workspace) {
   const args=[actor,me.personId,me.flightId,me.email.toLowerCase(),env.ENVIRONMENT,Number(env.GENERATION)];
   const term=await db.prepare(sql).bind(...args).first();
   if (!term || term.version!==me.version) throw denied();
-  const lead=term.termId===env.OGV_TERM_ID && (env.OGV_PERSON_IDS || "").split(",").map(id=>id.trim()).includes(me.personId);
+  const assigned=ids=>term.termId===env.OGV_TERM_ID &&
+    (ids || "").split(",").some(id=>id.trim()===me.personId);
+  const lead=assigned(env.OGV_PERSON_IDS), planner=assigned(env.LLAB_PLANNER_PERSON_IDS);
   // Attendance also gives deputies access. Feedback is restricted to the commander.
   const commander=!!workspace.flightCommander && !/deputy/i.test(term.role);
   const poc=POC.includes(term.asYear);
-  const labs=lead || poc ? (await db.prepare(`SELECT d.event_id AS eventId,e.label,d.training_week AS week,
+  const labs=lead || planner || poc ? (await db.prepare(`SELECT d.event_id AS eventId,e.label,d.training_week AS week,
     d.start_at AS startAt,d.version AS eventVersion,
-    (SELECT json_object('version',p.version,'evaluators',json(p.evaluators),'opportunities',json(p.opportunities))
+    (SELECT json_object('version',p.version,'confirmed',p.confirmed,'evaluators',json(p.evaluators),'roles',json(p.roles),'opportunities',json(p.opportunities))
      FROM feedback_plans p WHERE p.term_id=d.term_id AND p.event_id=d.event_id ORDER BY p.version DESC LIMIT 1) AS plan
     ${currentLab} ORDER BY d.display_order,d.event_id`).bind(term.termId).all()).results.map(({plan,...lab})=>({
-      ...lab,...(plan ? JSON.parse(plan) : {version:0,evaluators:[],opportunities:suggestedPlan(term,lab)}),
-    })).filter(lab=>lead || lab.evaluators.includes(me.personId)) : [];
+      ...lab,...(plan ? JSON.parse(plan) : {version:0,confirmed:0,evaluators:[],roles:{},opportunities:suggestedPlan(term,lab)}),
+    })).map(lab=>({...lab,canSubmit:lead || (poc && lab.evaluators.includes(me.personId))}))
+    .filter(lab=>planner || lab.canSubmit) : [];
   const guard={sql:sql+" AND d.version=? AND t.term_id=?",args:[...args,term.version,term.termId]};
-  return {db,actor,me,lead,commander,labs,term,guard,writable:workspace.writable};
+  return {db,actor,me,lead,planner,commander,labs,term,guard,writable:workspace.writable};
 }
 
-async function board({db,me,lead,commander,labs,term,guard,writable}, env) {
-  const evaluator=labs.length>0;
+async function board({db,me,lead,planner,commander,labs,term,guard,writable}, env) {
+  const evaluator=labs.some(l=>l.canSubmit);
   const query=[db.prepare(guard.sql).bind(...guard.args)];
-  const roster=lead || evaluator || commander;
+  const roster=lead || planner || evaluator || commander;
+  const visible=[];
+  const args=[];
+  if (commander) {visible.push("d.flight_id=?");args.push(me.flightId);}
+  if (planner) {
+    visible.push("d.as_year IN (SELECT value FROM json_each(?))");
+    args.push(JSON.stringify(POC));
+  }
+  const limited=!lead && !evaluator;
   if (roster) query.push(db.prepare(`SELECT d.person_id AS personId,d.first_name AS firstName,d.last_name AS lastName,
     d.as_year AS asYear,d.flight_id AS flightId,u.label AS flight ${activeRoster}
-    ${lead || evaluator ? "" : "AND d.flight_id=?"} ORDER BY d.last_name,d.first_name,d.person_id`)
-    .bind(...(lead || evaluator ? [] : [me.flightId])));
+    ${limited ? "AND ("+visible.join(" OR ")+")" : ""} ORDER BY d.last_name,d.first_name,d.person_id`)
+    .bind(...(limited ? args : [])));
   const own="f.person_id=?";
   const flight=`f.person_id IN (SELECT d.person_id ${activeRoster} AND d.flight_id=?)`;
   const scope=lead ? "1" : commander ? "("+own+" OR "+flight+")" : own;
@@ -91,11 +104,13 @@ async function board({db,me,lead,commander,labs,term,guard,writable}, env) {
       ...(lead ? [] : commander ? [me.personId,me.flightId] : [me.personId])));
   const results=await db.batch(query);
   if (!results[0].results.length) throw denied();
-  const people=roster ? results[1].results.map(p=>({...p,eligible:lead && POC.includes(p.asYear)})) : [];
+  const people=roster ? results[1].results.map(p=>({...p,eligible:(lead || planner) && POC.includes(p.asYear)})) : [];
   return {
-    me:me.personId,term:{termId:term.termId,label:term.label},lead,writable,
+    me:me.personId,term:{termId:term.termId,label:term.label},lead,planner,writable,
     flight:commander ? {id:me.flightId,label:term.flight} : null,
-    labs:lead ? labs : labs.map(({evaluators,opportunities,...lab})=>({...lab,codes:Object.keys(opportunities)})),
+    labs:lead ? labs : labs.map(({evaluators,roles,opportunities,...lab})=>({
+      ...lab,...(planner ? {roles,evaluators} : {}),codes:lab.canSubmit ? Object.keys(opportunities) : [],
+    })),
     people,scan:evaluator && canScan(env),archive:evaluator && canArchive(env),
     entries:results.at(-1).results.map(row=>({...row,objectives:JSON.parse(row.objectives)})),
   };
@@ -129,16 +144,39 @@ const recipients=ids=>[JSON.stringify([...ids]),ids.size];
 
 async function plan(ctx,lab,body) {
   const {db,term,actor}=ctx;
-  const ids=body.evaluators;
-  if (!Array.isArray(ids) || ids.length>100 || ids.some(id=>typeof id!=="string") || new Set(ids).size!==ids.length)
+  // Both offices share a version. A planner cannot change evaluator grants
+  // and a staffing save never overwrites an opportunity decision.
+  const staffing=body.kind==="staffing";
+  if (staffing) {
+    if ((!ctx.planner && !ctx.lead) || (!ctx.planner && "roles" in body) ||
+        (!ctx.lead && "evaluators" in body) || "opportunities" in body) throw denied();
+    if (!("roles" in body || "evaluators" in body)) throw invalid("Choose an assignment.");
+  } else if (!ctx.lead || "roles" in body || "evaluators" in body) throw denied();
+  const opportunities=staffing ? lab.opportunities : body.opportunities;
+  validatePlan(opportunities);
+  const ids="evaluators" in body ? body.evaluators : lab.evaluators;
+  const roles="roles" in body ? body.roles : lab.roles;
+  if (!Array.isArray(ids) || ids.length>100 || ids.some(id=>typeof id!=="string" || !id) || new Set(ids).size!==ids.length)
     throw invalid("Check the evaluator list.");
-  validatePlan(body.opportunities);
-  if (ids.length && !Object.keys(body.opportunities).length) throw invalid("Assign at least one TO to the LLAB.");
+  if (!roles || typeof roles!=="object" || Array.isArray(roles) || Object.keys(roles).length>200)
+    throw invalid("Check the LLAB roles.");
+  let pocic=false;
+  for (const [id,label] of Object.entries(roles)) {
+    if (!id || typeof label!=="string" || !label.trim() || label!==label.trim() || label.length>48 ||
+        /[\x00-\x1f\x7f]/.test(label) || /^(eval(?:uator)?s?)$/i.test(label) || (/^pocic$/i.test(label) && label!=="POCIC"))
+      throw invalid("Check the role name. Use the dedicated POCIC and Evaluator choices.");
+    if (ids.includes(id)) throw invalid("A POC cadet cannot evaluate and hold another role at the same LLAB.");
+    if (label==="POCIC" && pocic) throw invalid("Choose one POCIC per LLAB.");
+    if (label==="POCIC") pocic=true;
+  }
+  // Revalidate the editable side. A retired assignee on the other side
+  // must not prevent that office from clearing its own assignments.
+  const edited=[...("roles" in body ? Object.keys(roles) : []),...("evaluators" in body ? ids : [])];
   const test=`(SELECT COUNT(*) ${activeRoster} AND d.person_id IN (SELECT value FROM json_each(?))
     AND d.as_year IN (SELECT value FROM json_each(?)))=?`;
-  await commit(ctx,lab,test,[JSON.stringify(ids),JSON.stringify(POC),ids.length],[
-    db.prepare("INSERT INTO feedback_plans VALUES(?,?,?,?,?,?,?)")
-      .bind(term.termId,lab.eventId,lab.version+1,actor,ctx.now,JSON.stringify(ids),JSON.stringify(body.opportunities)),
+  await commit(ctx,lab,test,[JSON.stringify(edited),JSON.stringify(POC),edited.length],[
+    db.prepare("INSERT INTO feedback_plans(term_id,event_id,version,actor_id,recorded_at,evaluators,opportunities,roles,confirmed) VALUES(?,?,?,?,?,?,?,?,?)")
+      .bind(term.termId,lab.eventId,lab.version+1,actor,ctx.now,JSON.stringify(ids),JSON.stringify(opportunities),JSON.stringify(roles),staffing ? lab.confirmed : 1),
   ]);
   return {saved:true};
 }
@@ -224,8 +262,15 @@ export async function feedback(env, actor, workspace, body, bytes, send) {
   if (ctx.lead && ["correct","withdraw"].includes(body.kind)) return correct(ctx,body);
   const lab=ctx.labs.find(l=>l.eventId===body.eventId);
   if (!lab) throw denied();
-  if (lab.version!==body.version || lab.eventVersion!==body.eventVersion) throw changed();
-  if (ctx.lead && body.kind==="plan") return plan(ctx,lab,body);
+  if (lab.eventVersion!==body.eventVersion || !Number.isSafeInteger(body.version) ||
+      body.version<0 || body.version>lab.version) throw changed();
+  if (body.kind==="plan" || body.kind==="staffing") {
+    if (lab.version!==body.version) throw changed();
+    return plan(ctx,lab,body);
+  }
+  // Staffing and debriefs can change during a scan. Recheck today's grant
+  // and validate all submitted TOs against the latest plan before commit.
+  if (!lab.canSubmit) throw denied();
   if (!Object.keys(lab.opportunities).length) throw invalid("Ask OGV to add the LLAB objectives first.");
   if (body.kind==="scan" || body.kind==="archive") {
     await commit(ctx,lab,"1",[],[]);

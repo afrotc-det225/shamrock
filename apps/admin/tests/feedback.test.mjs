@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {fixture,assignment,row} from "./feedback-fixture.mjs";
+import {fixture,assignment,row,opportunity} from "./feedback-fixture.mjs";
 import {matchCadet} from "../src/feedback-photo.js";
 import {suggestedPlan} from "../training-objectives.mjs";
 
@@ -15,6 +15,8 @@ test("mixed Flight sheets produce scoped feedback. OGV corrections, withdrawals,
   await assert.rejects(assign(["cadet"]),{status:409});
   await assign();
   await assert.rejects(assign(),{status:409});
+  for (const comment of ["eval'd Example","Not present","[illegible]","review [?]"])
+    await assert.rejects(call("eval",publish([{...row,comment}])),{status:400});
   const submission=publish([row,{...row,personId:"other",comment:"Private observation."}]);
   await assert.rejects(call("eval",{...submission,reviewed:false}),{status:400});
   await assert.rejects(call("eval",publish([{...row,objectives:["8.1"]}])),{status:400});
@@ -30,7 +32,7 @@ test("mixed Flight sheets produce scoped feedback. OGV corrections, withdrawals,
   assert.equal((await call("eval")).entries.length,0);
   const ogv=await call("ogv");
   assert.equal(ogv.entries.length,2);
-  assert.equal(ogv.labs[0].opportunities["3.5"].ICL,"no");
+  assert.equal(ogv.labs[0].opportunities["3.5"].ICL,"planned");
   const edit={kind:"correct",...ogv.entries.find(e=>e.personId==="cadet"),comment:"Updated.",personId:"other"};
   await assert.rejects(call("commander",edit),{status:403});
   await call("ogv",edit);
@@ -97,4 +99,46 @@ test("transcription is a draft only. Restricted Drive archive precedes a reviewe
 test("incomplete weeks and other semesters have no invented objectives",()=>{
   assert.deepEqual(suggestedPlan({label:"Spring 2027"},{week:31}),{});
   assert.deepEqual(suggestedPlan({label:"Fall 2027"},{week:22}),{});
+});
+
+test("LLAB planners and OGV deconflict POC against the same revision without sharing feedback permissions",async t=>{
+  const {assign,call,dispose,env}=await fixture();t.after(dispose);
+  const staff={...assignment,kind:"staffing",version:0};
+  const roster={...staff,roles:{commander:"POCIC",deputy:"Walkthrough"}};
+  const grant={...staff,evaluators:["eval"]};
+  await assert.rejects(call("ogv",roster),{status:403});
+  await assert.rejects(call("planner",grant),{status:403});
+  await assert.rejects(call("planner",{...staff,kind:"plan",opportunities:opportunity}),{status:403});
+  for (const roles of [{eval:"POCIC",ogv:"POCIC"},{eval:"evaluator"},{eval:" "},{eval:"x".repeat(49)}])
+    await assert.rejects(call("planner",{...staff,roles}),{status:400});
+  await assert.rejects(call("planner",{...staff,roles:{cadet:"Assistant"}}),{status:409});
+  await call("planner",roster);
+  await assert.rejects(call("ogv",grant),{status:409});
+  await assert.rejects(assign(["commander"],1),{status:400});
+  await assign(["eval"],1);
+  await assert.rejects(call("planner",{...staff,version:2,roles:{eval:"Assistant"}}),{status:400});
+  assert.equal((await call("ogv")).labs[0].confirmed,0);
+  const plan={...assignment,kind:"plan",version:2,opportunities:opportunity};
+  await call("ogv",plan);
+  const latest=(await call("ogv")).labs[0];
+  assert.equal(latest.confirmed,1);
+  assert.deepEqual(latest.roles,roster.roles);
+  assert.deepEqual(latest.evaluators,grant.evaluators);
+  assert.deepEqual(latest.opportunities,opportunity);
+  const draft={...publish([row]),version:3};
+  await assert.rejects(call("planner",draft),{status:403});
+  await call("eval",draft);
+  const planner=await call("planner");
+  assert.equal(planner.entries.length,0);
+  assert.ok(planner.people.every(p=>p.eligible));
+  assert.equal(planner.labs[0].opportunities,undefined);
+  assert.equal(planner.scan,false);
+  assert.equal((await call("eval")).labs[0].roles,undefined);
+  await call("planner",{...roster,version:3,roles:{planner:"POCIC",deputy:"Station lead"}});
+  assert.deepEqual((await call("ogv")).labs[0].opportunities,opportunity);
+  await call("eval",{...publish([row]),version:2});
+  await assert.rejects(call("eval",{...publish([{...row,objectives:["4.4"]}]),version:2}),{status:400});
+  env.OGV_TERM_ID="fall";
+  assert.equal((await call("planner")).labs.length,0);
+  assert.equal((await call("ogv")).lead,false);
 });

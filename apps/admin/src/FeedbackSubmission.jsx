@@ -1,13 +1,13 @@
 import React, {useEffect, useRef, useState} from "react";
 import {Camera, ImagePlus, Plus, Trash2, ZoomIn} from "lucide-react";
-import {maxEntries,maxPhotos,maxPhotoBytes} from "../training-objectives.mjs";
+import {maxEntries,maxPhotos,maxPhotoBytes,observationProblem} from "../training-objectives.mjs";
 import {Select,Drawer} from "./components";
 import {EntryEditor,labKey,labOptions} from "./FeedbackFields";
 import {Worksheet} from "./FeedbackPlans";
 import {preparePhoto,matchCadet} from "./feedback-photo";
 
 const blankRow=()=>({key:crypto.randomUUID(),comment:"",personId:"",objectives:[]});
-const valid=row=>row.personId && row.comment.trim() && row.objectives.length && !row.comment.includes("[?]");
+const valid=row=>row.personId && row.comment.trim() && row.objectives.length && !observationProblem(row.comment);
 const accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif";
 
 export default function FeedbackSubmission({board,labs,post,save}) {
@@ -18,6 +18,16 @@ export default function FeedbackSubmission({board,labs,post,save}) {
   const camera=useRef(),files=useRef(),request=useRef(),alive=useRef(true);
   const lab=labs.find(l=>l.eventId===event);
   const all=sheets.flatMap(s=>s.rows);
+  const missing=all.filter(row=>!valid(row));
+  function nextIncomplete() {
+    const row=document.querySelector(".fb-row[data-incomplete=true], .fb-sheet[data-empty=true]");
+    if (!row) return;
+    row.scrollIntoView({block:"center"});
+    const field=row.querySelector('select:has(option[value=""]:checked)') ||
+      (!row.querySelector("textarea")?.value.trim() || observationProblem(row.querySelector("textarea")?.value || "") ?
+        row.querySelector("textarea") : row.querySelector(".fb-codes input"));
+    (field || row.querySelector("button"))?.focus({preventScroll:true});
+  }
   const parsing=sheets.some(s=>s.loading);
   const locked=!!busy || !board.writable;
   const ready=!!all.length && all.length<=maxEntries && sheets.every(s=>s.rows.length && s.rows.every(valid));
@@ -126,10 +136,14 @@ export default function FeedbackSubmission({board,labs,post,save}) {
       </div>
       <p className="fb-subtle">{!board.archive ? "Photo uploads are unavailable until OGV connects a restricted Drive folder."
         : (board.scan ? "OpenAI reads each photo as soon as you select it. " : "Type the comments from each photo. ")+
-          "Review names, TOs and wording. Publishing saves originals to the OGV folder. Only individual comments appear in cadet and Flight views."}</p>
+          "Check names, comments and TOs against the sheet. Originals go to OGV when you publish."}</p>
+      {!!sheets.length && <div className="fb-actions fb-progress">
+        <strong role="status">{all.length-missing.length} of {all.length} comments complete</strong>
+        {!!missing.length && <button onClick={nextIncomplete}>Next incomplete comment</button>}
+      </div>}
       {sheets.map((sheet,i)=>{
         const changeRows=rows=>patch(sheet.key,{rows});
-        return <fieldset className="fb-sheet" key={sheet.key} disabled={locked}>
+        return <fieldset className="fb-sheet" data-empty={!sheet.rows.length && !sheet.loading} key={sheet.key} disabled={locked}>
           <div className="fb-actions">
             <h3>{sheet.file ? "Sheet" : "Typed feedback"} {i+1}</h3>
             <button disabled={sheet.loading} onClick={()=>change(list=>list.filter(s=>s!==sheet))}><Trash2 size={15}/>Remove</button>
@@ -142,7 +156,7 @@ export default function FeedbackSubmission({board,labs,post,save}) {
               {sheet.warning && <p className="fb-check">{sheet.warning}</p>}
               {sheet.warning && board.scan && sheet.rows.every(r=>!r.comment && !r.personId) &&
                 <button disabled={parsing} onClick={()=>{patch(sheet.key,{loading:true});read(sheet);}}>Retry scan</button>}
-              {sheet.rows.map((row,index)=><section className="fb-row" key={row.key}>
+              {sheet.rows.map((row,index)=><section className="fb-row" data-incomplete={!valid(row)} key={row.key}>
                 <div className="fb-actions"><strong>Comment {index+1}</strong>
                   <button aria-label={"Remove comment "+(index+1)} onClick={()=>changeRows(sheet.rows.filter(r=>r!==row))}><Trash2 size={15}/></button>
                 </div>
@@ -156,9 +170,10 @@ export default function FeedbackSubmission({board,labs,post,save}) {
       })}
       {sheets.length>0 && <div className="fb-publish">
         {!parsing && !ready && <p className="fb-check">{all.length>maxEntries ? "Publish up to 120 comments at once." :
-          "Check every cadet, select at least one TO and finish each comment. Replace [?] or remove empty rows and sheets."}</p>}
+          "Check every cadet, select at least one TO and finish each comment. Resolve flagged notes or remove empty rows and sheets."}</p>}
+        {!!missing.length && <button onClick={nextIncomplete}>Review incomplete comments</button>}
         <label><input type="checkbox" disabled={!ready || locked || parsing} checked={checked}
-          onChange={e=>setChecked(e.target.checked)}/>I checked the recipients, objectives and wording. Each cadet and their Flight Commander can see the feedback immediately.</label>
+          onChange={e=>setChecked(e.target.checked)}/>I checked each recipient, TO and comment, and removed unrelated names. Cadets and their Flight Commanders can read this immediately.</label>
         <button disabled={!checked || parsing || locked || !ready} className="primary" onClick={publish}>
           {busy || ("Publish "+all.length+(all.length===1 ? " comment" : " comments"))}
         </button>

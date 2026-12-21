@@ -1084,7 +1084,7 @@ test("feedback hosted route uses school identity, CSRF, operational D1 and exclu
   assert.equal((await result.json()).lead,true);
   const headers={cookie,origin:siteOrigin,"content-type":"application/json"};
   const body=JSON.stringify({kind:"plan",termId:"spring",personIdForSession:"ogv",eventId:"llab",eventVersion:1,version:0,
-    evaluators:["eval"],opportunities:{"3.5":{BC:"planned"}}});
+    opportunities:{"3.5":{BC:"planned"}}});
   assert.equal((await f.mf.dispatchFetch(url,{headers,method:"POST",body})).status,403);
   headers["x-shamrock-csrf"]=csrf;
   assert.equal((await f.mf.dispatchFetch(url,{headers,method:"POST",body})).status,200);

@@ -29,7 +29,7 @@ export async function seedFeedback(db,environment="local") {
   await db.prepare("INSERT INTO system_control VALUES(1,?,1,1)").bind(environment).run();
   const users={};
   for (const [id,flight,first,last,year,role="Cadet"] of [
-    ["ogv","bravo","Alex","Example","AS400"],["eval","bravo","Sam","Sample","AS300"],
+    ["planner","bravo","Dana","Planner","AS400"],["ogv","bravo","Alex","Example","AS400"],["eval","bravo","Sam","Sample","AS300"],
     ["cadet","alpha","Jamie","Reed","AS200"],["other","bravo","Riley","Lake","AS100"],
     ["deputy","alpha","Jordan","Lake","AS300","Deputy Flight Commander"],
     ["commander","alpha","Taylor","Morgan","AS400","Flight Commander"],
@@ -50,7 +50,7 @@ export async function seedFeedback(db,environment="local") {
   return {users,execute};
 }
 function service(mf,db,users,execute) {
-  const env={DB:db,ENVIRONMENT:"local",GENERATION:"1",OGV_PERSON_IDS:"ogv",OGV_TERM_ID:"spring",
+  const env={DB:db,ENVIRONMENT:"local",GENERATION:"1",OGV_PERSON_IDS:"ogv",LLAB_PLANNER_PERSON_IDS:"planner",OGV_TERM_ID:"spring",
     OGV_DRIVE_FOLDER:"fictional",OGV_DRIVE_CLIENT_ID:"fixture",OGV_DRIVE_CLIENT_SECRET:"fixture",
     OGV_DRIVE_REFRESH_TOKEN:"fixture",ASSISTANT_KEY:"fixture",PANEL_DB:{reserveAssistant:async()=>true}};
   const provider={restricted:true,scans:0,uploads:0};
@@ -77,6 +77,24 @@ function service(mf,db,users,execute) {
     return Response.json({parents:["fictional"],sha256Checksum:provider.digest});
   };
   const call=(id,body,bytes)=>feedback(env,id,users[id],body && {termId:"spring",personIdForSession:id,...body},bytes,send);
-  const assign=(evaluators=["eval"],version=0)=>call("ogv",{kind:"plan",...assignment,version,evaluators,opportunities:opportunity});
+  const assign=(evaluators=["eval"],version=0)=>call("ogv",{kind:"staffing",...assignment,version,evaluators});
   return {call,assign,env,users,execute,provider,dispose:()=>mf.dispose()};
+}
+
+// Exercise a semester wide enough to scroll on both desktop and phone.
+export async function addSemester(f) {
+  const db=f.env.DB;
+  const weeks=[17,18,19,20,21,23,24,26,28,30,31,32];
+  await db.batch([
+    db.prepare("UPDATE event_details SET display_order=22 WHERE event_id='llab'"),
+    ...weeks.flatMap(w=>{
+      const id="lab-"+w;
+      const date=new Date(Date.UTC(2027,1,16+7*(w-22),13)).toISOString();
+      return [
+        db.prepare("INSERT INTO events VALUES(?,?,1)").bind(id,"Leadership Laboratory "+w),
+        db.prepare("INSERT INTO event_details SELECT ?,1,term_id,event_type,?,?,column_label,expected_group,status,?,end_at,location,notes,created_at,created_by,updated_at FROM event_details WHERE event_id='llab'")
+          .bind(id,w,w,date),
+      ];
+    }),
+  ]);
 }

@@ -48,8 +48,12 @@ term-specific person IDs. Only OGV or active POC assigned to the LLAB may submit
 
 Migration 0021 adds versioned `feedback_plans`, `feedback_photos` metadata,
 `feedback_submissions`, recipient-specific `feedback_entries` and prior values
-in `feedback_corrections`. Assignment and debrief revisions are independent
-of individual comments. Publishing and corrections recheck write gates and
+in `feedback_corrections`. Migration 0022 adds a POC role map and confirmation
+flag to each plan revision. Planners and OGV have separate term-bound grants.
+Planners can assign POC duties. OGV controls evaluator grants and debriefs.
+Both use the same LLAB revision to reject conflicting edits. Staffing alone
+does not confirm a suggested opportunity. A change during transcription
+requires the current evaluator grant and current TOs at publication. Publishing and corrections recheck write gates and
 versions in the same transaction as the change. Original photos live in a
 restricted OGV Drive folder. Transcription drafts remain outside D1. Feedback
 is excluded from workbook publication, assistant chat, attendance and mail.
