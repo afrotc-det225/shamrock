@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {maxChartBytes,validChartImage} from "../chart-image.mjs";
 import {chromium} from "playwright";
 import {zipSync,strToU8} from "fflate";
+import {HostedBackend} from "../hosted/backend.mjs";
 import {createLocalBackend} from "../backend.mjs";
 import {AdminService} from "../service.mjs";
 import {createPanelServer} from "../server.mjs";
@@ -36,9 +37,29 @@ try {
   page.on("pageerror",e=>errors.push(e.message));
   page.on("console",m=>{if(["warning","error"].includes(m.type())) errors.push(m.text());});
   const url="http://127.0.0.1:"+server.address().port+"/semester";
+  // Exercise the same limited Directory projection as the hosted Semester page.
+  const host=Object.create(HostedBackend.prototype);
+  host.identity=()=>local.backend.identity();
+  host.post=(path,body)=>local.backend.post(path,body);
+  let semesterRead=false;
+  await page.route("**/api/state*",async route=>{
+    const profile=new URL(route.request().url()).searchParams.get("profile");
+    if(profile!=="semester") return route.continue();
+    const response=await route.fetch(),data=await response.json();
+    delete data.snapshot;
+    delete data.reporting;
+    data.transport="paged-v1";
+    data.manifest=await host.panelManifest();
+    data.browse=await host.post("/v1/admin/panel/browse",{...host.identity(),profile});
+    data.captureKey="fictional-semester";
+    assert(!data.browse.tables.contacts);
+    semesterRead=true;
+    await route.fulfill({response,status:200,json:data});
+  });
   await page.goto(url);
   const button=name=>page.getByRole("button",{name,exact:true});
   await button("Plan Flights and Squadrons").click();
+  assert(semesterRead);
   await button("Balance unassigned (4)").waitFor();
   const draft=page.locator("dialog:has(.semester-import)");
   const unassigned=draft.getByRole("region",{name:"Unassigned"});

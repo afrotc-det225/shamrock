@@ -40,6 +40,8 @@ test("semester names render on the chart and preserve the original command mappi
   plan=updatePlan(plan,"flights","alpha",{label:"Aurora"});
   plan=updatePlan(plan,"flights","delta",{omit:true});
   const snapshot=semesterCatalog({...roster,people:[{...people[0],role:"Alpha Flight Commander"}]},plan);
+  // Hosted semester reads carry no contact list.
+  delete snapshot.leadership;
   const root=buildWingOrganization(snapshot).root;
   const squad=root.children[0].children[0].children.find(n=>n.id==="operations").children[0];
   assert.equal(squad.title,"Sky Squadron");

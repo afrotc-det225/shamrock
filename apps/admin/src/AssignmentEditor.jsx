@@ -8,12 +8,12 @@ function CadetSearch({people,seat,select,vacancy=false}) {
   const normalize=s=>s.normalize("NFKD").replace(/\p{Mark}|[’'.,-]/gu,"").toLowerCase();
   const terms=normalize(query.trim()).split(/\s+/);
   const results=people.filter(p=>{
-    const text=normalize([name(p),p.asYear,p.university].filter(Boolean).join(" "));
+    const text=normalize([name(p),p.asYear,p.rank,p.university].filter(Boolean).join(" "));
     return terms.every(term=>text.includes(term));
   });
   const person=people.find(p=>p.personId===seat.personId);
   const candidate=!seat.personId && people.find(p=>p.personId===seat.candidateId);
-  const label=p=>[p.asYear,p.university].filter(Boolean).join(" · ");
+  const label=p=>[p.asYear,p.rank,p.university].filter(Boolean).join(" · ");
   function choice(p) {
     return <button type="button" key={p.personId} onClick={()=>select(p.personId)} aria-pressed={seat.personId===p.personId}>
       <strong>{name(p)}</strong><span>{label(p)}</span>{seat.personId===p.personId && <Check size={16}/>}
@@ -26,7 +26,7 @@ function CadetSearch({people,seat,select,vacancy=false}) {
     </div>
     {candidate && !query && <div className="cadet-suggestion">Same surname in the Directory. Confirm the identity before selecting.
       {choice(candidate)}</div>}
-    <label className="search"><Search size={17}/><input type="search" aria-label="Search cadets" placeholder="Search by name, AS year or school"
+    <label className="search"><Search size={17}/><input type="search" aria-label="Search cadets" placeholder="Search by name, AS year or rank"
       value={query} onChange={e=>setQuery(e.target.value)}
       onKeyDown={e=>{if(e.key==="Enter" && query && results.length===1)select(results[0].personId);}}/></label>
     {query && <div className="cadet-results">{results.slice(0,20).map(choice)}

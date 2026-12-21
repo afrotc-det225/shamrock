@@ -142,7 +142,8 @@ export function buildWingOrganization(roster, positions = []) {
   for(const person of roster.people) {
     if(person.active!==false && !["Inactive","Dropped","Commissioned"].includes(person.flightPathStatus)) records.set(person.personId,person);
   }
-  for(const contact of roster.leadership) {
+  // The semester profile has the Directory and catalog, without Leadership contacts.
+  for(const contact of roster.leadership ?? []) {
     if(contact.active===false || contact.active===0) continue;
     const person=records.get(contact.personId);
     if(contact.personId && !person) continue;
