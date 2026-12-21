@@ -5,6 +5,7 @@ import {workspaceDocument} from "../src/page-url.js";
 import {isUnifiedSite, isProductionSite} from "./site.mjs";
 import {runnerOperation,wakeRunner} from "./repository-jobs.mjs";
 import { checkChatId, readChats, saveTurn } from "./chat-history.mjs";
+import {maxChartBytes} from "../chart-image.mjs";
 import {readChart} from "./oplan.mjs";
 import { available, answer, model } from "./openai-assistant.mjs";
 import { authRoute, session, csrfCheck, sha, hasSessionCookie } from "./auth.mjs";
@@ -111,7 +112,7 @@ export default {
             "INVALID_REQUEST",
             "Use the SHAMROCK panel to make this change.",
           );
-        body = await boundedJson(request, url.pathname==="/api/semester/chart" ? 1510000 : undefined);
+        body = await boundedJson(request, url.pathname==="/api/semester/chart" ? maxChartBytes+1024 : undefined);
       }
       const cadetWorkspace = async section => {
         if (preview) {

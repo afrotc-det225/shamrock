@@ -3,6 +3,7 @@ import test from "node:test";
 import {draftOffices,identify,mergeAssignments,positionTables} from "../src/oplan.mjs";
 import {buildWingOrganization,wingJobs} from "../src/wing-organization.js";
 import {readSemesterFile,previewSemesterRows} from "../src/semester-import.mjs";
+import {maxChartBytes,validChartImage} from "../chart-image.mjs";
 import {readChart} from "../hosted/oplan.mjs";
 
 const people=["Taylor","Alex","Jordan","Casey","Reese"].map((firstName,i)=>({
@@ -144,4 +145,14 @@ test("Flight matrix separates labels and key, flags short names, and requires a 
   const corrected=previewSemesterRows(file,file.mapping,roster,{3:"other"});
   assert.equal(corrected[2].personId,"other");
   assert.equal(corrected[2].error,"");
+});
+
+test("chart transport limits image bytes and validates both PNG and JPEG dimensions",()=>{
+  const jpeg=width=>"data:image/jpeg;base64,"+Buffer.from([255,216,255,224,0,4,0,0,
+    255,192,0,11,8,4,0,width>>8,width&255,1,1,17,0,255,217,0,0]).toString("base64");
+  assert(validChartImage(jpeg(2048)));
+  assert(!validChartImage(jpeg(0)));
+  assert(!validChartImage(jpeg(2601)));
+  assert(!validChartImage("data:image/jpeg;base64,/9j/"+'A'.repeat(100)));
+  assert(!validChartImage("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABAAAAAIA"+'A'.repeat(maxChartBytes)));
 });

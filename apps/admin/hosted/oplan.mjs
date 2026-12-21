@@ -1,3 +1,4 @@
+import {validChartImage,maxChartBytes} from "../chart-image.mjs";
 import {dispatch} from "./openai-assistant.mjs";
 import {PanelError} from "../errors.mjs";
 
@@ -18,13 +19,9 @@ const instructions = [
 export async function readChart(env, body, send=fetch) {
   const image=body?.image;
   // Only a re-encoded chart from the preview. No remote URLs, prompts or source files.
-  if ((body?.flight!==undefined && body.flight!==true) || typeof image!=="string" || image.length<54 || image.length>1500000 || (image.length-22)%4!==0 || !image.startsWith("data:image/png;base64,iVBORw0KGgo") ||
-      /[^A-Za-z0-9+/]/.test(image.slice(22,-2)) || !/^[A-Za-z0-9+/=]{2}$/.test(image.slice(-2)) || image.slice(22,54).includes("=") || Object.keys(body).length!==(body.flight ? 2 : 1))
-    throw new PanelError("INVALID_REQUEST","Choose a smaller PNG chart.");
-  const header=atob(image.slice(22,54));
-  const size=i=>header.charCodeAt(i)*16777216+header.charCodeAt(i+1)*65536+header.charCodeAt(i+2)*256+header.charCodeAt(i+3);
-  if (![size(16),size(20)].every(n=>n>=100 && n<=2600))
-    throw new PanelError("INVALID_REQUEST","Check the chart dimensions.");
+  if ((body?.flight!==undefined && body.flight!==true) || !validChartImage(image) ||
+      Object.keys(body).length!==(body.flight ? 2 : 1))
+    throw new PanelError("INVALID_REQUEST","Choose a smaller PNG or JPEG chart.");
   if(await env.PANEL_DB.reserveAssistant(3)!==true)
     throw new PanelError("ASSISTANT_LIMIT","The shared Assistant allowance is unavailable. Use the positions table or try again later.",429);
   const result=await dispatch(env,{
@@ -32,7 +29,7 @@ export async function readChart(env, body, send=fetch) {
     reasoning:{effort:"low"}, max_output_tokens:8500,
     input:[{role:"user",content:[{type:"input_image",image_url:image,detail:"original"}]}],
     text:{format:{type:"json_schema",name:"wing_chart",strict:true,schema}},
-  },send,1520000,175000);
+  },send,maxChartBytes+20000,175000);
   const clean=(v,n)=>typeof v==="string" && v.length<=n && !/[\x00-\x1f\x7f;]/.test(v);
   try {
     const {positions}=JSON.parse(result);

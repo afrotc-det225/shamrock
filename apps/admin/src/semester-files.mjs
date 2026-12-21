@@ -1,3 +1,4 @@
+import {validChartImage} from "../chart-image.mjs";
 import {Unzip, UnzipInflate} from "fflate";
 import {readSemesterFile, semesterTable} from "./semester-import.mjs";
 import {positionTables} from "./oplan.mjs";
@@ -46,14 +47,27 @@ async function chartImage(blob) {
   const bitmap=await createImageBitmap(blob);
   try {
     const canvas=document.createElement("canvas");
-    const scale=Math.min(1,2400/Math.max(bitmap.width,bitmap.height));
-    canvas.width=Math.round(bitmap.width*scale);
-    canvas.height=Math.round(bitmap.height*scale);
+    const longest=Math.max(bitmap.width,bitmap.height);
     const context=canvas.getContext("2d");
-    context.fillStyle="#fff";
-    context.fillRect(0,0,canvas.width,canvas.height);
-    context.drawImage(bitmap,0,0,canvas.width,canvas.height);
-    return canvas.toDataURL("image/png");
+    // Canvas encoders produce different sizes for the same diagram. Keep
+    // full-resolution text when possible, then reduce quality before dimensions.
+    for(let side=Math.min(2400,longest);side>=100;side=Math.floor(side*.75)) {
+      canvas.width=Math.round(bitmap.width*side/longest);
+      canvas.height=Math.round(bitmap.height*side/longest);
+      if(Math.min(canvas.width,canvas.height)<100) break;
+      context.fillStyle="#fff";
+      context.fillRect(0,0,canvas.width,canvas.height);
+      context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+      if(side===Math.min(2400,longest)) {
+        const png=canvas.toDataURL("image/png");
+        if(validChartImage(png)) return png;
+      }
+      for(const quality of [.94,.83]) {
+        const jpeg=canvas.toDataURL("image/jpeg",quality);
+        if(validChartImage(jpeg)) return jpeg;
+      }
+    }
+    throw Error("Choose a readable chart at least 100 pixels wide and tall.");
   } finally {bitmap.close();}
 }
 

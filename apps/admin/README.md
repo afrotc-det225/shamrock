@@ -81,8 +81,8 @@ Leadership editors open from the authorized Leadership list, including contact v
 
 The separate semester chart reader shares the Assistant key, availability and
 spending ledger. Each diagram reserves three allowances. A Wing editor with
-full access can preview a re-encoded PNG through `POST /api/semester/chart`.
-The hosted Worker uses structured Responses output with storage disabled and
+full access can preview a re-encoded PNG or JPEG through `POST /api/semester/chart`.
+The browser checks the encoded size before preview. If PNG exceeds 1,500,000 bytes, it tries JPEG at the original resolution before shrinking the diagram. The hosted Worker uses structured Responses output with storage disabled and
 no tools. This sends chart contents, including names and ranks, outside
 SHAMROCK. No chart is added to Assistant chat history. The browser handles
 DOCX tables, reporting statements, XLSX and delimited files locally. The

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {maxChartBytes,validChartImage} from "../chart-image.mjs";
 import {chromium} from "playwright";
 import {zipSync,strToU8} from "fflate";
 import {createLocalBackend} from "../backend.mjs";
@@ -42,6 +43,30 @@ try {
   assert.match(await page.title(),/SHAMROCK/i);
   assert.equal(await page.locator("vite-error-overlay").count(),0);
   const dialog=page.getByRole("dialog");
+  // Exercise a PNG that expands past the hosted request limit. Verify the
+  // displayed image is the smaller one that can pass the Worker validation.
+  const noisy=await page.evaluate(()=>{
+    const canvas=document.createElement("canvas");
+    canvas.width=1024;
+    canvas.height=768;
+    const context=canvas.getContext("2d"), pixels=context.createImageData(1024,768);
+    let seed=1;
+    for(let i=0;i<pixels.data.length;i++) {
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      pixels.data[i]=i%4===3 ? 255 : seed>>>24;
+    }
+    context.putImageData(pixels,0,0);
+    return canvas.toDataURL("image/png");
+  });
+  assert(noisy.length>maxChartBytes);
+  await dialog.getByLabel("OPLAN",{exact:true}).setInputFiles({
+    name:"Diagram.png",mimeType:"image/png",buffer:Buffer.from(noisy.split(",")[1],"base64"),
+  });
+  await dialog.getByText("View chart from OPLAN").click();
+  const image=await dialog.locator("img").getAttribute("src");
+  assert(image.startsWith("data:image/jpeg;base64,"));
+  assert(validChartImage(image));
+  await button("Remove OPLAN").click();
   await dialog.getByLabel("Flight assignments",{exact:true}).setInputFiles({
     name:"Roster.csv",mimeType:"text/csv",buffer:Buffer.from(",Alpha,Bravo,Key:\nFLT/CC,Morgan,J. Reed,100s"),
   });
