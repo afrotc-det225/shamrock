@@ -1,7 +1,7 @@
 /** Explicit Sunday policy: finalization is separate from observed attendance and notifications. */
 import type { AttendanceCode } from './index.js';
 import type { ReportingAttendanceCell } from './frontend-reporting.js';
-import { NOTICE_TEMPLATE, V2_SITE, flightGreeting, flightMessage, noticeLocalClock, weekOf, type NoticeTemplate, type FlightNoticeContact, type NotificationIntent } from './notifications.js';
+import { NOTICE_TEMPLATE, V2_SITE, attendanceList, flightGreeting, flightMessage, noticeLocalClock, weekOf, type AttendanceName, type NoticeTemplate, type FlightNoticeContact, type NotificationIntent } from './notifications.js';
 export const CLOSEOUT_POLICY = { version: 'det225-sunday-closeout-v1', timeZone: 'America/Indiana/Indianapolis', weekday: 0, hour: 17 } as const;
 export function closeoutWindow(asOf: string) {
     const clock = noticeLocalClock(asOf);
@@ -34,16 +34,44 @@ export function closeoutCode(input: {
         return 'U';
     return cell.effectiveCode === null ? 'A' : null;
 }
-export interface CloseoutNoticeRow {
+export interface CloseoutNoticeRow extends AttendanceName {
     flightId: string;
     personId: string;
-    name: string;
+    asYear: string;
+    startAt: string | null;
     eventId: string;
     eventLabel: string;
     code: AttendanceCode | null;
     needsReview: boolean;
     closeoutNeedsReview?: boolean;
 }
+function requiresReview(row: CloseoutNoticeRow): boolean {
+    return !!(row.needsReview || row.closeoutNeedsReview || row.code === null || row.code === 'R' || row.code === 'D');
+}
+
+function eventSections(rows: CloseoutNoticeRow[]): string[] {
+    const events = new Map<string, CloseoutNoticeRow[]>();
+    for (const row of rows) {
+        if (row.code !== 'A' && row.code !== 'U' && !requiresReview(row)) continue;
+        const group = events.get(row.eventId);
+        if (group) group.push(row);
+        else events.set(row.eventId, [row]);
+    }
+    return [...events.values()]
+        .sort(([a], [b]) => (a.startAt ?? '').localeCompare(b.startAt ?? '') || a.eventId.localeCompare(b.eventId))
+        .map(group => {
+            // A flagged absence still needs its outcome, but only one line for the cadet.
+            const sections = [group[0].eventLabel];
+            for (const [code, heading] of [['A', 'Absent'], ['U', 'Unexcused']] as const) {
+                const matching = group.filter(r => r.code === code);
+                sections.push(attendanceList(heading, matching.filter(r => !requiresReview(r)), '  '));
+                sections.push(attendanceList(`${heading}, needs review`, matching.filter(requiresReview), '  '));
+            }
+            sections.push(attendanceList('Pending review', group.filter(r => r.code !== 'A' && r.code !== 'U'), '  '));
+            return sections.filter(Boolean).join('\n');
+        });
+}
+
 export function closeoutNotices(input: {
     asOf: string;
     flights: FlightNoticeContact[];
@@ -63,18 +91,19 @@ export function closeoutNotices(input: {
         const to = commander && valid(commander) ? [commander] : deputy && valid(deputy) ? [deputy] : [];
         const cc = commander && valid(commander) && deputy && valid(deputy) && deputy !== commander ? [deputy] : [];
         const rows = input.rows.filter(r => r.flightId === f.flightId), issues = rows.filter(r => r.code === 'A' || r.code === 'U');
+        const retainedName = (r: CloseoutNoticeRow) => `${r.lastName}, ${r.firstName} (${r.asYear})`;
         const unresolved = rows.filter(r => r.needsReview || r.code === null || r.code === 'R' || r.code === 'D');
-        const list = issues.map(r => `- ${r.name} — ${r.eventLabel}: ${r.code}`).sort().join('\n') || 'No A or U records are recorded for this Flight.';
+        const list = issues.map(r => `- ${retainedName(r)} — ${r.eventLabel}: ${r.code}`).sort().join('\n') || 'No A or U records are recorded for this Flight.';
         const legacyBody = `${f.label} Flight,\n\nSunday attendance closeout for the week of ${window.start}:\n\n${list}\n\nA means absent with no resolved request. U means final unexcused. The approved closeout policy finalizes blank eligible cells as A and unresolved denials as U even when a Flight report is missing. Recorded presence and other existing outcomes are preserved.\n\n${unresolved.length || totalReviews ? `${unresolved.length} current records remain pending or require review; ${totalReviews} closeout items require catalog/roster review. Check the spreadsheet before treating the week as complete.` : 'No pending or unresolved records remain in this snapshot.'}\n\nVery respectfully,\nSHAMROCK Automations`;
-        const followUp = rows.filter(r => r.needsReview || r.closeoutNeedsReview || r.code === null || r.code === 'R' || r.code === 'D');
-        const absences = issues.map(r => `- ${r.name} — ${r.eventLabel} (${r.code === 'U' ? 'Unexcused' : 'Absent'})`).sort();
-        const needsReview = followUp.map(r => `- ${r.name} — ${r.eventLabel}`).sort();
+        const followUp = rows.filter(requiresReview);
+        const absences = issues.map(r => `- ${retainedName(r)} — ${r.eventLabel} (${r.code === 'U' ? 'Unexcused' : 'Absent'})`).sort();
+        const needsReview = followUp.map(r => `- ${retainedName(r)} — ${r.eventLabel}`).sort();
         const missingReviews = (input.reviewCounts.get(f.flightId) ?? 0) - rows.filter(row => row.closeoutNeedsReview).length;
-        const sections = [
+        const sections = template === NOTICE_TEMPLATE ? eventSections(rows) : [
             absences.length ? `Absences to follow up on:\n${absences.join('\n')}` : '',
             needsReview.length ? `Pending or needs review:\n${needsReview.join('\n')}` : '',
-            missingReviews > 0 ? `${missingReviews} more attendance ${missingReviews === 1 ? 'record needs' : 'records need'} review. Check your Flight's roster and events in SHAMROCK.` : '',
         ].filter(Boolean);
+        if (missingReviews > 0) sections.push(`${missingReviews} more attendance ${missingReviews === 1 ? 'record needs' : 'records need'} review. Check your Flight's roster and events in SHAMROCK.`);
         const summary = sections.join('\n\n') || (rows.length
             ? 'No attendance follow-up is needed for your Flight.'
             : 'No attendance records were available. Verify your roster and events in SHAMROCK.');

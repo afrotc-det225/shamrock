@@ -8,8 +8,8 @@ const fixture = () => ({ now: '2026-11-06T10:00:00Z', mode: 'live',
     { flightId: 'abroad', label: 'Abroad', operational: false, commander: contact('abroad') }],
   events: [{ eventId: 'event1', termId: 'fall', label: 'TW-10 LLAB', type: 'LLAB', startsAt: '2026-11-06T20:00:00Z', status: 'active', flightIds: ['alpha', 'abroad'] }],
   attendance: [
-    { eventId: 'event1', personId: 'p1', flightId: 'alpha', displayName: 'Cadet One', eligible: true, code: 'P', pendingRequest: true },
-    { eventId: 'event1', personId: 'p2', flightId: 'alpha', displayName: 'Cadet Two', eligible: true, code: 'D', pendingRequest: false },
+    { eventId: 'event1', personId: 'p1', flightId: 'alpha', firstName: 'Cadet', lastName: 'One', eligible: true, code: 'P', pendingRequest: true },
+    { eventId: 'event1', personId: 'p2', flightId: 'alpha', firstName: 'Cadet', lastName: 'Two', eligible: true, code: 'D', pendingRequest: false },
   ],
 });
 
@@ -17,8 +17,8 @@ test('daily notices preserve commander/deputy routing and leave attendance evide
   const x = fixture(), before = structuredClone(x), [notice] = planScheduledNotices(x);
   assert.deepEqual(x, before); assert.equal(notice.kind, 'event-day');
   assert.deepEqual(notice.to, ['commander@example.invalid']); assert.deepEqual(notice.cc, ['deputy@example.invalid']);
-  assert.match(notice.body, /Pending excusal requests:\n- Cadet One/);
-  assert.match(notice.body, /Attendance not yet marked:\n- Cadet Two/);
+  assert.match(notice.body, /Pending excusal requests \(1\)\n  • Cadet One/);
+  assert.match(notice.body, /Attendance not yet marked \(1\)\n  • Cadet Two/);
   assert.doesNotMatch(notice.body, /perfect attendance|all cadets are present|None recorded|Approved excusals/);
   const [legacy] = planScheduledNotices({ ...x, template: 1 });
   assert.equal(legacy.key, notice.key);
@@ -39,7 +39,7 @@ test('morning email names only routed leaders, shows exceptions once and shorten
   flight.deputy.lastName = 'Sample';
   x.attendance[0].code = 'R';
   x.attendance.push(...Array.from({ length: 12 }, (_, i) => ({
-    ...x.attendance[1], personId: 'blank' + i, displayName: 'Unmarked ' + i, code: null,
+    ...x.attendance[1], personId: 'blank' + i, firstName: 'Unmarked', lastName: String(i), code: null,
   })));
   const [notice] = planScheduledNotices(x);
   assert.equal(notice.subject, 'TW-10 LLAB Attendance (Alpha Flight)');
@@ -156,6 +156,7 @@ test('retained template 2 keeps its original wording and URLs under the same del
   const x = fixture();
   const [old] = planScheduledNotices({ ...x, template: 2 });
   assert.equal(old.key, planScheduledNotices(x)[0].key);
+  assert.match(old.body, /Pending excusal requests:\n- One, Cadet/);
   assert.equal(old.subject, "Today's attendance — TW-10 LLAB");
   assert.match(old.body, /Verify your roster and submit attendance after the event\.\nhttps:\/\/shamrock\.det225\.workers\.dev\/me\/flight/);
   const request = { mode: 'live', now: x.now, requestId: 'r1', version: 1, squadronId: 'blue', eventLabel: 'LLAB',

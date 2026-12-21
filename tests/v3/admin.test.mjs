@@ -1038,12 +1038,12 @@ test('daily and preliminary weekly notices retain captured Flight after a transf
     const recipe={...f.plan.payload,asOf},context=await readNotificationContext(f.env,'admin',recipe);
     assert.equal(context.people[0].flightId,'bravo');assert.equal(context.eventRosterFlights[0].flightId,'alpha');
     const notices=planFromSnapshot(context,recipe);assert.equal(notices.length,1);assert.equal(notices[0].scopeId,'alpha');
-    assert.deepEqual(notices[0].to,['current-commander@example.invalid']);assert.match(notices[0].body,/Approved excusals:\n- Example, Cadet/);
+    assert.deepEqual(notices[0].to,['current-commander@example.invalid']);assert.match(notices[0].body,/Approved excusals \(1\)\n  • Cadet Example/);
     assert.throws(()=>planFromSnapshot({...context,eventRosterFlights:[]},recipe),{code:'NOTIFICATION_ROSTER_INCOMPLETE'});
     assert.throws(()=>planFromSnapshot({...context,eventRosterFlights:undefined},recipe),{code:'NOTIFICATION_ROSTER_INCOMPLETE'});
   }
   const result=await f.send(f.plan,noticePath);assert.equal(result.status,200,JSON.stringify(result.body));
-  const saved=await f.db.prepare('SELECT scope_id,state,body FROM notification_intents').first();assert.equal(saved.scope_id,'alpha');assert.equal(saved.state,'suppressed');assert.match(saved.body,/Approved excusals:\n- Example, Cadet/);
+  const saved=await f.db.prepare('SELECT scope_id,state,body FROM notification_intents').first();assert.equal(saved.scope_id,'alpha');assert.equal(saved.state,'suppressed');assert.match(saved.body,/Approved excusals \(1\)\n  • Cadet Example/);
 });
 test('upcoming notification facts follow the refreshed event version without reading an older Flight capture',async t=>{
   const f=await notificationFixture(t),tomorrow=new Date(Date.now()+86400000).toISOString().slice(0,10);
@@ -1056,7 +1056,7 @@ test('upcoming notification facts follow the refreshed event version without rea
   assert.equal((await f.send(revised(event))).status,200);
   assert.deepEqual((await f.db.prepare("SELECT version,flight_id FROM event_roster_members WHERE event_id='future-notice' ORDER BY version").all()).results,[{version:1,flight_id:'alpha'},{version:2,flight_id:'bravo'}]);
   const context=await readNotificationContext(f.env,'admin',recipe);assert.deepEqual(context.eventRosterFlights,[{eventId:'future-notice',personId:'person-a',flightId:'bravo'}]);
-  const notices=planFromSnapshot(context,recipe);assert.doesNotMatch(notices.find(n=>n.scopeId==='alpha').body,/Example, Cadet/);assert.match(notices.find(n=>n.scopeId==='bravo').body,/Attendance not yet marked:\n- Example, Cadet/);
+  const notices=planFromSnapshot(context,recipe);assert.doesNotMatch(notices.find(n=>n.scopeId==='alpha').body,/Cadet Example/);assert.match(notices.find(n=>n.scopeId==='bravo').body,/Attendance not yet marked \(1\)\n  • Cadet Example/);
 });
 test('scoped reads reject a changed audit revision or revoked reader between catalog selection and facts',async t=>{
   const f=await notificationFixture(t);let batches=0;
