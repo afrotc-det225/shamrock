@@ -104,12 +104,12 @@ export function attendanceList(heading: string, people: AttendanceName[], indent
   ].join('\n');
 }
 
-function facts(rows: NoticeAttendance[], template: NoticeTemplate): string {
+function facts(rows: NoticeAttendance[], template: NoticeTemplate, preEvent = false): string {
   const legacyTemplate = template === 1;
   const current = template === NOTICE_TEMPLATE;
   const sections: [string, (row: NoticeAttendance) => boolean][] = [
     ['Approved excusals', r => ['E', 'ES', 'MED'].includes(r.code ?? '')],
-    ['Pending excusal requests', r => r.pendingRequest],
+    ['Pending excusal requests', r => r.pendingRequest || (preEvent && r.code === 'R')],
   ];
   if (current) {
     sections.push(['Absent', r => r.code === 'A'], ['Unexcused', r => r.code === 'U']);
@@ -117,7 +117,7 @@ function facts(rows: NoticeAttendance[], template: NoticeTemplate): string {
     sections.push([legacyTemplate ? 'Absent / unexcused records requiring follow-up' : 'Absences to follow up on',
       r => r.code === 'A' || r.code === 'U']);
   }
-  sections.push([current ? 'Attendance not yet marked' : 'Attendance not yet established', r =>
+  if (!preEvent) sections.push([current ? 'Attendance not yet marked' : 'Attendance not yet established', r =>
     !(current && r.pendingRequest) && (r.eligible === null || r.code === null || r.code === 'R' || r.code === 'D')]);
   return sections.flatMap(([heading, select]) => {
     const selected = rows.filter(select);
@@ -127,17 +127,26 @@ function facts(rows: NoticeAttendance[], template: NoticeTemplate): string {
   }).join('\n\n');
 }
 
-function eventMessage(flight: FlightNoticeContact, event: NoticeEvent, rows: NoticeAttendance[], hour: number, addresses: string[]) {
+function eventMessage(flight: FlightNoticeContact, event: NoticeEvent, rows: NoticeAttendance[], hour: number, addresses: string[], preEvent: boolean) {
   const opening = flightGreeting(hour, flight, addresses);
-  // Before roll call an entire roster can be blank. Keep individual exceptions visible.
-  const unmarked = (r: NoticeAttendance) => r.eligible === true && r.code === null && !r.pendingRequest;
-  const count = rows.filter(unmarked).length;
-  const compact = count > 3 && !rows.some(r => r.code === 'P' || r.code === 'T' || r.code === 'A' || r.code === 'U');
-  const exceptions = facts(compact ? rows.filter(r => !unmarked(r)) : rows, NOTICE_TEMPLATE);
-  const reminder = `Please submit ${flight.label} Flight’s attendance after ${event.label}.`;
-  const text = !rows.length ? `${flight.label} Flight’s roster is empty for ${event.label}. Please check My Flight.`
-    : !exceptions && !compact ? `No attendance issues to flag for ${event.label}.`
-    : [reminder, exceptions, compact ? `${count} cadets haven’t been marked yet.` : ''].filter(Boolean).join('\n\n');
+  let text: string;
+  if (!rows.length) {
+    text = `${flight.label} Flight’s roster is empty for ${event.label}. Please check My Flight.`;
+  } else if (preEvent) {
+    // The roster includes excused cadets. A blank mark says nothing about who will attend.
+    const exceptions = facts(rows, NOTICE_TEMPLATE, true);
+    const roster = `${flight.label} Flight has ${rows.length} ${rows.length === 1 ? 'cadet' : 'cadets'} on the roster for ${event.label}.`;
+    text = exceptions ? `${roster}\n\n${exceptions}` : `${roster} No excusals, pending requests or absences to report.`;
+  } else {
+    // A delayed summary can still reach a Flight that hasn't taken attendance.
+    const unmarked = (r: NoticeAttendance) => r.eligible === true && r.code === null && !r.pendingRequest;
+    const count = rows.filter(unmarked).length;
+    const compact = count > 3 && !rows.some(r => r.code === 'P' || r.code === 'T' || r.code === 'A' || r.code === 'U');
+    const exceptions = facts(compact ? rows.filter(r => !unmarked(r)) : rows, NOTICE_TEMPLATE);
+    const summary = `Here’s ${flight.label} Flight’s attendance for ${event.label}.`;
+    text = !exceptions && !compact ? `No attendance issues to flag for ${event.label}.`
+      : [summary, exceptions, compact ? `${count} cadets haven’t been marked yet.` : ''].filter(Boolean).join('\n\n');
+  }
   return { subject: `${event.label} Attendance (${flight.label} Flight)`, body: flightMessage(opening, text) };
 }
 
@@ -168,11 +177,12 @@ export function planScheduledNotices(input: ScheduledNoticeInput): NotificationI
   const result: NotificationIntent[] = [];
   if (clock.hour >= NOTICE_POLICY.dailyHour) for (const event of input.events) {
     if (event.status !== 'active' || !['Mando PT', 'LLAB'].includes(event.type) || noticeLocalClock(event.startsAt).date !== clock.date) continue;
+    const preEvent = Date.parse(input.now) <= Date.parse(event.startsAt);
     for (const flight of input.flights.filter(f => f.operational && event.flightIds.includes(f.flightId))) {
       const rows = byEventFlight.get(JSON.stringify([event.eventId, flight.flightId])) ?? [];
       const routing = route(flight);
       const message = template === NOTICE_TEMPLATE
-        ? eventMessage(flight, event, rows, clock.hour, [...routing.to, ...routing.cc])
+        ? eventMessage(flight, event, rows, clock.hour, [...routing.to, ...routing.cc], preEvent)
         : {
           subject: template === 1 ? `${event.type} attendance status — ${event.label}` : `Today's attendance — ${event.label}`,
           body: template === 1 ? `${flight.label} Flight,\n\nAttendance status for ${event.label}:\n\n${facts(rows, 1)}\n\nThis is a status summary. No request or absence of a request establishes attendance. Verify the roster and submit attendance for the event.${signoff}`
