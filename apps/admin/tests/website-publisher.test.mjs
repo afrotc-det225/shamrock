@@ -98,6 +98,38 @@ test("publication requires a fresh lease, same target and verified release, with
     assert.deepEqual(failed.published,replaced ? ["canary","candidate"] : ["canary","candidate","base"]);
   }
 });
+test("a delayed version and traffic readback never repeat the upload or deployment",async()=>{
+  const f=fixture();
+  let uploads=0,reads=0,delays=0,stale;
+  const api=async(path,body,auth)=>{
+    if(path.includes("?bindings_inherit"))uploads++;
+    if(path.endsWith("/versions/candidate") && !reads++)throw Object.assign(Error(),{status:404});
+    if(path.endsWith("/deployments")){
+      if(body)stale=await f.api(path);
+      else if(stale){const prior=stale;stale=null;return prior;}
+    }
+    return f.api(path,body,auth);
+  };
+  assert.equal(await publishWebsite({...f,api,pause:async()=>{delays++;}}),revision);
+  assert.equal(uploads,1);
+  assert.equal(delays,3);
+  assert.deepEqual(f.published,["canary","candidate"]);
+});
+
+test("a missing or inaccessible upload never changes traffic",async()=>{
+  for(const status of [404,403]){
+    const f=fixture();
+    let reads=0;
+    const api=async(path,...args)=>{
+      if(path.endsWith("/versions/candidate")){reads++;throw Object.assign(Error(),{status});}
+      return f.api(path,...args);
+    };
+    await assert.rejects(publishWebsite({...f,api}),{status});
+    assert.equal(reads,status===404?8:1);
+    assert.deepEqual(f.published,[]);
+  }
+});
+
 test("both website hosts must serve matching assets and deny anonymous record reads",async()=>{
   const seen=new Set();
   const send=async url=>{
