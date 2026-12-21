@@ -489,13 +489,21 @@ duty title. **Job roster** shows duty titles, office symbols, and current
 occupants, including vacant positions. Wing administrators can add positions,
 set reporting lines, and enter symbols through **Edit organization**.
 
-In **Semester planning**, use **Manage Flights and Squadrons** to review
-catalog changes or **Import assignments** to preview Flight changes and
-appointments from a CSV or TSV spreadsheet export. A Squadron column can
-confirm the expected parent for an imported Flight. Assignments take effect
-after the reviewed semester plan is activated. See the
+In **Semester planning**, open **Import OPLAN and assignments**. Download the
+OPLAN from Google Docs as Microsoft Word (.docx) and choose it alongside the
+Flight assignments (.xlsx, .csv or .tsv). Use Name and Flight columns or one
+column per Flight. You can also import either file alone.
+
+**Preview assignments** combines the Cadet Wing Positions tables, reporting
+lines from duty descriptions and, when selected, the diagrams. Reading diagrams
+sends the displayed chart images, including names and ranks, to OpenAI. You
+can turn this off when the OPLAN has a positions table.
+
+Resolve uncertain matches, check vacancies and previous titles, then choose
+**Add assignments to plan** and **Preview draft chart**. Changes take effect
+when you activate the reviewed semester. See the
 [web organization workflow](../runbooks/D1_ORGANIZATIONAL_CATALOG.md#web-leadership-and-semester-planning)
-for the file columns and Google permission review.
+for catalog changes, file formats and Google permission review.
 
 ### Signature Block
 

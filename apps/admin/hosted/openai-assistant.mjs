@@ -213,7 +213,7 @@ export async function answer(env, body, guide, send = fetch, readCharts, readOpe
   return {content:await dispatch(env,request,send,maxBytes,timeout),
     ...(route.router ? {routing:route.router} : {}),...(route.diagnostic ? {routingDetail:route.diagnostic} : {})};
 }
-async function dispatch(env,request,send,maxBytes,timeout){
+export async function dispatch(env,request,send,maxBytes,timeout){
   // Product labels stay consistent across deployments, including follow-ups to older chats.
   if(!request.text?.format && typeof request.instructions==="string")
     request={...request,instructions:request.instructions+" Call the service SHAMROCK and refer to Wing access, the panel, and the workbook by name. Mention a deployment environment only when the question concerns testing or deployment. Preserve exact account identifiers."};

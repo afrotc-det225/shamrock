@@ -669,6 +669,7 @@ test("scoped HTTP sessions cannot reach full pages, management or transition rou
         payload: { personId: "private-target" },
       },
     ],
+    ["/api/semester/chart", { image: "unavailable" }],
     ["/api/proposals", { operation: "transition.prepare", payload: {} }],
   ]) {
     const r = await f.mf.dispatchFetch(origin + path, {

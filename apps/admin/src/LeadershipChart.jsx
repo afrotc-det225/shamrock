@@ -168,7 +168,7 @@ function CadreCommand({commander,ops,hasWing,onFocus}) {
   </>;
 }
 
-export default function LeadershipChart({roster,query="",onQueryChange,contactAction,onEdit,hosted}) {
+export default function LeadershipChart({roster,query="",onQueryChange,contactAction,onEdit,hosted,draftPositions}) {
   const [settings,setSettings]=useState(null), [settingsError,setSettingsError]=useState("");
   const [editing,setEditing]=useState(false), [view,setView]=useState("chart");
   const [attempt,retry]=useState(0);
@@ -183,7 +183,7 @@ export default function LeadershipChart({roster,query="",onQueryChange,contactAc
     });
     return ()=>controller.abort();
   },[hosted,attempt]);
-  const {root,records}=useMemo(()=>buildWingOrganization(roster,settings?.positions),[roster,settings]);
+  const {root,records}=useMemo(()=>buildWingOrganization(roster,draftPositions ?? settings?.positions),[roster,settings,draftPositions]);
   const jobs=useMemo(()=>wingJobs(root),[root]);
   const branches=useMemo(()=>{
     const index=new Map();
@@ -196,7 +196,7 @@ export default function LeadershipChart({roster,query="",onQueryChange,contactAc
     visit(root,null);
     return index;
   },[root]);
-  const [branch,setBranch]=useState(""), [selection,setSelection]=useState(null);
+  const [branch,setBranch]=useState(draftPositions?"wing":""), [selection,setSelection]=useState(null);
   const contact=records.get(selection?.key);
   const contactJobs=contact ? jobs.filter(job=>job.people.includes(contact)) : [];
   const selectedJob=contactJobs.find(job=>job.id===selection.pos);

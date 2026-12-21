@@ -1,5 +1,6 @@
 /** Reviewed term preparation. Legacy defaults are suggestions, never authority to change a cadet. */
 import { AS_YEARS, FLIGHT_PATH_STATUSES, adminIdentifier, operationallyActive, type DirectoryRecord, type FrontendSnapshot, type EventUpsert } from './admin.js';
+import {parseWingPositions, type Position} from './wing-positions.js';
 import { DomainError } from './index.js';
 import { operationalFlight } from './event-rosters.js';
 export const TRANSITION_POLICY = 'explicit-term-review-v2';
@@ -39,6 +40,7 @@ export interface TransitionPlan {
     reviewReason: string;
     people: TransitionPersonChange[];
     schedule: TermSchedule;
+    organization?: {expectedVersion:number; positions:Position[]};
 }
 function invalid(path: string, message = 'Invalid reviewed transition plan.'): never { throw new DomainError('INVALID_COMMAND', message, path); }
 function object(value: unknown, keys: string[], path: string): Record<string, unknown> {
@@ -65,7 +67,9 @@ function meeting(value: unknown, path: string): MeetingSchedule {
         minute: integer(r.minute, path, 0, 59), durationMinutes: integer(r.durationMinutes, path, 1, 1440) };
 }
 export function parseTransitionPlan(value: unknown): TransitionPlan {
-    const p = object(value, ['transitionId', 'kind', 'sourceTermId', 'targetTerm', 'policyVersion', 'reviewReason', 'people', 'schedule'], 'plan');
+    const hasOrganization = !!value && typeof value === 'object' && Object.hasOwn(value, 'organization');
+    const p = object(value, ['transitionId', 'kind', 'sourceTermId', 'targetTerm', 'policyVersion', 'reviewReason', 'people', 'schedule', ...(hasOrganization ? ['organization'] : [])], 'plan');
+    const org = hasOrganization ? object(p.organization, ['expectedVersion','positions'], 'organization') : null;
     const t = object(p.targetTerm, ['termId', 'label', 'sortOrder'], 'targetTerm');
     const s = object(p.schedule, ['firstSunday', 'firstTrainingWeek', 'weeks', 'mando', 'llab'], 'schedule');
     const firstSunday = text(s.firstSunday, 'firstSunday', 10), parsed = new Date(firstSunday + 'T12:00:00Z');
@@ -97,6 +101,8 @@ export function parseTransitionPlan(value: unknown): TransitionPlan {
     return { transitionId: adminIdentifier(p.transitionId), kind: p.kind, sourceTermId: adminIdentifier(p.sourceTermId),
         targetTerm: { termId, label: text(t.label, 'targetTerm.label'), sortOrder: integer(t.sortOrder, 'sortOrder', 0, 1000000) },
         policyVersion: TRANSITION_POLICY, reviewReason: text(p.reviewReason, 'reviewReason', 1000), people,
+        ...(org ? {organization: {expectedVersion:integer(org.expectedVersion,'organization.expectedVersion',0,Number.MAX_SAFE_INTEGER-1),
+            positions:parseWingPositions(org.positions)}} : {}),
         schedule: { firstSunday, firstTrainingWeek: integer(s.firstTrainingWeek, 'firstTrainingWeek', 1, 99), weeks: integer(s.weeks, 'weeks', 1, 20), mando: meeting(s.mando, 'mando'), llab: meeting(s.llab, 'llab') } };
 }
 /** Preserve inactive/exceptional records. These suggestions have no mutation path until reviewed. */
@@ -137,6 +143,16 @@ export function prepareTransitionRoster(plan: TransitionPlan, snapshot: Frontend
         || snapshot.terms.some(t => t.termId === plan.targetTerm.termId || t.sortOrder === plan.targetTerm.sortOrder)
         || plan.targetTerm.sortOrder <= current[0].sortOrder)
         return invalid('sourceTermId', 'Resolve the current term and catalog before preparing a new term.');
+    if (plan.organization) {
+        const anchors = new Set(['wing', 'operations', 'detachment', 'cadre-operations',
+            ...snapshot.flights.map(f => f.flightId), ...snapshot.squadrons.map(s => s.squadronId)]);
+        const positions = plan.organization.positions;
+        if (!positions.some(p => p.id === 'wing' && p.semester)
+            || positions.some(p => p.id.startsWith('job:')
+                ? !p.parentId.startsWith('job:') && !anchors.has(p.parentId)
+                : !anchors.has(p.id.replace(/:deputy$/, ''))))
+            return invalid('organization', 'Check the Wing Commander and the current Flight and Squadron catalog.');
+    }
     const changes = new Map(plan.people.map(p => [p.personId, p]));
     if (plan.people.some(p => !snapshot.people.some(existing => existing.personId === p.personId && existing.version === p.expectedVersion)))
         return invalid('people', 'A reviewed person or version is no longer current.');

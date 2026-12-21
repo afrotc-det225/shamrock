@@ -5,6 +5,7 @@ import {workspaceDocument} from "../src/page-url.js";
 import {isUnifiedSite, isProductionSite} from "./site.mjs";
 import {runnerOperation,wakeRunner} from "./repository-jobs.mjs";
 import { checkChatId, readChats, saveTurn } from "./chat-history.mjs";
+import {readChart} from "./oplan.mjs";
 import { available, answer, model } from "./openai-assistant.mjs";
 import { authRoute, session, csrfCheck, sha, hasSessionCookie } from "./auth.mjs";
 import { HostedBackend } from "./backend.mjs";
@@ -110,7 +111,7 @@ export default {
             "INVALID_REQUEST",
             "Use the SHAMROCK panel to make this change.",
           );
-        body = await boundedJson(request);
+        body = await boundedJson(request, url.pathname==="/api/semester/chart" ? 1510000 : undefined);
       }
       const cadetWorkspace = async section => {
         if (preview) {
@@ -199,6 +200,13 @@ export default {
         "GET /api/state", "GET /api/wing-charts", "POST /api/page", "GET /api/history/list", "POST /api/history/page", "POST /api/history/report",
       ].includes(`${request.method} ${url.pathname}`))
         throw new PanelError("VIEW_AS_READ_ONLY", "Exit View as before making changes.", 403);
+      if (request.method==="POST" && url.pathname==="/api/semester/chart") {
+        const {access}=await backend.panelAuthority();
+        if (!access.capabilities.fullSnapshot || !available(env,user,preview,access.capabilities) ||
+            !(await backend.post("/v1/admin/wing-organization",backend.identity())).canEdit)
+          throw new PanelError("FORBIDDEN","Wing administrator access is required to read a chart.",403);
+        return secure(json(await readChart(env,body)));
+      }
       if (url.pathname === "/api/wing-organization" && ["GET","POST"].includes(request.method)) {
         if (preview) throw new PanelError("VIEW_AS_READ_ONLY","Exit View as to use the organization editor.",403);
         const saving=request.method==="POST";

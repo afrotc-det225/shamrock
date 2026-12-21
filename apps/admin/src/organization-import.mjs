@@ -35,7 +35,7 @@ export function prepareJobImport(text, tsv, existing, current, rootId, newId) {
     const parentId=parent?.id || next.get(job.id)?.parentId || rootId;
     if (!isCustom && job.parent && existing.find(old=>old.id===job.id)?.parentId!==parentId)
       throw Error(`On data row ${job.row}, use the current reporting line for a built-in position.`);
-    next.set(job.id,{id:job.id,title:isCustom ? job.title : "",code:job.code,parentId:isCustom ? parentId : ""});
+    next.set(job.id,{...next.get(job.id),id:job.id,title:isCustom ? job.title : "",code:job.code,parentId:isCustom ? parentId : ""});
   }
   if (next.size>160) throw Error("The organization can store up to 160 position changes.");
   for (const start of next.values()) {

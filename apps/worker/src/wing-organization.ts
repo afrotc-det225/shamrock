@@ -2,12 +2,10 @@ import { HttpError } from './http-error.js';
 import { wingPanelReadSql } from './panel-read.js';
 import { effectiveAdminGrants } from './permission-grants.js';
 
+import {parseWingPositions, type Position} from '../../../packages/domain/src/wing-positions.js';
 interface Env { DB: D1Database; ENVIRONMENT: string; GENERATION: string }
-type Position = { id: string; title: string; code: string; parentId: string };
 type Revision = { version: number; termId: string; positions: Position[]; canEdit: boolean };
 const id = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(v);
-const clean = (v: unknown, limit: number): v is string =>
-    typeof v === 'string' && v === v.trim() && v.length <= limit && !/[\x00-\x1f\x7f]/.test(v);
 const invalid = (): never => { throw new HttpError(400, 'INVALID_ORGANIZATION', 'Review the job titles, office symbols and reporting lines.'); };
 const conflict = (): never => { throw new HttpError(409, 'ORGANIZATION_CHANGED', 'The organization or semester changed. Reload it before saving.'); };
 const actorSql = '(SELECT actor FROM binding)';
@@ -17,33 +15,10 @@ const validBinding = 'EXISTS(SELECT 1 FROM system_control WHERE singleton=1 AND 
 const currentTerm = '(SELECT term_id FROM terms WHERE is_current=1)';
 const maxVersion = 'COALESCE((SELECT MAX(version) FROM wing_organization_revisions WHERE generation=?),0)';
 
-function parsePositions(value: unknown): Position[] {
-    if (!Array.isArray(value) || value.length > 160) return invalid();
-    const jobs = new Map<string, Position>(), titles = new Set<string>();
-    for (const position of value) {
-        const { id: key, title, code, parentId } = position ?? {};
-        if (!id(key) || jobs.has(key) || !clean(title, 120) || !clean(code, 64) ||
-            !(parentId === '' || id(parentId)) || (key.startsWith('job:') ? !title || !parentId : title !== '' || parentId !== ''))
-            return invalid();
-        if (key.startsWith('job:')) {
-            const normalized = title.toLowerCase().replaceAll('&', ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
-            if (!normalized || title.includes(';') || titles.has(normalized)) return invalid();
-            titles.add(normalized);
-        }
-        jobs.set(key, {id: key, title, code, parentId});
-    }
-    for (const start of jobs.values()) {
-        const seen = new Set<string>();
-        let cursor = start;
-        while (cursor.parentId.startsWith('job:')) {
-            if (seen.has(cursor.id)) return invalid();
-            seen.add(cursor.id);
-            const parent = jobs.get(cursor.parentId);
-            if (!parent) return invalid();
-            cursor = parent;
-        }
-    }
-    return [...jobs.values()];
+// A semester revision must pass the same edit and version checks as a direct chart edit.
+export function organizationGuard(principal: string, generation: number, version: number) {
+    return {sql: `EXISTS(WITH binding(actor) AS (VALUES(?)) SELECT 1 WHERE ${wingPanelReadSql(actorSql)}
+        AND ${manage} AND ${maxVersion}=?)`, values: [principal, generation, version]};
 }
 
 export async function wingOrganization(env: Env, input: unknown, write: boolean): Promise<Revision> {
@@ -69,8 +44,9 @@ export async function wingOrganization(env: Env, input: unknown, write: boolean)
         throw new HttpError(403, 'NOT_AUTHORIZED', 'Current Wing access is required.');
     if (!id(req.termId) || !id(req.requestId) || !Number.isSafeInteger(req.expectedVersion) || Number(req.expectedVersion)<0)
         return invalid();
-    const positions = parsePositions(req.positions), packed = JSON.stringify(positions);
-    if (new TextEncoder().encode(packed).length > 44000) return invalid();
+    let positions: Position[];
+    try { positions = parseWingPositions(req.positions); } catch { return invalid(); }
+    const packed = JSON.stringify(positions);
     const result = await env.DB.prepare(`WITH binding(actor) AS (VALUES(?))
         INSERT INTO wing_organization_revisions (generation,version,request_id,term_id,actor_id,recorded_at,positions_json)
         SELECT ?,?,?,?,(SELECT actor FROM binding),?,? WHERE ${validBinding}

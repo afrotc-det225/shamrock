@@ -1,0 +1,27 @@
+.drawer:has(.semester-import) {width:min(54rem,100vw);height:100dvh;max-height:100dvh}
+.semester-import {overflow-wrap:anywhere;line-height:1.5}
+.semester-import img {width:100%;background:white}
+.semester-import h3,.semester-import p:first-child {margin-top:0}
+.semester-import details {padding:.7rem 0}
+.semester-import summary {padding:.35rem 0}
+.import-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:1rem;margin:1rem 0}
+.import-grid .field {margin:0}
+.import-upload {padding:1.15rem;border:1px solid var(--border);border-radius:7px}
+.import-upload svg {color:var(--green);margin-bottom:.5rem}
+.import-upload p,.import-edit p {font-size:.93rem;color:#47596d;margin:.65rem 0}
+.import-upload strong {display:block;margin-top:.75rem}
+.import-upload input {font-size:.88rem;padding:.5rem}
+.import-upload input::file-selector-button {background:var(--navy);color:white;border:0;border-radius:4px;padding:.5rem .8rem;cursor:pointer;margin-right:.5rem}
+.import-check {display:flex;align-items:flex-start;gap:.6rem;margin:1.1rem 0}
+.import-check input {flex-shrink:0;margin:.18rem 0}
+.import-office small,.import-seats {display:block;margin-left:1.15rem;font-size:.92rem;color:#526479;font-weight:400}
+.import-seats span {display:inline-block;color:var(--green);font-weight:600;margin-right:.8rem}
+.import-office .import-block {color:#932e23;font-weight:600}
+.import-office .import-note {color:#87540c}
+.import-edit {padding:1rem;background:#f3f6f8;border-radius:.35rem}
+.import-office[data-issue="true"] summary::marker {color:#932e23}
+.semester-import .import-office:last-of-type {margin-bottom:.8rem}
+@media(max-width:480px) {
+  .drawer:has(.semester-import) footer.actions {padding:1rem;gap:.5rem}
+  .drawer:has(.semester-import) footer.actions button {padding-inline:.7rem}
+}

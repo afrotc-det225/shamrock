@@ -175,18 +175,59 @@ described above. Reopen the catalog after the manager publishes the update.
 This keeps roster and Google protections synchronized. The existing limits
 on Blue and Gold names and retiring referenced Flights still apply.
 
-Use **Semester planning → Import assignments** for cadet placements. Export
-the planning spreadsheet as CSV or TSV, map its columns, and review each row.
-A stable cadet ID or an exact unique active cadet name identifies the cadet.
-The optional Squadron column checks the Flight’s parent. Blank fields retain
-current assignments. Multiple rows for one cadet may add distinct
-appointments with a consistent Flight. Fix unknown or ambiguous values in the
-source before adding the rows to the plan. For individual clearances or
-exceptions, edit the resulting rows directly in the semester planner. The
-import is parsed in the browser. Preparation, archive verification, and
-activation use the existing transition workflow. If activation requires a
-Google permission update, download the exact activation command, use the same
-permission-manager workflow, then check activation from the review drawer.
+### Import a semester
+
+1. Check the active Directory and the Flight and Squadron catalog first. Open
+   **Semester planning → Import OPLAN and assignments**. You can use either
+   file alone. Spreadsheet-only imports keep the chart and unchanged duties.
+2. In Google Docs choose **File → Download → Microsoft Word (.docx)**. Use the
+   whole OPLAN (up to 12 MB). SHAMROCK reads the Cadet Wing Positions tables,
+   including continued tables and grouped Flight officers, and looks for
+   reporting statements in numbered duty descriptions. Check the semester
+   and expand **View chart from OPLAN** to verify the detected diagrams.
+   A separate PNG or JPEG of the Wing diagram also works.
+3. Choose the Flight spreadsheet. Use the first visible worksheet of an XLSX
+   (up to 4 MB), or CSV or TSV (up to 512 KB). Use one header and up to 2,000
+   rows. Use Name and Flight, or one column per Flight such as Alpha and Bravo.
+   The Flight matrix can include a left column for FLT/CC and Flight Members
+   and a Key column on the right. A unique surname or initial and surname
+   suggests a match for review. Select the cadet name to change it. Duplicate
+   surnames require a choice. Full names or Cadet ID reduce manual checks.
+   Squadron checks the Flight’s parent. Duty title adds appointments. Repeated rows must agree on Flight.
+   Check **Match spreadsheet columns** for other headings. Export calculated
+   values to CSV if formulas have no saved results.
+4. Select **Preview assignments**. With chart reading enabled, only the
+   displayed Wing and optional Flight diagrams go to OpenAI, including names
+   and ranks. The source files stay in the browser. Disable chart reading to
+   use tables and text alone. A diagram-only OPLAN requires chart reading.
+   If unavailable, try a smaller chart or use a table and add missing jobs.
+5. Check **Source notes** against the original. The table supplies the primary
+   appointments. Diagrams can add missing offices and suggest corrections
+   for duplicated Flight symbols. Written reporting lines and diagram
+   connectors inform the hierarchy. Check suggested parents, symbols, shared
+   jobs, ranks and vacancies. Use **Needs correction** to resolve uncertain
+   names, inconsistent Flights or ranks, duplicates and reporting loops.
+   Match abbreviated names to active cadets or leave a seat vacant. Add or
+   skip a position as needed. Keep the Wing Commander position even if vacant.
+6. Review who keeps their Flight and who has no new duty. By default, an OPLAN
+   clears the listed previous titles at activation. Uncheck that option to keep
+   them. Confirm the review and **Add assignments to plan**. Inspect **Preview
+   draft chart** and **Job roster**. Individual overrides take priority.
+   **Review imported assignments** reopens the draft. **Remove import** drops
+   it while keeping individual overrides. Reloading before preparation discards
+   the browser draft.
+7. Review the schedule, progression and commissioning exceptions. Prepare the
+   semester and wait for archive verification. For Google permission updates,
+   use the reviewed activation command and private permission manager as above.
+   Check activation from the review drawer. A conflicting chart edit or lost
+   edit authority blocks activation. Reload, resolve the conflict and review
+   a fresh plan before retrying.
+
+Use fictional data to rehearse a DOCX containing a vacancy and a shared duty
+with an XLSX roster. Confirm unresolved names block adding the draft. Check
+that preparation leaves the current chart unchanged and activation adds one
+revision for the new term. Verify the new reporting lines, vacancies and
+multiple appointments in Leadership. Cadre offices remain in place.
 
 Include migrations through `0020` when releasing the matching D1 Worker and
 web panel. Rehearse both an office-symbol change and a semester placement with

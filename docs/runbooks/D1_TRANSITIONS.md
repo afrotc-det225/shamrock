@@ -16,6 +16,15 @@ and only the person changes actually approved. Each change carries the person's
 current Directory version and complete proposed AS year, rank, role, Flight and
 Flight Path status. A missing person in the change list is preserved.
 
+The optional `organization` contains the expected chart version and reviewed
+positions (up to 160 entries and 44,000 serialized bytes, within the existing
+command limit). A semester marker on the Wing root replaces prior cadet staff
+defaults. Without an organization the chart carries forward unchanged. Both
+preparation and activation check the current chart version and editor authority
+inside the write guard. Activation appends a revision to
+`wing_organization_revisions` in the same batch as the new term and assignments.
+No schema change is required beyond migration 0020 for chart revisions.
+
 `suggestAcademicProgression` carries forward the production mapping only as a
 review suggestion: AS100→AS200, AS150→AS250, AS200/250→AS300 and AS300→AS400.
 Inactive, dropped, commissioned and exceptional years are preserved. AS400 does

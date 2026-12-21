@@ -89,6 +89,14 @@ function splitTitles(title, roles) {
 
 export function buildWingOrganization(roster, positions = []) {
   const wing=offices(roster);
+  // Semester imports replace the previous cadet staff. Operational Flights
+  // and Squadrons still come from the authorized catalog, including vacancies.
+  if (positions.some(p=>p.id==="wing" && p.semester)) {
+    wing.children=wing.children.filter(n=>n.id==="operations");
+    const keep=new Set(positions.map(p=>p.id));
+    if (!keep.has("operations:deputy")) delete wing.children[0].deputy;
+    if (!keep.has("wing:deputy")) delete wing.deputy;
+  }
   const ops=office("cadre-operations","Operations Officer",["Operations Officer","Ops Officer","Detachment Operations Officer"],"AFROTC NER Det 225/DO",{children:[wing]});
   const root=office("detachment","Detachment Commander",["Commander","Detachment Commander"],"AFROTC NER Det 225/CC",{children:[ops]});
   const nodes=new Map();
@@ -185,7 +193,7 @@ export function buildWingOrganization(roster, positions = []) {
         const duty=title.replace(/^.*?\b(?:flight|flt)\s+/i,"");
         slots.add(child(entry[1],duty).assigned);
       } else if(/^MSS\s*-\s*/i.test(title)) {
-        slots.add(child(support,title.replace(/^MSS\s*-\s*/i,"")).assigned);
+        slots.add(child(support || wing,title.replace(/^MSS\s*-\s*/i,"")).assigned);
       } else slots.add(child(homeFlight(),title).assigned);
     }
     if(!titles.length) {

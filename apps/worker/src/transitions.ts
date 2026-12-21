@@ -1,3 +1,4 @@
+import {organizationGuard} from './wing-organization.js';
 import { sourceMatchesEnvironment } from '../../../packages/domain/src/environment.js';
 import { prepareTransitionPermissions, permissionManagerSql } from './permissions.js';
 import { noticeLocalClock } from '../../../packages/domain/src/notifications.js';
@@ -102,6 +103,12 @@ export async function transitionCommand(env: TransitionEnv, input: unknown): Pro
     }
     const now = new Date().toISOString(), writes: D1PreparedStatement[] = [];
     let condition: string, values: Value[], before: unknown = {}, after: unknown, version: number, state: string;
+    function requireOrganizationEdit(organization: TransitionPlan['organization']) {
+        if (!organization) return;
+        const guard = organizationGuard(c.actor.principalId, Number(env.GENERATION), organization.expectedVersion);
+        condition += ` AND (${guard.sql})`;
+        values.push(...guard.values);
+    }
     if (c.plan) {
         const frozen = await readFrozenTransitionCatalog(env, c.commandId);
         if (frozen.preparation.payload_hash !== digest || frozen.preparation.actor_id !== c.actor.principalId || frozen.preparation.state !== 'complete') fail('TRANSITION_CAPTURE_CONFLICT');
@@ -116,6 +123,7 @@ export async function transitionCommand(env: TransitionEnv, input: unknown): Pro
       AND NOT EXISTS(SELECT 1 FROM outbox_jobs WHERE state='leased')
       AND NOT EXISTS(SELECT 1 FROM attendance_closeouts WHERE state IN ('processing','notifying'))`;
         values = [snapshot.revision.operations, snapshot.revision.administration,c.commandId,descriptorHash,c.plan.targetTerm.termId,c.plan.targetTerm.sortOrder];
+        requireOrganizationEdit(c.plan.organization);
         writes.push(stmt(env.DB, `INSERT INTO term_transitions VALUES(?,?,?, ?,1,'proposed',?,?,?,?,?,?,?,NULL,?,?)`, c.transitionId,c.plan.sourceTermId,c.plan.targetTerm.termId,c.plan.kind,planJson,planHash,snapshotJson,'',snapshot.revision.operations,snapshot.revision.administration,c.commandId,now,now));
         writes.push(stmt(env.DB, "INSERT INTO transition_archive_jobs(transition_id,state,snapshot_hash) VALUES(?,'pending','')",c.transitionId));
         writes.push(stmt(env.DB, 'INSERT INTO transition_snapshot_bindings VALUES(?,?,?,NULL)',c.transitionId,c.commandId,descriptorHash));
@@ -184,6 +192,13 @@ export async function transitionCommand(env: TransitionEnv, input: unknown): Pro
          UNION SELECT json_extract(o.value,'$.flightId') FROM json_each(?) o WHERE json_extract(o.value,'$.personId') IN (SELECT json_extract(value,'$.personId') FROM json_each(?)))`, changesJson, oldJson, changesJson));
             writes.push(stmt(env.DB, 'UPDATE terms SET is_current=0 WHERE term_id=?', plan.sourceTermId));
             writes.push(stmt(env.DB, 'INSERT INTO terms VALUES(?,?,?,1)', plan.targetTerm.termId, plan.targetTerm.label, plan.targetTerm.sortOrder));
+            if (plan.organization) {
+                requireOrganizationEdit(plan.organization);
+                writes.push(stmt(env.DB, `INSERT INTO wing_organization_revisions
+                    (generation,version,request_id,term_id,actor_id,recorded_at,positions_json) VALUES(?,?,?,?,?,?,?)`,
+                    Number(env.GENERATION), plan.organization.expectedVersion+1, c.commandId, plan.targetTerm.termId,
+                    c.actor.principalId, now, JSON.stringify(plan.organization.positions)));
+            }
             writes.push(stmt(env.DB, `INSERT INTO term_roster_snapshots SELECT ?,person_id,last_name,first_name,as_year,flight_id,flight_path_status,date_of_birth,? FROM directory_profiles`, plan.targetTerm.termId, c.commandId));
             // Old events remain historical facts with their original roster/version. Intake is closed.
             writes.push(stmt(env.DB, 'UPDATE events SET active=0 WHERE event_id IN (SELECT event_id FROM event_details WHERE term_id=?)', plan.sourceTermId));

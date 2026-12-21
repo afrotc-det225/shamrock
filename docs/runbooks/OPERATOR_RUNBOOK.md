@@ -195,6 +195,11 @@ Post-deploy validation checklist:
 - See `docs/runbooks/ERROR_REVIEW_2026-10.md` for review coverage, known historical failures, and production validation limits.
 
 ### 5.6 Semester and academic-year transition
+
+For the D1 web panel, follow [Import a semester](D1_ORGANIZATIONAL_CATALOG.md#import-a-semester)
+to preview the OPLAN and Flight spreadsheet and verify activation. The workbook
+instructions below apply to the legacy system.
+
 Use the backend/admin workbook SHAMROCK menu:
 
 - `Transfer to new semester (v2)` when cadet AS years should not advance.

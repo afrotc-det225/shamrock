@@ -57,12 +57,13 @@ establish hosted authentication, Google publication, or production readiness.
   grant system access.
 - **Attendance:** filter the current matrix by flight, event type, or training week. Select an eligible cell to review a correction, enter a reason, and confirm the change.
 - **Excusals:** review the pending queue for your scope. Search by cadet or event, or filter by flight and decision status. The table shows the event, full request reason, submission date, and status separately. Authorized reviewers choose a decision on the row, optionally enter a decision reason, and confirm. The request reason is preserved.
-- **Semester planning:** name the next semester, choose the first training-week Sunday and
-  weekly schedule, explicitly review cadet changes, and prepare the plan. Cadets
-  retain their status unless explicitly changed. Preparation does not activate
-  the semester. **Check progress** shows the archive state; activation is available
-  only after a verified archive. The local fixture has no Google archive consumer,
-  so it intentionally stops at the archive gate. Never fabricate an archive receipt.
+- **Semester planning** lets you [import an OPLAN and Flight spreadsheet](../../docs/runbooks/D1_ORGANIZATIONAL_CATALOG.md#import-a-semester),
+  review a draft Wing chart and adjust assignments. Choose the first training-week
+  Sunday and weekly schedule, review cadet changes, then prepare the plan.
+  **Check progress** shows the archive state. Activation requires a verified
+  archive. The local fixture has no Google archive consumer and stops at this gate.
+  Never fabricate an archive receipt.
+
 - **System tools** opens with alerts for failed or delayed spreadsheet publication, overdue Forms updates, paused record changes and blocked or uncertain mail. **Google sync** shows queue status, recent confirmations and the time of the last reported spreadsheet failure. Seven-day graphs show sync requests, notices created and, when connected, database rows read and written. The tab refreshes every five minutes while visible. **Your change history** shows whether your reviewed web edits were saved to SHAMROCK and lets you retry an interrupted save. Check Google sync for publication to the original spreadsheets.
 - **Assistant:** optional procedure help. It can read a non-personal aggregate
   summary and allowlisted project procedures. It cannot change data, execute SQL,
@@ -77,6 +78,19 @@ never guess a version, use zero, or increment it manually.
 Leadership editors open from the authorized Leadership list, including contact versions and office and cell phone fields. Cadet editing fetches the selected Directory record when needed. A single event edit loads only that event’s roster assignments. Bulk scheduling loads the current semester’s assignments. View as opens immediately and reuses the displayed Directory roster or fetches a compact name list. Selecting a person checks their current access.
 
 ## Hosted Assistant
+
+The separate semester chart reader shares the Assistant key, availability and
+spending ledger. Each diagram reserves three allowances. A Wing editor with
+full access can preview a re-encoded PNG through `POST /api/semester/chart`.
+The hosted Worker uses structured Responses output with storage disabled and
+no tools. This sends chart contents, including names and ranks, outside
+SHAMROCK. No chart is added to Assistant chat history. The browser handles
+DOCX tables, reporting statements, XLSX and delimited files locally. The
+semester plan carries reviewed positions and Directory changes only.
+
+Run `node apps/admin/tests/semester-import.browser.mjs` after building the panel
+and domain to rehearse both uploads through preparation with fictional records.
+Set `SHAMROCK_CHROMIUM_PATH` to a local Chrome executable if needed.
 
 Full Wing administrators can open Assistant directly below Overview in the administrator navigation on the production site and real-data staging. The configured staging owner can also use Assistant with current full Wing access. View as disables chat. The Assistant routes each submitted question automatically. Procedure questions use the operator guide. Wing reporting uses the same access-checked dashboard and semester averages as Overview. Only selected aggregate numbers and term labels are passed to OpenAI. Keep personal details out of questions.
 

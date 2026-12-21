@@ -106,3 +106,37 @@ test('previous whole-JSON archives keep their original snapshot hash and acknowl
  await f.db.batch([f.db.prepare('DELETE FROM transition_snapshot_bindings WHERE transition_id=?').bind(p.transitionId),f.db.prepare('UPDATE term_transitions SET snapshot_json=?,snapshot_hash=? WHERE transition_id=?').bind(JSON.stringify(claim.snapshot),claim.snapshotHash,p.transitionId),f.db.prepare('UPDATE transition_archive_jobs SET snapshot_hash=? WHERE transition_id=?').bind(claim.snapshotHash,p.transitionId)]);
  const legacy=await archived(f,p);assert.deepEqual(legacy.claim.snapshot,claim.snapshot);assert.equal(legacy.claim.snapshotHash,claim.snapshotHash);assert.equal(legacy.claim.snapshotTransport,undefined);assert.equal(legacy.request.proof.descriptorHash,undefined);
 });
+
+const withChart=()=>({...plan(),organization:{expectedVersion:0,positions:[
+ {id:"wing",title:"",parentId:"",code:"CW/CC",semester:true},
+ {id:"job:coordinator",title:"Coordinator",parentId:"wing",code:"CW/C"},
+]}});
+test("semester organization waits for the protected archive and activates once with the roster",async t=>{
+ const f=await fixture(t), p=await prepared(f,withChart());
+ assert.equal(await f.count("wing_organization_revisions"),0);
+ await archived(f,p);
+ assert.equal(await f.count("wing_organization_revisions"),0);
+ const cmd=next("transition.accept",p);
+ const accepted=await f.send(cmd);
+ assert.equal(accepted.status,200,JSON.stringify(accepted.body));
+ assert.deepEqual(await f.send(cmd),accepted);
+ assert.equal(await f.count("wing_organization_revisions"),1);
+ const row=await f.db.prepare("SELECT * FROM wing_organization_revisions").first();
+ assert.equal(row.term_id,"next");
+ assert.equal(row.actor_id,"admin");
+ assert.deepEqual(JSON.parse(row.positions_json),withChart().organization.positions);
+});
+test("a concurrent chart edit or lost edit access prevents all semester activation writes",async t=>{
+ for(const sql of [
+   "INSERT INTO wing_organization_revisions VALUES(1,1,'other','current','admin','now','[]')",
+   "DELETE FROM admin_grants WHERE capability='directory.manage'",
+ ]) {
+   const f=await fixture(t), p=await prepared(f,withChart());
+   await archived(f,p);
+   await f.db.prepare(sql).run();
+   assert.equal((await f.send(next("transition.accept",p))).status,409);
+   assert.equal(await f.count("events"),0);
+   assert.equal(await f.count("transition_people_history"),0);
+   assert.equal((await f.db.prepare("SELECT term_id FROM terms WHERE is_current=1").first()).term_id,"current");
+ }
+});

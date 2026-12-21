@@ -10,7 +10,15 @@ If a feature document conflicts with this spec, this spec wins.
 
 The production System tools monitor reads bounded queue and notification aggregates under current Wing administrator authority. The production workbook publisher reports a timestamp, outcome and allowlisted failure category through its signed bridge. The installation’s private control store retains the newest report, the most recent confirmed publication and the latest reported failure. A monitoring delivery failure preserves the underlying publication result. Optional Cloudflare analytics supplies aggregate daily reads and writes for one configured D1 database. Operators use their personal web change history to confirm a save and the Google publication evidence to confirm its downstream delivery.
 
+Web semester plans can include a versioned Wing organization. Preparation and
+activation require current Wing edit authority and the reviewed chart version.
+Activation records the new chart revision and Directory changes atomically
+after archive verification. An imported cadet staff chart preserves cadre
+offices and the operational Squadron and Flight catalog. Uploads and AI output
+are draft evidence only. See [semester import](../runbooks/D1_ORGANIZATIONAL_CATALOG.md#import-a-semester).
+
 ## 1. System Summary
+
 SHAMROCK is an Apps Script system (TypeScript, V8 runtime) that provisions and operates a multi-workbook HR/accountability solution.
 
 - Primary surfaces:

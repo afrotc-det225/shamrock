@@ -147,12 +147,14 @@ export class AdminService {
               status: p.flightPathStatus,
               asYear: p.asYear,
               flight: snapshot.flights?.find(f => f.flightId === p.flightId)?.label ?? p.flightId,
+              rank: p.rank,
               appointment: p.role,
             })),
           },
           ...(events
             ? [{ field: "Events to create", value: events.length }]
             : [{ field: "Training weeks", value: plan.schedule.weeks }]),
+          ...(plan.organization ? [{field:"Wing organization",value:"Replace the cadet staff chart at activation with "+plan.organization.positions.length+" reviewed positions and office settings."}] : []),
           { field: "Schedule", value: plan.schedule },
         ],
         consequence: "Prepare now; activate after the archive is verified.",
@@ -177,7 +179,8 @@ export class AdminService {
               : "Verify semester completion",
         target: status.plan.targetTerm.label,
         transitionId: payload.transitionId,
-        changes: [{ field: "Current status", value: status.state }],
+        changes: [{ field: "Current status", value: status.state },
+          ...(operation==="transition.accept" && status.plan.organization ? [{field:"Wing organization",value:"Replace the cadet staff chart and apply reviewed ranks, roles and Flights."}] : [])],
         consequence: "",
       };
     }
