@@ -8,6 +8,16 @@ This runbook describes how operators and developers deploy, operate, repair, and
 
 For production operations, use the [D1 and original Google files runbook](D1_PRODUCTION_CUTOVER.md). The numbered sections below describe the legacy installation retained for recovery. Coordinate a writer handoff before restoring legacy triggers or running legacy repair commands.
 
+## Check Assistant record approvals
+
+Build the domain and panel as below. Run the admin suite and `node apps/admin/tests/assistant-tools.browser.mjs` with Playwright Chromium. The tests use fictional records and a simulated model. Release the Worker and browser assets together. No database migration or new secret is required.
+
+1. From a full Wing administrator account, ask “What can you do?” followed by “Who has admin access right now?” Deny the first request. Repeat it, allow once and check full administrators against current grants. Confirm that workbook access has its own timestamp or unavailable notice.
+2. Use a fictional named cadet in a rehearsal. Confirm the exact fields and filter, then check the panel result. Verify no record values appear in a reopened chat. Check that View as and an account with only Wing read cannot use the tool.
+3. Verify a separate model analysis requires **Send to OpenAI once**. Test a single edit with fictional data, cancel it at the second review and check that the original value is unchanged. After a failed or expired request, ask again. Check **System tools** for a receipt before retrying an interrupted save.
+
+To refresh the separate Drive snapshot, run `scripts/read-workbook-administrators.mjs` with the backend file ID and a Google Drive read token supplied privately through its documented environment variables. Write the JSON only to the intended installation's private HISTORY_FILES key `assistant/admin-directory/v1`. The source workbook is read-only during this check.
+
 ## Website changes from Assistant
 
 The coding workflow depends on the exact, committed hosted release. Build with Node 26, install root and admin dependencies with `npm ci` and `npm --prefix apps/admin ci`, then run `npm run check`, `npm --prefix apps/admin run build:domain`, `npm --prefix apps/admin run build`, `npm --prefix apps/admin test` and `npm --prefix apps/admin run build:hosted -- --release`. Build the client before the admin tests so that the proxy fixtures read the current assets. The isolated runner commits the proposed files only inside its disposable repository so that the hosted build checks the proposed source catalog. Run `node apps/admin/tests/assistant-code.browser.mjs` against the local fixture with Playwright Chromium. The fixture simulates the provider and job states.

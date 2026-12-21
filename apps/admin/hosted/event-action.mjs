@@ -3,13 +3,17 @@ import {eventEditorData, existingEventPayload} from "../event-editor.mjs";
 
 const normalize = text => text.toLowerCase().replace(/[‐‑–—]/g,"-").replace(/\s+/g," ").trim();
 
-export async function eventCancellationReply(message,backend,service,read=browseState) {
+export function cancellationTarget(message) {
   if (message?.role !== "user" || typeof message.content !== "string") return null;
   const match = normalize(message.content).match(/^(?:(?:can|could|would) you )?(?:please )?(?:cancel|remove) (?:only )?(?:the )?(?:(?:current semester[’']s|current term[’']s) )?(.+?)[.?!]*$/);
   if (!match) return null;
   // Leave website maintenance requests such as "remove a button" with the code assistant.
   if (/\bremove\b/.test(match[0]) && !/\b(?:event|tw[- ]?\d+|llab|mando|secondary)\b/.test(match[1])) return null;
-  const target = match[1].replace(/^(?:event )/,"").replace(/(?: event)?(?: in (?:real-data )?staging)?$/,"").trim();
+  return match[1].replace(/^(?:event )/,"").replace(/(?: event)?(?: in (?:real-data )?staging)?$/,"").trim();
+}
+export async function eventCancellationReply(message,backend,service,read=browseState) {
+  const target=cancellationTarget(message);
+  if(!target)return null;
   const authority = await backend.panelAuthority();
   const view = await read(backend,authority,"event-list");
   const term = JSON.parse(view.tables.terms).filter(row=>row[3]);

@@ -29,6 +29,14 @@ are excluded from event membership and attendance choices. Existing Flight
 access requirements still apply. Uploads and AI output
 are draft evidence only. See [semester import](../runbooks/D1_ORGANIZATIONAL_CATALOG.md#import-a-semester).
 
+### Hosted Assistant record access
+
+The hosted Assistant uses the signed-in account's full Wing access and existing Assistant gate. View as is excluded. Chat routing can propose a tool using text and a fixed field catalog. The server validates each plan and supplies the review text. Record access requires an explicit decision on POST /api/chat/tool. The private control store retains up to 16 pending request digests per account, bound to the session, chat and exact plan. Requests expire in 15 minutes. Approval and denial both consume a request atomically. A new lookup rechecks current access. An approval cannot expand a role or execute arbitrary code.
+
+The admin lookup uses the full Wing administrator capability, including qualifying permission managers. A Wing read grant alone is insufficient. Linked Directory or person names take precedence. An unlinked account can resolve through its verified email to a unique Directory profile or active Leadership contact. Missing names are never guessed from identifiers. Drive access comes from a separately timestamped snapshot.
+
+Approved table results use allowlisted columns and filters from authorized panel views. Individual record searches return up to 100 rows with a total count. Stored conversations keep the question and request label. They omit tickets, returned rows, matched IDs and optional model analysis. Report tools disclose the aggregate, filter or account context before dispatch. Optional table analysis requires a separate approval bound to the exact displayed data. It has no write or tool capability. A single-record edit creates a versioned panel proposal and requires a separate apply. Existing command authorization, audit and receipt rules still apply.
+
 ### Hosted Assistant software changes
 
 The release build reads regular files at the committed revision under the source policy in `apps/admin/hosted/maintenance.mjs`. The coding model receives bounded chat and public source excerpts. Its tools are literal search, excerpt selection and structured edit proposals. It has no shell, credentials or deployment authority. Server-side validation resolves all changes against the same original bytes, rejects ambiguous or overlapping substitutions and limits creation to new panel modules and tests. Existing tests and deployment controls are protected.

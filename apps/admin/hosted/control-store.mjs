@@ -39,6 +39,7 @@ export function panelControlStore(env) {
     prepare: sql => statement(sql),
     batch: statements => call("execute", statements.map(({sql, values}) => ({sql, values}))),
     repositoryJob: input => call("repositoryJob",input),
+    assistantTool: input => call("assistantTool",input),
     reserveAssistant: weight => call("reserveAssistant",weight),
     status: () => call("status"),
   };

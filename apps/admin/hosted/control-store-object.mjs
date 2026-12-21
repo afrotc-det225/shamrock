@@ -1,3 +1,4 @@
+import {toolStore} from "./assistant-tools.mjs";
 import {mergeGuideProgress, unsavedGuideProgress} from "../guide-progress.mjs";
 import {semesterDraftStore} from "./semester-draft.mjs";
 import {SchoolAccounts} from "./accounts.mjs";
@@ -160,6 +161,7 @@ export class StagingPanelStore extends DurableObject {
   }
 
   repositoryJob(input) { return repositoryJob(this.ctx.storage,input,Date.now()); }
+  assistantTool(input) { return this.ctx.storage.transactionSync(()=>toolStore(this.ctx.storage.kv,input)); }
   reserveAssistant(weight) { return reserve(this.ctx.storage, Date.now(), weight, true); }
 
   status() { return this.ready; }

@@ -525,3 +525,48 @@ test("shared semester drafts survive restart, require Wing edit access and rejec
   assert.equal((await request(again)).status,403);
   assert.equal((await request(again,save)).status,403);
 });
+
+test("hosted chat requires a session-bound one-use approval before opening cadet records",async t=>{
+  const backendScript=`export default {async fetch(req){
+    const path=new URL(req.url).pathname;
+    const scope={termId:"current"},revision={access:"v1",operations:1,administration:1};
+    if(path==="/v1/admin/panel/access")return Response.json({scope,revision,access:{capabilities:{fullSnapshot:true,canViewAs:true}}});
+    if(path==="/v1/admin/panel/browse"){
+      const {profile}=await req.json();
+      if(profile!=="cadet-details")throw Error("Unexpected profile");
+      const person=["hidden-record-id",3,"f","Example","Cadet","Sample Rank","AS200","Active","","","","","","","","","","","","","private-photo"];
+      return Response.json({scope,revision,profile,tables:{people:JSON.stringify([person]),flights:'[["f","Alpha","s"]]',squadrons:'[["s","Blue"]]'}});
+    }
+    throw Error("Unexpected operation");
+  }}`;
+  const f=await fixture(t,{backendScript,bindings:{STAGING_DATASET:"real",
+    BACKEND_SERVICE_NAME:"shamrock-real-parity",BACKEND_ORIGIN:"https://shamrock-real-parity.fixture.workers.dev",ASSISTANT_KEY:"fictional"}});
+  const token=random(),csrf=random();
+  await f.run("INSERT INTO sessions VALUES(?,?,?,?)",hash(token),"owner-sub",csrf,Date.now()+60000);
+  const chatId=crypto.randomUUID();
+  const post=(path,body,proof=csrf)=>f.mf.dispatchFetch(origin+"/api/chat"+path,{
+    method:"POST",headers:{origin,cookie:"__Host-shamrock-v2="+token,"content-type":"application/json","x-shamrock-csrf":proof},
+    body:JSON.stringify({chatId,...body})
+  });
+  const ask=async()=>{
+    const response=await post("",{messages:[{role:"user",content:"Retrieve the cadet record for Cadet Example"}]});
+    const reply=await response.json();
+    assert.equal(response.status,200,JSON.stringify(reply));
+    assert.doesNotMatch(JSON.stringify(reply),/Sample Rank|hidden-record-id|private-photo/);
+    return reply.tool.ticket;
+  };
+  const ticket=await ask(),approval={ticket,approved:true};
+  assert.equal((await post("/tool",approval,"wrong")).status,403);
+  assert.equal((await post("/tool",{...approval,chatId:crypto.randomUUID()})).status,409);
+  const results=await Promise.all([post("/tool",approval),post("/tool",approval)]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+  const data=await results.find(r=>r.ok).json();
+  assert.ok(data.tables[0].rows[0].includes("Sample Rank"));
+  assert.doesNotMatch(JSON.stringify(data),/hidden-record-id|private-photo/);
+  const denied=await ask();
+  assert.deepEqual(await (await post("/tool",{ticket:denied,approved:false})).json(),{denied:true});
+  assert.equal((await post("/tool",{ticket:denied,approved:true})).status,409);
+  const beforePreview=await ask();
+  await f.run("INSERT INTO session_previews VALUES(?,?,?,'ready')",hash(token),"fixture-person","entry");
+  assert.equal((await post("/tool",{ticket:beforePreview,approved:true})).status,403);
+});

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { available, reserve, answer, model } from "../hosted/openai-assistant.mjs";
+import { available, reserve, answer, runReport, model } from "../hosted/openai-assistant.mjs";
 
 const now = 4e9, day = 86400000;
 function ledger(times) {
@@ -102,9 +102,14 @@ function decision(q,type,area){
 function respond(text){
   return Response.json({output:[{type:"message",content:[{type:"output_text",text}]}]});
 }
+async function approvedReport(env,body,guide,send,readCharts,readOperational,readRoster,readAccessDirectory){
+  const {toolPlan}=await answer(env,body,guide,send);
+  assert.ok(toolPlan);
+  return runReport(env,toolPlan,{readCharts,readOperational,readRoster,readAccessDirectory},send);
+}
 test("Wing summary skips routing and sends only approved current and archived aggregates",async()=>{
   let reads=0,calls=0;
-  const result=await answer(env,{messages:[{role:"user",content:"How is our detachment doing?"}]},"Guide",async(_,options)=>{
+  const result=await approvedReport(env,{messages:[{role:"user",content:"How is our detachment doing?"}]},"Guide",async(_,options)=>{
     calls++;
     const q=JSON.parse(options.body);
     assert.equal(q.model,model);assert.match(q.instructions,/Spring 2026/);assert.match(q.instructions,/0.94/);
@@ -125,7 +130,7 @@ test("follow-up overhaul selects stronger reasoning and only reviewed release ex
 
 test("commissioning forecasts get current and prior cohorts without exposing cadet records",async()=>{
   let calls=0;
-  await answer(env,{messages:[{role:"user",content:"How many cadets will we commission this year? How does that compare?"}]},"Guide",async(_,options)=>{
+  await approvedReport(env,{messages:[{role:"user",content:"How many cadets will we commission this year? How does that compare?"}]},"Guide",async(_,options)=>{
     const q=JSON.parse(options.body);calls++;
     assert.match(q.instructions,/typically commission in spring/);
     assert.match(q.instructions,/"term":"2026-Fall"/);
@@ -185,22 +190,20 @@ test("administrator identity questions routed by meaning open the protected dire
   const reply=await answer(env,{messages:[{role:"user",content:"Who has the keys to manage SHAMROCK?"}]},"Guide",async(_,options)=>{
     requests++;
     const q=JSON.parse(options.body);
-    if(!q.questions){
-      assert.match(q.input,/permissionManager/);return respond("The live panel accounts are listed below.");
-    }
+    assert.ok(q.questions);
     assert.ok(q.questions.find(x=>x.name==="dataset").choices.some(x=>x.value==="administrators"));
     return Response.json({answers:Object.entries({route:"report",dataset:"administrators"})
       .map(([name,choice])=>({type:"choice",name,choice}))});
-  },null,null,null,async()=>({administrators:[{name:"Private fixture"}]}));
-  assert.equal(requests,2);
-  assert.ok(reply.adminDirectory);
+  });
+  assert.equal(requests,1);
+  assert.deepEqual(reply,{toolPlan:{kind:"administrators"}});
 });
 
 test("access follow-ups explain the referenced accounts without listing the directory again",async()=>{
   const history=[{role:"user",content:"Which users are administrators?"},{role:"assistant",content:"SHAMROCK administrators"},{role:"user",content:"Who is sample-reader?"}];
-  const result=await answer(env,{messages:history},"Guide",async(_,opts)=>{
+  const result=await approvedReport(env,{messages:history},"Guide",async(_,opts)=>{
     const q=JSON.parse(opts.body);
-    if(q.questions)return Response.json({answers:["route:report","dataset:administrators"].map(pair=>{
+    if(q.questions)return Response.json({answers:["route:report","dataset:administratorDetails"].map(pair=>{
       const [name,choice]=pair.split(":");return {type:"choice",name,choice};
     })});
     const {access}=JSON.parse(q.input);
@@ -213,7 +216,7 @@ test("access follow-ups explain the referenced accounts without listing the dire
 });
 
 test("an access change with a copied UI suffix resolves the named cadet without dispatching code",async()=>{
-  const result=await answer(env,{messages:[{role:"user",content:"make Sample Cadet an administratorsvg"}]},"Guide",async(_,opts)=>{
+  const result=await approvedReport(env,{messages:[{role:"user",content:"make Sample Cadet an administratorsvg"}]},"Guide",async(_,opts)=>{
     const q=JSON.parse(opts.body);assert.equal(q.model,model);
     assert.equal(JSON.parse(q.input).matchingFullNamesInActiveDirectory,1);
     return respond("Which access should Sample Cadet receive?");
