@@ -132,13 +132,16 @@ export default function FlightPlanner({snapshot,projection,board,locked,commit,u
   function drop(id,slot,job) {
     const key=(id||"unassigned")+(slot||"");
     const allowed=dragged && eligible(dragged,id,slot);
+    // A scrolling row can enter under a stationary pointer just as the
+    // mouse is released, with no intervening dragover before the drop.
+    const hover=e=>{
+      e.stopPropagation();
+      if(allowed){e.preventDefault();e.dataTransfer.dropEffect="move";setOver(key);}
+      else setOver("");
+    };
     return {
       "data-target":allowed && over===key || undefined,
-      onDragOver:e=>{
-        e.stopPropagation();
-        if(allowed){e.preventDefault();e.dataTransfer.dropEffect="move";setOver(key);}
-        else setOver("");
-      },
+      onDragEnter:hover,onDragOver:hover,
       onDragLeave:e=>{if(!e.currentTarget.contains(e.relatedTarget))setOver(t=>t===key?"":t);},
       onDrop:e=>{
         e.preventDefault();e.stopPropagation();setDragging("");setOver("");
@@ -158,6 +161,11 @@ export default function FlightPlanner({snapshot,projection,board,locked,commit,u
       {fixed?<LockKeyhole size={14}/>:<GripVertical size={15}/>}<Identity person={p}/>
     </button>;
   }
+  const blockSeat=e=>{e.stopPropagation();setOver("");};
+  const unavailableSeat={
+    onDragEnter:blockSeat,onDragOver:blockSeat,
+    onDrop:e=>{e.stopPropagation();e.preventDefault();},
+  };
   function command(f,slot) {
     const key=f.flightId+(slot==="deputy"?":deputy":"");
     const occupants=seats.get(key),job=jobFor(key);
@@ -166,7 +174,7 @@ export default function FlightPlanner({snapshot,projection,board,locked,commit,u
     if(occupants) return occupants.map(person=>{
       const removable=!locked.has(person.personId) && !Object.hasOwn(overrides[person.personId]||{},"role");
       return <div className="command-seat" key={key+person.personId} data-muted={!visible(person)} data-conflict={occupants.length>1}
-        onDragOver={e=>{e.stopPropagation();setOver("");}} onDrop={e=>{e.stopPropagation();e.preventDefault();}}>
+        {...unavailableSeat}>
         <button type="button" disabled={!job || removable} aria-label={title+", "+name(person)} onClick={()=>edit(job)}>
           <span className="plan-name"><small>{label}</small><b>{person.lastName}</b>, {person.firstName}</span>
           <Year year={person.asYear}/>{!removable && <LockKeyhole size={13}/>}
@@ -176,7 +184,7 @@ export default function FlightPlanner({snapshot,projection,board,locked,commit,u
       </div>;
     });
     return <button type="button" className="open-seat" key={slot} aria-label={(review?"Review ":"Assign ")+title}
-      {...(review?{onDragOver:e=>{e.stopPropagation();setOver("");}}:drop(f.flightId,slot,job))} data-issue={!!review}
+      {...(review?unavailableSeat:drop(f.flightId,slot,job))} data-issue={!!review}
       onClick={()=>review?edit(job):open({flight:f,slot,job})}>
       {label}{review?<span>Review</span>:<Plus size={16}/>}
     </button>;

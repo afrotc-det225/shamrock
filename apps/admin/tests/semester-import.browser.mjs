@@ -137,6 +137,19 @@ try {
   assert.equal(await delta.locator(".plan-member").count(),15);
   assert.equal(await large.evaluate(()=>window.scrollY),0);
 
+  // Release while another Flight is still scrolling under the pointer.
+  const bravo=large.getByRole("region",{name:"Bravo Flight"});
+  const target=await bravo.boundingBox();
+  const moving=await startDrag(alpha.locator(".plan-member").nth(4));
+  const start=await offset();
+  await large.mouse.move(target.x+target.width/2,bounds.y+bounds.height-35);
+  await large.waitForFunction(y=>document.querySelector(".semester-import").scrollTop>y+100,start,{timeout:5000});
+  await large.mouse.up();
+  await bravo.getByRole("button",{name:moving.name,exact:true}).waitFor({timeout:3000});
+  await checkStopped();
+  assert.equal(await alpha.locator(".plan-member").count(),14);
+  assert.equal(await bravo.locator(".plan-member").count(),16);
+
   for(const width of [1280,390,320]) {
     await large.setViewportSize({width,height:800});
     assert(await listsFit());
