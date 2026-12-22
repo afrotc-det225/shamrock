@@ -637,6 +637,16 @@ can turn this off when the OPLAN has a positions table. A shared draft
 includes the extracted appointments, source notes and mapped spreadsheet
 fields. The uploaded files and diagrams stay out of the draft.
 
+The importer recognizes both **Operations Group Evaluator** and
+**Operations Group Evaluations**. The chief uses **225 OG/OGV** and the
+deputy uses **225 OG/OGVD**. If the positions table repeats the chief’s
+symbol for the deputy, check the correction in the preview.
+
+Flight officers appear under their Flight Commander, including when the
+command seat is vacant. Open the position to see any instructions to
+report to a staff section for that duty. Existing drafts keep their saved
+titles and reporting lines. A fresh OPLAN import uses the updated rules.
+
 Select any position in the **Leadership** preview or job roster to correct
 it. Highlights show issues and source notes. Check the suggested match,
 search the Directory or leave the position vacant. **Review** shows

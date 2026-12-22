@@ -304,6 +304,29 @@ try {
   assert(await button("Add assignments to plan").isEnabled());
   await button("Back").click();
   await button("Remove spreadsheet").click();
+  const officeXml=documentXml.replace("</w:tbl>",[
+    ["225 OG/OGV","Chief of Operations Group Evaluations"],
+    ["225 OG/OGV","Deputy of Operations Group Evaluations"],
+    ["225 MSS/LRU","Logistics - Uniform"],
+    ["Blue Sq/DOAU","Alpha Flight Uniform Officer"],
+  ].map(row=>"<w:tr>"+[...row,"TBD","TBD"].map(c=>"<w:tc><w:p><w:t>"+c+"</w:t></w:p></w:tc>").join("")+"</w:tr>").join("")+
+    "</w:tbl><w:p><w:t>3.5.5. Deputy, Operations Group Evaluator (225 OG/OGVD). The 225 OG/OGVD reports to the 225 OG/OGV.</w:t></w:p>"+
+    "<w:p><w:t>3.6.2. Flight Uniform Officer (DOAU, DOBU). The DOAU and DOBU report to 225 MSS/LRU.</w:t></w:p>");
+  await dialog.getByLabel("OPLAN",{exact:true}).setInputFiles({...doc,name:"Office symbols.docx",
+    buffer:Buffer.from(zipSync({"word/document.xml":strToU8(officeXml)}))});
+  await page.getByText("Office symbols.docx").waitFor();
+  await button("Preview assignments").click();
+  const positionEditor=page.locator("dialog:has(.assignment-editor)");
+  await page.getByRole("button",{name:/^Edit Deputy, Operations Group Evaluations/}).click();
+  assert.equal(await positionEditor.getByLabel("Office symbol").inputValue(),"225 OG/OGVD");
+  assert.equal(await positionEditor.getByLabel("Reports to",{exact:true}).inputValue(),"job:oplan-4");
+  await positionEditor.getByRole("button",{name:"Cancel"}).click();
+  await page.getByRole("button",{name:/^Edit Alpha Flight Uniform Officer/}).click();
+  assert.equal(await positionEditor.getByLabel("Reports to",{exact:true}).inputValue(),"alpha");
+  await positionEditor.getByText(/Duty description reports to 225 MSS\/LRU/).waitFor();
+  await positionEditor.getByRole("button",{name:"Cancel"}).click();
+  await button("Back").click();
+  await button("Remove OPLAN").click();
   // A drop on a vacant OPLAN seat must change that seat, not just membership.
   const vacant=documentXml.replace("LLAB Operations Advising Team","Alpha Flight Commander").replace("J. Reed","TBD")
     .replace("</w:body>",'<w:p><w:t>Wing organizational chart</w:t><w:blip embed="a"/></w:p>'+

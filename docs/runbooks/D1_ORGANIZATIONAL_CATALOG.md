@@ -252,6 +252,21 @@ does not remove the shared copy.
    them on a phone. Check the list before clearing those titles. Source
    diagrams remain available during the original import session.
    In Leadership use **Flight roster** to open the full list of cadets.
+
+   Check that the Operations Group Evaluations chief (225 OG/OGV) and
+   deputy (225 OG/OGVD) each appear once, with the deputy under the chief.
+   The importer recognizes “Evaluator” and “Evaluations” and separates a
+   symbol printed in parentheses from the title. A unique matching duty
+   description can supply a missing symbol. Review symbol conflicts in
+   the position editor.
+
+   Verify that PA/PO, Uniform and Supply officers appear beneath their
+   respective Flights even when the command seat is vacant. The editor
+   retains the functional reporting instruction from the OPLAN. Compare a
+   short symbol such as DOAU with the Flight name before accepting a
+   flagged mismatch. Saved drafts retain manual edits. To apply new rules
+   to an earlier draft, correct its positions or reimport the OPLAN and
+   review the replacements before saving.
 6. Open **Flights** or use **Plan Flights and Squadrons** without files.
    Start with an empty Flight roster each semester. The OPLAN can place
    Flight officers and a spreadsheet can supply some or all other placements.

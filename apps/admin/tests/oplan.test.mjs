@@ -122,15 +122,125 @@ test("chart route bounds input, reserves the shared allowance, and rejects malfo
   await assert.rejects(readChart(env,{image},send),{code:"INVALID_CHART"});
   assert.equal(sent,1);
 });
-test("short Flight officer symbols link to the written functional supervisor",()=>{
+test("Flight officers stay with their Flight even when staff supervise their work and the command seat is vacant",()=>{
   const positions=positionTables([[header,wing,
     ["225 MSS/LRU","Uniforms","C/Capt","A. Morgan"],
     ["Blue Sq/DOAU","Alpha Flight Uniform Officer","TBD","TBD"]]]);
   const jobs=draftOffices({positions,paragraphs:[
     "3.6.2. Flight Uniform Officer (DOAU, DOBU). The DOAU and DOBU will report to 225 MSS/LRU.",
-  ]},[],snapshot);
-  assert.equal(jobs[2].parentId,jobs[1].id);
+  ]},[
+    {title:"Uniforms",code:"225 MSS/LRU",reportsTo:"Wing Commander",occupants:[]},
+    {title:"Alpha Flight Uniform Officer",code:"DOAU",reportsTo:"Uniforms",occupants:[]},
+  ],snapshot);
+  assert.equal(jobs[2].parentId,"a");
   assert.equal(jobs[2].duty,"225 MSS/LRU");
+  const result=mergeAssignments(snapshot,[],jobs,settings);
+  assert.equal(result.errors.size,0);
+  const roster=wingJobs(buildWingOrganization(snapshot,result.organization.positions).root);
+  assert.equal(roster.find(j=>j.id===jobs[2].id).parentId,"a");
+});
+test("the evaluator chief and deputy reconcile across repeated tables, inline symbols, duties and the diagram",()=>{
+  const positions=positionTables([[header,wing,
+    ["225 OG/OGV","Chief of Operations Group Evaluations","C/Maj","A. Morgan"],
+    ["225 OG/OGV","Deputy of Operations Group Evaluations","C/Capt","J. Reed"]],
+    [header,["225 OG/OGVD","Deputy, Operations Group Evaluator","C/Capt","J. Reed"]]]);
+  const paragraphs=[
+    "3.3.5. Chief, Operations Group Evaluator (225 OG/OGV). The 225 OG/OGV reports to the 225 CW/CC.",
+    "3.5.5. Deputy, Operations Group Evaluator (225 OG/OGVD). The 225 OG/OGVD reports to the 225 OG/OGV.",
+  ];
+  const chart=[
+    {title:"Chief, Operations Group Evaluator",code:"OG/OGV",reportsTo:"Wing Commander",occupants:[{name:"Alex Morgan",rank:""}]},
+    {title:"Deputy, Operations Group Evaluator (225 OG/OGVD)",code:"",reportsTo:"Wing Commander",occupants:[{name:"Jordan Reed",rank:""}]},
+  ];
+  for(const diagram of [[],chart]) {
+    const jobs=draftOffices({positions,paragraphs},diagram,snapshot);
+    assert.equal(jobs.length,3);
+    const [,chief,deputy]=jobs;
+    assert.equal(chief.parentId,"wing");
+    assert.equal(chief.code,"225 OG/OGV");
+    assert.equal(deputy.code,"225 OG/OGVD");
+    assert.equal(deputy.title,"Deputy, Operations Group Evaluations");
+    assert.equal(deputy.original,"Deputy of Operations Group Evaluations");
+    assert.equal(deputy.parentId,chief.id);
+    assert.equal(deputy.duty,"225 OG/OGV");
+    assert.match(deputy.notes.join(" "),/225 OG\/OGV\b/);
+    const result=mergeAssignments(snapshot,[],jobs,settings);
+    assert.equal(result.errors.size,0);
+    assert.equal(result.assignments["sample-2"].role,deputy.title);
+    const after={...snapshot,people:people.map(p=>({...p,...result.assignments[p.personId]}))};
+    const roster=wingJobs(buildWingOrganization(after,result.organization.positions).root);
+    assert.deepEqual(roster.filter(j=>j.code.startsWith("225 OG/OGV")).map(j=>[j.parentId,j.people[0].personId]),
+      [["wing","sample-1"],[chief.id,"sample-2"]]);
+  }
+});
+test("a chart alone can supply an embedded office symbol and a short Flight role",()=>{
+  const jobs=draftOffices({positions:[]},[
+    {title:"Wing Commander",code:"CW/CC",reportsTo:"",occupants:[]},
+    {title:"Chief, Operations Group Evaluations",code:"225 OG/OGV",reportsTo:"Wing Commander",occupants:[]},
+    {title:"Deputy, Operations Group Evaluator (225 OG / OGVD)",code:"",reportsTo:"Wing Commander",occupants:[]},
+    {title:"Flight Uniform Officer",code:"DOBU",reportsTo:"Chief, Operations Group Evaluations",occupants:[{name:"Jordan Reed",rank:""}]},
+  ],snapshot);
+  assert.equal(jobs[2].code,"225 OG/OGVD");
+  assert.equal(jobs[2].parentId,jobs[1].id);
+  assert.equal(jobs[3].title,"Bravo Flight Uniform Officer");
+  assert.equal(jobs[3].parentId,"b");
+  assert.equal(mergeAssignments(snapshot,[],jobs,settings).assignments["sample-2"].flightId,"b");
+});
+test("a single matching written duty can fill a blank symbol without overriding an unrelated explicit one",()=>{
+  const positions=positionTables([[header,wing,
+    ["","Chief of Logistics","C/Maj","T. Hayes"],
+    ["225 MSS/TEST","Deputy of Logistics","TBD","TBD"]]]);
+  const jobs=draftOffices({positions,paragraphs:[
+    "3.4.1. Chief, Logistics (225 MSS/LR). The 225 MSS/LR reports to the 225 CW/CC.",
+    "3.4.2. Deputy, Logistics (225 MSS/LRD). The 225 MSS/LRD reports to the 225 MSS/LR.",
+  ]},[],snapshot);
+  assert.equal(jobs[1].code,"225 MSS/LR");
+  assert.equal(jobs[2].code,"225 MSS/TEST");
+  assert.match(jobs[2].notes.join(" "),/225 MSS\/LRD/);
+  assert.equal(jobs[2].parentId,jobs[1].id);
+});
+test("a Flight title wins over a conflicting symbol and flags the discrepancy",()=>{
+  const positions=positionTables([[header,wing,["Blue Sq/DOBU","A Flt Uniform Officer","C/Capt","A. Morgan"]]]);
+  const jobs=draftOffices({positions},[],snapshot);
+  assert.equal(jobs[1].title,"Alpha Flight Uniform Officer");
+  assert.equal(jobs[1].parentId,"a");
+  assert.match(jobs[1].notes.join(" "),/Bravo/);
+  assert.equal(mergeAssignments(snapshot,[],jobs,settings).assignments["sample-1"].flightId,"a");
+});
+test("symbols embedded in the position column work without a separate symbol column",()=>{
+  const positions=positionTables([[["Position","Rank","Name"],
+    ["Cadet Wing Commander (225 CW/CC)","C/Col","T. Hayes"],
+    ["Chief, Operations Group Evaluations (225 OG/OGV)","C/Maj","A. Morgan"],
+    ["Deputy, Operations Group Evaluator (225 OG/OGVD)","C/Capt","J. Reed"]]]);
+  const jobs=draftOffices({positions},[],snapshot);
+  assert.deepEqual(jobs.map(j=>j.code),["225 CW/CC","225 OG/OGV","225 OG/OGVD"]);
+  assert.equal(jobs[2].parentId,jobs[1].id);
+});
+test("grouped Flight duties retain the functional reporting note even if a heading omits a code",()=>{
+  const positions=positionTables([[header,wing,
+    ["225 MSS/LRS","Logistics - Supply","C/Maj","A. Morgan"],
+    ["DOAS and DOBS","Flight Supply Officer","C/3C","C/3C Hayes, C/3C Reed"]]]);
+  const jobs=draftOffices({positions,paragraphs:[
+    "3.6.3. Flight Supply Officer (DOAS). The DOAS and DOBS will report to 225 MSS/LRS.",
+  ]},[],snapshot);
+  assert.deepEqual(jobs.slice(2).map(j=>[j.title,j.duty,j.parentId]),[
+    ["Alpha Flight Supply Officer","225 MSS/LRS","a"],["Bravo Flight Supply Officer","225 MSS/LRS","b"]]);
+  const result=mergeAssignments(snapshot,[],jobs,settings);
+  assert.equal(result.assignments["sample-0"].flightId,"a");
+  assert.equal(result.assignments["sample-2"].flightId,"b");
+});
+test("a secondary Flight duty never takes a staff slot or its Flight commander's seat",()=>{
+  const positions=positionTables([[header,wing,
+    ["225 MSS/PA","Chief of Public Affairs","C/Maj","A. Morgan"],
+    ["Blue Sq/DOA","Alpha Flight Commander","C/Capt","J. Reed"]]]);
+  const jobs=draftOffices({positions},[
+    {title:"Alpha Flight PA Deputy",code:"DOAP",occupants:[{name:"Alex Morgan",rank:"C/Maj"}],reportsTo:"Chief of Public Affairs"},
+    {title:"Flight Supply Officer",code:"",occupants:[],reportsTo:"Alpha Flight Commander"},
+  ],snapshot);
+  assert.equal(jobs[2].id,"a");
+  assert.deepEqual(jobs.slice(3).map(j=>[j.title,j.fixed,j.parentId]),[
+    ["Alpha Flight PA Deputy",false,"a"],["Alpha Flight Supply Officer",false,"a"]]);
+  assert.equal(mergeAssignments(snapshot,[],jobs,settings).assignments["sample-1"].role,"Chief of Public Affairs; Alpha Flight PA Deputy");
 });
 test("Flight matrix separates labels and key, flags short names, and requires a choice for shared surnames",()=>{
   const file=readSemesterFile(",Alpha,Bravo,Key:\nFLT/CC,T.Hayes,Morgan,100s\nFlight Members,Lee,J. Reed,200s");

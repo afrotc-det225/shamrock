@@ -6,6 +6,11 @@ export const normalizePositionTitle = value => String(value ?? "").toLowerCase()
 
 const normalize = normalizePositionTitle;
 
+export const evaluationOffices={
+  chief:{title:"Chief, Operations Group Evaluations",code:"225 OG/OGV"},
+  deputy:{title:"Deputy, Operations Group Evaluations",code:"225 OG/OGVD"},
+};
+
 // Match the detachment's published duty titles and common roster variants.
 const cadreOfficeSuffixes = new Map([
   ["recruiting and education officer", "REO"],
@@ -58,8 +63,8 @@ function offices(roster) {
       office("gmc","Senior GMC Advisor",["Senior GMC Advisor"],"225 CW/SGA",{deputy:deputy(["Deputy GMC Advisor"],"225 CW/DGA")}),
       office("mss","Mission Support Squadron",["Mission Support Squadron Commander"],"225 MSS/CC",{
         deputy:deputy(["Mission Support Squadron Deputy Commander","Deputy Mission Support Squadron Commander"],"225 MSS/CD"),children:support}),
-      office("evaluations","Evaluations",["Chief, Operations Group Evaluations"],"225 OG/OGV",{
-        deputy:deputy(["Deputy, Operations Group Evaluations"],"225 OG/OGV")}),
+      office("evaluations","Evaluations",[evaluationOffices.chief.title],evaluationOffices.chief.code,{
+        deputy:deputy([evaluationOffices.deputy.title],evaluationOffices.deputy.code)}),
       office("operations","Operations Group",["Operations Group Commander"],"225 OG/CC",{
         deputy:deputy(["Operations Group Deputy Commander","Deputy Operations Group Commander"],"225 OG/CD"),children:operations}),
       office("plans","Plans & Exercises",["Chief, Wing Plans & Exercises"],"225 CW/XP",{children:[
