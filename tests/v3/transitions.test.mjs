@@ -16,7 +16,7 @@ function native(input,path){const body=JSON.stringify(input),time=String(Math.fl
 const identity={environment:'local',generation:1,principalId:'admin'};
 const plan=()=>({transitionId:'next-term',kind:'academic-year',sourceTermId:'current',targetTerm:{termId:'next',label:'Next Fall',sortOrder:2},policyVersion:'explicit-term-review-v2',reviewReason:'Reviewed fictional roster and training schedule',people:[{personId:'person',expectedVersion:1,asYear:'AS400',rank:'C/2d Lt',role:'Flight Commander',flightId:'alpha',flightPathStatus:'Active 3/4'}],schedule:{firstSunday:'2026-08-23',firstTrainingWeek:1,weeks:2,mando:{weekday:4,hour:6,minute:30,durationMinutes:60},llab:{weekday:2,hour:15,minute:30,durationMinutes:120}}});
 async function fixture(t,handoff=false){
- const mf=new Miniflare({modules:true,scriptPath:resolve('.build/v3-artifacts/worker.mjs'),compatibilityDate:'2026-07-01',d1Databases:{DB:'transition-fixture'},log:new Log(LogLevel.NONE)});t.after(()=>mf.dispose());const db=await mf.getD1Database('DB');await db.batch(sql.map(s=>db.prepare(handoff ? s.replace("'local', 'staging'", "'local', 'staging', 'production'").replace("'form', 'sheet', 'test'", "'form', 'sheet', 'test', 'web'") : s)));
+ const mf=new Miniflare({modules:true,scriptPath:resolve('.build/v3-artifacts/worker.mjs'),compatibilityDate:'2026-07-01',d1Databases:{DB:'transition-fixture'},log:new Log(LogLevel.NONE)});t.after(()=>mf.dispose());const db=await mf.getD1Database('DB');await db.batch(sql.map(s=>db.prepare(handoff ? s.replace(/'local',\s*'staging'/, "'local', 'staging', 'production'").replace("'form', 'sheet', 'test'", "'form', 'sheet', 'test', 'web'") : s)));
  await db.batch([db.prepare("INSERT INTO system_control VALUES(1,'local',1,1)"),db.prepare("INSERT INTO principals VALUES('admin',NULL,1),('outsider',NULL,1)"),db.prepare("INSERT INTO transition_authorities VALUES('admin',1)"),db.prepare("INSERT INTO organizational_units VALUES('alpha','Alpha',1)"),db.prepare("INSERT INTO squadrons VALUES('blue','Blue')"),db.prepare("INSERT INTO flight_hierarchy VALUES('alpha','blue')"),db.prepare("INSERT INTO terms VALUES('current','Current Spring',1,1)"),db.prepare("INSERT INTO admin_grants SELECT 'admin',value,'wing','*' FROM json_each('[\"directory.manage\",\"frontend.read\"]')"),db.prepare("INSERT INTO adapter_sources VALUES('test','console',1)")]);
  const env={DB:db,ENVIRONMENT:'local',GENERATION:'1',BRIDGE_KEY_ID:'fixture',BRIDGE_SECRET:secret};
  const send=async(input,path='/v1/admin/transitions/commands',override=env)=>{const response=await worker.fetch(native(input,path),override);return {status:response.status,body:await response.json()};};
@@ -351,6 +351,41 @@ test('confirmed early handoff archives before switching, then unassigned command
  assert.equal(roster.admin,false);
  assert.ok(roster.snapshot.people.every(p=>p.flightId===null));
  assert.equal(roster.snapshot.people.find(p=>p.personId==='excluded').active,false);
+ // An audited preview uses the selected person's access. The administrator
+ // cannot pass their own grants through it, including on a direct POST.
+ const {authorizePanelViewAs}=await import('../../.build/v3/apps/worker/src/panel-view-as.js');
+ const {directoryPortrait}=await import('../../apps/admin/hosted/directory-photo.mjs');
+ const testEnv={...env,VIEW_AS_ENABLED:'1'};
+ const identity={environment:'production',generation:1,principalId:'admin'};
+ const view=async id=>{
+   const entry='entry-'+id;
+   const preview={person_id:id,entry_audit_id:entry,status:'ready'};
+   const result=await authorizePanelViewAs(testEnv,{...identity,action:'enter',auditId:entry,targetPersonId:id});
+   assert.equal(result.status,'ready');
+   return (open,body)=>semesterPanel(testEnv,admin,store,open,body,{preview,accessOnly:!open});
+ };
+ const file='https://drive.google.com/open?id=fixture';
+ await db.prepare("UPDATE directory_profiles SET photo_link=?").bind(file).run();
+ const portrait=person=>directoryPortrait({...testEnv,HISTORY_FILES:{get:()=>Uint8Array.of(255,216,255,217).buffer}},
+   {},admin,null,new URLSearchParams({person,file:'fixture',scope:'member'}),async()=>({profile:{personId:'member-1'}}));
+ assert.equal((await portrait('person')).status,200);
+ await assert.rejects(()=>portrait('excluded'),e=>e.status===404);
+ await db.prepare("UPDATE directory_profiles SET photo_link='',email=CASE person_id WHEN 'person' THEN ? WHEN 'member-0' THEN ? ELSE email END")
+   .bind('fixture-planner@'+'nd.edu','fixture-cadet@'+'nd.edu').run();
+ const planner=await view('person'),cadet=await view('member-0');
+ assert.deepEqual(await cadet(false),{allowed:false});
+ await assert.rejects(()=>cadet(true),e=>e.status===403);
+ assert.deepEqual(await planner(false),{allowed:true});
+ const read=await planner(true);
+ assert.equal(read.readOnly,true);
+ assert.deepEqual(read.snapshot,roster.snapshot);
+ assert.ok(!('plan' in read) && !('basis' in read) && !('revision' in read));
+ for(const action of ['save','publish','activate'])
+   await assert.rejects(()=>planner(true,{...activation,action}),e=>e.status===403);
+ await authorizePanelViewAs(testEnv,{...identity,action:'exit',entryAuditId:'entry-person',auditId:'exit-person'});
+ await assert.rejects(()=>planner(true),e=>e.status===403);
+ await db.prepare("UPDATE directory_profiles SET email=? WHERE person_id='person'").bind(profile().email).run();
+ await db.prepare("UPDATE directory_profiles SET email=person_id||'@example.invalid' WHERE person_id='member-0'").run();
  await assert.rejects(()=>panel(deputy,{...activation,termId:'next'}),e=>e.status===403);
  const input={termId:'next',action:'save',basis:roster.basis,revision:null,moves:[{personId:'person',version:2,flightId:'alpha'}]};
  await assert.rejects(()=>panel(deputy,{...input,moves:[{...input.moves[0],personId:'excluded'}]}));

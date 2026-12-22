@@ -9,6 +9,7 @@ import {retryWorkspaceRequest} from "./workspace-retry";
 import {leadershipPages, navigationGroups, pageLabel, personalHome, personalPages} from "./site-navigation";
 import GettingStarted from "./GettingStarted";
 import {pageHref,writePageUrl} from "./page-url";
+import {SidebarFlights,useFlightAccess} from "./CurrentSemester";
 
 export function PageLink({workspace, title, navigate, children, className="", ...props}) {
   return <a {...props} className={`workspace-page-link ${className}`} href={pageHref(workspace,title)} onClick={event => {
@@ -37,6 +38,8 @@ export default function WorkspaceShell({ workspace="leadership", pages, navigati
     return () => cancelAnimationFrame(frame);
   }, [workspace,page]);
   const [open, setOpen] = useState(false);
+  const flightAccess=useFlightAccess(session?.hosted,preview);
+  const [flightView,setFlightView]=useState(null);
   const [guideOpenFor, setGuideOpenFor] = useState(null);
   const guideIdentity = guides?.account || guides?.legacyAccount;
   const guideTrigger = useRef(null);
@@ -111,10 +114,13 @@ export default function WorkspaceShell({ workspace="leadership", pages, navigati
   const links = <>
     <nav aria-label="Main navigation" aria-busy={navigationPending || undefined}>
       {navigationPending && <div className="nav-placeholder" aria-hidden="true"/>}
-      {navigationGroups(workspace, fullWing, leadership, personal).map(([group, links]) =>
+      {navigationGroups(workspace, fullWing, leadership, personal, !!flightAccess).map(([group, links]) =>
         <div className="nav-group" role="group" aria-label={group} key={group}>
           <div className="nav-group-label" aria-hidden="true">{group}</div>
-          {links.map(([title, Icon, source]) => (
+          {links.map(([title, Icon, source]) => source==="board" ? (
+            <button type="button" key={title} className="workspace-page-link" aria-haspopup="dialog"
+              onClick={()=>setFlightView(flightAccess)}><Icon size={19} aria-hidden="true"/>{title}</button>
+          ) : (
             <PageLink workspace={source} title={title} navigate={source===workspace ? navigate : name=>openPage(source,name)}
               key={title} data-guide-page={source === workspace ? title : undefined} className={page === title && source === workspace ? "selected" : ""}
               aria-current={page === title && source === workspace ? "page" : undefined}>
@@ -165,6 +171,7 @@ export default function WorkspaceShell({ workspace="leadership", pages, navigati
       </> : <aside className="sidebar">{brand}{links}</aside>}
       <div className="workspace" ref={content}><main>{children}</main></div>
       {drawer}
+      {flightAccess && flightView===flightAccess && <SidebarFlights key={flightAccess} preview={preview} close={()=>setFlightView(null)}/>}
       {guides && !suspended && shell && <GettingStarted key={guideIdentity} {...guides} page={page}
         root={shell} menuHost={mobile && open ? menu.current : null} mobile={mobile}
         open={guideOpenFor === guideIdentity}

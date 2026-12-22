@@ -59,7 +59,8 @@ function PhotoPreview({source, src, onError, name, opener, onClose}) {
     onClick={e=>{if(backdropPress.current && outside(e)) onClose(); backdropPress.current=false;}}
     onCancel={e=>{e.preventDefault();onClose();}}>
     <header><strong>{name}</strong><a className="photo-original" href={source.href} target="_blank" rel="noreferrer" aria-label="Open original photo" title="Open original photo"><ExternalLink size={16}/></a><button type="button" aria-label="Close preview" onClick={onClose}><X size={18}/></button></header>
-    {src ? <img src={previewSrc?.href || src} alt={name} referrerPolicy="no-referrer" onError={onError}/> :
+    {src ? <img src={previewSrc?.href || src} alt={name} referrerPolicy="no-referrer" onError={onError}
+      onLoad={({currentTarget:image})=>image.parentElement.style.setProperty("--portrait-ratio",String(image.naturalWidth/image.naturalHeight))}/> :
       source.preview ? <iframe title="Directory photo preview" src={source.preview} referrerPolicy="no-referrer"/> :
       <p>Preview unavailable.</p>}
   </dialog>,document.body);

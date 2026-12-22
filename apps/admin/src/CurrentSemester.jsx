@@ -1,5 +1,6 @@
 import React,{useEffect,useState} from "react";
-import {ArrowRight,CloudUpload,Pencil,Users} from "lucide-react";
+import {ArrowRight,CloudUpload,Pencil} from "lucide-react";
+import {retryWorkspaceRequest} from "./workspace-retry";
 import {api,name} from "./api";
 import {Drawer} from "./components";
 import {flightCommands,projectBoard,semesterCatalog,isAbroad} from "./flight-plan.mjs";
@@ -14,7 +15,28 @@ import "./current-semester.css";
 const path="/semester/current";
 const pending=job=>job && !["done","failed"].includes(job.state);
 
-export function useHandoff(enabled,busy,plans,overview=false) {
+// Check just the effective permission for navigation. Roster and draft data
+// are fetched only on the planning page or when opening the board.
+export function useFlightAccess(hosted,preview) {
+  const entry=preview?.entryAuditId;
+  const key=hosted && (!preview || preview.status==="ready" && entry) ? entry || "self" : null;
+  const [allowed,setAllowed]=useState(null);
+  useEffect(()=>{
+    setAllowed(null);
+    if(!key)return;
+    const controller=new AbortController();
+    const {signal}=controller;
+    const load=()=>retryWorkspaceRequest(()=>api(path+"?access=1",undefined,{signal,flightPreview:entry}),signal)
+      .then(result=>{if(!signal.aborted)setAllowed(result.allowed?key:null);})
+      .catch(()=>{if(!signal.aborted)setAllowed(null);});
+    load();
+    window.addEventListener("online",load);
+    return ()=>{controller.abort();window.removeEventListener("online",load);};
+  },[key,entry]);
+  return allowed===key ? key : null;
+}
+
+export function useHandoff(enabled,busy,plans,overview=false,flightPreview) {
   const [status,setStatus]=useState(null), [error,setError]=useState("");
   const [attempt,retry]=useState(0);
   useEffect(()=>{
@@ -23,7 +45,7 @@ export function useHandoff(enabled,busy,plans,overview=false) {
     let timer;
     async function read() {
       try {
-        const request=url=>api(url,undefined,{signal:controller.signal});
+        const request=url=>api(url,undefined,{signal:controller.signal,flightPreview});
         // The roster endpoint is restricted to Flight planners. Other
         // administrators retain their existing preparation workflow.
         const result=overview ? await request(path+"?open=1").catch(error=>{
@@ -40,8 +62,38 @@ export function useHandoff(enabled,busy,plans,overview=false) {
     }
     read();
     return ()=>{controller.abort();clearTimeout(timer);};
-  },[enabled,busy,plans,attempt,overview]);
+  },[enabled,busy,plans,attempt,overview,flightPreview]);
+  useEffect(()=>{
+    if(!enabled || !overview || flightPreview)return;
+    const refresh=()=>retry(n=>n+1);
+    window.addEventListener("shamrock-flights-changed",refresh);
+    return ()=>window.removeEventListener("shamrock-flights-changed",refresh);
+  },[enabled,overview,flightPreview]);
   return {status:enabled?status:null,error,reload:()=>retry(n=>n+1)};
+}
+
+export function SidebarFlights({preview,close}) {
+  const {status,error,reload}=useHandoff(true,false,0,true,preview?.entryAuditId);
+  const [submitted,setSubmitted]=useState(null);
+  const waiting=pending(status?.job);
+  const issue=error || (status && (!status.allowed || !status.snapshot || !!status.readOnly!==!!preview)
+    ? "Flight assignments are unavailable for this account." : "");
+  if(status && !issue && !waiting && !submitted) return <ActiveBoard data={status} close={published=>{
+    if(!preview)window.dispatchEvent(new Event("shamrock-flights-changed"));
+    if(published)setSubmitted(status);
+    else close();
+  }}/>;
+  const progress=status===submitted ? null : handoffStatus(status?.job);
+  return <Drawer modal title="Flight assignments" onClose={close}>
+    <div className="fields">
+      {issue ? <p role="alert" className="error">{issue}</p> :
+        <p role="status">{progress?.title || (submitted?"Flight changes queued":"Loading Flight assignments…")}</p>}
+    </div>
+    <footer className="actions">
+      {(issue || waiting) && <button onClick={reload}>Refresh</button>}
+      <button onClick={close}>Close</button>
+    </footer>
+  </Drawer>;
 }
 
 export function CurrentSemester({handoff,propose,refresh,current,mode}) {
@@ -81,11 +133,6 @@ export function CurrentSemester({handoff,propose,refresh,current,mode}) {
     });
   }
   return <section className="current-semester" data-mode={mode}>
-    {term && !mode && <div className="term-line">
-      <div><strong>{term.label}</strong><span className="term-live">Active</span></div>
-      <button onClick={()=>openBoard()} disabled={busy || !!waiting}>
-        <Users size={16}/>Flight assignments</button>
-    </div>}
     {plan && mode!=="current" && <div className="term-line">
       <div><strong>{plan.target}</strong><span>Prepared</span>
         <p>{dates(plan)}</p>
@@ -185,7 +232,7 @@ function FlightOverview({data,open,disabled}) {
 }
 
 function ActiveBoard({data,close}) {
-  const {term,snapshot,basis}=data;
+  const {term,snapshot,basis,readOnly}=data;
   const [revision,setRevision]=useState(data.revision);
   const [history,setHistory]=useState(()=>[{plan:data.flightPlan,moves:Object.fromEntries(data.moves.map(m=>[m.personId,m.flightId]))}]);
   const [review,setReview]=useState(false),[leaving,setLeaving]=useState(false);
@@ -200,10 +247,11 @@ function ActiveBoard({data,close}) {
   const dirty=saved!==JSON.stringify(moves);
   const label=id=>projection.roster.flights.find(f=>f.flightId===id)?.displayLabel || "Unassigned";
   async function submit(action) {
+    if(readOnly)return;
     setBusy(action);setError("");
     try {
       const result=await api(path,{termId:term.termId,basis,revision,action,moves});
-      if(action==="publish" || leaving) close();
+      if(action==="publish" || leaving) close(action==="publish");
       else {setRevision(result.revision);setSaved(JSON.stringify(moves));}
     } catch(e) {setError(e.message);setLeaving(false);setReview(false);}
     finally {setBusy("");}
@@ -214,7 +262,7 @@ function ActiveBoard({data,close}) {
     else if(dirty) setLeaving(true);
     else close();
   }
-  return <Drawer modal title={term.label+" Flight Assignments"} onClose={back}>
+  return <Drawer modal title={term.label+" Flight Assignments"+(readOnly?" (read only)":"")} onClose={back}>
     <div className="fields semester-import active-assignments" data-review="true" key={review?"review":"edit"}>
       {error && <p role="alert" className="error">{error}</p>}
       {data.skipped>0 && <p role="status">Roster changes affected {data.skipped} saved assignments. Check those cadets again.</p>}
@@ -226,20 +274,20 @@ function ActiveBoard({data,close}) {
             <span>{label(person.flightId)}</span><ArrowRight size={16}/><b>{label(m.flightId)}</b></div>;
         })}
       </div> : <div inert={busy?true:undefined}>
-        <FlightPlanner live focus={data.focus} snapshot={snapshot} jobs={[]} overrides={{}} locked={locked} board={board} projection={projection}
+        <FlightPlanner live readOnly={readOnly} focus={data.focus} snapshot={snapshot} jobs={[]} overrides={{}} locked={locked} board={board} projection={projection}
           commit={patch=>setHistory(old=>[...old.slice(-79),{...board,...patch}])}
           undo={()=>setHistory(old=>old.slice(0,-1))} canUndo={history.length>1}/>
       </div>}
     </div>
     <footer className="actions">
       <button disabled={!!busy} onClick={back}>{review?"Back":"Close"}</button>
-      {!review && <button disabled={!!busy || !dirty} onClick={()=>submit("save")}><CloudUpload size={16}/>
+      {!readOnly && !review && <button disabled={!!busy || !dirty} onClick={()=>submit("save")}><CloudUpload size={16}/>
         {busy==="save"?"Saving…":!dirty && revision?"Draft saved":"Save shared draft"}</button>}
-      <button className="primary" disabled={!!busy || !moves.length} onClick={()=>review?submit("publish"):setReview(true)}>
-        {review?(busy?"Publishing…":"Publish Flight assignments"):"Review changes ("+moves.length+")"}</button>
+      {(!readOnly || (!review && moves.length>0)) && <button className="primary" disabled={!!busy || !moves.length} onClick={()=>review?submit("publish"):setReview(true)}>
+        {review?(busy?"Publishing…":"Publish Flight assignments"):"Review changes ("+moves.length+")"}</button>}
     </footer>
     {leaving && <Drawer modal title="Save Flight changes?" onClose={()=>setLeaving(false)}>
-      <footer className="actions"><button disabled={!!busy} onClick={close}>Discard edits</button>
+      <footer className="actions"><button disabled={!!busy} onClick={()=>close()}>Discard edits</button>
         <button className="primary" disabled={!!busy} onClick={()=>submit("save")}>Save shared draft</button></footer>
     </Drawer>}
   </Drawer>;

@@ -47,7 +47,7 @@ function jump(id) {
   panel.scrollTop+=top(el)-offset-top(panel)-panel.querySelector(".flight-shortcuts").offsetHeight-10;
 }
 
-export default function FlightPlanner({snapshot,projection,board,locked,commit,undo,canUndo,jobs,edit,overrides,live=false,focus}) {
+export default function FlightPlanner({snapshot,projection,board,locked,commit,undo,canUndo,jobs,edit,overrides,live=false,readOnly=false,focus}) {
   const {roster,seats,leaders,blocked}=projection;
   const {plan,moves,commands={},exclusions={}}=board;
   const [query,setQuery]=useState(""),[year,setYear]=useState(""),[byName,setByName]=useState(false);
@@ -110,10 +110,12 @@ export default function FlightPlanner({snapshot,projection,board,locked,commit,u
   }
   const dragged=active.find(p=>p.personId===drag.id);
   function drop(id,slot,job) {
+    if(readOnly)return {};
     const allowed=dragged && eligible(dragged,id,slot);
     return drag.destination(JSON.stringify([id,slot]),allowed ? ()=>assign(dragged,id,slot,job) : null);
   }
   function member(p) {
+    if(readOnly)return <div key={p.personId} className="plan-member"><Identity person={p}/></div>;
     const fixed=!available(p);
     const duty=jobs.find(j=>j.flightId && !j.skip && j.seats.some(s=>s.personId===p.personId));
     return <button type="button" key={p.personId} className="plan-member" disabled={fixed && !duty}
@@ -156,9 +158,9 @@ export default function FlightPlanner({snapshot,projection,board,locked,commit,u
     return <section key={id} id={"plan-"+id} tabIndex={-1} className="flight-pile" aria-label={label} {...drop(id)}>
       <header style={styles(f)}><h4>{label}</h4><b>{members.length}</b></header>
       <div className="flight-slots">{Object.keys(commandLabels).map(slot=>command(f,slot))}</div>
-      <button type="button" className="member-add" aria-label={"Add cadet to "+label} onClick={()=>open({flight:f})}>
+      {!readOnly && <button type="button" className="member-add" aria-label={"Add cadet to "+label} onClick={()=>open({flight:f})}>
         {ordinary.length?"Members":"Add cadet"}<Plus size={16}/>
-      </button>
+      </button>}
       {!!members.length && <div className="flight-composition">{composition(members).map(([y,n])=>
         <span key={y} style={cellStyle(yearColors(y))}>{y} <b>{n}</b></span>)}</div>}
       <div className="flight-members-list">{shown.map(member)}
@@ -237,10 +239,10 @@ export default function FlightPlanner({snapshot,projection,board,locked,commit,u
       </div>
       {!live && <button type="button" aria-pressed={settings} onClick={()=>setSettings(!settings)}>
         {settings?<><Check size={16}/>Done editing</>:"Edit Flights and Squadrons"}</button>}
-      <button type="button" disabled={!canUndo} onClick={undo}><Undo2 size={16}/>Undo</button>
+      {!readOnly && <><button type="button" disabled={!canUndo} onClick={undo}><Undo2 size={16}/>Undo</button>
       <button className="primary" type="button" disabled={!remaining.length || !flights.length}
         onClick={()=>{move(balanceFlights({...roster,people:active,flights},locked));setQuery("");setYear("");}}>
-        <Scale size={17}/>Balance unassigned ({remaining.length})</button>
+        <Scale size={17}/>Balance unassigned ({remaining.length})</button></>}
     </div>
     {settings && <div className="flight-settings">
       <div className="squad-settings">{[...snapshot.squadrons].sort(squadOrder).map(s=><section key={s.squadronId}>

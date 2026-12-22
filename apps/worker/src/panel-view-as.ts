@@ -119,6 +119,22 @@ async function readBinding(env: Env, actor: string, person: string, entry: strin
   const query = bindingQuery(env, actor, person, entry), result = await env.DB.batch<Row>([query.statement()]);
   return { query, binding: await decodeBinding(result[0].results[0]?.binding, actor, person, entry) };
 }
+
+// The website reads the active Flight board directly. Use the same audited
+// identity as the workspace and fence roster reads against a changed selection.
+export async function flightPreviewIdentity(env: Env, actor: string, person: string, entry: string) {
+  if (!entry || !person) return fail(403, 'VIEW_AS_UNAVAILABLE');
+  const {binding,query}=await readBinding(env,actor,person,entry);
+  const schoolEmail=binding.directoryEmail || binding.schoolEmail;
+  const principal=binding.targetPrincipalId || (schoolEmail && await canonicalPrincipal(schoolEmail));
+  if (!principal) return fail(403, 'VIEW_AS_UNAVAILABLE');
+  return {
+    user:{principal_id:principal,schoolEmail,wingAccess:binding.fullSnapshot},
+    async check(){
+      if ((await query.statement().first<{binding:string}>())?.binding!==binding.raw) fail(409,'VIEW_AS_CHANGED');
+    },
+  };
+}
 const auditSelect = `SELECT audit_id,entry_audit_id,action,environment,generation,actor_id,target_person_id,target_principal_id,status,request_hash,
   EXISTS(SELECT 1 FROM panel_view_as_audit x WHERE x.entry_audit_id=a.audit_id AND x.action='exit') AS closed FROM panel_view_as_audit a WHERE audit_id=?`;
 /** Entry/exit audit is isolated from operational commands, audit revisions and refresh queues. */

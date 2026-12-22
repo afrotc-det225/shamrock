@@ -1682,7 +1682,9 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .portrait-preview::backdrop {background:#13202dc2}
 .portrait-preview header,.portrait-preview footer {display:flex;align-items:center;justify-content:space-between;padding:.65rem 1rem}
 .portrait-preview header button {display:grid;place-items:center;border:0;background:transparent}
-.portrait-preview img,.portrait-preview iframe {display:block;width:100%;height:min(56dvh,30rem);object-fit:contain;border:0}
+.portrait-preview iframe {display:block;width:100%;height:min(56dvh,30rem);border:0}
+.portrait-preview:has(>img) {width:min(34rem,92vw,calc((90dvh - 5rem) * var(--portrait-ratio,1)))}
+.portrait-preview img {display:block;width:100%;height:auto}
 .excusal-queue {container-type:inline-size;width:100%}
 .excusal-queue table {table-layout:fixed}
 .excusal-queue :is(td,th) {padding:.65rem .75rem}
@@ -1870,8 +1872,8 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 
 .portrait-preview {background:#edf1f5;border:0;border-radius:12px;box-shadow:0 12px 54px #091a3580}
 .portrait-preview header {justify-content:flex-start;gap:.4rem;background:var(--navy);color:white}
-.portrait-preview header strong {flex:1}
-.portrait-preview header :is(button,a) {color:inherit;display:grid;place-items:center;width:40px;height:40px;border-radius:6px}
+.portrait-preview header strong {flex:1;min-width:0;overflow-wrap:anywhere}
+.portrait-preview header :is(button,a) {color:inherit;display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:6px}
 .portrait-preview header :is(button,a):hover {background:#294360}
 .directory-photo.photo-trigger {display:inline-flex;align-items:center;gap:.4rem;white-space:nowrap;color:#244c68}
 .cadet-fields .field,.cadet-fields .field input {min-width:0;max-width:100%}

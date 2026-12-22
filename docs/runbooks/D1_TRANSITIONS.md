@@ -53,7 +53,9 @@ and after completion the website checks the current semester's reviewed roster,
 active Directory status, exclusions, identity and absence of active memberships.
 Only matching unassigned cadets get the limited personal workspace, including
 in View as. Verify the Wing overview, Directory, Leadership and read-only
-profile. Attendance, excusal and profile submissions must fail until placement.
+profile. Verify that a linked Directory portrait opens without a Flight and
+that excluded and inactive records have no member portrait access. Attendance,
+excusal and profile submissions must fail until placement.
 Assign cadets before training. Active
 academic-year changes still require a Flight.
 
@@ -372,8 +374,12 @@ D1 expression limits. Failure of any check rolls the entire transaction back.
    totals unchanged and that **Resume shared draft** restores the moves.
    The active board is separate from the next semester draft. Full admins
    and verified current Wing and Operations Group commanders and deputies
-   may save and publish. View as, Squadron commanders and scoped grants alone
-   cannot. The board omits private contact and access fields. An optional
+   may save and publish. Verify **Flight assignments** in the sidebar and mobile
+   menu. **View as** checks the selected person's current rights and the
+   administrator's active audit entry. Eligible previews can inspect the board
+   and draft, with all writes blocked. Confirm the shortcut disappears for an
+   ordinary cadet. Squadron command and scoped grants alone do not confer
+   planning rights. The board omits private contact and access fields. An optional
    `excludedPersonIds` list keeps semester exclusions out of balancing.
    Each save compares the shared revision and the current roster. An already
    assigned command seat cannot be moved on this board. A first publication

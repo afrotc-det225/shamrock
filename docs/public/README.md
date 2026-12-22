@@ -40,6 +40,11 @@ filter by LLAB and search their Flight by name or AS year. The results include
 comment counts, even for cadets with no feedback yet. Only OGV can open the
 original mixed-flight sheets through SHAMROCK.
 
+Before Flight placement, linked cadets can read their own **My feedback**.
+Current OGV readers can open **LLAB plans**, **Staffing** and **OGV records**.
+LLAB planners can view **Staffing**. Personal access before placement is
+read-only and excludes original evaluation sheets.
+
 Full Wing administrators can open **Feedback** in the Wing sidebar to manage
 LLAB plans, evaluation groups, staffing and OGV records. Administrators linked
 to an active cadet can also submit under their own name. These tools are
@@ -536,7 +541,7 @@ Selecting eligible attendance cells opens the correction panel. The panel follow
 
 On **Cadet directory**, choose **Squadron** to filter the roster and its Flight choices, or **Entire wing** to see all accessible cadets. The Excusal queue also offers a Squadron filter when requests from multiple squadrons are visible. Cadet combines the portrait, name and rank. Under **Columns**, you can hide Cadet and choose individual fields such as Last name and AFSC. To filter by roster status, choose **Status** in **Columns → Filter column**. **Copy table** pastes the selected columns into a spreadsheet. **Download CSV** exports the same headers and rows in the current filter and sort order. The browser remembers your column choices. Select a column heading to sort by it and select it again to reverse the order. **Sort by → Default** restores AS seniority followed by last and first name.
 
-Squadron and university labels have distinct colors. Residence colors identify men’s halls, women’s halls, and other housing. Select a Directory portrait or its initials to preview it. **Open original photo** is available inside the preview.
+Squadron and university labels have distinct colors. Residence colors identify men’s halls, women’s halls, and other housing. Select a Directory portrait to see the whole photo at its original proportions. **Open original photo** is available inside the preview. Cadets waiting for a Flight keep their portraits. Initials appear when a photo is missing.
 
 The maintainer Assistant chooses its context from the question. Ask about Wing performance for a semester comparison, describe a bug for a source-backed proposal, or request a redesign for a plan and tests.
 
@@ -654,7 +659,10 @@ plan shows **Backup verified**, choose **Start** again and confirm
 **Activate semester**. If SHAMROCK is already updating Forms and workbooks,
 leave it running.
 
-Open **Flight assignments** from Semester planning or the personal workspace.
+Open **Flight assignments** beside **Leadership** in the sidebar or phone menu.
+Administrators can also open a Flight from **Semester planning**. In **View as**,
+the shortcut appears only when the selected person can plan Flights. You can
+search the board and review the shared draft. Exit the preview to make changes.
 Select a Flight in the top row to jump to its roster. The row also accepts
 cadets dropped from anywhere on the board. On a phone, hold a cadet before
 moving them. **Undo** reverses the most recent change.

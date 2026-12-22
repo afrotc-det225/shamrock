@@ -3,6 +3,7 @@ import {semesterPublisher} from "../../../.build/v3/apps/worker/src/permissions.
 import {hash} from "./semester-work.mjs";
 import {verifiedActor,activeRoster,checkMoves,publishFlights,flightAccess,forbidden,stale} from "./active-flights.mjs";
 import {PanelError} from "../errors.mjs";
+import {flightPreviewIdentity} from "../../../.build/v3/apps/worker/src/panel-view-as.js";
 
 async function preparation(db) {
   const row=await db.prepare(`SELECT transition_id AS transitionId,version,state,plan_hash AS planHash,plan_json AS plan,
@@ -24,8 +25,11 @@ function envelope(env,actor,operation,payload) {
 }
 
 // Only server-derived actors and normalized, term-bound edits reach private storage.
-export async function semesterPanel(env,user,store,open,body) {
-  const actor=await verifiedActor(env,user);
+export async function semesterPanel(env,user,store,open,body,{preview,accessOnly=false}={}) {
+  if(preview && (body || preview.status!=="ready" || env.VIEW_AS_ENABLED!=="1")) forbidden();
+  const view=preview && await flightPreviewIdentity(env,user.principal_id,preview.person_id,preview.entry_audit_id);
+  const actor=await verifiedActor(env,view ? view.user : user);
+  if(accessOnly) return {allowed:!!actor};
   if(!actor) {
     if(body || open) forbidden();
     return {allowed:false};
@@ -34,8 +38,8 @@ export async function semesterPanel(env,user,store,open,body) {
   if(!term || (body && body.termId!==term.termId)) stale();
   const {termId}=term;
   const {job,draft}=await store({op:"read",termId});
-  const plan=actor.admin ? await preparation(env.DB) : null;
-  const status={allowed:true,admin:actor.admin,term,plan,job,revision:draft.revision};
+  const plan=actor.admin && !view ? await preparation(env.DB) : null;
+  const status=view ? {allowed:true,readOnly:true,term,job} : {allowed:true,admin:actor.admin,term,plan,job,revision:draft.revision};
   if(!body && !open) return status;
   if(body && draft.revision!==body.revision) stale();
   let command;
@@ -49,7 +53,8 @@ export async function semesterPanel(env,user,store,open,body) {
     if(!body) {
       const moves=draft.moves.filter(m=>roster.snapshot.people.some(p=>p.active && p.personId===m.personId && p.version===m.version)
         && !roster.leaders.has(m.personId) && (!m.flightId || roster.allowed.includes(m.flightId)));
-      return {...status,basis:roster.basis,snapshot:roster.snapshot,flightPlan:roster.plan,moves,skipped:draft.moves.length-moves.length};
+      if(view) await view.check();
+      return {...status,...(view?{}:{basis:roster.basis}),snapshot:roster.snapshot,flightPlan:roster.plan,moves,skipped:draft.moves.length-moves.length};
     }
     const moves=checkMoves(roster,body.basis,body.moves);
     if(body.action==="save") {

@@ -7,6 +7,34 @@ import {suggestedPlan} from "../training-objectives.mjs";
 
 const photo=Buffer.from("ffd8ffe000104a46494600010100000100010000ffd9","hex");
 const publish=rows=>({kind:"publish",id:crypto.randomUUID(),reviewed:true,...assignment,rows});
+test("current personal feedback grants work read-only before Flight placement",async t=>{
+  const {env,execute,call,users,dispose}=await fixture();t.after(dispose);
+  await execute("INSERT INTO admin_commands VALUES('binding','fixture','ogv','transition.accept','spring','test','[]','test','fixture','binding',1,'now','{}')");
+  await execute(`INSERT INTO term_transitions(transition_id,source_term_id,target_term_id,kind,version,state,plan_json,
+    plan_hash,snapshot_json,snapshot_hash,base_operations_revision,base_administration_revision,prepared_command_id,created_at,updated_at)
+    VALUES('review','fall','spring','semester',1,'complete','{}','plan','{}','snapshot',1,1,'binding','now','now')`);
+  for(const id of ["ogv","planner","cadet"]){
+    await execute("DELETE FROM memberships WHERE person_id='"+id+"'");
+    await execute("UPDATE directory_profiles SET flight_id=NULL WHERE person_id='"+id+"'");
+    users[id].profile.flightId=null;
+    users[id].awaitingFlight=true;
+    await assert.rejects(call(id),{status:403});
+    await execute("INSERT INTO term_roster_snapshots SELECT 'spring',person_id,last_name,first_name,as_year,NULL,flight_path_status,NULL,'binding' FROM directory_profiles WHERE person_id='"+id+"'");
+    const board=await call(id);
+    assert.equal(board.lead,id==="ogv");
+    assert.equal(board.planner,id==="planner");
+    assert.equal(board.writable,false);
+    assert.equal(board.destination,undefined);
+    assert.equal(board.labs.length,id==="cadet"?0:1);
+    assert(!board.labs.some(l=>l.canSubmit || l.draft));
+    assert.equal(board.flight,null);
+    await assert.rejects(call(id,{kind:"staffing"}),{status:409});
+  }
+  env.OGV_TERM_ID="fall";
+  assert.equal((await call("ogv")).lead,false);
+  await execute(`UPDATE term_transitions SET plan_json='{"excludedPersonIds":["planner"]}'`);
+  await assert.rejects(call("planner"),{status:403});
+});
 test("mixed Flight sheets produce scoped feedback. OGV corrections, withdrawals, revocation and rollover are immediate",async t=>{
   const {assign,call,execute,env,users,dispose}=await fixture();t.after(dispose);
   const [lab]=(await call("ogv")).labs;

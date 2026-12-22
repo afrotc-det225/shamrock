@@ -41,12 +41,17 @@ try {
     const next=page.getByRole("button",{name:/^Next semester/});
     const current=page.locator(".semester-switch button").first();
     await page.goto(url+(admin?"/semester":"/me"));
-    await button("Flight assignments").waitFor();
+    const shortcut=page.getByRole("navigation",{name:"Main navigation"}).getByRole("button",{name:"Flight assignments"});
+    const showMenu=async()=>{if(!admin)await button("Open navigation").click();};
+    const overviewButton=page.locator("main").getByRole("button",{name:"Flight assignments",exact:true});
+    await showMenu();
+    await shortcut.waitFor();
+    assert.equal(await page.locator(".current-semester:not([data-mode])").count(),0);
     if(admin) {
       await page.getByText("1 of 4 assigned").waitFor();
       assert.equal(await page.getByLabel("New semester name").count(),0);
       await next.click();
-      assert.equal(await button("Flight assignments").count(),0);
+      assert.equal(await overviewButton.count(),0);
       await page.getByLabel("New semester name").fill("Next term proposal");
       await current.click();
       await next.click();
@@ -69,7 +74,8 @@ try {
       await page.waitForFunction(()=>document.activeElement?.id==="plan-bravo");
       await button("Close").click();
     } else assert.equal(await button("Start Next Spring").count(),0);
-    await button("Flight assignments").click();
+    await shortcut.click();
+    await page.locator(".active-assignments").waitFor();
     const person=page.locator(".flight-pool .plan-member").first();
     const target=page.getByRole("navigation",{name:"Flight rosters"}).getByRole("button",{name:"Bravo Flight"});
     if(admin) await person.dragTo(target);
@@ -102,7 +108,8 @@ try {
       await page.getByText("1 of 4 assigned").waitFor();
       assert.equal(changes.length,1);
     }
-    await button(admin?"Resume shared draft":"Flight assignments").click();
+    if(admin)await button("Resume shared draft").click();
+    else {await showMenu();await shortcut.click();}
     await button("Review changes (3)").click();
     assert.equal(await page.locator(".term-changes>div").count(),3);
     assert.equal(await page.locator(".term-changes").evaluate(e=>e.scrollWidth<=e.clientWidth),true);
@@ -151,7 +158,7 @@ try {
         await button("Close editor").click();
       }
       await page.setViewportSize({width:1280,height:800});
-      await button("Flight assignments").click();
+      await overviewButton.click();
       const row=await person.boundingBox(),area=await page.locator(".active-assignments").boundingBox();
       await page.mouse.move(row.x+35,row.y+18);
       await page.mouse.down();
@@ -168,6 +175,71 @@ try {
       assert.deepEqual(await page.locator(".flight-pile header b").allTextContents(),Array(6).fill("15"));
       assert.equal(changes.length,3);
     }
+    await page.close();
+  }
+  // Use the personal Directory as the entry point, without a Flight.
+  for (const width of [1340,390]) {
+    const page=await browser.newPage({viewport:{width,height:840},hasTouch:width===390});
+    page.setDefaultTimeout(8000);
+    page.on("pageerror",e=>errors.push(e.message));
+    page.on("console",msg=>{if(["error","warning"].includes(msg.type()))errors.push(msg.text());});
+    let allowed=true,opened=0;
+    const profile={personId:"planner",firstName:"Sample",lastName:"Officer",flightId:null};
+    const peer={...profile,personId:"peer",firstName:"Directory",lastName:"Peer",asYear:"AS300",
+      flightPathStatus:"Ready 4/4",photoLink:"https://drive.google.com/open?id=fixture"};
+    const preview={status:"ready",entryAuditId:"example-entry",personId:"planner"};
+    await page.route("**/api/**",async route=>{
+      const req=route.request(),{pathname,searchParams}=new URL(req.url());
+      const respond=json=>route.fulfill({json});
+      if(pathname==="/api/session")return respond({hosted:true,cadetWorkspace:true,guideProgress:{},viewAs:preview});
+      if(pathname==="/api/navigation")return respond({});
+      if(pathname==="/api/cadet")return respond({profile,section:"directory",flights:[],awaitingFlight:true,directory:[peer]});
+      if(pathname==="/api/directory/photo"){
+        assert.deepEqual(Object.fromEntries(searchParams),{person:"peer",scope:"member",file:"fixture"});
+        const size=width===390?[300,480]:[600,400];
+        return route.fulfill({contentType:"image/svg+xml",body:`<svg xmlns="http://www.w3.org/2000/svg" width="${size[0]}" height="${size[1]}"><rect width="100%" height="100%" fill="#1d506c"/><circle cx="50%" cy="50%" r="85" fill="#9ac9de"/></svg>`});
+      }
+      if(pathname!=="/api/semester/current")return route.abort();
+      assert.equal(req.method(),"GET");
+      assert.equal(req.headers()["x-shamrock-workspace"],preview.entryAuditId);
+      if(searchParams.has("access"))return respond({allowed});
+      assert(allowed && searchParams.has("open"));
+      opened++;
+      return respond({allowed,readOnly:true,term,flightPlan:{flights:[],squadrons:[]},
+        moves:[{personId:people[1].personId,flightId:"bravo"}],snapshot:{people,flights,squadrons:[{squadronId:"blue",label:"Blue"}]}});
+    });
+    const shortcut=page.getByRole("button",{name:"Flight assignments",exact:true});
+    const menu=async()=>{if(width===390)await page.getByRole("button",{name:"Open navigation"}).click();};
+    await page.goto(url+"/me/cadets");
+    await page.locator("button.directory-avatar").click();
+    const img=page.locator(".portrait-preview img");
+    await img.evaluate(i=>i.decode());
+    await page.waitForFunction(()=>document.querySelector(".portrait-preview")?.style.getPropertyValue("--portrait-ratio"));
+    assert(await img.evaluate(i=>{
+      const dialog=i.parentElement,header=dialog.querySelector("header");
+      return i.clientWidth===dialog.clientWidth && Math.abs(i.clientHeight*i.naturalWidth/i.naturalHeight-i.clientWidth)<2 &&
+        Math.abs(dialog.clientHeight-header.offsetHeight-i.clientHeight)<2 && dialog.scrollHeight<=dialog.clientHeight+1;
+    }));
+    await page.getByRole("button",{name:"Close preview"}).click();
+    assert.equal(new URL(page.url()).pathname,"/me/cadets");
+    assert.match(await page.title(),/Cadet directory/);
+    assert.equal(await page.locator(".current-semester").count(),0);
+    await menu();
+    assert.equal(opened,0);
+    await shortcut.click();
+    await page.getByRole("heading",{name:/Flight Assignments \(read only\)/}).waitFor();
+    assert.equal(await page.locator("[data-cadet-drag],.member-add").count(),0);
+    assert.equal(await page.getByRole("button",{name:/Balance unassigned|Save shared draft|Publish Flight/}).count(),0);
+    await page.getByRole("button",{name:"Review changes (1)"}).click();
+    await page.locator(".term-changes").waitFor();
+    assert.equal(await page.getByRole("button",{name:"Publish Flight assignments"}).count(),0);
+    await page.getByRole("button",{name:"Back",exact:true}).click();
+    await page.getByRole("button",{name:"Close",exact:true}).click();
+    allowed=false;
+    await page.reload({waitUntil:"networkidle"});
+    await menu();
+    assert.equal(await shortcut.count(),0);
+    assert.equal(opened,1);
     await page.close();
   }
   assert.deepEqual(errors,[]);

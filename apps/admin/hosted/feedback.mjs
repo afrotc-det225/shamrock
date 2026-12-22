@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { wingPanelAdministratorSql } from "../../../.build/v3/apps/worker/src/panel-read.js";
+import { pendingFlightSql } from "../../../.build/v3/apps/worker/src/cadet-workspace.js";
 import { POC } from "../../../.build/admin/domain.mjs";
 import { PanelError } from "../errors.mjs";
 import { canArchive, canScan, imageType, openArchive, transcribe } from "./feedback-photos.mjs";
@@ -61,12 +62,14 @@ async function administratorContext(env,actor) {
 async function personalContext(env,actor,workspace) {
   const db=env.DB, me=workspace.profile;
   if (!me || !workspace.linked || workspace.registration) throw denied();
+  const pending=workspace.awaitingFlight===true && me.flightId===null;
   const sql=`SELECT t.term_id AS termId,t.label,d.version,d.role,d.as_year AS asYear,u.label AS flight
     FROM principals p JOIN principal_accounts a USING(principal_id)
     JOIN directory_profiles d ON d.person_id=p.person_id AND lower(d.email)=a.email
-    JOIN memberships m ON m.person_id=d.person_id AND m.unit_id=d.flight_id AND m.active=1
-    JOIN organizational_units u ON u.unit_id=m.unit_id CROSS JOIN terms t CROSS JOIN system_control sc
-    WHERE p.principal_id=? AND p.active=1 AND d.person_id=? AND d.flight_id=? AND a.email=?
+    LEFT JOIN memberships m ON m.person_id=d.person_id AND m.unit_id=d.flight_id AND m.active=1
+    LEFT JOIN organizational_units u ON u.unit_id=m.unit_id CROSS JOIN terms t CROSS JOIN system_control sc
+    WHERE p.principal_id=? AND p.active=1 AND d.person_id=? AND d.flight_id IS ? AND a.email=?
+    AND ${pending ? pendingFlightSql : "u.unit_id IS NOT NULL"}
     AND d.flight_path_status NOT IN ('Inactive','Dropped','Commissioned') AND t.is_current=1
     AND sc.singleton=1 AND sc.environment=? AND sc.generation=?`;
   const args=[actor,me.personId,me.flightId,me.email.toLowerCase(),env.ENVIRONMENT,Number(env.GENERATION)];
@@ -76,10 +79,10 @@ async function personalContext(env,actor,workspace) {
     (ids || "").split(",").some(id=>id.trim()===me.personId);
   const lead=assigned(env.OGV_PERSON_IDS), planner=assigned(env.LLAB_PLANNER_PERSON_IDS);
   // Attendance also gives deputies access. Feedback is restricted to the commander.
-  const commander=!!workspace.flightCommander && !/deputy/i.test(term.role);
-  const poc=POC.includes(term.asYear);
+  const commander=!pending && !!workspace.flightCommander && !/deputy/i.test(term.role);
+  const poc=!pending && POC.includes(term.asYear);
   const guard={sql:sql+" AND d.version=? AND t.term_id=?",args:[...args,term.version,term.termId]};
-  return {me,term,guard,writable:workspace.writable,lead,planner,commander,poc,canSign:lead};
+  return {me,term,guard,writable:!pending && workspace.writable,lead,planner,commander,poc,canSign:lead && !pending,planningOnly:pending};
 }
 
 async function context(env,actor,workspace) {
@@ -93,8 +96,8 @@ async function context(env,actor,workspace) {
     ${currentLab} ORDER BY d.display_order,d.event_id`).bind(term.termId).all()).results.map(({plan,...lab})=>({
       ...lab,...(plan ? JSON.parse(plan) : {version:0,confirmed:0,evaluators:[],roles:{},groups:[],opportunities:suggestedPlan(term,lab)}),
     })).map(lab=>({...lab,canSubmit:canSign || (poc && lab.evaluators.includes(me.personId))}))
-    .filter(lab=>planner || lab.canSubmit) : [];
-  const destination=lead || labs.some(l=>l.canSubmit) ? await db.prepare(
+    .filter(lab=>lead || planner || lab.canSubmit) : [];
+  const destination=!identity.planningOnly && (lead || labs.some(l=>l.canSubmit)) ? await db.prepare(
     "SELECT folder_id AS folder,version,verified FROM feedback_archive_settings WHERE term_id=? ORDER BY version DESC LIMIT 1"
   ).bind(term.termId).first() : null;
   return {db,actor,...identity,labs,
@@ -147,7 +150,7 @@ function assignedGroup(lab,me) {
   return lab.canSubmit && lab.groups.find(group=>group.evaluators.includes(me.personId));
 }
 
-async function board({db,actor,me,lead,planner,commander,labs,term,guard,writable,destination,administrator=false}, env) {
+async function board({db,actor,me,lead,planner,commander,labs,term,guard,writable,destination,administrator=false,planningOnly=false}, env) {
   const evaluator=labs.some(l=>l.canSubmit);
   const query=[db.prepare(guard.sql).bind(...guard.args)];
   const roster=lead || planner || evaluator || commander;
@@ -169,12 +172,12 @@ async function board({db,actor,me,lead,planner,commander,labs,term,guard,writabl
   query.push(db.prepare(`SELECT f.entry_id AS entryId,f.person_id AS personId,f.objectives,f.comment,
     s.event_id AS eventId,e.label,d.training_week AS week,d.start_at AS startAt,s.submitted_at AS submittedAt,
     trim(author.first_name||' '||author.last_name) AS evaluator
-    ${lead ? `,f.version,${administrator ? "" : "ph.drive_id AS driveId,"}
+    ${lead ? `,f.version,${administrator || planningOnly ? "" : "ph.drive_id AS driveId,"}
        recipient.last_name||', '||recipient.first_name AS recipient` : ""}
     FROM feedback_entries f JOIN feedback_submissions s USING(submission_id)
     JOIN events e ON e.event_id=s.event_id JOIN event_details d ON d.event_id=e.event_id AND d.term_id=s.term_id
     JOIN principals p ON p.principal_id=s.actor_id LEFT JOIN directory_profiles author ON author.person_id=p.person_id
-    ${lead && !administrator ? "LEFT JOIN feedback_photos ph ON ph.photo_id=f.photo_id" : ""}
+    ${lead && !administrator && !planningOnly ? "LEFT JOIN feedback_photos ph ON ph.photo_id=f.photo_id" : ""}
     ${lead ? "LEFT JOIN directory_profiles recipient ON recipient.person_id=f.person_id" : ""}
     WHERE s.term_id=? AND f.withdrawn=0 AND ${scope}
     ORDER BY d.display_order DESC,s.submitted_at DESC,f.entry_id`).bind(term.termId,
@@ -193,7 +196,7 @@ async function board({db,actor,me,lead,planner,commander,labs,term,guard,writabl
       if (keys[i]) drafts.set(lab.eventId,{scope:scopes[i],key:keys[i]});
     });
   }
-  const connected=(lead || evaluator) && canArchive(await archiveEnvironment(env,term.termId));
+  const connected=!planningOnly && (lead || evaluator) && canArchive(await archiveEnvironment(env,term.termId));
   return {
     me:me.personId,administrator,term:{termId:term.termId,label:term.label},lead,planner,writable,
     flight:commander ? {id:me.flightId,label:term.flight} : null,
@@ -206,7 +209,7 @@ async function board({db,actor,me,lead,planner,commander,labs,term,guard,writabl
         ...(group ? {myGroup:{label:group.label,cadets:group.cadets.filter(id=>active.has(id))}} : {})};
     }),
     people,scan:evaluator && canScan(env),archive:evaluator && connected && !!destination.verified,
-    ...(lead ? {destination:{...destination,verified:!!destination.verified,connected,
+    ...(lead && !planningOnly ? {destination:{...destination,verified:!!destination.verified,connected,
       account:env.OGV_DRIVE_ACCOUNT || ""}} : {}),
     entries:results.at(-1).results.map(row=>({...row,objectives:JSON.parse(row.objectives)})),
   };

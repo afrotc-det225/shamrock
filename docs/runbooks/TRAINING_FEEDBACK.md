@@ -24,6 +24,10 @@ unchanged. The hosted feature is off until the operator enables it.
    page with LLAB plans, groups, staffing and record corrections. An administrator
    needs an active Directory profile to publish under their own name. Wing read
    access and View as do not grant these tools or original photo access.
+   Check **My feedback** for a linked current cadet waiting for a Flight.
+   Verify personal comments, the OGV and planning tabs for eligible readers,
+   and absence of editing, submissions, original photos or folder access.
+   Verify that an excluded cadet cannot open the page.
 3. Use the dedicated SHAMROCK OGV Google client in production mode. Its
    information and privacy pages are `/ogv-archive` and `/ogv-privacy` on the
    public website. Keep sign-in OAuth separate. Authorize the custodian with

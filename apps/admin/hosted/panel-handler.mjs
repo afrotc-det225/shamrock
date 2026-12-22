@@ -147,12 +147,16 @@ export default {
         body = await boundedJson(request, url.pathname==="/api/semester/chart" ? maxChartBytes+1024 : url.pathname==="/api/semester/draft" ? draftLimit : undefined);
       }
       if (url.pathname==="/api/semester/current" && ["GET","POST"].includes(request.method)) {
-        if (!isProductionSite(env) || preview || !env.PANEL_DB.semesterWork) {
+        const entry=request.headers.get("x-shamrock-workspace");
+        if (!isProductionSite(env) || !env.PANEL_DB.semesterWork ||
+            (entry || null)!==(preview?.entry_audit_id || null) ||
+            (preview && (request.method!=="GET" || preview.status!=="ready" || env.VIEW_AS_ENABLED!=="1"))) {
           if(request.method==="GET") return secure(json({allowed:false}));
           throw new PanelError("FORBIDDEN","Use your own production account.",403);
         }
         if(request.method==="POST" && !body?.action) throw new PanelError("INVALID_REQUEST","Review this change first.");
-        return secure(json(await semesterPanel(env,user,env.PANEL_DB.semesterWork,url.searchParams.get("open")==="1",body)));
+        const accessOnly=request.method==="GET" && url.searchParams.get("access")==="1";
+        return secure(json(await semesterPanel(env,user,env.PANEL_DB.semesterWork,url.searchParams.get("open")==="1",body,{preview,accessOnly})));
       }
       const cadetWorkspace = async section => {
         if (preview) {

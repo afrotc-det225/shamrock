@@ -1,4 +1,4 @@
-import {MessageSquareText, CalendarDays, ChevronsUp, ClipboardCheck, ClipboardList, FileCheck2, Home, Layers, Mail, Send, Settings, Signature, Sparkles, UserRound, Users} from "lucide-react";
+import {MessageSquareText, CalendarDays, ChevronsUp, ClipboardCheck, ClipboardList, FileCheck2, Home, Layers, Mail, Send, Settings, Signature, Sparkles, UserRound, Users, UsersRound} from "lucide-react";
 
 const labels = {
   Overview: "Wing overview",
@@ -35,6 +35,7 @@ export function personalPages(state) {
   if (!state || state.registration) return [];
   if (state.awaitingFlight) return [
     ["Overview", Home], ["Cadets", Users], ["Leadership", ChevronsUp],
+    ...(state.feedback ? [["My feedback", MessageSquareText]] : []),
     ["My profile", UserRound], ["Signature Block", Signature], [personalHome, ClipboardList],
   ];
   return [
@@ -54,7 +55,7 @@ const personalGroups = [
   ["Wing resources", ["Overview", "Cadets", "Leadership", "Signature Block"]],
 ];
 
-export function navigationGroups(workspace, fullWing, leadership, personal) {
+export function navigationGroups(workspace, fullWing, leadership, personal, flights=false) {
   const entries = new Map();
   const sources = workspace === "cadet" ? [["leadership", leadership], ["cadet", personal]]
     : [["cadet", personal], ["leadership", leadership]];
@@ -65,6 +66,13 @@ export function navigationGroups(workspace, fullWing, leadership, personal) {
   const groups = workspace === "leadership" && fullWing !== false
     ? wingGroups.map(([label, pages]) => [label, pages.map(([page]) => page)])
     : personalGroups;
-  return groups.map(([label, pages]) => [label, pages.map(page => entries.get(page)).filter(Boolean)])
+  return groups.map(([label, pages]) => {
+    const links=pages.map(page => entries.get(page)).filter(Boolean);
+    if (flights && pages.includes("Leadership")) {
+      const at=links.findIndex(([title])=>title==="Leadership");
+      links.splice(at<0 ? links.length : at+1,0,["Flight assignments",UsersRound,"board"]);
+    }
+    return [label,links];
+  })
     .filter(([, links]) => links.length);
 }

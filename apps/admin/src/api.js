@@ -40,6 +40,7 @@ export async function api(path, body, options = {}) {
   const response = await fetch(`/api${path}${path === "/state" ? `?profile=${encodeURIComponent(profile)}` : ""}`, {
     method: body === undefined ? "GET" : "POST",
     headers: {
+      ...(options.flightPreview && body===undefined && path.split("?")[0]==="/semester/current" ? {"x-shamrock-workspace":options.flightPreview} : {}),
       ...(workspaceEntry && body===undefined && path.split("?")[0]==="/cadet" ? {"x-shamrock-workspace":workspaceEntry} : {}),
       ...(body === undefined ? {} : { "content-type": sheet ? "application/octet-stream" : "application/json", "x-shamrock-csrf": csrf || "" }),
       ...(conditional && previous.browse?.profile==="attendance" && !previous.viewAs ? {"x-shamrock-delta":"corrections-v1"} : {}),
