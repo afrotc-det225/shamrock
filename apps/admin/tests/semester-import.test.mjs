@@ -38,3 +38,14 @@ test("job import previews reporting lines and rejects cycles",()=>{
   assert.throws(()=>prepareJobImport("Position,Office Symbol,Reports To\nAnalyst,X,Chief\nChief,Y,Analyst",
     false,existing,[],"wing",id),/cannot report/);
 });
+
+test("position import matches current and permanent Flight titles to one office",()=>{
+  const jobs=[{id:"alpha",title:"Alpha Flight Commander",display:"Aurora Flight Commander",editable:true}];
+  const csv="Position,Office Symbol,Reports To\nAurora Flight Commander,XX/A,\n";
+  const result=prepareJobImport(csv+"Analyst,XX/AN,Alpha Flight Commander",false,jobs,[],"wing",()=>"job:test");
+  assert.deepEqual(result.positions,[
+    {id:"alpha",title:"",code:"XX/A",parentId:""},
+    {id:"job:test",title:"Analyst",code:"XX/AN",parentId:"alpha"},
+  ]);
+  assert.throws(()=>prepareJobImport(csv+"Alpha Flight Commander,XX/B,",false,jobs,[],"wing",()=>"job:test"),/repeats/);
+});

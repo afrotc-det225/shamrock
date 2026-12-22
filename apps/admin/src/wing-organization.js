@@ -239,9 +239,9 @@ export function buildWingOrganization(roster, positions = []) {
 export function wingJobs(root) {
   const jobs=[];
   function visit(node,parentId="",depth=0) {
-    jobs.push({id:node.id,title:node.roles?.[0] || node.title,code:node.code || "",
+    jobs.push({id:node.id,officeTitle:node.title,title:node.roles?.[0] || node.title,code:node.code || "",
       people:node.assigned,aliases:node.roles,parentId,depth,editable:!!node.roles});
-    if(node.deputy) jobs.push({id:node.id+":deputy",title:node.deputy.roles[0],code:node.deputy.code || "",
+    if(node.deputy) jobs.push({id:node.id+":deputy",officeTitle:node.title+" Deputy",title:node.deputy.roles[0],code:node.deputy.code || "",
       people:node.deputy.assigned,aliases:node.deputy.roles,parentId:node.id,depth:depth+1,editable:true});
     node.children?.forEach(child=>visit(child,node.id,depth+1));
   }

@@ -13,6 +13,7 @@ const ReviewPosition=createContext(null);
 
 function Occupants({people,position}) {
   const select=useContext(SelectContact);
+  if (!select) return people.map(p=><span className="command-occupant" key={p.personId || p.contactId}>{name(p)}</span>);
   return people.map(p=><button type="button" className="command-occupant" key={p.personId || p.contactId}
     onClick={()=>select(p.personId || p.contactId,position)} aria-label={"Contact details for "+name(p)}>
     {p.rank && <span>{p.rank} </span>}{name(p)}
@@ -21,6 +22,7 @@ function Occupants({people,position}) {
 
 function Office({node,onFocus,focused=false}) {
   const deputy=node.deputy, review=useContext(ReviewPosition);
+  const showContacts=useContext(SelectContact);
   const primaryEdit=review?.(node.id,node);
   const deputyEdit=deputy && review?.(node.id+":deputy",deputy);
   return <div className="command-office" data-tone={node.tone} data-office={node.id}>
@@ -37,7 +39,7 @@ function Office({node,onFocus,focused=false}) {
       {!deputy.assigned.length && <span className="office-unassigned">No assignment recorded</span>}
       {deputy.code && <small className="office-symbol">{deputy.code}</small>}
     </div>)}
-    {focused && node.flight ? null : node.flight && node.team.length>0 && !node.filtered && onFocus ?
+    {!showContacts || (focused && node.flight) ? null : node.flight && node.team.length>0 && !node.filtered && onFocus ?
       <button type="button" className="flight-members" aria-label={"View "+node.title+" roster"} onClick={onFocus}>
         Flight roster <span>{node.team.length}</span>
       </button> : node.team.length>0 && <div className="command-team"><Occupants people={node.team}/></div>}
@@ -173,6 +175,26 @@ function CadreCommand({commander,ops,hasWing,onFocus}) {
   </>;
 }
 
+function OrganizationTree({tree,selected,needle,onFocus,editing=false}) {
+  const focusOps=selected?.id==="cadre-operations";
+  const ops=focusOps ? tree : tree?.children?.find(n=>n.id==="cadre-operations");
+  const wingTree=selected && !focusOps ? tree : ops?.children?.find(n=>n.id==="wing");
+  return tree ? <div key={JSON.stringify([selected?.id,!!needle])} className="org-canvas" data-full={!editing && !selected && !needle}
+      data-focus={selected && !needle ? (focusOps ? "operations-officer" : selected.id==="wing" ? "wing" : "branch") : undefined} aria-label={selected?.title || "Wing chain of command"}>
+      {!selected && <CadreCommand commander={tree} ops={ops} hasWing={!!wingTree} onFocus={onFocus}/>}
+      {focusOps && <><div className="org-root"><Office node={tree}/></div>
+        <div className={wingTree ? "cadre-main focused-cadre" : "focused-cadre"}><CadreReports node={tree} onFocus={onFocus}/></div></>}
+      {wingTree && <><div className="org-root"><Office node={wingTree} onFocus={onFocus(wingTree)} focused={selected?.id===wingTree.id}/></div>
+        <Branches nodes={wingTree.children} onFocus={onFocus} flightRoster={selected?.flight ? wingTree.team : undefined}/></>}
+    </div> : <p role="status">No matching people or offices.</p>;
+}
+
+function EditorChart({root,renderPosition}) {
+  return <SelectContact.Provider value={null}><ReviewPosition.Provider value={renderPosition}>
+    <OrganizationTree editing tree={root} onFocus={()=>undefined}/>
+  </ReviewPosition.Provider></SelectContact.Provider>;
+}
+
 export default function LeadershipChart({roster,query="",onQueryChange,contactAction,onEdit,hosted,draftPositions,reviewPosition}) {
   const [settings,setSettings]=useState(null), [settingsError,setSettingsError]=useState("");
   const [editing,setEditing]=useState(false), [view,setView]=useState("chart");
@@ -188,9 +210,10 @@ export default function LeadershipChart({roster,query="",onQueryChange,contactAc
     });
     return ()=>controller.abort();
   },[hosted,attempt]);
-  const {root,records}=useMemo(()=>buildWingOrganization(
-    (settings?.flightPlan || roster.flightPlan) ? semesterCatalog(roster,settings?.flightPlan || roster.flightPlan) : roster,
-    draftPositions ?? settings?.positions ?? roster.positions),[roster,settings,draftPositions]);
+  const plan=settings?.flightPlan || roster.flightPlan;
+  const catalog=useMemo(()=>plan ? semesterCatalog(roster,plan) : roster,[roster,plan]);
+  const {root,records}=useMemo(()=>buildWingOrganization(catalog,
+    draftPositions ?? settings?.positions ?? roster.positions),[catalog,settings,draftPositions]);
   const jobs=useMemo(()=>wingJobs(root),[root]);
   const branches=useMemo(()=>{
     const index=new Map();
@@ -220,9 +243,6 @@ export default function LeadershipChart({roster,query="",onQueryChange,contactAc
   const parent=branches.get(branch)?.parent;
   const onFocus=node=>node.id!==selected?.id && node.id!==root.id && branches.has(node.id) ? ()=>focusBranch(node.id) : undefined;
   const tree=filterWingOrganization(selected || root,needle);
-  const focusOps=selected?.id==="cadre-operations";
-  const ops=focusOps ? tree : tree?.children?.find(n=>n.id==="cadre-operations");
-  const wingTree=selected && !focusOps ? tree : ops?.children?.find(n=>n.id==="wing");
   return <ReviewPosition.Provider value={reviewPosition}><SelectContact.Provider value={selectContact}><section className="wing-organization" aria-label="Cadet Wing organization">
     <header className="org-heading">
       <h2>Cadet Wing Organization</h2>
@@ -253,16 +273,9 @@ export default function LeadershipChart({roster,query="",onQueryChange,contactAc
       {jobs.filter(job=>[job.title,job.code,...job.people.map(name)].some(value=>value.toLowerCase().includes(needle)))
         .map(job=><tr key={job.id}><td>{reviewPosition?.(job.id,job,true) || job.title}</td><td>{job.code || "—"}</td>
           <td>{job.people.length ? <Occupants people={job.people} position={job.id}/> : "Vacant"}</td></tr>)}
-    </Table> : tree ? <div key={JSON.stringify([selected?.id,!!needle])} className="org-canvas" data-full={!selected && !needle}
-      data-focus={selected && !needle ? (focusOps ? "operations-officer" : selected.id==="wing" ? "wing" : "branch") : undefined} aria-label={selected?.title || "Wing chain of command"}>
-      {!selected && <CadreCommand commander={tree} ops={ops} hasWing={!!wingTree} onFocus={onFocus}/>}
-      {focusOps && <><div className="org-root"><Office node={tree}/></div>
-        <div className={wingTree ? "cadre-main focused-cadre" : "focused-cadre"}><CadreReports node={tree} onFocus={onFocus}/></div></>}
-      {wingTree && <><div className="org-root"><Office node={wingTree} onFocus={onFocus(wingTree)} focused={selected?.id===wingTree.id}/></div>
-        <Branches nodes={wingTree.children} onFocus={onFocus} flightRoster={selected?.flight ? wingTree.team : undefined}/></>}
-    </div> : <p role="status">No matching people or offices.</p>}
+    </Table> : <OrganizationTree tree={tree} selected={selected} needle={needle} onFocus={onFocus}/>}
   </section>
-    {editing && <OrganizationEditor roster={roster} settings={settings} onClose={()=>setEditing(false)}
+    {editing && <OrganizationEditor Chart={EditorChart} initialView={view} roster={catalog} settings={settings} onClose={()=>setEditing(false)}
       onSave={result=>{setSettings({...settings,...result});setEditing(false);}}/>}
     {contact && <ContactCard contact={contact} dutyTitle={selectedJob?.title} officeSymbol={symbols.join(", ")} flight={roster.flights.find(f=>f.flightId===contact.flightId)?.label}
       onClose={()=>selectContact(null)} onEdit={onEdit}/>}

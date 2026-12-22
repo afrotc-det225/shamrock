@@ -580,8 +580,18 @@ Cadets may also select a non-command position in their assigned Flight. A Direct
 
 In **Leadership**, select someone’s name to see the office symbol for that
 duty title. **Job roster** shows duty titles, office symbols, and current
-occupants, including vacant positions. Wing administrators can add positions,
-set reporting lines, and enter symbols through **Edit organization**.
+occupants, including vacant positions.
+
+Wing administrators can open **Edit organization** and select a position on
+the chart. **Positions** lists editable appointments and their supervisors.
+Search by name, duty title or office symbol, or choose **Vacant**.
+Use **Add direct report** to place a new job under the selected office.
+To move a custom job, select **Change** beside **Reports to**.
+
+Select the change count to review edits. **Undo** reverses the last edit or
+import. Only **Save organization** updates the current chart. Directory
+roles stay unchanged, so check the assignment before renaming a position.
+Use **Semester planning** for next semester’s assignments.
 
 In **Semester planning**, Wing administrators can start with **Save draft**
 or choose **Save shared draft** during assignment review, even with unfinished

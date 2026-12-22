@@ -151,9 +151,14 @@ assigned to each position. Selecting an occupant opens that appointment’s
 contact details. Office symbols may be shared by several positions. Vacant
 positions remain visible in the roster.
 
-Wing Directory managers can open **Leadership → Edit organization** to add
-jobs under a reporting position or edit a position’s office symbol. Assign a
-job by using its appointment title on the cadet’s Directory profile or in
+Wing Directory managers can open **Leadership → Edit organization** to
+work on the full chart or the searchable **Positions** list. Both use the
+current semester’s Flight and Squadron labels and exclusions. Select a
+position to edit its office symbol or add a direct report. For a custom
+position, edit the duty title or use **Change** beside **Reports to** to
+select a new parent. Move direct reports before removing a position.
+
+Assign a job by using its appointment title on the cadet’s Directory profile or in
 **Semester planning**. Use semicolons between appointments when one cadet
 holds several jobs. The chart reads current Directory roles; position and symbol
 edits do not grant access to a sheet, change Directory roles, or override the
@@ -162,10 +167,17 @@ semester. A saved revision records the editor, time, and current term in
 migration `0020_wing_organization.sql`.
 
 To start with the OPLAN’s job table, export its spreadsheet version as CSV or
-TSV. Import it in **Edit organization** with `Position` and `Office Symbol`
-columns. Add `Reports To` with the exact parent appointment title when the file
-covers several branches. Newly imported positions without a parent are added
-under the selected position. Review the draft reporting lines and save.
+TSV. In **Edit organization**, choose **Import** for the template. Include
+`Position` and `Office Symbol` columns. Add `Reports To` with the exact parent
+appointment title when the file covers several branches. Choose a default
+reporting position for new jobs with no parent in the file. **Preview import**
+shows the combined changes. **Undo** reverses the entire import in one step.
+
+Before **Save organization**, select the change count to check affected
+assignments and reporting lines. A rename can leave a job vacant. Closing
+and discarding edits leaves the live chart unchanged. To verify without
+writing, add a test position locally, confirm it appears under the chosen
+supervisor, undo it and check that the save button is disabled.
 
 Use **Semester planning → Permanent catalog** to create or rename
 catalog entries and to reassign a Flight to another Squadron. Review the exact

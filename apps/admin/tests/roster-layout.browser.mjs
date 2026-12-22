@@ -34,11 +34,19 @@ try {
       flights:[{flightId:"blue-flight",label:"Alpha",squadronId:"blue"},{flightId:"gold-flight",label:"Delta",squadronId:"gold"}],
       squadrons:[{squadronId:"blue",label:"Blue"},{squadronId:"gold",label:"Gold"}]}, reporting:{}, history:[], meta:{hosted:true},
   }}));
+  let rejectedRequest;
   let organization={canEdit:true,version:0,termId:"fixture-term",positions:[]};
   await page.route("**/api/wing-organization",route=>{
     if (route.request().method()==="POST") {
       const payload=route.request().postDataJSON();
       assert.equal(payload.expectedVersion,organization.version);
+      assert.equal(payload.termId,organization.termId);
+      assert.ok(payload.requestId);
+      if (organization.version===1 && !rejectedRequest) {
+        rejectedRequest=payload.requestId;
+        return route.fulfill({status:503,json:{error:{message:"Test interruption"}}});
+      }
+      if (rejectedRequest) assert.equal(payload.requestId,rejectedRequest);
       organization={...organization,version:organization.version+1,positions:payload.positions};
     }
     return route.fulfill({json:organization});
@@ -246,9 +254,77 @@ try {
       await evaluation.getByRole("button",{name:"Contact details for Sample Cadet 0",exact:true}).waitFor();
       await region.getByRole("button",{name:"Edit organization",exact:true}).click();
       const editor=page.getByRole("dialog",{name:"Edit Wing organization",exact:true});
-      await editor.getByRole("button",{name:"Add position",exact:true}).click();
-      await editor.getByLabel("Duty title",{exact:true}).fill("Sample Planning Officer");
-      await editor.getByLabel("Office symbol",{exact:true}).fill("225 XX/X");
+      const button=(name,scope=editor)=>scope.getByRole("button",{name,exact:true});
+      const dialog=name=>page.getByRole("dialog",{name,exact:true});
+      const search=editor.getByLabel("Search positions");
+      const position=dialog("Edit position"), add=dialog("Add position");
+      const save=button("Save organization");
+      assert(await save.isDisabled());
+      await search.fill("Sample Cadet 0");
+      await button("Edit Chief, Operations Group Evaluations").click();
+      assert.match(await position.locator(".wing-people").innerText(),/Sample Cadet 0/);
+      await position.getByLabel("Office symbol").fill("225 OG/TEST");
+      await button("Apply changes",position).click();
+      await search.fill("OG/TEST");
+      assert.equal(await editor.locator("[data-changed=true]").count(),1);
+      await button("Undo").click();
+      assert(await save.isDisabled());
+      await button("Chart").click();
+      const alpha=button("Edit Alpha Flight Commander");
+      for(const width of [320,390,768,1440]){
+        await page.setViewportSize({width,height:800});
+        await settle();
+        assert(await alpha.isVisible());
+        assert(await editor.evaluate(el=>el.clientWidth===innerWidth && ![el,...el.querySelectorAll(".wing-preview,.wing-tools,footer,.wing-office")]
+          .some(n=>n.scrollWidth>n.clientWidth+1)), "Editor fits at "+width);
+      }
+      await button("Edit Cadet Wing Commander").click();
+      await button("Add direct report",position).click();
+      await add.getByLabel("Duty title").fill("Wing Commander");
+      await button("Add position",add).click();
+      await add.getByRole("alert").filter({hasText:/already in use/}).waitFor();
+      await add.getByLabel("Duty title").fill("Sample Planning Officer");
+      await add.getByLabel("Office symbol").fill("225 XX/X");
+      await button("Add position",add).click();
+      await button("Edit Sample Planning Officer").click();
+      await button("Change reporting position",position).click();
+      const parent=dialog("Reports to");
+      assert.equal(await parent.getByText("Sample Planning Officer").count(),0);
+      await parent.getByLabel("Find a reporting position").fill("225 OG/CC");
+      await parent.getByRole("button",{name:/Operations Group Commander/}).click();
+      await button("Apply changes",position).click();
+      await editor.locator('[data-branch="operations"] [data-changed=true]').getByText("Sample Planning Officer").waitFor();
+      await button("Undo").click();
+      await page.setViewportSize({width:390,height:800});
+      await editor.getByRole("button",{name:/^Vacant/}).click();
+      assert.equal(await button("Edit Chief, Operations Group Evaluations").count(),0);
+      await button("Edit Sample Planning Officer").click();
+      await button("Remove position",position).click();
+      assert(await save.isDisabled());
+      await button("Undo").click();
+      await button("Import positions").click();
+      const upload=dialog("Import positions");
+      const file=content=>upload.getByLabel("CSV or TSV file").setInputFiles({
+        name:"positions.csv",mimeType:"text/csv",buffer:Buffer.from(content),
+      });
+      await file("Invalid\nHeader");
+      await button("Preview import",upload).click();
+      await upload.getByRole("alert").waitFor();
+      await file("Position,Office symbol,Reports to\nTest Analyst,XX/TA,Sample Planning Officer");
+      await button("Preview import",upload).click();
+      await dialog("Organization changes").getByText("Test Analyst",{exact:true}).waitFor();
+      await page.keyboard.press("Escape");
+      await button("Edit Sample Planning Officer").click();
+      assert.equal(await button("Remove position",position).count(),0);
+      await button("Change reporting position",position).click();
+      assert.equal(await parent.getByText("Test Analyst").count(),0);
+      await page.keyboard.press("Escape");
+      await button("Cancel",position).click();
+      await button("Undo").click();
+      await button("Close editor").click();
+      await button("Keep editing",dialog("Discard changes?")).click();
+      assert.equal(organization.version,0);
+      assert.equal(await editor.locator("select,details").count(),0);
       if (process.env.SHAMROCK_ORG_SCREENSHOT)
         await page.screenshot({path:process.env.SHAMROCK_ORG_SCREENSHOT.replace(".png","-editor.png")});
       await editor.getByRole("button",{name:"Save organization",exact:true}).click();
@@ -256,11 +332,43 @@ try {
       await vacant.getByText("225 XX/X",{exact:true}).waitFor();
       await vacant.getByText("Vacant",{exact:true}).waitFor();
       assert.equal(organization.positions[0].parentId,"wing");
+      assert.equal(organization.positions.length,1);
+      assert.equal(organization.version,1);
+      await page.setViewportSize({width:1440,height:850});
       if (process.env.SHAMROCK_ORG_SCREENSHOT) {
         await page.getByLabel("Find a person or office").fill("evaluations");
         await evaluation.getByText("225 OG/OGV",{exact:true}).waitFor();
         await page.screenshot({path:process.env.SHAMROCK_ORG_SCREENSHOT});
       }
+      organization={...organization,flightPlan:{flights:[{id:"blue-flight",label:"Aurora"},{id:"gold-flight",omit:true}],squadrons:[]},
+        positions:[...organization.positions,{id:"wing",semester:true,code:"225 CW/CC",title:"",parentId:""},
+          {id:"job:assigned",title:"Chief, Operations Group Evaluations",code:"ORG/TEST",parentId:"wing"}]};
+      await page.reload();
+      await region.getByRole("button",{name:"Edit organization",exact:true}).click();
+      await button("Edit Aurora Flight Commander").waitFor();
+      assert.equal(await button("Edit Delta Flight Commander").count(),0);
+      await button("Edit Chief, Operations Group Evaluations").click();
+      await position.getByLabel("Duty title").fill("Test position");
+      await position.getByText(/Directory roles will stay the same/).waitFor();
+      await button("Apply changes",position).click();
+      await button("1 change").click();
+      await dialog("Organization changes").getByText(/Sample Cadet 0 will no longer/).waitFor();
+      await button("Back to editor",dialog("Organization changes")).click();
+      await button("Close editor").click();
+      await button("Discard changes",dialog("Discard changes?")).click();
+      assert.equal(organization.version,1);
+      await region.getByRole("button",{name:"Edit organization",exact:true}).click();
+      await search.fill("Aurora");
+      await button("Edit Aurora Flight Commander").click();
+      await position.getByLabel("Office symbol").fill("TEST/A");
+      await button("Apply changes",position).click();
+      await save.click();
+      await editor.getByRole("alert").filter({hasText:"Test interruption"}).waitFor();
+      assert.equal(organization.version,1);
+      await save.click();
+      await editor.waitFor({state:"hidden"});
+      assert.equal(organization.positions.find(job=>job.id==="wing").semester,true);
+      assert.equal(organization.positions.find(job=>job.id==="blue-flight").code,"TEST/A");
       continue;
     }
     await page.getByRole("button",{name:"Sample Cadet 0",exact:true}).waitFor();

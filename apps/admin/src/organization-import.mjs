@@ -13,10 +13,13 @@ export function prepareJobImport(text, tsv, existing, current, rootId, newId) {
     throw Error("Include Duty title and Office symbol columns, with up to 160 positions.");
   const known=new Map();
   for (const job of existing.filter(job=>job.editable)) {
-    const key=titleKey(job.title);
-    known.set(key,known.has(key) ? null : job);
+    // A renamed Flight or Squadron still has its permanent Directory title.
+    const labels=[job.title,job.display,...(job.aliases || [])].filter(Boolean);
+    for (const key of new Set(labels.map(titleKey))) {
+      known.set(key,known.has(key) ? null : job);
+    }
   }
-  const planned=new Map();
+  const planned=new Map(), plannedIds=new Set();
   const next=new Map(current.map(position=>[position.id,position]));
   for (const [i,row] of rows.entries()) {
     const title=row[titleColumn]?.trim(), code=row[codeColumn]?.trim() ?? "";
@@ -25,6 +28,8 @@ export function prepareJobImport(text, tsv, existing, current, rootId, newId) {
         /[\x00-\x1f\x7f]/.test(title+code) || planned.has(key) || known.get(key)===null)
       throw Error(`Check the title, office symbol and columns on data row ${i+1}. Each position needs a distinct title.`);
     const id=known.get(key)?.id || newId();
+    if (plannedIds.has(id)) throw Error(`Data row ${i+1} repeats an earlier position under another name.`);
+    plannedIds.add(id);
     planned.set(key,{id,title,code,parent:row[parentColumn]?.trim(),row:i+1});
   }
   for (const job of planned.values()) {
