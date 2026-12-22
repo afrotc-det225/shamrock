@@ -27,7 +27,7 @@ export function useFlightAccess(hosted,preview) {
     if(!key)return;
     const controller=new AbortController();
     const {signal}=controller;
-    const load=()=>retryWorkspaceRequest(()=>api(path+"?access=1",undefined,{signal,flightPreview:entry}),signal)
+    const load=()=>retryWorkspaceRequest(()=>api(path+"?access=1",undefined,{signal}),signal)
       .then(result=>{if(!signal.aborted)setAllowed(result.allowed?key:null);})
       .catch(()=>{if(!signal.aborted)setAllowed(null);});
     load();
@@ -46,7 +46,7 @@ export function useHandoff(enabled,busy,plans,overview=false,flightPreview) {
     let timer;
     async function read() {
       try {
-        const request=url=>api(url,undefined,{signal:controller.signal,flightPreview});
+        const request=url=>api(url,undefined,{signal:controller.signal});
         // The roster endpoint is restricted to Flight planners. Other
         // administrators retain their existing preparation workflow.
         const result=overview ? await request(path+"?open=1").catch(error=>{
@@ -71,14 +71,13 @@ export function FlightAssignments({preview}) {
   const {status,error,reload}=useHandoff(true,false,0,true,preview?.entryAuditId);
   const [submitted,setSubmitted]=useState(null);
   const waiting=pending(status?.job);
-  const issue=error || (status && (!status.allowed || !status.snapshot || !!status.readOnly!==!!preview)
+  const issue=error || (status && (!status.allowed || !status.snapshot || status.entryAuditId!==preview?.entryAuditId)
     ? "Flight assignments are unavailable for this account." : "");
   const progress=status===submitted ? null : handoffStatus(status?.job);
   const ready=status && !issue && !waiting && !submitted;
   return <section className="flight-page">
     <header>
       <h1>{status && !issue ? status.term.label+" Flight Assignments" : "Flight assignments"}</h1>
-      {preview && <span>Read only</span>}
     </header>
     {ready ? <ActiveBoard data={status} focus={window.history.state?.flightFocus}
       published={()=>{setSubmitted(status);reload();}}/> :

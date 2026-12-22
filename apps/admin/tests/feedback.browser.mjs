@@ -14,7 +14,7 @@ await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
 const origin="http://127.0.0.1:"+server.address().port;
 const browser=await chromium.launch(process.env.SHAMROCK_CHROMIUM_PATH ? {executablePath:process.env.SHAMROCK_CHROMIUM_PATH}:{});
 const evidence=process.env.SHAMROCK_QA_DIR;
-let user="ogv",administrator=false,awaitingFlight=false;
+let user="ogv",administrator=false,awaitingFlight=false,viewAs=null;
 const page=await browser.newPage({viewport:{width:1280,height:880}});
 page.setDefaultTimeout(45000);
 await page.addInitScript(()=>{window.print=()=>{window.printRequested=true;};});
@@ -92,13 +92,14 @@ await page.route("**/*",async route=>{
   const json=value=>route.fulfill({json:value});
   if (url.pathname==="/api/semester/current") return json({allowed:false});
   if (url.pathname==="/api/navigation") return json({});
-  if (url.pathname==="/api/session") return json({csrf:"fixture",schoolLogin:!administrator,hosted:true,guideProgress:{offered:true}});
+  if (url.pathname==="/api/session") return json({csrf:"fixture",schoolLogin:!administrator,hosted:true,guideProgress:{offered:true},viewAs});
   if (url.pathname==="/api/cadet") return json({...f.users[user],section:"profile",events:[],actions:[],requests:[],queue:[],roster:[],
     ...(awaitingFlight ? {awaitingFlight,writable:false,flights:[],profile:{...f.users[user].profile,flightId:null}} : {})});
   if (administrator && url.pathname==="/api/state") return json({transport:"paged-v1",
     manifest:{access:{capabilities:{canViewAs:true,fullSnapshot:true}}},meta:{hosted:true,feedbackAvailable:true}});
   if (url.pathname!==(administrator ? "/api/feedback/admin" : "/api/feedback")) return route.abort();
   try {
+    assert.equal(req.headers()["x-shamrock-workspace"],viewAs?.entryAuditId);
     const header=req.headers()["x-shamrock-sheet"];
     const body=header ? JSON.parse(decodeURIComponent(header)) : req.method()==="POST" ? req.postDataJSON() : undefined;
     if (body) {
@@ -112,7 +113,7 @@ await page.route("**/*",async route=>{
     if (user==="eval" && !body) for (let i=0;i<3;i++) data.people.push({
       ...data.people[0],personId:"paper-"+i,firstName:["June","Lee","Alexandra"][i],lastName:"Winter-Springfield",
     });
-    if(awaitingFlight)return json({...data,lead:false,writable:false,destination:undefined,labs:data.labs.map(l=>({...l,canSubmit:false,draft:undefined}))});
+    if(awaitingFlight)return json({...data,writable:false,labs:data.labs.map(l=>({...l,canSubmit:false,draft:undefined}))});
     return json(data);
   } catch(e) {
     errors.push(e.message);
@@ -132,6 +133,7 @@ async function open(id,width) {
 try {
   await addSemester(f);
   awaitingFlight=true;
+  viewAs={status:"ready",entryAuditId:"visit-ogv",personId:"ogv"};
   await open("ogv",1280);
   await page.getByRole("link",{name:"My feedback",exact:true}).waitFor();
   await button("LLAB plans").click();
@@ -140,9 +142,12 @@ try {
   await button("Staff TW-22 Air Operations Center").click();
   await page.getByLabel("Role for Dana Planner").waitFor();
   await button("Cancel").click();
-  assert.equal(await button("OGV records").count(),0);
-  assert.equal(await button("Drive folder").count(),0);
+  await button("OGV records").click();
+  await button("Drive folder").click();
+  await picker.waitFor();
+  await button("Cancel").click();
   assert.equal(await button("Submit feedback").count(),0);
+  viewAs=null;
   await open("planner",390);
   await button("Staffing").click();
   await button("Staff TW-22 Air Operations Center").click();

@@ -840,7 +840,7 @@ export default function CadetWorkspace({ session, requireSignIn }) {
           return new Map(previous).set("signature",{...signature,signatureMiddleName:middleName});
         })}/>}
       {page==="Attendance reviews" && <AttendanceReviews state={state} save={save} disabled={disabled}/>}
-      {page==="My feedback" && !preview && <React.Suspense fallback={<PageSkeleton page={page} member/>}>
+      {page==="My feedback" && <React.Suspense fallback={<PageSkeleton page={page} member/>}>
         <Feedback key={state.profile.personId} personId={state.profile.personId}/>
       </React.Suspense>}
       {page==="My attendance" && (state.awaitingFlight ?

@@ -45,13 +45,15 @@ The semester's approved OGV chief and deputy can edit **LLAB plans**, evaluation
 groups and evaluator assignments in **Staffing**. The LLAB Operations chief,
 deputy and advising team can read **LLAB plans** and assign the POCIC and
 other exercise duties in **Staffing**. Both teams can plan with cadets who
-are still waiting for Flights. **OGV records** requires separate access.
-Original sheets and feedback submission remain unavailable before placement.
+are still waiting for Flights. The approved OGV chief and deputy can open
+**OGV records** and **Original sheet** before getting a Flight. Drive also
+checks the signed-in Google account. Feedback submission requires a Flight.
 
 Full Wing administrators can open **Feedback** in the Wing sidebar to manage
 LLAB plans, evaluation groups, staffing and OGV records. Administrators linked
-to an active cadet can also submit under their own name. These tools are
-unavailable in **View as**.
+to an active cadet can also submit under their own name. In **View as**,
+**My feedback** uses the selected cadet’s record and duties. Changes are live
+and identify the administrator in the audit trail.
 
 In **LLAB plans** and **Staffing**, scroll down the page to see all rows.
 Swipe across the grid for later weeks. The week headings and the objective or
@@ -102,7 +104,9 @@ to correct or withdraw errors.
 OGV and full Wing administrators can set the semester’s private SHAMROCK-owned
 folder in **OGV records → Drive folder**. Only the custodian and current OGV
 officers have access to archived originals.
-Paste the folder link and choose **Verify and save**. If the connection is
+Select **Create private folder** to set up the semester and verify the two
+OGV readers. For an existing SHAMROCK archive, paste its link and choose
+**Verify and save**. If the connection is
 pending, **Save folder** keeps the link for later verification. Until then,
 publishing saves the reviewed feedback and clears the photo draft on this
 device. Once verified, future originals go to the selected folder. Changing
@@ -586,7 +590,15 @@ Open **Assistant** in your own Wing administrator view. Describe the page, what 
 4. **Cancel queued work** stops a pending release, including while repository checks run. An installation already underway may finish. If checks fail, choose **Revise change** and send a follow-up. Prior edits and the last reported check are available for seven days on the same revision. If the site has changed, request a fresh proposal.
 5. After publication, open the affected page and repeat the original task. Report any unexpected behavior to the maintainer for [recovery](../runbooks/OPERATOR_RUNBOOK.md#website-changes-from-assistant).
 
-On phones, open **Menu** on a cadet page to find **View as administrator** in the account section at the bottom. **Exit view** appears in the same section. A verified personal Google login and a Wing grant for the same school email and Directory record use the same Wing workspace. **View as administrator** opens **Wing overview** when the signed-in or selected cadet has Wing access. The administrator menu contains Wing pages. Select **Exit view** to return to the cadet’s personal workspace. The personal workspace opens to **My attendance**. View as opens the selected Directory cadet’s usual home page. A Google login linked to a school administrator account uses that administrator’s access throughout the visit. During View as, **Exit view** returns to the signed-in account, including when administrator access was revoked while the view was open. SHAMROCK automatically retries brief interruptions while opening a workspace or loading its menu. If the selected cadet’s access changes and the view ends, SHAMROCK returns you to your own workspace.
+Cadet view uses your own duties, including while you wait for a Flight. Choose
+**View as administrator** at the bottom of the sidebar or phone menu to use
+your Wing permissions. **Exit view** returns you to **My attendance**. Opening
+a Wing URL on its own does not switch on administrator privileges.
+
+**View as** opens the selected cadet’s workspace. Actions there use that
+person’s permissions and are recorded under the administrator’s visit.
+**Exit view** returns you to your account. Account credentials, personal drafts
+and Google Drive sign-in stay separate.
 
 Cadets can update their first and last names, AS year, rank, and university under **My profile**. Select **Save changes** to update the Directory.
 Cadets may also select a non-command position in their assigned Flight. A Directory manager handles command or combined roles. Contact email is shared in the cadet Directory. Clearing it restores the school address. Google sign-in, permission grants, and official notifications use the school address.
@@ -666,8 +678,8 @@ Open **Flight assignments** beside **Leadership** in the sidebar or phone menu.
 Administrators can also select a Flight in **Semester planning** to open the
 same page at that roster. Use **Save shared draft** before leaving to keep
 your edits. In **View as**,
-the shortcut appears only when the selected person can plan Flights. You can
-search the board and review the shared draft. Exit the preview to make changes.
+the shortcut appears only for a selected cadet with a qualifying command
+appointment. You can save and publish the same Flight changes they can.
 Select a Flight in the top row to jump to its roster. The row also accepts
 cadets dropped from anywhere on the board. On a phone, hold a cadet before
 moving them. **Undo** reverses the most recent change.

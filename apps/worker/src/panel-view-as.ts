@@ -120,16 +120,19 @@ async function readBinding(env: Env, actor: string, person: string, entry: strin
   return { query, binding: await decodeBinding(result[0].results[0]?.binding, actor, person, entry) };
 }
 
-// The website reads the active Flight board directly. Use the same audited
-// identity as the workspace and fence roster reads against a changed selection.
-export async function flightPreviewIdentity(env: Env, actor: string, person: string, entry: string) {
+// Website handlers for Flights and feedback use the selected cadet identity.
+// Never pass the operator's Wing grants or a target's admin alias into /me.
+export async function workspaceViewIdentity(env: Env, actor: string, person: string, entry: string) {
   if (!entry || !person) return fail(403, 'VIEW_AS_UNAVAILABLE');
   const {binding,query}=await readBinding(env,actor,person,entry);
   const schoolEmail=binding.directoryEmail || binding.schoolEmail;
-  const principal=binding.targetPrincipalId || (schoolEmail && await canonicalPrincipal(schoolEmail));
-  if (!principal) return fail(403, 'VIEW_AS_UNAVAILABLE');
+  if (!schoolEmail) return fail(403, 'VIEW_AS_UNAVAILABLE');
+  const principal=(binding.schoolEmail ? binding.schoolCadetPrincipal : binding.targetPrincipalId)
+    ?? await canonicalPrincipal(schoolEmail);
   return {
-    user:{principal_id:principal,schoolEmail,wingAccess:binding.fullSnapshot},
+    user:{principal_id:principal,schoolEmail},
+    delegation:{actor,person,entry},
+    guard:{sql:query.sql,values:query.values,expected:binding.raw},
     async check(){
       if ((await query.statement().first<{binding:string}>())?.binding!==binding.raw) fail(409,'VIEW_AS_CHANGED');
     },

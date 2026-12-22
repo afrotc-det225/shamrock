@@ -5,6 +5,7 @@ import { verifyMicrosoftIdentity } from "./microsoft-identity.mjs";
 import {resolveSchoolBinding,assertEmailAliasAvailable} from "./account-identity.mjs";
 import { emailAccessReady, verifyEmailIdentity } from "./email-identity.mjs";
 import {schoolWingAccess} from "./wing-access.mjs";
+import {wingPanelReadSql} from "../../../.build/v3/apps/worker/src/panel-read.js";
 import {isUnifiedSite} from "./site.mjs";
 import { HostedBackend } from "./backend.mjs";
 import { schoolForEmail, sealSchoolEmail, readSchoolIdentity } from "./school-account.mjs";
@@ -128,6 +129,19 @@ async function issueSession(env, identity, now, destination="/") {
   ]);
 }
 
+const adminCookie="__Host-shamrock-administrator";
+const viewBinding=(current,id)=>sha("administrator:"+current.token_hash+":"+id);
+
+// A Wing workspace is optional for a cadet. Scoped Flight/Squadron accounts
+// still use their own limited panel routes without switching workspaces.
+export async function hasWingWorkspace(env,current) {
+  if (!current.schoolEmail || !isUnifiedSite(env)) return false;
+  if (current.wingAccess) return true;
+  if (current.principal_id.startsWith("school.")) return false;
+  return !!(await env.DB.prepare("SELECT "+wingPanelReadSql("?")+" AS allowed")
+    .bind(current.principal_id).first())?.allowed;
+}
+
 export async function session(request, env) {
   const token = cookie(request, "__Host-shamrock-v2");
   if (!/^[A-Za-z0-9_-]{43}$/.test(token))
@@ -165,6 +179,16 @@ export async function session(request, env) {
         if(row.wingAccess) row.principal_id=school;
       }
     }
+  }
+  if (row.schoolEmail && isUnifiedSite(env)) {
+    // A session-bound cookie records the switch. Only the tab that switched
+    // sends the matching id. Image requests cannot set custom headers.
+    const url=new URL(request.url);
+    const portrait=url.pathname==="/api/directory/photo" && url.searchParams.has("person") &&
+      !url.searchParams.has("scope");
+    const [id,stamp]=(cookie(request,adminCookie) || "").split(".");
+    row.administratorView=!!id && (portrait || request.headers.get("x-shamrock-view")===id)
+      && stamp===await viewBinding(row,id);
   }
   return row;
 }
@@ -507,16 +531,30 @@ export async function authRoute(
   }
   const account=await accountRoutes(request,env,now);
   if(account)return account;
+  if (url.pathname==="/api/administrator-view" && request.method==="POST") {
+    const current=await session(request,env);
+    await csrfCheck(request,env,current);
+    const {active}=await boundedJson(request,256) ?? {};
+    if (typeof active!=="boolean" || previewFromSession(current) || !current.schoolEmail ||
+        !isUnifiedSite(env) || (active && !await hasWingWorkspace(env,current)))
+      throw new PanelError("FORBIDDEN","Administrator view is unavailable.",403);
+    const id=active ? random() : "";
+    return new Response(JSON.stringify({id}),{headers:{
+      "content-type":"application/json",
+      "Set-Cookie":setCookie(adminCookie,active ? id+"."+await viewBinding(current,id) : "",active ? 8*3600 : 0),
+    }});
+  }
   if (url.pathname === "/api/session" && request.method === "POST") {
     originCheck(request, browserOrigin(env));
     const current = await session(request, env);
     const preview = previewFromSession(current);
+    const administratorView=!preview && await hasWingWorkspace(env,current) ? current.administratorView===true : undefined;
     const guideAccount = await guideAccountFor(current);
     const guideProgress = !preview && env.PANEL_DB.guideProgress
       ? await env.PANEL_DB.guideProgress(guideAccount).catch(() => null) : null;
     const legacyGuideAccount = current.principal_id === current.bindingPrincipal ? guideAccount
       : await sha("shamrock-onboarding:" + current.principal_id);
-    return json({ authenticated: true, hosted: true, cadetWorkspace:!!current.schoolEmail, schoolWingAccess:current.wingAccess===true, schoolLogin:current.principal_id.startsWith("school.") && !current.wingAccess, csrf: current.csrf, guideAccount, legacyGuideAccount, guideProgress, viewAs: previewResponse(preview) });
+    return json({ authenticated: true, hosted: true, administratorView, cadetWorkspace:!!current.schoolEmail, schoolWingAccess:current.wingAccess===true, schoolLogin:current.principal_id.startsWith("school.") && !current.wingAccess, csrf: current.csrf, guideAccount, legacyGuideAccount, guideProgress, viewAs: previewResponse(preview) });
   }
   if (url.pathname === "/api/guide-progress" && request.method === "POST") {
     const current = await session(request, env);

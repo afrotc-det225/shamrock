@@ -77,7 +77,7 @@ const drive="https://www.googleapis.com/drive/v3/files";
 const unavailable=()=>new PanelError("ARCHIVE_FAILED","SHAMROCK couldn’t archive this sheet in the restricted OGV folder. Retry or contact OGV.",503);
 
 // The browser never picks the parent, file ID, filename, sharing or credential.
-export async function openArchive(env, parent, send=fetch) {
+export async function openArchive(env, parent, send=fetch, setup=null) {
   if (!canArchive(env)) throw unavailable();
 
   const call=async (url,options={})=>{
@@ -94,32 +94,74 @@ export async function openArchive(env, parent, send=fetch) {
     method:"POST",body:new URLSearchParams({grant_type:"refresh_token",client_id:env.OGV_DRIVE_CLIENT_ID,
       client_secret:env.OGV_DRIVE_CLIENT_SECRET,refresh_token:env.OGV_DRIVE_REFRESH_TOKEN}),
   });
-  if (!access_token || !/^[\w-]+$/.test(parent)) throw unavailable();
+  if (!access_token || (!setup && (!parent || !/^[\w-]+$/.test(parent)))) throw unavailable();
   const headers={Authorization:"Bearer "+access_token};
   const owner=await json("https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)",{headers});
   if (owner.user?.emailAddress?.toLowerCase()!==env.OGV_DRIVE_ACCOUNT.toLowerCase()) throw unavailable();
-  const folder=await json(drive+"/"+parent+"?supportsAllDrives=true&fields=driveId,ownedByMe,mimeType,trashed,inheritedPermissionsDisabled,capabilities(canAddChildren)",{headers});
-  if (folder.driveId || folder.ownedByMe!==true || folder.trashed || folder.mimeType!=="application/vnd.google-apps.folder" ||
-      !folder.inheritedPermissionsDisabled || !folder.capabilities?.canAddChildren) throw unavailable();
-  const access=await json(drive+"/"+parent+"/permissions?supportsAllDrives=true&pageSize=100&fields=nextPageToken,permissions(type,view,emailAddress,role,permissionDetails(inherited))",{headers});
   const ids=new Set(env.OGV_PERSON_IDS.split(",").map(id=>id.trim()).filter(Boolean));
   const officers=await env.DB.prepare(`SELECT lower(email) email FROM directory_profiles
     WHERE person_id IN (SELECT value FROM json_each(?)) AND flight_path_status NOT IN ('Inactive','Dropped','Commissioned')`)
     .bind(JSON.stringify([...ids])).all();
   const readers=new Set(officers.results.map(p=>p.email).filter(Boolean));
   const custodian=env.OGV_DRIVE_ACCOUNT.toLowerCase();
-  if (!ids.size || readers.size!==ids.size || readers.has(custodian) || access.nextPageToken ||
-      access.permissions?.length!==readers.size+1) throw unavailable();
-  let owned=false;
-  for (const permission of access.permissions) {
-    const email=permission.emailAddress?.toLowerCase();
-    if (permission.type!=="user" || permission.view) throw unavailable();
-    if (permission.role==="owner" && email===custodian) owned=true;
-    else if (permission.role!=="reader" || permission.permissionDetails?.some(d=>d.inherited) ||
-      !readers.delete(email)) throw unavailable();
+  if (!ids.size || readers.size!==ids.size || readers.has(custodian)) throw unavailable();
+  const mimeType="application/vnd.google-apps.folder";
+  const write=(method,data)=>({method,headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify(data)});
+  const permissions=async id=>{
+    const access=await json(drive+"/"+id+"/permissions?supportsAllDrives=true&pageSize=100&fields=nextPageToken,permissions(type,view,emailAddress,role,permissionDetails(inherited))",{headers});
+    if (access.nextPageToken || !access.permissions?.length) throw unavailable();
+    return access.permissions;
+  };
+  const ownerOnly=list=>list.length===1 && list[0].type==="user" && list[0].role==="owner" &&
+    list[0].emailAddress?.toLowerCase()===custodian;
+  // Only create or resume app-owned folders tagged for this semester. Never
+  // modify sharing or inheritance on a pasted Drive link.
+  if (setup) {
+    if (parent || readers.size!==2 || !/^[a-f0-9]{64}$/.test(setup.key)) throw unavailable();
+    const ensure=async (key,name,container)=>{
+      const q=`trashed=false and '${container}' in parents and appProperties has { key='shamrock' and value='${key}' }`;
+      const found=await json(drive+"?fields=nextPageToken,files(id,mimeType,ownedByMe)&q="+encodeURIComponent(q),{headers});
+      if (found.nextPageToken || !found.files || found.files.length>1) throw unavailable();
+      const file=found.files[0] || await json(drive+"?fields=id,mimeType,ownedByMe",
+        write("POST",{name,mimeType,parents:[container],appProperties:{shamrock:key}}));
+      if (!file.ownedByMe || file.mimeType!==mimeType || !/^[\w-]+$/.test(file.id)) throw unavailable();
+      return file.id;
+    };
+    const container=await ensure("term-"+setup.key,"SHAMROCK "+setup.label,"root");
+    if (!ownerOnly(await permissions(container))) throw unavailable();
+    parent=await ensure("ogv-"+setup.key,"OGV",container);
+    if (ownerOnly(await permissions(parent)))
+      await json(drive+"/"+parent+"?fields=id",write("PATCH",{inheritedPermissionsDisabled:true}));
   }
-  if (!owned || readers.size) throw unavailable();
+  const folder=await json(drive+"/"+parent+"?supportsAllDrives=true&fields=driveId,ownedByMe,mimeType,trashed,inheritedPermissionsDisabled,capabilities(canAddChildren)",{headers});
+  if (folder.driveId || folder.ownedByMe!==true || folder.trashed || folder.mimeType!==mimeType ||
+      !folder.inheritedPermissionsDisabled || !folder.capabilities?.canAddChildren) throw unavailable();
+  const missingReaders=async ()=>{
+    const missing=new Set(readers);
+    let owned=false;
+    for (const permission of await permissions(parent)) {
+      const email=permission.emailAddress?.toLowerCase();
+      if (permission.type!=="user" || permission.view) throw unavailable();
+      if (permission.role==="owner" && email===custodian && !owned) owned=true;
+      else if (permission.role!=="reader" || permission.permissionDetails?.some(d=>d.inherited) ||
+        !missing.delete(email)) throw unavailable();
+    }
+    if (!owned) throw unavailable();
+    return missing;
+  };
+  let missing=await missingReaders();
+  if (setup && missing.size) {
+    const contents=await json(drive+"?pageSize=1&fields=nextPageToken,files(id)&q="+encodeURIComponent("'"+parent+"' in parents"),{headers});
+    if (contents.nextPageToken || contents.files?.length!==0) throw unavailable();
+    for (const emailAddress of missing) {
+      await setup.check();
+      await json(drive+"/"+parent+"/permissions?sendNotificationEmail=false",write("POST",{type:"user",role:"reader",emailAddress}));
+    }
+    missing=await missingReaders();
+  }
+  if (missing.size) throw unavailable();
   return {
+    folder:parent,
     async allocate() {
       const id=(await json(drive+"/generateIds?count=1&space=drive",{headers})).ids?.[0];
       if (!id || !/^[\w-]+$/.test(id)) throw unavailable();

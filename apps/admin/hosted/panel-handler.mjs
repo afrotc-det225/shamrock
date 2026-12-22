@@ -1,4 +1,5 @@
 import {databaseUsage} from "./database-usage.mjs";
+import {workspaceViewIdentity} from "../../../.build/v3/apps/worker/src/panel-view-as.js";
 import { browserOrigin } from "./public-hostname.mjs";
 import { directoryPortrait,profileWithPortrait } from "./directory-photo.mjs";
 import {workspaceDocument} from "../src/page-url.js";
@@ -9,7 +10,7 @@ import { checkChatId, readChats, saveTurn } from "./chat-history.mjs";
 import {maxChartBytes} from "../chart-image.mjs";
 import {readChart} from "./oplan.mjs";
 import { available, answer, model } from "./openai-assistant.mjs";
-import { authRoute, session, csrfCheck, sha, hasSessionCookie } from "./auth.mjs";
+import { authRoute, session, csrfCheck, sha, hasSessionCookie, hasWingWorkspace } from "./auth.mjs";
 import { HostedBackend } from "./backend.mjs";
 import { ProposalStore } from "./store.mjs";
 import { AdminService } from "../service-core.mjs";
@@ -111,15 +112,26 @@ export default {
           backend,
           new ProposalStore(env.PANEL_DB, backend.binding, user.principal_id, preview ? null : user.token_hash),
         );
-      const feedbackSite = env.FEEDBACK_ENABLED==="1" && isUnifiedSite(env) && !preview;
-      const feedbackEnabled = feedbackSite && !!user.schoolEmail;
+      // Only the personal handlers below may use a dual account outside
+      // administrator view. Keep scoped attendance and excusal access intact.
+      const personalRoute=["/api/cadet","/api/navigation","/api/feedback","/api/semester/current"].includes(url.pathname) ||
+        (url.pathname==="/api/directory/photo" && (!url.searchParams.has("person") || url.searchParams.get("scope")==="member"));
+      if (!preview && !personalRoute && !user.administratorView && await hasWingWorkspace(env,user))
+        throw new PanelError("ADMINISTRATOR_VIEW_REQUIRED","Select View as administrator to open this page.",403);
+      const feedbackSite = env.FEEDBACK_ENABLED==="1" && isUnifiedSite(env);
+      const feedbackEnabled = feedbackSite && (preview ? env.VIEW_AS_ENABLED==="1" && preview.status==="ready" : !!user.schoolEmail);
       const feedbackAdmin = url.pathname === "/api/feedback/admin";
       if ((feedbackAdmin || url.pathname === "/api/feedback") && ["GET","POST"].includes(request.method)) {
-        if (!(feedbackAdmin ? feedbackSite : feedbackEnabled)) throw new PanelError("FEEDBACK_ACCESS","Use your own school account to open feedback.",403);
+        if (!(feedbackAdmin ? feedbackSite && !preview : feedbackEnabled) ||
+            (request.headers.get("x-shamrock-workspace") || null)!==(preview?.entry_audit_id || null))
+          throw new PanelError("FEEDBACK_ACCESS","Reopen feedback in the current workspace.",403);
         const saving=request.method==="POST";
         if (saving) await csrfCheck(request,env,user);
-        const principalId=!feedbackAdmin && user.principal_id.startsWith("school.") ? "google."+await sha(user.schoolEmail) : user.principal_id;
-        const workspace=feedbackAdmin ? {administrator:true} : await backend.post("/v1/cadet/workspace",{...backend.identity(),principalId,email:user.schoolEmail,section:"profile"});
+        const view=preview && await workspaceViewIdentity(env,user.principal_id,preview.person_id,preview.entry_audit_id);
+        const principalId=view ? view.user.principal_id : !feedbackAdmin && user.principal_id.startsWith("school.") ? "google."+await sha(user.schoolEmail) : user.principal_id;
+        const workspace=feedbackAdmin ? {administrator:true} : view
+          ? await backend.send("/v1/cadet/preview",{...backend.identity(),targetPersonId:preview.person_id,entryAuditId:preview.entry_audit_id,section:"profile"})
+          : await backend.post("/v1/cadet/workspace",{...backend.identity(),principalId,email:user.schoolEmail,section:"profile"});
         let input, bytes;
         if (saving) {
           const type=request.headers.get("content-type")?.split(";")[0];
@@ -130,7 +142,7 @@ export default {
           } else if (type==="application/json") input=await boundedJson(request,640000);
           else throw new PanelError("INVALID_REQUEST","Use the feedback form.");
         }
-        const result=secure(json(await feedback(env,principalId,workspace,input,bytes)));
+        const result=secure(json(await feedback(env,principalId,workspace,input,bytes,undefined,view)));
         result.headers.set("X-Shamrock-D1-Rows-Read","unknown");
         return result;
       }
@@ -150,7 +162,7 @@ export default {
         const entry=request.headers.get("x-shamrock-workspace");
         if (!isProductionSite(env) || !env.PANEL_DB.semesterWork ||
             (entry || null)!==(preview?.entry_audit_id || null) ||
-            (preview && (request.method!=="GET" || preview.status!=="ready" || env.VIEW_AS_ENABLED!=="1"))) {
+            (preview && (preview.status!=="ready" || env.VIEW_AS_ENABLED!=="1"))) {
           if(request.method==="GET") return secure(json({allowed:false}));
           throw new PanelError("FORBIDDEN","Use your own production account.",403);
         }
@@ -194,6 +206,8 @@ export default {
           }
           if (include === "leadership") {
             if (user.principal_id.startsWith("school.") && !user.wingAccess) return secure(json({}));
+            if (!preview && !user.administratorView && await hasWingWorkspace(env,user))
+              return secure(json({leadership:{full:true}}));
             const {access} = await backend.panelAuthority();
             return secure(json({leadership:{full:access.capabilities.fullSnapshot,
               assistantAvailable:access.capabilities.fullSnapshot && available(env,user,preview,access.capabilities),
@@ -356,7 +370,7 @@ export default {
               hosted: true,
               delegatedEdits: !!backend.delegating,
               viewAsEnabled: env.VIEW_AS_ENABLED === "1" && manifest?.access?.capabilities?.canViewAs === true,
-              feedbackAvailable: feedbackSite && manifest.access.capabilities.canViewAs === true,
+              feedbackAvailable: !preview && feedbackSite && manifest.access.capabilities.canViewAs === true,
               assistantAvailable: available(env, user, preview, manifest.access.capabilities) && manifest.access.capabilities.fullSnapshot,
               model,
               transitionPolicy: TRANSITION_POLICY,

@@ -1,4 +1,5 @@
 import {explicitWingAdministratorSql} from "../../../.build/v3/apps/worker/src/permission-grants.js";
+import {wingPanelAdministratorSql} from "../../../.build/v3/apps/worker/src/panel-read.js";
 import {flightPublicationPermissions} from "../../../.build/v3/apps/worker/src/permissions.js";
 import {flightCommands,semesterCatalog,isAbroad} from "../src/flight-plan.mjs";
 import {PanelError} from "../errors.mjs";
@@ -31,15 +32,24 @@ export function flightAccess(env,actor) {
   const {principalId,email}=actor;
   const alias="school."+hash(email||"");
   const sql=actor.admin ? full : leader;
+  const via=actor.delegation;
+  // A confirmed job may finish after Exit view. Verify the original entry,
+  // operator authority and the same command appointment at publication.
+  const audit=via ? ` AND EXISTS(SELECT 1 FROM panel_view_as_audit a JOIN directory_profiles d
+    ON d.person_id=a.target_person_id WHERE a.audit_id=? AND a.actor_id=? AND a.target_person_id=?
+    AND a.action='enter' AND a.status='ready' AND a.environment=? AND a.generation=? AND lower(d.email)=?
+    AND ${wingPanelAdministratorSql("a.actor_id")})` : "";
   if(!actor.admin && (!email || principalId!=="google."+hash(email))) forbidden();
   return {sql:`EXISTS(SELECT 1 FROM system_control WHERE singleton=1 AND accepting_commands=1 AND environment=? AND generation=?)
     AND EXISTS(SELECT 1 FROM adapter_sources WHERE source_kind='web' AND resource_key='shamrock-web' AND active=1)
-    AND (${sql})`, values:[env.ENVIRONMENT,Number(env.GENERATION),...(actor.admin ? [principalId] : [email,JSON.stringify(titles),principalId,alias,principalId,alias])]};
+    AND (${sql})${audit}`, values:[env.ENVIRONMENT,Number(env.GENERATION),...(actor.admin ? [principalId] : [email,JSON.stringify(titles),principalId,alias,principalId,alias]),
+    ...(via ? [via.entry,via.actor,via.person,env.ENVIRONMENT,Number(env.GENERATION),email] : [])]};
 }
 export async function verifiedActor(env,user) {
   const admin={principalId:user.principal_id,admin:true};
   const email=user.schoolEmail;
-  const actors=user.principal_id.startsWith("school.") && !user.wingAccess ? [] : [admin];
+  const useAdmin=(!email || user.administratorView===true) && (!user.principal_id.startsWith("school.") || user.wingAccess);
+  const actors=useAdmin ? [admin] : [];
   if(email) actors.push({principalId:"google."+hash(email),email,admin:false});
   for(const actor of actors) {
     const access=flightAccess(env,actor);
@@ -130,10 +140,18 @@ export async function publishFlights(env,command,digest) {
   if(!changes.length) stale();
   const data=JSON.stringify(changes);
   const sql=(query,...values)=>env.DB.prepare(query).bind(...values);
-  const policy=await flightPublicationPermissions(env,{principalId:principal,commandId:id,payloadHash:digest,now},changes,flightAccess(env,actor));
+  // Keep the delegation assertion separate from the already deep roster
+  // policy expression, inside the same atomic D1 batch.
+  const access=flightAccess(env,actor);
+  const policy=await flightPublicationPermissions(env,{principalId:principal,commandId:id,payloadHash:digest,now},changes,
+    actor.delegation ? flightAccess(env,{...actor,delegation:null}) : access);
   const evidence=["attendance_observations","excusal_records","attendance_corrections","legacy_attendance_baselines"]
     .map(t=>`EXISTS(SELECT 1 FROM ${t} x WHERE x.event_id=m.event_id AND x.person_id=m.person_id)`).join(" OR ");
   await env.DB.batch([
+    ...(actor.delegation ? [
+      sql(`INSERT INTO command_assertions VALUES(?,(${access.sql}))`,id+"-view",...access.values),
+      sql("DELETE FROM command_assertions WHERE command_id=?",id+"-view"),
+    ] : []),
     sql(`INSERT INTO command_assertions VALUES(?,(${policy.assertion.sql})
       AND EXISTS(SELECT 1 FROM terms WHERE term_id=? AND is_current=1)
       AND NOT EXISTS(SELECT 1 FROM event_roster_refresh_work)
@@ -148,7 +166,7 @@ export async function publishFlights(env,command,digest) {
       ON CONFLICT(principal_id) DO NOTHING`,principal,actor.email)] : []),
     sql("INSERT INTO command_registry VALUES(?,'admin')",id),
     sql(`INSERT INTO admin_commands VALUES(?,?,?,'flights.publish',?,'flights.publish','[]','web','shamrock-web',?,1,?,?)`,
-      id,digest,principal,termId,id,now,JSON.stringify({commandId:id,status:"committed",operation:"flights.publish",pendingEffects:true})),
+      id,digest,principal,termId,id,now,JSON.stringify({commandId:id,status:"committed",operation:"flights.publish",pendingEffects:true,delegation:actor.delegation})),
     sql(`UPDATE memberships SET active=0 WHERE person_id IN (SELECT value->>'$.personId' FROM json_each(?))`,data),
     sql(`UPDATE directory_profiles SET flight_id=j.value->>'$.flightId',version=version+1,updated_at=?
       FROM json_each(?) j WHERE person_id=j.value->>'$.personId'`,now,data),
@@ -161,7 +179,7 @@ export async function publishFlights(env,command,digest) {
     ...["forms.refresh","frontend.refresh"].map(kind=>sql(`INSERT INTO admin_effects(effect_id,command_id,kind,state,created_at)
       VALUES(?,?,?,'pending',?)`,id+"."+kind,id,kind,now)),
     sql(`INSERT INTO admin_audit_events(command_id,actor_id,actor_evidence,operation,target_id,accepted_at,before_json,after_json)
-      VALUES(?,?,'authenticated-confirmation','flights.publish',?,?,?,?)`,id,principal,termId,now,
+      VALUES(?,?,?,'flights.publish',?,?,?,?)`,id,principal,actor.delegation ? "view-as:"+actor.delegation.entry : "authenticated-confirmation",termId,now,
         JSON.stringify(changes.map(({personId,previous})=>({personId,flightId:previous}))),data),
     sql("DELETE FROM command_assertions WHERE command_id=?",id),
   ]);

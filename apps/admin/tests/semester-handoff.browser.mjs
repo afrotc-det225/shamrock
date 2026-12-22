@@ -226,7 +226,7 @@ try {
       if(searchParams.has("access"))return respond({allowed});
       assert(allowed && searchParams.has("open"));
       opened++;
-      return respond({allowed,readOnly:true,term,flightPlan:{flights:[],squadrons:[]},
+      return respond({allowed,entryAuditId:preview.entryAuditId,basis:"fixture",revision:null,term,flightPlan:{flights:[],squadrons:[]},
         moves:[{personId:people[1].personId,flightId:"bravo"}],snapshot:{people,flights,squadrons:[{squadronId:"blue",label:"Blue"}]}});
     });
     const shortcut=page.getByRole("link",{name:"Flight assignments",exact:true});
@@ -249,14 +249,13 @@ try {
     assert.equal(opened,0);
     await shortcut.click();
     await page.getByRole("heading",{name:/Flight Assignments/}).waitFor();
-    await page.getByText("Read only",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"Save shared draft"}).waitFor();
     assert.equal(new URL(page.url()).pathname,"/me/flight-assignments");
     assert.equal(await page.locator("dialog[open]").count(),0);
-    assert.equal(await page.locator("[data-cadet-drag],.member-add").count(),0);
-    assert.equal(await page.getByRole("button",{name:/Balance unassigned|Save shared draft|Publish Flight/}).count(),0);
+    assert.ok(await page.locator("[data-cadet-drag],.member-add").count()>0);
     await page.getByRole("button",{name:"Review changes (1)"}).click();
     await page.locator(".term-changes").waitFor();
-    assert.equal(await page.getByRole("button",{name:"Publish Flight assignments"}).count(),0);
+    assert.equal(await page.getByRole("button",{name:"Publish Flight assignments"}).count(),1);
     await page.getByRole("button",{name:"Back",exact:true}).click();
     await page.goBack();
     allowed=false;

@@ -24,16 +24,18 @@ unchanged. The hosted feature is off until the operator enables it.
    OGV chief and deputy manage objectives, evaluation groups and evaluators.
    LLAB Operations chief, deputy and advising team can see the objectives and
    manage POCIC and exercise roles. A title alone grants no access.
-   These appointments grant no private record or Drive permissions.
+   The reviewed OGV chief and deputy can also access current OGV records
+   and original sheet links. LLAB Operations has no such access.
    Full Wing administrators have a separate **Feedback**
    page with LLAB plans, groups, staffing and record corrections. An administrator
    needs an active Directory profile to publish under their own name. Wing read
-   access and View as do not grant these tools or original photo access.
+   access alone does not grant these tools. View as uses the selected cadet's
+   permissions for My feedback. Google independently verifies Drive access.
    Check **My feedback** for a linked current cadet waiting for a Flight.
    Verify personal comments, matrix controls for each office, and that neither
-   office can edit the other's fields. Verify that only separately granted OGV
-   readers see **OGV records** and that submissions, original photos and folder
-   access are unavailable before placement. Check that an excluded cadet
+   office can edit the other's fields. Verify that the approved OGV officers
+   see **OGV records**, folder controls and original links before placement
+   while submission still requires a Flight. Check that an excluded cadet
    cannot open the page and a system pause blocks matrix saves.
 3. Use the dedicated SHAMROCK OGV Google client in production mode. Its
    information and privacy pages are `/ogv-archive` and `/ogv-privacy` on the
@@ -42,20 +44,19 @@ unchanged. The hosted feature is off until the operator enables it.
    identity and scopes. Set `OGV_DRIVE_ACCOUNT` to the custodian email and
    `OGV_DRIVE_CLIENT_ID`, `OGV_DRIVE_CLIENT_SECRET` and `OGV_DRIVE_REFRESH_TOKEN`
    as private Worker secrets. Keep the grant out of source control and browsers.
-4. In the custodian's My Drive, use that grant to create a private semester
-   folder and an **OGV** folder inside it. Enable limited access on **OGV**
-   and give each current OGV officer direct Viewer access at their Directory
-   address. Leave the parent private. A link in the corresponding semester's
-   **OGV** folder on the POC drive is optional. Never put originals there.
-
-   In **OGV records → Drive folder**, OGV or a full Wing administrator pastes
-   the private folder link and selects **Verify and save**. **Save folder**
+4. Under **OGV records → Drive folder**, choose **Create private folder**.
+   SHAMROCK creates a private semester parent and a limited-access OGV
+   folder in the custodian's My Drive. Only the two current reviewed OGV
+   officers receive direct Viewer permissions. No notification is sent.
+   Verify the saved folder and both readers. If setup stops, retry with the
+   same semester. An unexpected reader or duplicate app folder stops setup.
+   Sharing on existing user-provided links remains unchanged.
+   For a previously created app folder, use **Verify and save**. **Save folder**
    can record a pending destination before the connection is available.
    Verification checks the custodian, ownership, limited access, upload rights
    and exact reader list again before each upload. Any extra access, inherited
-   reader, missing officer or shared drive fails verification. Check a fictional
-   upload, its checksum, and a nonmember's denial. The Worker never changes
-   sharing. A failed verification leaves the previous setting in effect.
+   reader, missing officer or shared drive fails verification. Use fictional
+   data to check retries, revocation and nonmember denial.
    Revisions record the actor and time. At turnover, review existing readers,
    change the term and officer bindings and verify the destination for the new
    semester. Settings do not carry over. Existing photos stay in place.

@@ -47,13 +47,13 @@ function DriveFolder({destination,save,term,writable}) {
   const [open,setOpen]=useState(false),[busy,setBusy]=useState(false);
   const [error,setError]=useState(""),[link,setLink]=useState("");
   const url=destination.folder ? "https://drive.google.com/drive/folders/"+destination.folder : "";
-  async function submit(event) {
+  async function submit(event,create=false) {
     event.preventDefault();
-    if (!link.trim() || busy) return;
+    if ((!create && !link.trim()) || busy) return;
     setBusy(true);
     setError("");
     try {
-      await save({kind:"folder",link:link.trim(),version:destination.version});
+      await save({kind:"folder",...(create ? {create:true} : {link:link.trim()}),version:destination.version});
       setOpen(false);
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
@@ -65,6 +65,12 @@ function DriveFolder({destination,save,term,writable}) {
     {open && <Drawer title="Evaluation sheets" modal onClose={()=>!busy && setOpen(false)}>
       <form className="fields fb-editor" onSubmit={submit}>
         <h3>{term.label}</h3>
+        {destination.canCreate && writable && <div>
+          <button type="button" className="primary" disabled={busy} onClick={event=>submit(event,true)}>
+            <FolderOpen size={17}/>Create private folder
+          </button>
+          <p>Only the OGV chief and deputy get Viewer access.</p>
+        </div>}
         {destination.account && <div><strong>SHAMROCK account</strong><p>{destination.account}</p></div>}
         <label className="field">Drive folder link
           <input type="url" inputMode="url" autoComplete="off" required value={link} disabled={busy || !writable}
@@ -106,7 +112,7 @@ function Records({board,mode,save}) {
       {events.size>1 && <Select label="LLAB" value={event} onChange={setEvent}
         options={[{value:"",label:"All LLABs"},...Array.from(events,([value,label])=>({value,label}))]}/>}
       {(event || cadet) && <button onClick={()=>{setCadet("");setEvent("");}}>Clear filters</button>}
-      {ogv && board.destination && <DriveFolder destination={board.destination} term={board.term} writable={board.writable} save={save}/>}
+      {ogv && board.destination && <DriveFolder destination={board.destination} term={board.term} writable={board.matrixWritable} save={save}/>}
     </div>}
     {!groups.size ? <Empty>{entries.length ? "No comments for this selection." :
       mine ? "Your evaluator comments will appear here after LLAB." : "No feedback has been published this semester."}</Empty>
@@ -117,6 +123,8 @@ function Records({board,mode,save}) {
         {rows.map(e=><article key={e.entryId}>
           {!mine && <header>
             <strong>{roster.has(e.personId) ? cadetLabel(roster.get(e.personId)) : e.recipient}</strong>
+            {ogv && e.driveId && <a href={"https://drive.google.com/open?id="+encodeURIComponent(e.driveId)}
+              target="_blank" rel="noopener noreferrer">Original sheet <ExternalLink size={14}/></a>}
             {ogv && board.writable && <button title="Correct feedback" aria-label={"Correct feedback for "+e.recipient} onClick={()=>setEditing(e)}><Pencil size={16}/></button>}
           </header>}
           <p>{e.comment}</p>

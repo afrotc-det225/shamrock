@@ -86,6 +86,12 @@ function App() {
           }
         }
       }
+      if (!value.viewAs && value.administratorView===false && workspaceFromUrl()==="leadership") {
+        const page=pageFromUrl("leadership");
+        writePageUrl("cadet",["Flight assignments","Leadership","Cadets","Overview"].includes(page) ? page :
+          page==="Feedback" ? "My feedback" : "My attendance",true);
+        setRouteFamily("cadet");
+      }
       setSessionInfo(value); setSignIn(false);
       setPreview(value.viewAs || null); return value;
     }).catch(error => { bootstrap.current = null; throw error; });
@@ -382,7 +388,7 @@ function App() {
         setDestination(null);
         return;
       }
-      if (sessionInfo && !preview && sessionInfo.schoolLogin) return;
+      if (sessionInfo && !preview && (sessionInfo.schoolLogin || sessionInfo.administratorView===false)) return;
       navigate(pageFromUrl("leadership") || "Overview", true);
     };
     window.addEventListener("popstate", restore);
@@ -481,7 +487,7 @@ function App() {
 
   let outageScreen = null;
   if(sessionInfo && (routeFamily==="cadet" ||
-    !preview && (sessionInfo.schoolLogin || sessionInfo.cadetWorkspace && routeFamily!=="leadership")))
+    !preview && (sessionInfo.schoolLogin || sessionInfo.administratorView===false || sessionInfo.cadetWorkspace && routeFamily!=="leadership")))
     return <CadetWorkspace key={preview?.entryAuditId || "self"} session={{...sessionInfo,viewAs:preview}} requireSignIn={requireSignIn}/>;
   if (sessionInfo && readOutage) {
     const retryTime = new Intl.DateTimeFormat(undefined, {

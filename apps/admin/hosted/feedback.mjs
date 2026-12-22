@@ -87,11 +87,11 @@ async function personalContext(env,actor,workspace) {
   if (!term || term.version!==me.version) throw denied();
   const assigned=ids=>term.termId===env.OGV_TERM_ID &&
     (ids || "").split(",").some(id=>id.trim()===me.personId);
-  // Appointments carry only matrix privileges. Private records and Drive
-  // access still depend on an explicit, current-term grant.
+  // Only the accepted semester appointment (still held by this person)
+  // or a current personal grant can open OGV records.
   const titles=term.reviewed ? term.role.split(";").map(title=>title.trim()) : [];
-  const lead=assigned(env.OGV_PERSON_IDS);
-  const evaluations=lead || titles.some(title=>/^(chief|deputy)( of|,)? operations group (evaluations|evaluator)$/i.test(title));
+  const lead=assigned(env.OGV_PERSON_IDS) || titles.some(title=>/^(chief|deputy)( of|,)? operations group (evaluations|evaluator)$/i.test(title));
+  const evaluations=lead;
   const planner=assigned(env.LLAB_PLANNER_PERSON_IDS) ||
     titles.some(title=>/^((chief|deputy)( of|,)? LLAB operations|LLAB operations advising team)$/i.test(title));
   const matrixWritable=!!term.writable && (evaluations || planner) && (pending || !!workspace.writable);
@@ -100,7 +100,7 @@ async function personalContext(env,actor,workspace) {
   const poc=!pending && POC.includes(term.asYear);
   const guard={sql:sql+" AND d.version=? AND t.term_id=? AND d.role IS ? AND ("+reviewedAppointment+")=?",
     args:[...args,term.version,term.termId,term.role,term.reviewed]};
-  return {me,term,guard,matrixWritable,evaluations,writable:!pending && workspace.writable,lead,planner,commander,poc,canSign:lead && !pending,planningOnly:pending};
+  return {me,term,guard,matrixWritable,evaluations,writable:!pending && workspace.writable,lead,planner,commander,poc,canSign:lead && !pending};
 }
 
 async function context(env,actor,workspace) {
@@ -115,15 +115,15 @@ async function context(env,actor,workspace) {
       ...lab,...(plan ? JSON.parse(plan) : {version:0,confirmed:0,evaluators:[],roles:{},groups:[],opportunities:suggestedPlan(term,lab)}),
     })).map(lab=>({...lab,canSubmit:canSign || (poc && lab.evaluators.includes(me.personId))}))
     .filter(lab=>evaluations || planner || lab.canSubmit) : [];
-  const destination=!identity.planningOnly && (lead || labs.some(l=>l.canSubmit)) ? await db.prepare(
+  const destination=lead || labs.some(l=>l.canSubmit) ? await db.prepare(
     "SELECT folder_id AS folder,version,verified FROM feedback_archive_settings WHERE term_id=? ORDER BY version DESC LIMIT 1"
   ).bind(term.termId).first() : null;
   return {db,actor,...identity,labs,
     destination:destination ?? {version:0,folder:"",verified:0}};
 }
 
-// Folder verification can use the two reviewed semester appointments. Never
-// carry over a previous reader list or infer a personal grant from a title.
+// Folder verification requires both reviewed appointments. Never carry
+// over a previous reader list or infer officers from Directory titles alone.
 async function archiveEnvironment(env,termId) {
   if (env.OGV_TERM_ID===termId) return env;
   const {results}=await env.DB.prepare(`SELECT d.person_id AS id,d.role
@@ -148,13 +148,32 @@ async function saveFolder(ctx,env,body,send) {
   if (!ctx.lead) throw denied();
   if (body.version!==destination.version) throw changed();
   const link=typeof body.link==="string" && body.link.length<=2048 ? body.link.trim() : "";
-  const folder=/^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([\w-]{10,180})\/?(?:[?#].*)?$/.exec(link)?.[1];
-  if (!folder) throw invalid("Paste a Google Drive folder link.");
+  let folder=/^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([\w-]{10,180})\/?(?:[?#].*)?$/.exec(link)?.[1];
   const archiveEnv=await archiveEnvironment(env,term.termId);
   const verified=canArchive(archiveEnv);
-  if (verified) {
+  if (body.create===true) {
+    if (destination.verified || link) throw changed();
+    if (!verified || archiveEnv.OGV_PERSON_IDS.split(",").length!==2)
+      throw invalid("Check the Drive connection and both OGV appointments.");
+    const check=async()=>{
+      if (ctx.view) await ctx.view.check();
+      if (!(await db.prepare(ctx.guard.sql+" AND sc.accepting_commands=1").bind(...ctx.guard.args).first()) ||
+          (await archiveEnvironment(env,term.termId)).OGV_PERSON_IDS!==archiveEnv.OGV_PERSON_IDS) throw changed();
+    };
+    await check();
+    try {
+      folder=(await openArchive(archiveEnv,null,send,{
+        key:hash(JSON.stringify([env.ENVIRONMENT,term.termId])),label:term.label,check,
+      })).folder;
+    } catch (error) {
+      if (error.status===409) throw error;
+      throw invalid("SHAMROCK could not verify the private folder. Check the Drive connection and both OGV accounts.");
+    }
+    await check();
+  } else if (!folder) throw invalid("Paste a Google Drive folder link.");
+  else if (verified) {
     try { await openArchive(archiveEnv,folder,send); }
-    catch { throw invalid("Check SHAMROCK ownership, limited access and the OGV readers."); }
+    catch { throw invalid("Use a private folder created by SHAMROCK with only the OGV chief and deputy as viewers."); }
   } else if (destination.verified) {
     throw invalid("Reconnect the SHAMROCK Drive account before changing folders.");
   }
@@ -168,7 +187,7 @@ function assignedGroup(lab,me) {
   return lab.canSubmit && lab.groups.find(group=>group.evaluators.includes(me.personId));
 }
 
-async function board({db,actor,me,lead,evaluations,matrixWritable,planner,commander,labs,term,guard,writable,destination,administrator=false,planningOnly=false}, env) {
+async function board({db,actor,me,lead,evaluations,matrixWritable,planner,commander,labs,term,guard,writable,destination,administrator=false,view}, env) {
   const evaluator=labs.some(l=>l.canSubmit);
   const query=[db.prepare(guard.sql).bind(...guard.args)];
   const roster=evaluations || planner || evaluator || commander;
@@ -190,12 +209,12 @@ async function board({db,actor,me,lead,evaluations,matrixWritable,planner,comman
   query.push(db.prepare(`SELECT f.entry_id AS entryId,f.person_id AS personId,f.objectives,f.comment,
     s.event_id AS eventId,e.label,d.training_week AS week,d.start_at AS startAt,s.submitted_at AS submittedAt,
     trim(author.first_name||' '||author.last_name) AS evaluator
-    ${lead ? `,f.version,${administrator || planningOnly ? "" : "ph.drive_id AS driveId,"}
+    ${lead ? `,f.version,${administrator ? "" : "ph.drive_id AS driveId,"}
        recipient.last_name||', '||recipient.first_name AS recipient` : ""}
     FROM feedback_entries f JOIN feedback_submissions s USING(submission_id)
     JOIN events e ON e.event_id=s.event_id JOIN event_details d ON d.event_id=e.event_id AND d.term_id=s.term_id
     JOIN principals p ON p.principal_id=s.actor_id LEFT JOIN directory_profiles author ON author.person_id=p.person_id
-    ${lead && !administrator && !planningOnly ? "LEFT JOIN feedback_photos ph ON ph.photo_id=f.photo_id" : ""}
+    ${lead && !administrator ? "LEFT JOIN feedback_photos ph ON ph.photo_id=f.photo_id" : ""}
     ${lead ? "LEFT JOIN directory_profiles recipient ON recipient.person_id=f.person_id" : ""}
     WHERE s.term_id=? AND f.withdrawn=0 AND ${scope}
     ORDER BY d.display_order DESC,s.submitted_at DESC,f.entry_id`).bind(term.termId,
@@ -208,13 +227,15 @@ async function board({db,actor,me,lead,evaluations,matrixWritable,planner,comman
   const assigned=labs.filter(l=>l.canSubmit);
   const drafts=new Map();
   if (assigned.length && env.PANEL_DB?.feedbackDraftKeys) {
-    const scopes=assigned.map(l=>hash(JSON.stringify([actor,me.personId,term.termId,l.eventId])));
+    const scopes=assigned.map(l=>hash(JSON.stringify([actor,me.personId,term.termId,l.eventId,...(view ? [view.delegation.entry] : [])])));
     const keys=await env.PANEL_DB.feedbackDraftKeys(scopes).catch(()=>[]);
     assigned.forEach((lab,i)=>{
       if (keys[i]) drafts.set(lab.eventId,{scope:scopes[i],key:keys[i]});
     });
   }
-  const connected=!planningOnly && (lead || evaluator) && canArchive(await archiveEnvironment(env,term.termId));
+  const archiveEnv=(lead || evaluator) && await archiveEnvironment(env,term.termId);
+  const connected=!!archiveEnv && canArchive(archiveEnv);
+  if (view) await view.check();
   return {
     me:me.personId,administrator,term:{termId:term.termId,label:term.label},lead,evaluations,matrixWritable,planner,writable,
     flight:commander ? {id:me.flightId,label:term.flight} : null,
@@ -227,7 +248,8 @@ async function board({db,actor,me,lead,evaluations,matrixWritable,planner,comman
         ...(group ? {myGroup:{label:group.label,cadets:group.cadets.filter(id=>active.has(id))}} : {})};
     }),
     people,scan:evaluator && canScan(env),archive:evaluator && connected && !!destination.verified,
-    ...(lead && !planningOnly ? {destination:{...destination,verified:!!destination.verified,connected,
+    ...(lead ? {destination:{...destination,verified:!!destination.verified,connected,
+      canCreate:connected && !destination.verified && archiveEnv.OGV_PERSON_IDS.split(",").length===2,
       account:env.OGV_DRIVE_ACCOUNT || ""}} : {}),
     entries:results.at(-1).results.map(row=>({...row,objectives:JSON.parse(row.objectives)})),
   };
@@ -241,6 +263,22 @@ async function commit(ctx, lab, test, args, statements) {
   let condition=`EXISTS(SELECT 1 FROM authorized)
     AND EXISTS(SELECT 1 FROM adapter_sources WHERE active=1 AND source_kind=? AND resource_key=?)`;
   const values=[...ctx.source];
+  const delegated=[];
+  if (ctx.view) {
+    const {guard:binding,delegation:{actor,entry,person}}=ctx.view;
+    const operation="feedback."+ctx.action;
+    const evidence=JSON.stringify({entryAuditId:entry,personId:person,termId:term.termId,eventId:lab?.eventId});
+    delegated.push(
+      db.prepare(`WITH selection AS (${binding.sql})
+        INSERT INTO command_assertions SELECT ?,binding IS ? FROM selection`)
+        .bind(...binding.values,id+"-view",binding.expected),
+      db.prepare("DELETE FROM command_assertions WHERE command_id=?").bind(id+"-view"),
+      db.prepare("INSERT INTO command_registry VALUES(?,'admin')").bind(id),
+      db.prepare("INSERT INTO admin_commands VALUES(?,?,?,?,?,'view-as','[]',?,?,?,1,?,?)")
+        .bind(id,hash(evidence),actor,operation,person,...ctx.source,id,ctx.now,evidence),
+      db.prepare("INSERT INTO admin_audit_events(command_id,actor_id,actor_evidence,operation,target_id,accepted_at,before_json,after_json) VALUES(?,?,'view-as',?,?,?,'{}',?)")
+        .bind(id,actor,operation,person,ctx.now,evidence));
+  }
   if (lab) {
     condition+=` AND EXISTS(SELECT 1 ${currentLab} AND d.event_id=? AND d.version=?) AND (${latestPlan})=?`;
     values.push(term.termId,lab.eventId,lab.eventVersion,term.termId,lab.eventId,lab.version);
@@ -253,7 +291,7 @@ async function commit(ctx, lab, test, args, statements) {
         INSERT INTO command_assertions VALUES(?,(${condition}))`)
         .bind(...guard.args,id,...values),
       db.prepare(`INSERT INTO command_assertions VALUES(?,(${test}))`).bind(id+"-check",...args),
-      ...statements,db.prepare("DELETE FROM command_assertions WHERE command_id IN (?,?)").bind(id,id+"-check"),
+      ...delegated,...statements,db.prepare("DELETE FROM command_assertions WHERE command_id IN (?,?)").bind(id,id+"-check"),
     ]);
   } catch (error) {
     if (/constraint|unique/i.test(error.message)) throw changed();
@@ -421,11 +459,17 @@ async function correct(ctx,body) {
   return {saved:true};
 }
 
-export async function feedback(env, actor, workspace, body, bytes, send) {
+export async function feedback(env, actor, workspace, body, bytes, send, view) {
   const ctx=await context(env,actor,workspace);
+  if (view) {
+    if (workspace.administrator || view.delegation.person!==ctx.me.personId || view.user.principal_id!==actor) throw denied();
+    ctx.view=view;
+    ctx.action=body?.kind;
+  }
   if (body===undefined) return board(ctx,env);
   const matrix=["plan","staffing","groups"].includes(body?.kind);
-  if (!ctx.writable && !(matrix && ctx.matrixWritable)) throw new PanelError("WRITES_PAUSED","Submissions are paused.",409);
+  if (!ctx.writable && !((matrix || body?.kind==="folder" && ctx.lead) && ctx.matrixWritable))
+    throw new PanelError("WRITES_PAUSED","Submissions are paused.",409);
   if (body?.termId!==ctx.term.termId || body?.personIdForSession!==ctx.me.personId) throw changed();
   ctx.now=new Date().toISOString();
   ctx.source=env.ENVIRONMENT==="production" ? ["web","shamrock-web"] : ["test","admin-staging-web"];

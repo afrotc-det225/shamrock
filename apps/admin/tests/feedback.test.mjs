@@ -7,7 +7,7 @@ import {suggestedPlan} from "../training-objectives.mjs";
 
 const photo=Buffer.from("ffd8ffe000104a46494600010100000100010000ffd9","hex");
 const publish=rows=>({kind:"publish",id:crypto.randomUUID(),reviewed:true,...assignment,rows});
-test("reviewed appointments enable matrix edits before Flight placement, without granting access to private records",async t=>{
+test("reviewed OGV officers can open records and sheets before Flight placement. LLAB Operations has only matrix access",async t=>{
   const {env,execute,call,users,dispose}=await fixture();t.after(dispose);
   await execute("INSERT INTO admin_commands VALUES('binding','fixture','ogv','transition.accept','spring','test','[]','test','fixture','binding',1,'now','{}')");
   await execute(`INSERT INTO term_transitions(transition_id,source_term_id,target_term_id,kind,version,state,plan_json,
@@ -24,7 +24,7 @@ test("reviewed appointments enable matrix edits before Flight placement, without
     assert.equal(board.lead,id==="ogv");
     assert.equal(board.planner,id==="planner");
     assert.equal(board.writable,false);
-    assert.equal(board.destination,undefined);
+    assert.equal(!!board.destination,id==="ogv");
     assert.equal(board.labs.length,id==="cadet"?0:1);
     assert(!board.labs.some(l=>l.canSubmit || l.draft));
     assert.equal(board.flight,null);
@@ -37,11 +37,13 @@ test("reviewed appointments enable matrix edits before Flight placement, without
   assert.equal((await call("ogv")).evaluations,false);
   await execute("INSERT INTO transition_people_history SELECT 'review',person_id,0,1,'{}',json_object('role',role) FROM directory_profiles");
   const ogv=await call("ogv");
-  assert.equal(ogv.lead,false);
+  assert.equal(ogv.lead,true);
   assert.ok(ogv.matrixWritable && ogv.evaluations && !ogv.planner);
   assert.ok(ogv.people.some(p=>p.personId==="planner" && !p.flight && p.eligible));
-  assert.equal(ogv.destination,undefined);
+  assert.equal(ogv.destination.folder,"fictional-folder");
   const planner=await call("planner");
+  assert.equal(planner.lead,false);
+  assert.equal(planner.destination,undefined);
   assert.ok(planner.matrixWritable && planner.planner && !planner.evaluations);
   assert.deepEqual(planner.labs[0].opportunities,ogv.labs[0].opportunities);
   assert.equal(planner.labs[0].groups,undefined);
@@ -480,4 +482,86 @@ test("Worker accepts photo request options and neither provider follows redirect
   t.after(()=>worker.dispose());
   const response=await worker.dispatchFetch("http://localhost/");
   assert.deepEqual(await response.json(),{seen:[["POST","manual"],["POST","manual"]],errors:["ARCHIVE_FAILED","SCAN_FAILED"]});
+});
+
+test("private setup resumes a partial share, rejects public access and verifies the exact readers",async t=>{
+  const {env,users,execute,call,dispose}=await fixture();t.after(dispose);
+  await execute("DELETE FROM feedback_archive_settings");
+  env.OGV_PERSON_IDS="ogv,deputy";
+  const folders=[],readers=[];
+  let limited=false,fail=true,exposed=false;
+  const send=async(url,{method="GET",body}={})=>{
+    const {pathname,searchParams}=new URL(url);
+    const json=Response.json;
+    if (pathname.endsWith("/token")) return json({access_token:"fixture"});
+    if (pathname.endsWith("/about")) return json({user:{emailAddress:env.OGV_DRIVE_ACCOUNT}});
+    if (pathname.endsWith("/files")) {
+      if (method==="POST") {
+        const item={...JSON.parse(body),ownedByMe:true,id:"folder-"+folders.length};
+        folders.push(item);
+        return json(item);
+      }
+      return json({files:folders.filter(f=>searchParams.get("q").includes(f.appProperties.shamrock))});
+    }
+    if (pathname.endsWith("/permissions")) {
+      const target=pathname.includes("folder-1/");
+      if (method==="POST") {
+        assert.ok(target && limited);
+        assert.equal(searchParams.get("sendNotificationEmail"),"false");
+        const perm=JSON.parse(body);
+        assert.equal(perm.role,"reader");
+        if (readers.length===1 && fail) throw Error("Offline");
+        readers.push(perm);
+        return json(perm);
+      }
+      return json({permissions:[{type:"user",role:"owner",emailAddress:env.OGV_DRIVE_ACCOUNT},
+        ...(target?readers:[]),...(target && exposed?[{type:"anyone",role:"reader"}]:[])]});
+    }
+    if (method==="PATCH") limited=JSON.parse(body).inheritedPermissionsDisabled;
+    return json({...folders[1],inheritedPermissionsDisabled:limited,capabilities:{canAddChildren:true}});
+  };
+  const setup=()=>feedback(env,"ogv",users.ogv,{termId:"spring",personIdForSession:"ogv",kind:"folder",create:true,version:0},null,send);
+  await assert.rejects(call("planner",{kind:"folder",create:true,version:0}),{status:403});
+  await assert.rejects(setup(),{status:400});
+  assert.equal(readers.length,1);
+  assert.equal((await call("ogv")).destination.version,0);
+  fail=false;exposed=true;
+  await assert.rejects(setup(),{status:400});
+  exposed=false;
+  assert.deepEqual(await setup(),{verified:true});
+  assert.equal(folders.length,2);
+  assert.deepEqual(readers.map(p=>p.emailAddress).sort(),[users.deputy.profile.email,users.ogv.profile.email].sort());
+  assert.equal((await call("deputy")).destination.folder,"folder-1");
+  await assert.rejects(setup(),{status:409});
+});
+
+test("View as follows the selected officer's feedback permissions and audits the operator",async t=>{
+  const {env,users,execute,dispose}=await fixture();t.after(dispose);
+  const {authorizePanelViewAs,workspaceViewIdentity}=await import("../../../.build/v3/apps/worker/src/panel-view-as.js");
+  for(const grant of ["frontend.read","directory.manage","leadership.manage","events.manage","attendance.correct"])
+    await execute("INSERT INTO admin_grants VALUES('other','"+grant+"','wing','*')");
+  const actor={environment:env.ENVIRONMENT,generation:1,principalId:"other"};
+  const view=async id=>{
+    const email="fixture-"+id+"@"+"nd.edu";
+    users[id].profile.email=email;
+    for(const table of ["principal_accounts","directory_profiles"])
+      await env.DB.prepare("UPDATE "+table+" SET email=? WHERE "+(table==="principal_accounts"?"principal_id":"person_id")+"=?").bind(email,id).run();
+    const entry="visit-"+id;
+    await authorizePanelViewAs(env,{...actor,action:"enter",auditId:entry,targetPersonId:id});
+    const binding=await workspaceViewIdentity(env,"other",id,entry);
+    return body=>feedback(env,id,users[id],body && {...body,termId:"spring",personIdForSession:id},null,undefined,binding);
+  };
+  const ogv=await view("ogv"),cadet=await view("cadet");
+  assert.equal((await ogv()).lead,true);
+  assert.equal((await cadet()).lead,false);
+  const plan={kind:"plan",...assignment,version:0,opportunities:opportunity};
+  await assert.rejects(cadet(plan),{status:403});
+  await ogv(plan);
+  const event=await env.DB.prepare("SELECT actor_id,after_json FROM admin_audit_events WHERE operation='feedback.plan'").first();
+  assert.equal(event.actor_id,"other");
+  assert.equal(JSON.parse(event.after_json).entryAuditId,"visit-ogv");
+  await authorizePanelViewAs(env,{...actor,action:"exit",entryAuditId:"visit-ogv",auditId:"end-visit"});
+  await assert.rejects(ogv(),{status:409});
+  await assert.rejects(ogv({...plan,version:1}),{status:409});
+  assert.equal((await env.DB.prepare("SELECT MAX(version) AS v FROM feedback_plans").first()).v,1);
 });

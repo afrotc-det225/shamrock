@@ -728,7 +728,7 @@ try {
   // pages in one menu and session, including via browser history.
   for (const width of [1440,390]) {
     const page=await browser.newPage({viewport:{width,height:850}});
-    let sessions=0, documents=0, full=false, failMenu=false, menuFailures=0;
+    let sessions=0, documents=0, full=false, failMenu=false, menuFailures=0, active=false;
     const errors=[];
     page.on("pageerror", error => errors.push(error.message));
     page.on("request",r=>{if(r.resourceType()==="document") documents++;});
@@ -736,7 +736,13 @@ try {
       const url=new URL(route.request().url());
       if(url.pathname==="/api/session"){
         sessions++;
-        return route.fulfill({json:{hosted:true,csrf:"fixture",guideProgress:{},cadetWorkspace:true,schoolLogin:false,schoolWingAccess:full}});
+        return route.fulfill({json:{hosted:true,csrf:"fixture",guideProgress:{},cadetWorkspace:true,schoolLogin:false,schoolWingAccess:full,
+          administratorView:full ? active && route.request().headers()["x-shamrock-view"]==="fixture-view" : undefined}});
+      }
+      if(url.pathname==="/api/administrator-view"){
+        assert.equal(route.request().headers()["x-shamrock-csrf"],"fixture");
+        active=route.request().postDataJSON().active;
+        return route.fulfill({json:{id:active?"fixture-view":""}});
       }
       if(url.pathname==="/api/navigation" && failMenu) {
         failMenu=false; menuFailures++;
@@ -787,7 +793,7 @@ try {
     assert.equal(await page.getByRole("button",{name:"Retry loading menu"}).count(),0);
     await recoveredMenu;
     assert.equal(menuFailures,1,"the menu recovers after a transient failure");
-    const switcher=page.getByRole("link",{name:"View as administrator",exact:true});
+    const switcher=page.getByRole("button",{name:"View as administrator",exact:true});
     await switcher.waitFor();
     assert.equal(await page.getByRole("link",{name:"Assistant",exact:true}).count(),0);
     await switcher.click();
@@ -798,18 +804,20 @@ try {
     await page.getByRole("button",{name:"View as",exact:true}).waitFor();
     assert.equal(await homeLink.getAttribute("href"),"/overview");
     assert.equal(await page.getByRole("link",{name:"Assistant",exact:true}).count(),0);
-    assert.equal(sessions,2,"switch keeps the same sign-in");
+    assert.equal(sessions,3,"recheck the workspace after switching");
+    assert.equal(active,true);
     assert.equal(await nav.getByRole("link",{name:"My Flight",exact:true}).count(),0);
     assert.equal(await nav.getByRole("link",{name:"My profile",exact:true}).count(),0);
     assert.equal(await nav.getByRole("link",{name:"Signature Block",exact:true}).count(),0);
-    await page.locator(".sidebar-bottom").getByRole("link",{name:"Exit view",exact:true}).click();
+    await page.locator(".sidebar-bottom").getByRole("button",{name:"Exit view",exact:true}).click();
     await page.waitForURL("**/me/attendance");
     await openNavigation(page);
     await switcher.waitFor();
     assert.equal(await nav.getByRole("link",{name:"System tools",exact:true}).count(),0);
-    await page.goBack();
-    await page.waitForURL("**/overview");
-    assert.equal(documents,2,"logo navigation keeps the current document");
+    assert.equal(active,false);
+    await page.goto(origin+"/overview");
+    await page.waitForURL("**/me/overview");
+    assert.equal(active,false,"a direct URL does not re-enter administrator view");
     const preview={personId:"fixture",status:"ready",entryAuditId:"entry"};
     let currentPreview={...preview,status:"starting"}, unavailable=false, entries=0, exits=0;
     await page.route("**/api/session",route=>route.fulfill({json:{hosted:true,cadetWorkspace:true,csrf:"fixture",viewAs:currentPreview}}));
@@ -832,14 +840,15 @@ try {
     assert.equal(entries,2,"an interrupted entry resumes using the existing audit");
     assert.equal(await page.title(),"My excusals | SHAMROCK");
     await openNavigation(page);
-    await switcher.waitFor();
+    const targetSwitcher=page.getByRole("link",{name:"View as administrator",exact:true});
+    await targetSwitcher.waitFor();
     const exit = page.locator(".sidebar-bottom").getByRole("button",{name:"Exit view",exact:true});
     await exit.waitFor();
     const style = element => element.evaluate(node => {
       const {fontSize, padding, border, color} = getComputedStyle(node);
       return {fontSize, padding, border, color};
     });
-    assert.deepEqual(await style(exit),await style(switcher));
+    assert.deepEqual(await style(exit),await style(targetSwitcher));
     if(width===390) {
       await page.locator(".sidebar-bottom").getByRole("link",{name:"View as administrator",exact:true}).waitFor();
       assert.equal(await nav.getByRole("link",{name:"View as administrator",exact:true}).count(),0);

@@ -319,6 +319,11 @@ test('confirmed early handoff archives before switching, then unassigned command
  assert.equal((await tick()).state,'idle');
  await assert.rejects(()=>tick({principalId:'admin'}),e=>e.status===403);
  await assert.rejects(()=>panel(deputy),e=>e.status===403);
+ const personal={...admin,schoolEmail:"staff@example.invalid"};
+ assert.deepEqual(await semesterPanel(env,personal,store,false,null,{accessOnly:true}),{allowed:false});
+ await assert.rejects(()=>panel(personal),e=>e.status===403);
+ await assert.rejects(()=>panel(personal,{action:"save"}),e=>e.status===403);
+ assert.equal((await panel({...personal,administratorView:true})).admin,true);
  const initial=await panel();
  const activation={action:'activate',termId:'current',revision:null,...initial.plan};
  await assert.rejects(()=>panel(admin,{...activation,planHash:'0'.repeat(64)}));
@@ -351,8 +356,7 @@ test('confirmed early handoff archives before switching, then unassigned command
  assert.equal(roster.admin,false);
  assert.ok(roster.snapshot.people.every(p=>p.flightId===null));
  assert.equal(roster.snapshot.people.find(p=>p.personId==='excluded').active,false);
- // An audited preview uses the selected person's access. The administrator
- // cannot pass their own grants through it, including on a direct POST.
+ // Only the selected command appointment can save or publish a draft.
  const {authorizePanelViewAs}=await import('../../.build/v3/apps/worker/src/panel-view-as.js');
  const {directoryPortrait}=await import('../../apps/admin/hosted/directory-photo.mjs');
  const testEnv={...env,VIEW_AS_ENABLED:'1'};
@@ -377,24 +381,31 @@ test('confirmed early handoff archives before switching, then unassigned command
  await assert.rejects(()=>cadet(true),e=>e.status===403);
  assert.deepEqual(await planner(false),{allowed:true});
  const read=await planner(true);
- assert.equal(read.readOnly,true);
+ assert.equal(read.admin,false);
+ assert.equal(read.entryAuditId,"entry-person");
  assert.deepEqual(read.snapshot,roster.snapshot);
- assert.ok(!('plan' in read) && !('basis' in read) && !('revision' in read));
+ assert.equal(read.plan,null);
+ assert.ok(read.basis);
  for(const action of ['save','publish','activate'])
-   await assert.rejects(()=>planner(true,{...activation,action}),e=>e.status===403);
- await authorizePanelViewAs(testEnv,{...identity,action:'exit',entryAuditId:'entry-person',auditId:'exit-person'});
- await assert.rejects(()=>planner(true),e=>e.status===403);
- await db.prepare("UPDATE directory_profiles SET email=? WHERE person_id='person'").bind(profile().email).run();
- await db.prepare("UPDATE directory_profiles SET email=person_id||'@example.invalid' WHERE person_id='member-0'").run();
+   await assert.rejects(()=>cadet(true,{...activation,action}),e=>e.status===403);
+ await assert.rejects(()=>planner(true,{...activation,action:"activate"}),e=>e.status===403);
+ deputy.schoolEmail='fixture-planner@'+'nd.edu';
  await assert.rejects(()=>panel(deputy,{...activation,termId:'next'}),e=>e.status===403);
  const input={termId:'next',action:'save',basis:roster.basis,revision:null,moves:[{personId:'person',version:2,flightId:'alpha'}]};
  await assert.rejects(()=>panel(deputy,{...input,moves:[{...input.moves[0],personId:'excluded'}]}));
  input.moves.push(...cadets.map((personId,i)=>({personId,version:2,flightId:i%2?'bravo':'alpha'})));
- const saved=await panel(deputy,input);
+ const saved=await planner(true,input);
+ assert.equal(store({op:'read',termId:'next'}).draft.delegation.entry,'entry-person');
  await assert.rejects(()=>panel(admin,input));
  assert.equal((await panel()).moves.length,89);
- await panel(deputy,{...input,revision:saved.revision,action:'publish'});
+ await planner(true,{...input,revision:saved.revision,action:'publish'});
+ const job=store({op:'poll'});
+ assert.equal(job.command.actor.admin,false);
+ assert.equal(job.command.actor.delegation.actor,'admin');
+ await authorizePanelViewAs(testEnv,{...identity,action:'exit',entryAuditId:'entry-person',auditId:'exit-person'});
+ await assert.rejects(()=>planner(true),e=>e.status===403);
  await commit();
+ assert.equal((await one("SELECT actor_evidence FROM admin_audit_events WHERE operation='flights.publish'")).actor_evidence,'view-as:entry-person');
  assert.equal(await f.count("event_roster_members"),89*48);
  const next=await panel(deputy);
  assert.equal(next.moves.length,0);

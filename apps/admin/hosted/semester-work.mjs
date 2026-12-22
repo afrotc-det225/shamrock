@@ -61,7 +61,7 @@ export function semesterWork(kv,input) {
   if(op==="read") return {draft,job:summary && {...summary,termId:job.termId}};
   if(pending || draft.revision!==revision) return false;
   if(op==="draft") {
-    const next={revision:crypto.randomUUID(),moves:input.moves};
+    const next={revision:crypto.randomUUID(),moves:input.moves,...(input.delegation ? {delegation:input.delegation} : {})};
     kv.put(draftKey,next);
     return next;
   }

@@ -1,9 +1,17 @@
 import { eventZone } from "./time";
+import { workspaceFromUrl } from "./page-url";
 import { decodeBrowse } from "./browse";
 import { hydrateReporting } from "./reporting";
 import { loadSnapshot, loadEventsList } from "../snapshot-client";
 let csrf;
 let workspaceEntry;
+const adminKey="shamrock.administratorView";
+export async function switchAdministratorView(active) {
+  const {id}=await api("/administrator-view",{active});
+  clearWorkspaceReads();
+  if (active && id) sessionStorage.setItem(adminKey,id);
+  else sessionStorage.removeItem(adminKey);
+}
 let retainedCapture;
 let retainedEvents;
 let retainedState;
@@ -37,10 +45,12 @@ export async function api(path, body, options = {}) {
   const conditional = previous?.transport === "paged-v1" && matchingProfile &&
     (profile !== "events" || previous.eventsList || previous.snapshot);
   const sheet = ["/feedback","/feedback/admin"].includes(path) && options.sheet;
+  const adminView=typeof location!=="undefined" && workspaceFromUrl()==="leadership" && sessionStorage.getItem(adminKey);
   const response = await fetch(`/api${path}${path === "/state" ? `?profile=${encodeURIComponent(profile)}` : ""}`, {
     method: body === undefined ? "GET" : "POST",
     headers: {
-      ...(options.flightPreview && body===undefined && path.split("?")[0]==="/semester/current" ? {"x-shamrock-workspace":options.flightPreview} : {}),
+      ...(adminView ? {"x-shamrock-view":adminView} : {}),
+      ...(workspaceEntry && workspaceEntry!=="self" && ["/semester/current","/feedback"].includes(path.split("?")[0]) ? {"x-shamrock-workspace":workspaceEntry} : {}),
       ...(workspaceEntry && body===undefined && path.split("?")[0]==="/cadet" ? {"x-shamrock-workspace":workspaceEntry} : {}),
       ...(body === undefined ? {} : { "content-type": sheet ? "application/octet-stream" : "application/json", "x-shamrock-csrf": csrf || "" }),
       ...(conditional && previous.browse?.profile==="attendance" && !previous.viewAs ? {"x-shamrock-delta":"corrections-v1"} : {}),
@@ -61,6 +71,10 @@ export async function api(path, body, options = {}) {
       data.error?.message || "Unable to complete this request.",
     );
     error.code = data.error?.code;
+    if(error.code==="ADMINISTRATOR_VIEW_REQUIRED" && adminView) {
+      sessionStorage.removeItem(adminKey);
+      location.replace("/me");
+    }
     if(error.code==="WORKSPACE_SWITCHED" && body===undefined) location.replace(data.error.workspace==="personal" ? "/me" : "/overview");
     error.status = response.status;
     const retryAfter = response.headers.get("retry-after");
@@ -136,6 +150,7 @@ export async function api(path, body, options = {}) {
 export async function startSession() {
   clearWorkspaceReads();
   const result = await api("/session", {});
+  if (!result.viewAs && result.administratorView===false) sessionStorage.removeItem(adminKey);
   csrf = result.csrf;
   return result;
 }

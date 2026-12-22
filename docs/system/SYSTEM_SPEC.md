@@ -96,14 +96,21 @@ both mailboxes; contact email and name/birth-date matches are never authenticati
 evidence. Duplicate, revoked and unrelated identities fail closed, and View as
 cannot change account credentials. See the [hosted account contract](../../apps/admin/hosted/README.md#password-accounts-alternate-emails-and-onboarding).
 
+A dual account uses cadet authority by default. A CSRF-checked administrator
+switch verifies Wing access, sets a session-bound HttpOnly cookie and issues
+a matching tab identifier. Personal pages omit that identifier. Exit clears
+the switch. Protected operations still check grants on every request.
+Scoped attendance and excusal accounts retain their existing routes.
+Flight planning checks command appointments independently of Wing grants.
+
 ## Training Objective records
 
 The unified Worker checks the signed-in school identity against the active
 principal, Directory profile, membership, generation and current semester.
-View as is excluded. A cadet reads their own current feedback. Flight Commanders
+A cadet reads their own current feedback. Flight Commanders
 also read feedback for active members of their current Flight. Deputy access
 to attendance does not grant this permission. Private OGV records require
-reviewed, term-specific person IDs. Matrix permissions can also come from
+reviewed term-specific person IDs or the chief or deputy appointment from
 the current semester transition when the active Directory role still matches
 the approved appointment and the cadet is included. OGV manages evaluation
 groups, evaluators and objectives. LLAB Operations can read the objectives
@@ -113,7 +120,10 @@ OGV and assigned active POC can submit. The separate
 administrator route checks the signed-in principal's full Wing administrator
 authority on each request and again in the database transaction. It supports
 both OGV and planner management actions, with submission restricted to
-administrators linked to an active cadet. View as is excluded on both routes.
+administrators linked to an active cadet. View as uses the personal route,
+binds reads and writes to the selected cadet and open audit entry, and records
+the operator on delegated changes. Draft keys are scoped to that visit.
+Selection changes and revoked grants invalidate the transaction.
 
 Each visible entry includes the current Directory name of the original
 submitter, resolved from `feedback_submissions.actor_id`. A correction or
@@ -150,7 +160,9 @@ still use the LLAB-wide roster. Typed-only submissions require no photo,
 Drive upload or model call. Publishing and corrections recheck write gates
 and versions in the same transaction as the change. Shared migration 0024 versions
 `feedback_archive_settings` by semester. OGV and full Wing administrators can save a
-folder link. The dedicated per-file credential must own the private My Drive
+folder link or provision a private semester folder. Setup resumes using private
+Drive app properties and grants direct Viewer access only on an empty, limited
+app folder. Pasted links never change permissions. The dedicated per-file credential must own the private My Drive
 folder with limited access and exactly the current OGV officers as direct readers.
 Before verification, scans publish as reviewed text without uploading originals
 to Drive. After verification, photo submissions require a successful upload

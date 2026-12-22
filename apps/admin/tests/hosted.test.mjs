@@ -1087,6 +1087,27 @@ test("feedback hosted route uses school identity, CSRF, operational D1 and exclu
   const management=await admin();
   assert.equal(management.status,200);
   assert.equal((await management.json()).administrator,true);
+  const panel=(cookie,view)=>f.mf.dispatchFetch(url+"/admin",{headers:{cookie,...(view?{"x-shamrock-view":view}:{})}});
+  const toggle=(active,value,proof=csrf)=>f.mf.dispatchFetch(siteOrigin+"/api/administrator-view",{
+    method:"POST",body:JSON.stringify({active}),headers:{cookie:value,"content-type":"application/json",origin:siteOrigin,"x-shamrock-csrf":proof}});
+  assert.equal((await panel(cookie,"administrator")).status,403);
+  const status=async(cookie,view)=> (await f.mf.dispatchFetch(siteOrigin+"/api/session",{
+    method:"POST",headers:{cookie,origin:siteOrigin,...(view?{"x-shamrock-view":view}:{})}})).json();
+  assert.equal((await status(cookie)).administratorView,false);
+  assert.equal((await f.mf.dispatchFetch(siteOrigin+"/api/state",{headers:{cookie}})).status,403);
+  assert.equal((await toggle(true,cookie,random())).status,403);
+  const enter=await toggle(true,cookie);
+  assert.equal(enter.status,200);
+  const id=(await enter.json()).id;
+  const active=cookie+"; "+enter.headers.get("set-cookie").split(";")[0];
+  assert.equal((await panel(cookie,id)).status,403);
+  assert.equal((await panel(active)).status,403);
+  assert.equal((await status(active)).administratorView,false);
+  assert.equal((await status(active,id)).administratorView,true);
+  assert.equal((await panel(active,id)).status,200);
+  const exit=await toggle(false,active);
+  assert.match(exit.headers.get("set-cookie"),/Max-Age=0/);
+  assert.equal((await panel(cookie,id)).status,403);
   assert.equal((await f.mf.dispatchFetch(url+"/admin",{headers:{cookie,origin:siteOrigin},method:"POST",body:"{}"})).status,403);
   const read=()=>f.mf.dispatchFetch(url,{headers:{cookie}});
   assert.equal((await f.mf.dispatchFetch(url)).status,401);

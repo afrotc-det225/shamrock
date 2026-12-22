@@ -379,8 +379,11 @@ D1 expression limits. Failure of any check rolls the entire transaction back.
    `/me/flight-assignments`, including after a reload. Open a Flight from
    **Semester planning** and check the roster focus, unsaved edits prompt
    and browser Back. **View as** checks the selected person's current rights and the
-   administrator's active audit entry. Eligible previews can inspect the board
-   and draft, with all writes blocked. Confirm the shortcut disappears for an
+   administrator's active audit entry. In a fictional session, check that a
+   selected commander can save and publish and that the receipt retains the
+   delegation. Verify that a dual OGV and Wing administrator account must select
+   **View as administrator** to open the board and loses it on **Exit view**.
+   Activation is unavailable during View as. Confirm the shortcut disappears for an
    ordinary cadet. Squadron command and scoped grants alone do not confer
    planning rights. The board omits private contact and access fields. An optional
    `excludedPersonIds` list keeps semester exclusions out of balancing.

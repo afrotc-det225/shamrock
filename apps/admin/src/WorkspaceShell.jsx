@@ -4,7 +4,7 @@ import Brand from "./Brand";
 import {usePhone} from "./use-phone";
 import {EditorSuspended} from "./components";
 
-import {api} from "./api";
+import {api,switchAdministratorView} from "./api";
 import {retryWorkspaceRequest} from "./workspace-retry";
 import {leadershipPages, navigationGroups, pageLabel, personalHome, personalPages} from "./site-navigation";
 import GettingStarted from "./GettingStarted";
@@ -98,18 +98,32 @@ export default function WorkspaceShell({ workspace="leadership", pages, navigati
       content.current?.scrollTo(0,0);
     }
   })}/>;
-  const wingSwitch = showWingSwitch &&
-        <PageLink workspace="leadership" title="Overview" navigate={name=>openPage("leadership",name)}>
-          <Shield size={18} aria-hidden="true"/>View as administrator
-        </PageLink>;
   const member = other?.personal;
   const returnToPersonal = member?.registration ? "My profile" : personalHome;
-  const personalSwitch = !preview && fullWing && member && (
-    <PageLink workspace="cadet" title={returnToPersonal} navigate={name=>openPage("cadet",name)}>
-      <UserRound size={18} aria-hidden="true"/>
-      Exit view
-    </PageLink>
-  );
+  const [switching,setSwitching]=useState(false);
+  const [switchError,setSwitchError]=useState("");
+  const switchView=async active=>{
+    setSwitching(true);
+    setSwitchError("");
+    try {
+      await switchAdministratorView(active);
+      location.replace(active ? "/overview" : pageHref("cadet",returnToPersonal));
+    } catch(error) {
+      setSwitchError(error.message);
+      setSwitching(false);
+    }
+  };
+  const wingSwitch = showWingSwitch && (preview
+    ? <PageLink workspace="leadership" title="Overview" navigate={name=>openPage("leadership",name)}>
+        <Shield size={18} aria-hidden="true"/>View as administrator
+      </PageLink>
+    : <button type="button" className="workspace-page-link" disabled={switching} onClick={()=>switchView(true)}>
+        <Shield size={18} aria-hidden="true"/>View as administrator
+      </button>);
+  const personalSwitch = !preview && fullWing && (member || session?.administratorView) && (
+    <button type="button" className="workspace-page-link" disabled={switching} onClick={()=>switchView(false)}>
+      <UserRound size={18} aria-hidden="true"/>Exit view
+    </button>);
   const links = <>
     <nav aria-label="Main navigation" aria-busy={navigationPending || undefined}>
       {navigationPending && <div className="nav-placeholder" aria-hidden="true"/>}
@@ -131,6 +145,7 @@ export default function WorkspaceShell({ workspace="leadership", pages, navigati
       {guides && !suspended && <button className="workspace-page-link" ref={guideTrigger} data-guide-target="guides" type="button"
         onClick={() => setGuideOpenFor(guideIdentity)}><BookOpen size={18} aria-hidden="true"/>Getting started</button>}
       {wingSwitch || personalSwitch}
+      {switchError && <p role="alert">{switchError}</p>}
       {preview && <button type="button" className="workspace-page-link" disabled={exitingView} onClick={onExitView}>
         <UserRound size={18} aria-hidden="true"/>Exit view
       </button>}
