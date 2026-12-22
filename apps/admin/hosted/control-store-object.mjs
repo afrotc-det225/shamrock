@@ -3,6 +3,7 @@ import {mergeGuideProgress, unsavedGuideProgress} from "../guide-progress.mjs";
 import {semesterDraftStore} from "./semester-draft.mjs";
 import {semesterWork} from "./semester-work.mjs";
 import {semesterTick} from "./semester-handoff.mjs";
+import {runFolderJob,scheduleFolderJob} from "./ogv-folder.mjs";
 import {SchoolAccounts} from "./accounts.mjs";
 import {storeEnvironment, validControlStoreBinding} from "./site.mjs";
 import {repositoryJob} from "./repository-jobs.mjs";
@@ -157,8 +158,16 @@ export class StagingPanelStore extends DurableObject {
     return progress;
   }
 
-  semesterTick(input) {
-    return semesterTick(this.accountEnv,work=>this.semesterWork(work),input);
+  async semesterTick(input) {
+    const result=await semesterTick(this.accountEnv,work=>this.semesterWork(work),input);
+    // Every authenticated poll can repair a missed wakeup after a restart.
+    await scheduleFolderJob(this.ctx.storage);
+    return result;
+  }
+
+  async alarm() {
+    await runFolderJob(this.accountEnv,work=>this.semesterWork(work));
+    await scheduleFolderJob(this.ctx.storage);
   }
 
   semesterWork(input) {

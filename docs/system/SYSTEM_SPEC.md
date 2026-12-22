@@ -159,8 +159,16 @@ during the write invalidates the batch. Extra manual entries and photo rows
 still use the LLAB-wide roster. Typed-only submissions require no photo,
 Drive upload or model call. Publishing and corrections recheck write gates
 and versions in the same transaction as the change. Shared migration 0024 versions
-`feedback_archive_settings` by semester. OGV and full Wing administrators can save a
-folder link or provision a private semester folder. Setup resumes using private
+`feedback_archive_settings` by semester. The hosted handoff queues private
+folder setup by acceptance command ID when the new semester becomes current.
+The installation's Durable Object alarm runs independently of workbook and
+Flight publication. It checks the current accepted plan and requires one
+distinct, active, included officer in each reviewed OGV role with matching
+Directory duties and distinct email addresses. The initial setting records
+the activating administrator after Drive verification. A saved destination
+supersedes automation. Manual recovery and automatic retries share a short
+lease. OGV and full Wing administrators can still save a folder link or
+provision a private semester folder. Setup resumes using private
 Drive app properties and grants direct Viewer access only on an empty, limited
 app folder. Pasted links never change permissions. The dedicated per-file credential must own the private My Drive
 folder with limited access and exactly the current OGV officers as direct readers.

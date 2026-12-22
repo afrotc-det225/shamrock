@@ -252,6 +252,8 @@ test('explicit full Wing administrators can plan and cancel across terms without
 test('confirmed early handoff archives before switching, then unassigned command staff can publish and swap', async t=>{
  const {semesterPanel,semesterTick}=await import('../../apps/admin/hosted/semester-handoff.mjs');
  const {semesterWork}=await import('../../apps/admin/hosted/semester-work.mjs');
+ const {runFolderJob,scheduleFolderJob}=await import('../../apps/admin/hosted/ogv-folder.mjs');
+ const {privateDrive}=await import('../../apps/admin/tests/ogv-drive-fixture.mjs');
  const f=await fixture(t,true), {db}=f;
  const p=withChart();
  p.kind='semester';
@@ -272,6 +274,8 @@ test('confirmed early handoff archives before switching, then unassigned command
  p.people.push({...p.people[0],personId:'excluded',flightId:null,role:'Cadet'});
  p.people.push(...cadets.map(personId=>({...p.people[0],personId,asYear:'AS100',flightId:null,role:'Cadet'})));
  p.people[0].role='Operations Group Deputy Commander';
+ p.people[2].role='Chief of Operations Group Evaluations';
+ p.people[3].role='Cadet; Deputy, Operations Group Evaluator';
  p.people[0].flightId=null;
  p.schedule.firstTrainingWeek=17;
  p.schedule.firstSunday='2028-01-09';
@@ -300,8 +304,18 @@ test('confirmed early handoff archives before switching, then unassigned command
    },
  }};
  const kv=new Map(); kv.put=kv.set; const store=input=>semesterWork(kv,input);
+ let alarm=null;
+ const storage={kv,getAlarm:async()=>alarm,setAlarm:async time=>{alarm=time;}};
+ const driveEnv={...env,FEEDBACK_ENABLED:'1',OGV_DRIVE_ACCOUNT:'archive@example.invalid',OGV_DRIVE_CLIENT_ID:'test',
+   OGV_DRIVE_CLIENT_SECRET:'test',OGV_DRIVE_REFRESH_TOKEN:'test',OGV_TERM_ID:'current',OGV_PERSON_IDS:'person,excluded'};
+ const drive=privateDrive(driveEnv);
+ const setup=async()=>{alarm=null;await runFolderJob(driveEnv,store,drive.send);await scheduleFolderJob(storage);};
  const publisher={environment:'production',generation:1,principalId:'outsider'};
- const tick=(extra={})=>semesterTick(env,store,{...publisher,...extra});
+ const tick=async(extra={})=>{
+   const result=await semesterTick(env,store,{...publisher,...extra});
+   await scheduleFolderJob(storage);
+   return result;
+ };
  const admin={principal_id:'admin'}, deputy={principal_id:'school.test',schoolEmail:profile().email};
  const panel=(user=admin,body)=>semesterPanel(env,user,store,true,body);
  const one=sql=>db.prepare(sql).first();
@@ -335,6 +349,7 @@ test('confirmed early handoff archives before switching, then unassigned command
  revokeFence=true;
  assert.equal((await tick(work)).state,'failed');
  const stopped=store({op:'status'});
+ assert.equal(alarm,null);
  assert.deepEqual(stopped,{operation:'transition.accept',state:'failed',updated:stopped.updated,failedAt:'access'});
  assert.equal(await f.count('command_assertions'),0);
  assert.equal(await f.count('transition_people_history'),0);
@@ -349,6 +364,28 @@ test('confirmed early handoff archives before switching, then unassigned command
  assert.ok(!queries.some(sql=>sql.includes('permission_change_fences') && sql.includes('wing_organization_revisions')));
  assert.equal(await f.count('command_assertions'),0);
  assert.equal((await one("SELECT state FROM term_transitions")).state,'complete');
+ assert.ok(alarm && alarm<=Date.now());
+ const accepted=store({op:'folderJob'});
+ assert.equal(accepted.id,(await one("SELECT accepted_command_id FROM term_transitions")).accepted_command_id);
+ drive.fail=true;
+ await setup();
+ assert.equal(drive.readers.length,1);
+ assert.ok(alarm>Date.now());
+ assert.equal(await f.count("feedback_archive_settings"),0);
+ assert.equal((await tick()).state,'idle');
+ drive.fail=false;
+ await setup();
+ assert.equal(alarm,null);
+ assert.deepEqual(drive.folders.map(f=>f.name),['SHAMROCK Next Fall','OGV']);
+ assert.deepEqual(drive.readers.map(p=>p.emailAddress).sort(),['member-0@example.invalid','member-1@example.invalid']);
+ assert.deepEqual(await one("SELECT term_id,actor_id,folder_id,verified FROM feedback_archive_settings"),
+   {term_id:'next',actor_id:'admin',folder_id:'folder-1',verified:1});
+ // Simulate interruption between the D1 insert and the private queue acknowledgement.
+ kv.set('semester-ogv',accepted);
+ await setup();
+ assert.equal(alarm,null);
+ assert.equal(await f.count("feedback_archive_settings"),1);
+ assert.equal(drive.readers.length,2);
  assert.equal((await one("SELECT min(training_week) first FROM event_details")).first,17);
  assert.equal(await f.count("event_roster_members"),0);
  assert.ok([...kv.keys()].some(k=>k.endsWith(':verified')));
@@ -406,6 +443,7 @@ test('confirmed early handoff archives before switching, then unassigned command
  await assert.rejects(()=>planner(true),e=>e.status===403);
  await commit();
  assert.equal((await one("SELECT actor_evidence FROM admin_audit_events WHERE operation='flights.publish'")).actor_evidence,'view-as:entry-person');
+ assert.equal(alarm,null);
  assert.equal(await f.count("event_roster_members"),89*48);
  const next=await panel(deputy);
  assert.equal(next.moves.length,0);

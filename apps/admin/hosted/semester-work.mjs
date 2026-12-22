@@ -41,6 +41,24 @@ function backup(kv,{descriptor,descriptorHash,start,pages}) {
 export function semesterWork(kv,input) {
   const {op,termId,revision}=input;
   if(op==="backup") return backup(kv,input);
+  // Drive work is independent of workbook publication and later Flight jobs.
+  // Persist only the acceptance receipt, never the outgoing reader list.
+  const folderKey="semester-ogv",lockKey="semester-ogv-lock";
+  if(op==="folderJob") return kv.get(folderKey);
+  if(op==="folderResult") {
+    const current=kv.get(folderKey);
+    if(!current || current.id!==input.id) return;
+    if(input.done) kv.delete(folderKey);
+    else kv.put(folderKey,{id:current.id,attempts:current.attempts+1});
+    return;
+  }
+  if(op==="folderLock") {
+    const lock=kv.get(lockKey);
+    if(lock && lock.until>Date.now() && lock.token!==input.token) return false;
+    if(input.release) kv.delete(lockKey);
+    else kv.put(lockKey,{token:input.token,until:Date.now()+120000});
+    return true;
+  }
   const key="semester-work", draftKey="active-flights:"+termId;
   const job=kv.get(key);
   const pending=job && !["failed","done"].includes(job.state);
@@ -50,6 +68,9 @@ export function semesterWork(kv,input) {
   if(op==="poll") return pending ? job : null;
   if(op==="advance") {
     if(!pending || job.command.commandId!==input.id || job.state!==input.from) return false;
+    // An accepted receipt can be recovered directly as done after an interruption.
+    if(job.command.operation==="transition.accept" && job.state!=="publishing" &&
+       ["publishing","done"].includes(input.state)) kv.put(folderKey,{id:input.id,attempts:0});
     if(input.state==="done" && job.command.operation==="flights.publish") kv.delete("active-flights:"+job.termId);
     const finished=["failed","done"].includes(input.state);
     const command=finished ? {commandId:input.id,operation:job.command.operation} : job.command;

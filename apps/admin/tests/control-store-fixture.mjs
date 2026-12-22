@@ -12,6 +12,8 @@ export default {
     try {
       const input = await request.json();
       const db = panelControlStore(env);
+      if (input.semester) return Response.json(await db.semesterWork(input.semester) ?? null);
+      if (input.tick) return Response.json(await db.semesterTick(input.tick));
       if (input.draftScopes) return Response.json(await db.feedbackDraftKeys(input.draftScopes));
       if (input.reserve) return Response.json(await db.reserveAssistant());
       if (input.publisherReport) {

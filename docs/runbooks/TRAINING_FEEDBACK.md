@@ -14,10 +14,10 @@ unchanged. The hosted feature is off until the operator enables it.
    ledger, foreign keys and six feedback tables, including `roles`,
    `confirmed` and `evaluation_groups` on `feedback_plans`. Verify old plan
    revisions have empty group lists. Do not apply it to the sign-in store. The migration has no real records or account grants.
-2. On the unified site, set private `OGV_TERM_ID` to the current semester key
-   and `OGV_PERSON_IDS` to comma-separated, reviewed Directory person IDs for
-   the OGV chief and deputy. Set `LLAB_PLANNER_PERSON_IDS` to the separate,
-   comma-separated list of additional reviewed planner IDs for that term.
+2. Include one OGV chief and one deputy in the approved semester plan.
+   Normal turnover needs no changes to Worker secrets. If additional personal
+   grants are required, `OGV_TERM_ID` scopes the reviewed Directory IDs in
+   `OGV_PERSON_IDS` and `LLAB_PLANNER_PERSON_IDS` to one semester.
    Review access at turnover. Both personal grants expire when the term changes.
    The current semester's reviewed appointments independently grant matrix
    access while the exact Directory duties still match the activation record.
@@ -44,12 +44,18 @@ unchanged. The hosted feature is off until the operator enables it.
    identity and scopes. Set `OGV_DRIVE_ACCOUNT` to the custodian email and
    `OGV_DRIVE_CLIENT_ID`, `OGV_DRIVE_CLIENT_SECRET` and `OGV_DRIVE_REFRESH_TOKEN`
    as private Worker secrets. Keep the grant out of source control and browsers.
-4. Under **OGV records → Drive folder**, choose **Create private folder**.
-   SHAMROCK creates a private semester parent and a limited-access OGV
+4. With feedback enabled, the hosted semester switch automatically creates
+   a private semester parent and a limited-access OGV
    folder in the custodian's My Drive. Only the two current reviewed OGV
    officers receive direct Viewer permissions. No notification is sent.
-   Verify the saved folder and both readers. If setup stops, retry with the
-   same semester. An unexpected reader or duplicate app folder stops setup.
+   Under **OGV records → Drive folder**, check for **Archiving originals**.
+   If setup pauses, check both approved duties, active Directory records,
+   distinct addresses and the Drive connection. The private alarm retries
+   after 5 minutes, 15 minutes, one hour and then every six hours. Signed
+   publisher polls rearm a missed alarm. **Retry setup** resumes the same
+   folder immediately. **Create private folder** remains available for
+   older semesters without a queued job. A manually saved destination
+   takes precedence. Unexpected readers or duplicate app folders stop setup.
    Sharing on existing user-provided links remains unchanged.
    For a previously created app folder, use **Verify and save**. **Save folder**
    can record a pending destination before the connection is available.
@@ -57,9 +63,12 @@ unchanged. The hosted feature is off until the operator enables it.
    and exact reader list again before each upload. Any extra access, inherited
    reader, missing officer or shared drive fails verification. Use fictional
    data to check retries, revocation and nonmember denial.
-   Revisions record the actor and time. At turnover, review existing readers,
-   change the term and officer bindings and verify the destination for the new
-   semester. Settings do not carry over. Existing photos stay in place.
+   The first automatic revision records the activating administrator and
+   verification time. At turnover, review prior access separately. The job
+   leaves earlier folders, files and permissions unchanged. Rehearse with
+   fictional officers, interrupt sharing after the first grant and confirm
+   one folder and two viewers on retry. A missing or ambiguous appointment
+   must prevent grants. A Flight-only publication must never start setup.
    While the previous term's private settings are still in place, a full
    administrator can set the new destination. For verification, SHAMROCK
    checks for exactly one chief and one deputy of Operations Group Evaluations

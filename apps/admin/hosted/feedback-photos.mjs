@@ -122,6 +122,7 @@ export async function openArchive(env, parent, send=fetch, setup=null) {
       const q=`trashed=false and '${container}' in parents and appProperties has { key='shamrock' and value='${key}' }`;
       const found=await json(drive+"?fields=nextPageToken,files(id,mimeType,ownedByMe)&q="+encodeURIComponent(q),{headers});
       if (found.nextPageToken || !found.files || found.files.length>1) throw unavailable();
+      if (!found.files.length) await setup.check(readers);
       const file=found.files[0] || await json(drive+"?fields=id,mimeType,ownedByMe",
         write("POST",{name,mimeType,parents:[container],appProperties:{shamrock:key}}));
       if (!file.ownedByMe || file.mimeType!==mimeType || !/^[\w-]+$/.test(file.id)) throw unavailable();
@@ -130,8 +131,10 @@ export async function openArchive(env, parent, send=fetch, setup=null) {
     const container=await ensure("term-"+setup.key,"SHAMROCK "+setup.label,"root");
     if (!ownerOnly(await permissions(container))) throw unavailable();
     parent=await ensure("ogv-"+setup.key,"OGV",container);
-    if (ownerOnly(await permissions(parent)))
+    if (ownerOnly(await permissions(parent))) {
+      await setup.check(readers);
       await json(drive+"/"+parent+"?fields=id",write("PATCH",{inheritedPermissionsDisabled:true}));
+    }
   }
   const folder=await json(drive+"/"+parent+"?supportsAllDrives=true&fields=driveId,ownedByMe,mimeType,trashed,inheritedPermissionsDisabled,capabilities(canAddChildren)",{headers});
   if (folder.driveId || folder.ownedByMe!==true || folder.trashed || folder.mimeType!==mimeType ||
@@ -154,7 +157,7 @@ export async function openArchive(env, parent, send=fetch, setup=null) {
     const contents=await json(drive+"?pageSize=1&fields=nextPageToken,files(id)&q="+encodeURIComponent("'"+parent+"' in parents"),{headers});
     if (contents.nextPageToken || contents.files?.length!==0) throw unavailable();
     for (const emailAddress of missing) {
-      await setup.check();
+      await setup.check(readers);
       await json(drive+"/"+parent+"/permissions?sendNotificationEmail=false",write("POST",{type:"user",role:"reader",emailAddress}));
     }
     missing=await missingReaders();

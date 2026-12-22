@@ -359,6 +359,11 @@ Synthetic and private local real-data rehearsals validate this protocol. Hosted 
    If the review is stale, cancel the preparation and review the saved draft
    again. If publication is pending, repair the publisher and let it resume.
    Never repeat activation or clear a private checkpoint to force completion.
+5. A successful switch starts [OGV folder setup](TRAINING_FEEDBACK.md)
+   in the background. Confirm **Archiving originals** under **Feedback →
+   OGV records → Drive folder**. If setup is pending, allow the automatic
+   retry. Drive setup runs independently of the outgoing semester backup
+   and does not hold up Flight assignments.
 
 If activation stopped before the switch, check **System tools** and the
 current semester. When the saved plan shows **Backup verified** and the
@@ -368,7 +373,8 @@ publisher checks access again for the new confirmation. A stopped attempt
 does not authorize a retry. The database checks the source, permission
 policy and chart in separate statements in one transaction to stay within
 D1 expression limits. Failure of any check rolls the entire transaction back.
-5. Reopen Semester planning after activation. Confirm the active roster
+
+6. Reopen Semester planning after activation. Confirm the active roster
    totals match the reviewed placements. Open a Flight under its Squadron
    to plan changes. Check that saving a shared draft leaves the published
    totals unchanged and that **Resume shared draft** restores the moves.
@@ -390,7 +396,7 @@ D1 expression limits. Failure of any check rolls the entire transaction back.
    Each save compares the shared revision and the current roster. An already
    assigned command seat cannot be moved on this board. A first publication
    can record a verified leader's audit identity without granting admin access.
-6. Rehearse in isolation with an empty roster, a revoked actor, competing
+7. Rehearse in isolation with an empty roster, a revoked actor, competing
    drafts, a stopped publication and a later swap. Verify unchanged historical
    rosters and new versions for affected future managed events. A move cannot
    remove a cadet with existing event evidence. Verify normal attendance

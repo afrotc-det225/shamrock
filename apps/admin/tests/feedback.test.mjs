@@ -1,7 +1,10 @@
+import {privateDrive} from "./ogv-drive-fixture.mjs";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {feedback} from "../hosted/feedback.mjs";
-import {fixture,assignment,row,opportunity} from "./feedback-fixture.mjs";
+import {fixture,assignment,row,opportunity,seedOgvSwitch} from "./feedback-fixture.mjs";
+import {runFolderJob,withFolderLock} from "../hosted/ogv-folder.mjs";
+import {semesterWork} from "../hosted/semester-work.mjs";
 import {matchCadet,rosterCandidates} from "../src/feedback-photo.js";
 import {suggestedPlan} from "../training-objectives.mjs";
 
@@ -484,50 +487,68 @@ test("Worker accepts photo request options and neither provider follows redirect
   assert.deepEqual(await response.json(),{seen:[["POST","manual"],["POST","manual"]],errors:["ARCHIVE_FAILED","SCAN_FAILED"]});
 });
 
+test("automatic folder setup requires both reviewed offices and stops on drift or a manual destination",async t=>{
+  const {env,execute,call,dispose}=await fixture("production");t.after(dispose);
+  const command=await seedOgvSwitch(env.DB,execute);
+  env.FEEDBACK_ENABLED="1";
+  const kv=new Map();kv.put=kv.set;
+  const store=env.PANEL_DB.semesterWork=input=>semesterWork(kv,input);
+  env.OGV_TERM_ID="fall";
+  env.OGV_PERSON_IDS="eval,cadet";
+  const drive=privateDrive(env);
+  store({op:"queue",termId:"fall",revision:null,command});
+  store({op:"advance",id:command.commandId,from:"backup",state:"publishing"});
+  await execute("DELETE FROM feedback_archive_settings");
+  assert.equal((await call("ogv")).destination.setup,"pending");
+  const run=async(send=drive.send)=>runFolderJob(env,store,send);
+  await withFolderLock(store,()=>run());
+  assert.equal((await call("ogv")).destination.setup,"retrying");
+  for(const [change,restore] of [
+    ["UPDATE system_control SET accepting_commands=0","UPDATE system_control SET accepting_commands=1"],
+    ["UPDATE directory_profiles SET role='Cadet' WHERE person_id='deputy'",
+     "UPDATE directory_profiles SET role='Deputy of Operations Group Evaluations' WHERE person_id='deputy'"],
+    ["UPDATE directory_profiles SET flight_path_status='Inactive' WHERE person_id='ogv'",
+     "UPDATE directory_profiles SET flight_path_status='Active 3/4' WHERE person_id='ogv'"],
+    ["UPDATE term_transitions SET plan_json=json_object('excludedPersonIds',json_array('ogv'))",
+     "UPDATE term_transitions SET plan_json='{}'"],
+    ["UPDATE transition_people_history SET after_json=json_object('role','Chief of Operations Group Evaluations') WHERE person_id='eval'",
+     "UPDATE transition_people_history SET after_json=json_object('role','Cadet') WHERE person_id='eval'"],
+  ]) {
+    await execute(change);
+    await run();
+    assert.ok(store({op:"folderJob"}));
+    assert.equal(drive.folders.length,0);
+    await execute(restore);
+  }
+  await run(async(url,options)=>{
+    const response=await drive.send(url,options);
+    if(url.includes("pageSize=1&")) await execute("UPDATE directory_profiles SET role='Cadet' WHERE person_id='ogv'");
+    return response;
+  });
+  assert.equal(drive.folders.length,2);
+  assert.equal(drive.readers.length,0);
+  assert.ok(store({op:"folderJob"}));
+  await execute("INSERT INTO feedback_archive_settings VALUES('spring',1,'ogv','now','manually-chosen',0)");
+  await run();
+  assert.equal(store({op:"folderJob"}),undefined);
+  assert.equal(drive.readers.length,0);
+  assert.equal((await env.DB.prepare("SELECT folder_id FROM feedback_archive_settings").first()).folder_id,"manually-chosen");
+});
+
 test("private setup resumes a partial share, rejects public access and verifies the exact readers",async t=>{
   const {env,users,execute,call,dispose}=await fixture();t.after(dispose);
   await execute("DELETE FROM feedback_archive_settings");
   env.OGV_PERSON_IDS="ogv,deputy";
-  const folders=[],readers=[];
-  let limited=false,fail=true,exposed=false;
-  const send=async(url,{method="GET",body}={})=>{
-    const {pathname,searchParams}=new URL(url);
-    const json=Response.json;
-    if (pathname.endsWith("/token")) return json({access_token:"fixture"});
-    if (pathname.endsWith("/about")) return json({user:{emailAddress:env.OGV_DRIVE_ACCOUNT}});
-    if (pathname.endsWith("/files")) {
-      if (method==="POST") {
-        const item={...JSON.parse(body),ownedByMe:true,id:"folder-"+folders.length};
-        folders.push(item);
-        return json(item);
-      }
-      return json({files:folders.filter(f=>searchParams.get("q").includes(f.appProperties.shamrock))});
-    }
-    if (pathname.endsWith("/permissions")) {
-      const target=pathname.includes("folder-1/");
-      if (method==="POST") {
-        assert.ok(target && limited);
-        assert.equal(searchParams.get("sendNotificationEmail"),"false");
-        const perm=JSON.parse(body);
-        assert.equal(perm.role,"reader");
-        if (readers.length===1 && fail) throw Error("Offline");
-        readers.push(perm);
-        return json(perm);
-      }
-      return json({permissions:[{type:"user",role:"owner",emailAddress:env.OGV_DRIVE_ACCOUNT},
-        ...(target?readers:[]),...(target && exposed?[{type:"anyone",role:"reader"}]:[])]});
-    }
-    if (method==="PATCH") limited=JSON.parse(body).inheritedPermissionsDisabled;
-    return json({...folders[1],inheritedPermissionsDisabled:limited,capabilities:{canAddChildren:true}});
-  };
+  const drive=privateDrive(env), {folders,readers,send}=drive;
+  drive.fail=true;
   const setup=()=>feedback(env,"ogv",users.ogv,{termId:"spring",personIdForSession:"ogv",kind:"folder",create:true,version:0},null,send);
   await assert.rejects(call("planner",{kind:"folder",create:true,version:0}),{status:403});
   await assert.rejects(setup(),{status:400});
   assert.equal(readers.length,1);
   assert.equal((await call("ogv")).destination.version,0);
-  fail=false;exposed=true;
+  drive.fail=false;drive.exposed=true;
   await assert.rejects(setup(),{status:400});
-  exposed=false;
+  drive.exposed=false;
   assert.deepEqual(await setup(),{verified:true});
   assert.equal(folders.length,2);
   assert.deepEqual(readers.map(p=>p.emailAddress).sort(),[users.deputy.profile.email,users.ogv.profile.email].sort());

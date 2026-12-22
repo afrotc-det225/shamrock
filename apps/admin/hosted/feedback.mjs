@@ -3,6 +3,7 @@ import { wingPanelAdministratorSql } from "../../../.build/v3/apps/worker/src/pa
 import { pendingFlightSql, workspaceMemberSql } from "../../../.build/v3/apps/worker/src/cadet-workspace.js";
 import { POC } from "../../../.build/admin/domain.mjs";
 import { PanelError } from "../errors.mjs";
+import { archiveEnvironment, createFolder, evaluationOffice, withFolderLock } from "./ogv-folder.mjs";
 import { canArchive, canScan, imageType, openArchive, transcribe } from "./feedback-photos.mjs";
 import { levels, maxEntries, maxPhotos, objectives, suggestedPlan, observationProblem } from "../training-objectives.mjs";
 
@@ -90,7 +91,7 @@ async function personalContext(env,actor,workspace) {
   // Only the accepted semester appointment (still held by this person)
   // or a current personal grant can open OGV records.
   const titles=term.reviewed ? term.role.split(";").map(title=>title.trim()) : [];
-  const lead=assigned(env.OGV_PERSON_IDS) || titles.some(title=>/^(chief|deputy)( of|,)? operations group (evaluations|evaluator)$/i.test(title));
+  const lead=assigned(env.OGV_PERSON_IDS) || titles.some(evaluationOffice);
   const evaluations=lead;
   const planner=assigned(env.LLAB_PLANNER_PERSON_IDS) ||
     titles.some(title=>/^((chief|deputy)( of|,)? LLAB operations|LLAB operations advising team)$/i.test(title));
@@ -122,28 +123,7 @@ async function context(env,actor,workspace) {
     destination:destination ?? {version:0,folder:"",verified:0}};
 }
 
-// Folder verification requires both reviewed appointments. Never carry
-// over a previous reader list or infer officers from Directory titles alone.
-async function archiveEnvironment(env,termId) {
-  if (env.OGV_TERM_ID===termId) return env;
-  const {results}=await env.DB.prepare(`SELECT d.person_id AS id,d.role
-    FROM term_transitions t JOIN transition_people_history h USING(transition_id)
-    JOIN directory_profiles d ON d.person_id=h.person_id
-    WHERE t.target_term_id=? AND t.kind='semester' AND t.state IN ('publishing','complete')
-    AND d.flight_path_status NOT IN ('Inactive','Dropped','Commissioned')
-    AND d.role=json_extract(h.after_json,'$.role')
-    AND NOT EXISTS(SELECT 1 FROM json_each(t.plan_json,'$.excludedPersonIds') WHERE value=d.person_id)
-    AND NOT EXISTS(SELECT 1 FROM leadership_contacts c WHERE c.person_id=d.person_id AND c.active=0)`)
-    .bind(termId).all();
-  const readers=["chief","deputy"].map(role=>{
-    const title=new RegExp("^"+role+"(?: of|,)? operations group (?:evaluations|evaluator)$","i");
-    const matches=results.filter(p=>p.role?.split(";").some(t=>title.test(t.trim())));
-    return matches.length===1 ? matches[0].id : null;
-  });
-  return {...env,OGV_PERSON_IDS:readers.every(Boolean) && new Set(readers).size===2 ? readers.join(",") : ""};
-}
-
-async function saveFolder(ctx,env,body,send) {
+async function saveFolder(ctx,env,body,send,lock) {
   const {db,term,actor,destination}=ctx;
   if (!ctx.lead) throw denied();
   if (body.version!==destination.version) throw changed();
@@ -156,15 +136,14 @@ async function saveFolder(ctx,env,body,send) {
     if (!verified || archiveEnv.OGV_PERSON_IDS.split(",").length!==2)
       throw invalid("Check the Drive connection and both OGV appointments.");
     const check=async()=>{
+      await lock();
       if (ctx.view) await ctx.view.check();
       if (!(await db.prepare(ctx.guard.sql+" AND sc.accepting_commands=1").bind(...ctx.guard.args).first()) ||
           (await archiveEnvironment(env,term.termId)).OGV_PERSON_IDS!==archiveEnv.OGV_PERSON_IDS) throw changed();
     };
     await check();
     try {
-      folder=(await openArchive(archiveEnv,null,send,{
-        key:hash(JSON.stringify([env.ENVIRONMENT,term.termId])),label:term.label,check,
-      })).folder;
+      folder=(await createFolder(archiveEnv,term,check,send)).folder;
     } catch (error) {
       if (error.status===409) throw error;
       throw invalid("SHAMROCK could not verify the private folder. Check the Drive connection and both OGV accounts.");
@@ -235,6 +214,7 @@ async function board({db,actor,me,lead,evaluations,matrixWritable,planner,comman
   }
   const archiveEnv=(lead || evaluator) && await archiveEnvironment(env,term.termId);
   const connected=!!archiveEnv && canArchive(archiveEnv);
+  const job=lead && !destination.version && await env.PANEL_DB?.semesterWork?.({op:"folderJob"});
   if (view) await view.check();
   return {
     me:me.personId,administrator,term:{termId:term.termId,label:term.label},lead,evaluations,matrixWritable,planner,writable,
@@ -249,6 +229,7 @@ async function board({db,actor,me,lead,evaluations,matrixWritable,planner,comman
     }),
     people,scan:evaluator && canScan(env),archive:evaluator && connected && !!destination.verified,
     ...(lead ? {destination:{...destination,verified:!!destination.verified,connected,
+      ...(job ? {setup:job.attempts ? "retrying" : "pending"} : {}),
       canCreate:connected && !destination.verified && archiveEnv.OGV_PERSON_IDS.split(",").length===2,
       account:env.OGV_DRIVE_ACCOUNT || ""}} : {}),
     entries:results.at(-1).results.map(row=>({...row,objectives:JSON.parse(row.objectives)})),
@@ -473,7 +454,10 @@ export async function feedback(env, actor, workspace, body, bytes, send, view) {
   if (body?.termId!==ctx.term.termId || body?.personIdForSession!==ctx.me.personId) throw changed();
   ctx.now=new Date().toISOString();
   ctx.source=env.ENVIRONMENT==="production" ? ["web","shamrock-web"] : ["test","admin-staging-web"];
-  if (body.kind==="folder") return saveFolder(ctx,env,body,send);
+  if (body.kind==="folder") {
+    if (!ctx.lead) throw denied();
+    return withFolderLock(env.PANEL_DB?.semesterWork,lock=>saveFolder(ctx,env,body,send,lock));
+  }
   if (ctx.lead && ["correct","withdraw"].includes(body.kind)) return correct(ctx,body);
   const lab=ctx.labs.find(l=>l.eventId===body.eventId);
   if (!lab) throw denied();

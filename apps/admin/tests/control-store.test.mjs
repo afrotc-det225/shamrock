@@ -63,11 +63,15 @@ function seed(change = () => {}) {
   return JSON.stringify({sha256:hash(JSON.stringify(payload)),payload});
 }
 
-async function fixture(t, {bootstrap = seed(), persist, bindings = {}, namespace = true, backendScript} = {}) {
+async function fixture(t, {bootstrap = seed(), persist, bindings = {}, namespace = true, backendScript, drive} = {}) {
   const mf = new Miniflare({
     ...(persist ? {durableObjectsPersist:persist} : {}),
     workers: [{
       name:"panel", modules:true, modulesRoot:root,
+      ...(drive ? {d1Databases:{DB:"records"},outboundService:async request=>{
+        const response=await drive.send(request.url,{method:request.method,body:await request.text()});
+        return new Response(await response.text(),{status:response.status});
+      }} : {}),
       scriptPath:resolve(root,".build/admin/control-store-test.mjs"),
       compatibilityDate:"2026-07-01", compatibilityFlags:["nodejs_compat"],
       durableObjects:namespace ? {AUTH_STORE:{className:"StagingPanelStore",useSQLite:true}} : {},
@@ -427,6 +431,34 @@ test("Guide progress persists across sessions and store restarts with account is
   await store.run("INSERT INTO session_previews VALUES(?,?,?,'ready')",
     hash(returning.cookie.split("=")[1]),"fixture-preview","fixture-guide-entry");
   assert.equal((await save(returning,{administrator:{step:0,complete:false}})).status,403);
+});
+
+test("automatic folder alarm runs independently after a recovered semester receipt",async t=>{
+  const {seedFeedback,seedOgvSwitch}=await import("./feedback-fixture.mjs");
+  const {privateDrive}=await import("./ogv-drive-fixture.mjs");
+  const bindings={ENVIRONMENT:"production",GENERATION:"1",APP_ORIGIN:upstreamOrigin,FEEDBACK_ENABLED:"1",
+    BACKEND_ORIGIN:upstreamOrigin,BACKEND_SERVICE_NAME:"shamrock",OGV_DRIVE_ACCOUNT:"archive@example.invalid",
+    OGV_DRIVE_CLIENT_ID:"fixture",OGV_DRIVE_CLIENT_SECRET:"fixture",OGV_DRIVE_REFRESH_TOKEN:"fixture"};
+  const bootstrap=seed(p=>Object.assign(p,{environment:"production",origin:upstreamOrigin}));
+  const drive=privateDrive(bindings);
+  const f=await fixture(t,{bindings,bootstrap,drive});
+  const db=await f.mf.getD1Database("DB","panel");
+  const {execute}=await seedFeedback(db,"production");
+  await execute("INSERT INTO permission_publishers VALUES('other',1)");
+  const command=await seedOgvSwitch(db,execute);
+  const call=async input=>{
+    const response=await f.request(input);
+    assert.equal(response.status,200);
+    return response.json();
+  };
+  await call({semester:{op:"queue",command,termId:"fall",revision:null}});
+  const tick={environment:"production",generation:1,principalId:"other"};
+  assert.deepEqual(await call({tick}),{state:"publishing"});
+  const job=()=>call({semester:{op:"folderJob"}});
+  for(let i=0;i<100 && await job();i++) await new Promise(resolve=>setTimeout(resolve,40));
+  assert.equal(await job(),null);
+  assert.equal(drive.readers.length,2);
+  assert.equal((await db.prepare("SELECT verified FROM feedback_archive_settings WHERE term_id='spring'").first()).verified,1);
 });
 
 test("canonical production sign-in uses a new store and rejects staging seeds and bindings", async t => {

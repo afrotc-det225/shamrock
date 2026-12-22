@@ -101,11 +101,13 @@ for unclear or conflicting matches. Check each name, TO and comment against
 the sheet before publishing. Feedback appears immediately on refresh. Ask OGV
 to correct or withdraw errors.
 
-OGV and full Wing administrators can set the semester’s private SHAMROCK-owned
-folder in **OGV records → Drive folder**. Only the custodian and current OGV
-officers have access to archived originals.
-Select **Create private folder** to set up the semester and verify the two
-OGV readers. For an existing SHAMROCK archive, paste its link and choose
+When you activate a semester, SHAMROCK creates a private evaluation folder
+and gives Viewer access to the approved OGV chief and deputy. Neither needs
+a Flight assignment. Previous semesters keep their own folders and readers.
+OGV and full Wing administrators can check **OGV records → Drive folder**.
+**Archiving originals** confirms setup. If setup is delayed, SHAMROCK retries
+automatically. Check both appointments before using **Retry setup**.
+For an existing SHAMROCK archive, paste its link and choose
 **Verify and save**. If the connection is
 pending, **Save folder** keeps the link for later verification. Until then,
 publishing saves the reviewed feedback and clears the photo draft on this

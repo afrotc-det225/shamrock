@@ -7,16 +7,18 @@ export const assignment={eventId:"llab",version:1,eventVersion:1};
 export const opportunity={"3.5":{BC:"planned",BCL:"yes",ICL:"no"},"3.1":{BCL:"planned"}};
 export const row={personId:"cadet",objectives:["3.5"],comment:"Your briefing gave the team a clear goal."};
 
-export async function fixture() {
+export async function fixture(environment="local") {
   const mf=new Miniflare({modules:true,script:'export default {fetch(){return new Response("fixture")}}',
     d1Databases:{DB:"feedback-test"},compatibilityDate:"2026-07-01",log:new Log(LogLevel.NONE)});
   const db=await mf.getD1Database("DB");
-  const {users,execute}=await seedFeedback(db);
-  return service(mf,db,users,execute);
+  const {users,execute}=await seedFeedback(db,environment);
+  return service(mf,db,users,execute,environment);
 }
 export async function seedFeedback(db,environment="local") {
   const sources=await readMigrationSources(new URL("../../../database/migrations/",import.meta.url));
-  await db.batch(sources.flatMap(source=>splitMigrationSql(source.sql)).map(sql=>db.prepare(sql)));
+  await db.batch(sources.flatMap(source=>splitMigrationSql(source.sql)).map(sql=>db.prepare(
+    environment==="production" ? sql.replace(/'local',\s*'staging'/,"'local', 'staging', 'production'")
+      .replace("'form', 'sheet', 'test'", "'form', 'sheet', 'test', 'web'") : sql)));
   const execute=sql=>db.prepare(sql).run();
   await db.batch([
 
@@ -49,8 +51,19 @@ export async function seedFeedback(db,environment="local") {
   await execute("INSERT INTO event_details VALUES('llab',1,'spring','llab',22,1,'LLAB','ALL','active','2027-02-16T13:00:00Z',NULL,'','','2026-12-01','ogv','2026-12-01')");
   return {users,execute};
 }
-async function service(mf,db,users,execute) {
-  const env={DB:db,ENVIRONMENT:"local",GENERATION:"1",OGV_PERSON_IDS:"ogv",LLAB_PLANNER_PERSON_IDS:"planner",OGV_TERM_ID:"spring",
+export async function seedOgvSwitch(db,execute) {
+  const command={operation:"transition.accept",commandId:"binding"};
+  await db.prepare("INSERT INTO admin_commands VALUES('binding',?,'other','transition.accept','switch','test','[]','web','shamrock-web','binding',1,'now','{}')")
+    .bind(createHash("sha256").update(JSON.stringify(command)).digest("hex")).run();
+  await execute("INSERT INTO term_transitions VALUES('switch','fall','spring','semester',2,'publishing','{}','plan','{}','snapshot',1,1,'binding','binding','now','now')");
+  await execute("UPDATE directory_profiles SET role='Chief of Operations Group Evaluations' WHERE person_id='ogv'");
+  await execute("UPDATE directory_profiles SET role='Deputy of Operations Group Evaluations' WHERE person_id='deputy'");
+  await execute("INSERT INTO transition_people_history SELECT 'switch',person_id,0,1,'{}',json_object('role',role) FROM directory_profiles");
+  return command;
+}
+
+async function service(mf,db,users,execute,environment) {
+  const env={DB:db,ENVIRONMENT:environment,GENERATION:"1",OGV_PERSON_IDS:"ogv",LLAB_PLANNER_PERSON_IDS:"planner",OGV_TERM_ID:"spring",
     OGV_DRIVE_ACCOUNT:"archive@example.invalid",OGV_DRIVE_CLIENT_ID:"fixture",OGV_DRIVE_CLIENT_SECRET:"fixture",
     OGV_DRIVE_REFRESH_TOKEN:"fixture",ASSISTANT_KEY:"fixture",PANEL_DB:{reserveAssistant:async()=>true,
       feedbackDraftKeys:async scopes=>scopes.map(scope=>createHash("sha256").update("fictional-"+scope).digest("base64"))}};

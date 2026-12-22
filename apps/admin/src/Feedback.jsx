@@ -65,9 +65,9 @@ function DriveFolder({destination,save,term,writable}) {
     {open && <Drawer title="Evaluation sheets" modal onClose={()=>!busy && setOpen(false)}>
       <form className="fields fb-editor" onSubmit={submit}>
         <h3>{term.label}</h3>
-        {destination.canCreate && writable && <div>
+        {destination.canCreate && writable && destination.setup!=="pending" && <div>
           <button type="button" className="primary" disabled={busy} onClick={event=>submit(event,true)}>
-            <FolderOpen size={17}/>Create private folder
+            <FolderOpen size={17}/>{destination.setup==="retrying" ? "Retry setup" : "Create private folder"}
           </button>
           <p>Only the OGV chief and deputy get Viewer access.</p>
         </div>}
@@ -78,6 +78,9 @@ function DriveFolder({destination,save,term,writable}) {
         </label>
         {url && <a href={url} target="_blank" rel="noopener noreferrer">Open saved folder <ExternalLink size={14}/></a>}
         <p role="status">{destination.verified ? (destination.connected ? "Archiving originals" : "Uploads paused. Reconnect SHAMROCK.")
+          : destination.setup==="pending" ? "Setting up the private OGV folder…"
+          : destination.setup==="retrying" ? (destination.connected ? "Drive setup will retry automatically. Text only for now."
+            : "Check both OGV appointments and the Drive connection. Setup will retry automatically.")
           : destination.connected ? "Text only until verified" : "Drive connection pending. Only reviewed text is saved."}</p>
         {error && <p className="error" role="alert">{error}</p>}
         <footer className="actions">
