@@ -15,6 +15,7 @@ export interface FormsState {
   canAccept?: Record<string, boolean>;
   claim?: FormsClaim;
   originalAccepting?: Record<string, boolean>;
+  resumeAttendanceAfterPlacement?: boolean;
   pending?: { plans: NativeFormPlan[]; previouslyAccepting: Record<string, boolean>; fencedForms?: string[] };
   completed?: { claim: FormsClaim; reopen: Record<string, boolean>; closedRevision?: SnapshotRevision; fencedForms?: string[] };
 }
@@ -105,7 +106,17 @@ export function consumeFormsRefresh(io: FormsRefreshPorts): { status: 'disabled'
         // Catalog history is frozen alongside the plans before a respondent can see a new token.
         if(io.retainCatalog)state.editions=io.retainCatalog(state,plans.map(p=>p.edition));
         else for (const plan of plans) state.editions = retainFormEdition(state.editions, plan.edition);
-        state.pending = { plans, previouslyAccepting: state.originalAccepting ?? Object.fromEntries(bindings.map((b, i) => [b.key, reads[i].acceptingResponses])),
+        const accepting=state.originalAccepting ?? Object.fromEntries(bindings.map((b, i) => [b.key, reads[i].acceptingResponses]));
+        // Remember only an automatic attendance closure caused by a missing
+        // roster. A separately closed Form or disabled intake stays closed.
+        const attendance=plans.find(p=>p.binding.key==='attendance');
+        if(attendance && !io.closedWindow && io.intakeEnabled()) {
+          if(state.resumeAttendanceAfterPlacement && state.canAccept?.attendance===false)
+            accepting.attendance=true;
+          state.resumeAttendanceAfterPlacement=!!accepting.attendance && !attendance.canAccept &&
+            !projected.snapshot.people.some(p=>p.active && p.flightId!==null);
+        } else delete state.resumeAttendanceAfterPlacement;
+        state.pending = { plans, previouslyAccepting: accepting,
           fencedForms: plannedFences };
         delete state.originalAccepting;
         save();

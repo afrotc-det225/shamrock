@@ -7,7 +7,7 @@ import {PERMISSION_FENCE_PROPERTY} from '../../.build/v3/apps/google-adapter/src
 import {HOST_PROPERTIES} from '../../.build/v3/apps/google-adapter/src/staging-host.js';
 const clone=v=>structuredClone(v),sha=v=>createHash('sha256').update(v).digest('hex'),owner='automation@example.invalid',secret='fictional-native-permission-secret-never-deployed';
 const policy={policyVersion:'det225-leadership-permissions-v1',members:[],accounts:[{principalId:'manager',personId:null,email:'manager@example.invalid',active:true}],accessGrants:[],adminGrants:[],google:{permissionManagers:['manager@example.invalid'],leadershipEditors:['leader@example.invalid'],attendanceEditors:['leader@example.invalid'],squadronCommanders:[{squadronId:'blue',email:'blue@example.invalid'}],excusalViewers:['leader@example.invalid']},diagnostics:[]};
-function fixture(){
+function fixture(semester){
  const host={version:1,environment:'staging',generation:1,resourceReview:'EXISTING_RESOURCES_REVIEWED_FOR_STAGING',workerOrigin:'https://worker.example.invalid',keyId:'fictional',expectedAutomationEmail:owner,journal:{spreadsheetId:'transport',sheetId:1},attendance:{formId:'attendance-form',resourceKey:'source',itemRoles:{event:'event',scope:'scope',present:['cadets'],completeness:'complete'}}};
  const config={version:1,environment:'staging',generation:1,enabled:true,resourceReview:'NATIVE_PERMISSION_POLICY_REVIEWED_FOR_STAGING',workerId:'permission-worker',principalId:'publisher',stateFileId:'permission-state',mainReaders:[],excusalReaders:[],forbiddenSpreadsheetIds:['production-book']};
  const files={'permission-config':config,'permission-state':{version:1,environment:'staging',generation:1}};
@@ -20,13 +20,30 @@ function fixture(){
  const session={automationEmail:owner,config:{generation:1,stateFileId:'frontend-state',main:{spreadsheetId:'main'},access,supplemental:{enabled:true,excusals:{spreadsheetId:'excusals',access}}},protectionInput(id){return{metadata:clone(metadata[id]),surfaces:[{sheetId:1,kind:id==='main'?'leadership':'excusal',headers:id==='main'?['assignment_id','role','email','office_phone']:['request_id','decision'],...(id==='excusals'?{squadronId:'blue'}:{}),dataEndRow:4,gridRowCount:10,gridColumnCount:5}],access};}};
  const services={PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k]??null,setProperty:(k,v)=>{props[k]=v;},deleteProperty:k=>{delete props[k];}})},Session:{getEffectiveUser:()=>({getEmail:()=>owner})},ScriptApp:{getOAuthToken:()=> 'fictional-oauth'},LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>{}})},Utilities:{DigestAlgorithm:{SHA_256:'sha'},Charset:{UTF_8:'utf8'},computeDigest:(_,v)=>[...createHash('sha256').update(v).digest()],computeHmacSha256Signature:(v,k)=>[...createHmac('sha256',k).update(v).digest()]},nowSeconds:()=>1793966400,
  UrlFetchApp:{fetch(url,options){const u=new URL(url),body=options.payload?JSON.parse(options.payload):undefined;calls.push({url,method:options.method});
-  if(u.hostname==='worker.example.invalid'){
+  if(u.hostname==='worker.example.invalid' || (semester && u.hostname==='shamrock.det225.workers.dev')){
    assert.equal(options.headers['x-shamrock-signature'],createHmac('sha256',secret).update(`POST\n${u.pathname}\n${options.headers['x-shamrock-timestamp']}\n${sha(options.payload)}`).digest('hex'));
    if(u.pathname.endsWith('/commands')){
     if(receipt)return response(receipt);if(!verifiedFence)return response({error:{code:'PERMISSION_FENCE_REQUIRED'}},409);
     assert(props[PERMISSION_FENCE_PROPERTY]);revision=1;job={jobId:'permissions.1',version:1,claimToken:'claim-one',leaseExpiresAt:'2099-01-01T00:00:00.000Z'};receipt={commandId:body.commandId,status:'committed',version:1};if(lost){lost=false;throw Error('committed response lost');}return response(receipt);
    }
-   assert.equal(body.principalId,'publisher');
+   if(semester) {
+     assert.equal(body.principalId,config.principalId);
+     if(u.pathname.endsWith('/semester')) {
+       if(!body.commandId) return response(verifiedFence ? {state:'idle'} : {state:'fence',...semester});
+       assert(verifiedFence && props[PERMISSION_FENCE_PROPERTY]);
+       assert.equal(body.commandId,semester.commandId);
+       assert.equal(body.payloadSha256,semester.payloadSha256);
+       return response({state:'failed'});
+     }
+     if(u.pathname.endsWith('/fence')) {
+       assert(props[PERMISSION_FENCE_PROPERTY]);
+       assert.equal(body.payloadSha256,semester.payloadSha256);
+       assert.equal(body.expectedVersion,1);
+       assert.match(body.checkpointSha256,/^[a-f0-9]{64}$/);
+       verifiedFence=true;
+       return response({});
+     }
+   } else assert.equal(body.principalId,'publisher');
    if(u.pathname.endsWith('/fence')){assert(props[PERMISSION_FENCE_PROPERTY]);assert(files['permission-state'].pendingChange?.providerEvidence);assert.equal(body.payloadSha256,sha(JSON.stringify(files['command'])));verifiedFence=true;return response({commandId:body.commandId,expiresAt:'2099-01-01T00:00:00.000Z'});}
    if(u.pathname.endsWith('/status'))return response({enabled:revision>0,version:revision,policyHash:sha(JSON.stringify(policy)),policy:JSON.stringify(policy),applied:done||revision===0});
    if(u.pathname.endsWith('/claim'))return response({job:done?null:job});
@@ -48,7 +65,18 @@ function fixture(){
   if(u.searchParams.get('alt')==='media')return response(clone(files[id]));
   return response({id,mimeType:files[id]?'application/json':'application/vnd.google-apps.spreadsheet',size:JSON.stringify(files[id]??{}).length,version:String(seq),owners:[{emailAddress:owner}],permissions:files[id]?[{type:'user',role:'owner',emailAddress:owner}]:clone(sharing[id])});
  }}};
- const frontend={permissionSession:fn=>fn(session)},runtime=()=>createNativePermissionRuntime(services,frontend);
+ let pin;
+ if(semester){
+   Object.assign(config,{environment:'production',resourceReview:'ORIGINAL_WORKBOOK_PERMISSIONS_REVIEWED',webOnlyEditors:[],principalId:'service:permission-publisher'});
+   revision=1;done=true;
+   Object.assign(files['permission-state'],{environment:'production',applied:{version:1,policyHash:sha(JSON.stringify(policy)),policy}});
+   delete props[HOST_PROPERTIES.config];
+   delete props[PERMISSION_PROPERTIES.config];
+   session.verifyOriginalSharing=()=>true;
+   pin={generation:1,owner,permissionConfigId:'permission-config',keyId:'fictional',project:'fixture',backendId:'backend',main:{id:'main'},excusals:{id:'excusals'}};
+   services.ScriptApp.getScriptId=()=>pin.project;
+ }
+ const frontend={permissionSession:fn=>fn(session)},runtime=()=>createNativePermissionRuntime(services,frontend,pin);
  function control(action,extra={}){config.controlRequest={requestId:'control-'+seq++,sequence:seq,action,stateSha256:sha(permissionCanonical(files['permission-state'])),...extra};return runtime().applyControl();}
  return {files,props,config,calls,sharing,metadata,services,runtime,control,get state(){return files['permission-state'];},loseNextReceipt(){lost=true;}};
 }
@@ -95,4 +123,15 @@ test('production binds an owner-private permission state to the exact original p
  assert.throws(()=>parseNativePermissionConfig({...f.config,mainReaders:['other@example.invalid']},2,'production'),/sharing/);
  f.config.stateFileId=pin.inputConfigId;
  assert.throws(load,/state separate/);
+});
+
+test('native semester publication fences the exact confirmed digest and restores verified policy after rejection',()=>{
+ const f=fixture({commandId:crypto.randomUUID(),payloadSha256:sha('fictional')});
+ f.control('setup');
+ f.control('resume');
+ assert.equal(f.runtime().refresh().status,'pending');
+ assert.equal(f.props[PERMISSION_FENCE_PROPERTY],'pending');
+ assert.equal(f.runtime().refresh().status,'idle');
+ assert.equal(f.props[PERMISSION_FENCE_PROPERTY],undefined);
+ assert.equal(f.props.SHAMROCK_SEMESTER_FENCE,undefined);
 });

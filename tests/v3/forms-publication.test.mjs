@@ -92,6 +92,20 @@ function runtimeFixture(){
  return{fx,io,books};
 }
 
+test('an empty semester suspends attendance until placement and preserves a manual closure',()=>{
+ for(const open of [true,false]) {
+  const {io,books}=runtimeFixture();
+  books.attendance.acceptingResponses=open;
+  const project=io.effects.project;
+  io.effects.project=()=>{const r=project();r.snapshot.people.forEach(p=>p.flightId=null);return r;};
+  assert.equal(consumeFormsRefresh(io).status,'published');
+  assert.equal(books.attendance.acceptingResponses,false);
+  io.effects.project=project;
+  assert.equal(consumeFormsRefresh(io).status,'published');
+  assert.equal(books.attendance.acceptingResponses,open);
+ }
+});
+
 test('durable three-Form publication freezes catalogs first and ACKs only all verified destinations',()=>{
  const{fx,io,books}=runtimeFixture();assert.deepEqual(consumeFormsRefresh(io),{status:'published',forms:3});assert.equal(fx.ack,1);assert.equal(Object.keys(fx.state.current).length,3);assert.equal(Object.keys(fx.state.editions).length,3);assert.equal(fx.state.pending,undefined);assert(Object.values(books).every(b=>b.acceptingResponses));assert(!fx.locked);
 });
