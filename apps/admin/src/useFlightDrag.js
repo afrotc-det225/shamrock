@@ -8,7 +8,7 @@ const tolerance=9;
 function edgeScroll(planner) {
   const scroller=planner.closest(".semester-import");
   const bar=scroller.querySelector(".review-bar");
-  const jumps=planner.querySelector(".flight-jumps");
+  const jumps=planner.querySelector(".flight-jumps,.flight-shortcuts");
   let frame=0,last=0,speed=0;
   function stop() {
     cancelAnimationFrame(frame);
@@ -25,8 +25,9 @@ function edgeScroll(planner) {
   function track({clientY}) {
     const bounds=scroller.getBoundingClientRect();
     const shortcuts=jumps?.getBoundingClientRect();
-    const top=Math.max(bounds.top,bar.getBoundingClientRect().bottom,
+    const top=Math.max(bounds.top,bar?.getBoundingClientRect().bottom ?? 0,
       shortcuts && shortcuts.top<=bounds.top+1 ? shortcuts.bottom : 0);
+    if(shortcuts && clientY>=shortcuts.top && clientY<=shortcuts.bottom && jumps.classList.contains("flight-shortcuts"))return stop();
     const edge=Math.min(96,(bounds.bottom-top)/5);
     const distance=Math.min(clientY-top,bounds.bottom-clientY);
     if(edge<=0 || distance>=edge)return stop();

@@ -6,7 +6,7 @@ import {semesterCatalog,withoutCommand,flightCommands} from "./flight-plan.mjs";
 import OrganizationCatalog from "./OrganizationCatalog";
 import { zoneLabel } from "./time";
 import React, { lazy, Suspense, useState } from "react";
-import { Heading, Field, Select, Table } from "./components";
+import { Heading, Field, Select, Table, LoadingRows } from "./components";
 import { name, years, statuses, api } from "./api";
 import { semesterAsYear } from "../../../packages/domain/src/transitions";
 import { operationallyActive } from "../../../packages/domain/src/admin";
@@ -88,7 +88,11 @@ function SemesterPlan({
       r.summary.transitionId && !closed.has(r.summary.transitionId) &&
       r.state === "complete",
   );
-  const handoff=useHandoff(meta.hosted,busy,plans.length);
+  const handoff=useHandoff(meta.hosted,busy,plans.length,true);
+  const [next,setNext]=useState(false);
+  const {status}=handoff;
+  const split=status?.allowed && status.admin;
+  const settingUp=!meta.hosted || (status && (!split || next));
   const [groupRules, setGroupRules] = useState({});
   const [search, setSearch] = useState("");
   const currentSeason = current?.label.match(/\b(fall|spring)\b/i)?.[1].toLowerCase();
@@ -197,7 +201,19 @@ function SemesterPlan({
   return (
     <>
       <Heading title="Semester planning" />
-      <CurrentSemester handoff={handoff} propose={propose} refresh={refresh} current={current} />
+      {meta.hosted && !status && !handoff.error && <LoadingRows label="Loading semester" />}
+      {split && <div className="semester-switch" role="group" aria-label="Semester">
+        <button aria-pressed={!next} onClick={()=>setNext(false)}>
+          {status.term.label}<span className="term-live">Active</span>
+        </button>
+        <button aria-pressed={next} onClick={()=>setNext(true)}>
+          Next semester{status.plan ? <span>Prepared</span> : (dirty || draft.head) && <span>{dirty?"Unsaved":"Draft"}</span>}
+        </button>
+      </div>}
+      <CurrentSemester handoff={handoff} propose={propose} refresh={refresh} current={current}
+        mode={split ? (next?"next":"current") : undefined} />
+      {settingUp && <>
+      {split && !status.plan && !awaitingResume && <h2 className="semester-setup-title">{title || "New semester"}</h2>}
       <DraftActions draft={draft} dirty={dirty} onSave={()=>saveDraft()}/>
       {!awaitingResume && <section className="form-section semester-wing" inert={!!draft.busy && draft.busy!=="checking" ? true : undefined}>
         <header>
@@ -501,6 +517,7 @@ function SemesterPlan({
           </button>
         </section>
       </form>}
+      </>}
     </>
   );
 }

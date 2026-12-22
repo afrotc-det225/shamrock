@@ -611,7 +611,14 @@ sides of a replacement together. Roles that affect access require permission
 manager review and Google verification. Editing an office symbol or reporting
 line alone uses **Save organization** and leaves Directory roles unchanged.
 
-Use **Semester planning** for future assignments. Full SHAMROCK administrators
+**Semester planning** opens on the active semester. The Squadron lists show
+published Flight commanders, deputies, sizes and AS years. Choose a Flight
+to go to its roster, or select the unassigned count. When there are saved
+moves, switch between **Published** and **Draft** to compare the totals.
+Choose **Resume shared draft** to continue editing.
+
+Choose **Next semester** for the OPLAN, training schedule, AS year progression,
+future Flight setup and activation. Full SHAMROCK administrators
 can review, prepare and cancel plans. Their administrator grants follow their
 active accounts across semesters, independent of Flight and duty title.
 An inactive, dropped or commissioned school account still loses access.
@@ -648,6 +655,9 @@ plan shows **Backup verified**, choose **Start** again and confirm
 leave it running.
 
 Open **Flight assignments** from Semester planning or the personal workspace.
+Select a Flight in the top row to jump to its roster. The row also accepts
+cadets dropped from anywhere on the board. On a phone, hold a cadet before
+moving them. **Undo** reverses the most recent change.
 The Wing commander, Wing deputy, Operations Group commander and Operations
 Group deputy have the same Flight planning and publishing rights as full
 administrators, even without a Flight themselves. Use **Save shared draft**
@@ -656,7 +666,7 @@ assignments**. Assign cadets before LLAB where possible. A later swap updates
 future managed rosters without rewriting earlier LLABs. Only administrators
 can start a semester. Edit command appointments on Leadership.
 
-In **Semester planning**, Wing administrators can start with **Save draft**
+In **Next semester**, Wing administrators can start with **Save draft**
 or choose **Save shared draft** during assignment review, even with unfinished
 matches. Return to **Resume draft** or go straight to **Plan Flights and
 Squadrons**. All Wing administrators with organization edit access share one

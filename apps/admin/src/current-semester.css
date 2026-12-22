@@ -1,4 +1,76 @@
 .current-semester {margin:0 0 1.3rem;color:var(--navy);border-block:1px solid var(--border)}
+.current-semester[data-mode] {border:0}
+.current-semester[data-mode]:empty {display:none}
+.semester-switch {display:flex;gap:1.6rem;border-bottom:1px solid var(--border)}
+.semester-switch button {background:none;border:0;border-radius:0;box-shadow:none;color:#53667b;padding:.75rem .15rem 1rem;min-width:0;overflow-wrap:anywhere;font-size:1.07rem;flex-wrap:wrap}
+.semester-switch button:is([aria-pressed=true],:hover) {color:var(--navy);box-shadow:inset 0 -3px var(--green)}
+.semester-switch span {background:#e8eef4;color:#435c72;border-radius:.3rem;padding:.22rem .48rem;font-size:.82rem}
+.semester-switch .term-live {background:#e3f2eb;color:#165039}
+.current-semester[data-mode] .term-line {border-bottom:1px solid var(--border)}
+.semester-setup-title,.flight-overview h2 {font-size:clamp(1.35rem,2vw,1.7rem);margin:0;color:var(--navy)}
+.semester-setup-title {margin:1.5rem 0 .8rem}
+.flight-overview {container-type:inline-size}
+.flight-overview>header,.placement-summary,.placement-summary>div {display:flex;align-items:center;gap:.85rem;flex-wrap:wrap}
+.flight-overview>header {margin:1.55rem 0 .75rem;justify-content:space-between}
+.placement-summary,.placement-summary>.plan-options {gap:.4rem 1.1rem;line-height:1.55;color:#435c72;font-size:.96rem}
+.placement-summary>.plan-options {gap:0}
+.placement-summary progress {accent-color:var(--green);width:clamp(7rem,15cqw,16rem);height:.65rem}
+.placement-summary>button {padding:.35rem 0;border:0;background:none;color:var(--green);text-decoration:underline;text-underline-offset:3px}
+.placement-summary>button:hover {color:var(--navy)}
+.placement-summary>span:last-child {margin-left:auto}
+.flight-overview .plan-squadron {margin:1.75rem 0}
+.flight-overview .plan-squadron h3 {margin-bottom:.85rem}
+.flight-overview .plan-squadron>div {grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1.05rem}
+.flight-overview-item {
+  display:flex;flex-direction:column;align-items:stretch;gap:.6rem;justify-content:start;
+  padding:0;min-width:0;overflow:hidden;text-align:left;border-radius:.55rem;border-color:var(--border);
+  font-weight:550;line-height:1.35;overflow-wrap:anywhere;
+}
+.flight-overview-item:hover:not(:disabled) {border-color:var(--squad);background:#f7fafc;box-shadow:0 2px 5px #0c234012}
+.flight-overview-item>span:first-child {display:flex;align-items:center;gap:.7rem;padding:.75rem 1rem;margin-bottom:.2rem;font-size:1.04rem}
+.flight-overview-item>span:first-child b {margin-left:auto;font-variant-numeric:tabular-nums}
+.flight-overview-item>span:not(:first-child,:last-child) {display:grid;grid-template-columns:6.6rem 1fr;padding:0 1rem;gap:.5rem;align-items:baseline}
+.flight-overview-item small {color:#50647a;font-size:.9rem;font-weight:500}
+.flight-overview-item .flight-composition {margin:auto 1rem 0;padding:.8rem 0;border-top:1px solid #e4ebf1}
+.flight-overview-item .flight-composition:empty {border:0;padding-top:0}
+.flight-shortcuts {
+  display:flex;gap:.5rem;position:sticky;top:0;z-index:3;overflow-x:auto;
+  background:white;padding:.65rem .2rem;margin:0 -.2rem 1rem;border-block:1px solid var(--border);
+}
+.flight-shortcuts button {min-height:38px;flex:1;gap:.55rem;font-size:.93rem;border-color:var(--border);padding:.5rem .65rem;overflow-wrap:anywhere}
+.flight-shortcuts i {width:.4rem;height:1.1rem;flex:none;border-radius:2px}
+.flight-shortcuts b {font-weight:600;font-variant-numeric:tabular-nums;background:#edf2f6;color:#435c72;border-radius:.25rem;padding:.13rem .38rem}
+.flight-shortcuts [data-target=true] {background:#d8eee4;outline:2px solid var(--green)}
+.active-assignments .year-filter {margin-bottom:.75rem}
+.active-assignments .flight-pool:focus {outline:2px solid var(--green)}
+.active-assignments .flight-slots:empty {display:none}
+@container (width < 57rem) {
+  .flight-overview .plan-squadron>div {grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr))}
+  .flight-overview-item>span:not(:first-child,:last-child) {grid-template-columns:1fr;gap:.15rem}
+}
+@container (width < 34rem) {
+  .flight-overview>header button {width:100%}
+  .placement-summary {justify-content:space-between}
+  .placement-summary>span:last-child {margin-left:0}
+  .flight-overview .plan-squadron>div {grid-template-columns:1fr}
+  .flight-overview-item>span:not(:first-child,:last-child) {grid-template-columns:6.5rem 1fr}
+}
+@media(max-width:760px) {
+  .semester-switch {gap:.75rem}
+  .semester-switch button {flex:1;padding:.45rem 0 .82rem;font-size:.98rem}
+  .flight-shortcuts {display:grid;grid-template-columns:1.15fr repeat(3,minmax(0,1fr));gap:.3rem;margin-bottom:.6rem;padding-block:.5rem}
+  .flight-shortcuts button {padding:.25rem .12rem;min-height:40px;gap:.3rem;flex-wrap:wrap;font-size:.84rem}
+  .flight-shortcuts button:first-child {grid-row:span 2;flex-direction:column}
+  .flight-shortcuts b {padding:.1rem .2rem}
+  .flight-shortcuts i {height:.8rem;width:.28rem}
+  .semester-import.active-assignments .year-filter {flex-wrap:wrap;gap:.35rem}
+  .semester-import.active-assignments .year-filter button {font-size:.82rem;padding:.35rem .5rem;gap:.35rem}
+  .active-assignments .year-filter button b {padding-left:.35rem}
+  .drawer:has(.active-assignments)>footer.actions {display:grid;grid-template-columns:1fr 1fr}
+  .drawer:has(.active-assignments)>footer.actions button {font-size:.9rem;padding:.6rem .3rem;min-height:44px;gap:.3rem}
+  .drawer:has(.active-assignments)>footer.actions button:first-child {margin:0}
+  .drawer:has(.active-assignments)>footer.actions:has(>button:nth-child(3)) button:first-child {display:none}
+}
 .term-line {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:.8rem 0;gap:.6rem}
 .term-line + .term-line {border-top:1px solid var(--border)}
 .term-line strong {font-size:1.12rem;margin-right:.8rem}

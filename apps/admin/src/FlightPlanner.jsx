@@ -1,4 +1,4 @@
-import React,{useState} from "react";
+import React,{useEffect,useState} from "react";
 import {ArrowRightLeft,Check,GripVertical,LockKeyhole,Plus,RotateCcw,Scale,Undo2,UserMinus,X} from "lucide-react";
 import {name} from "./api";
 import {Drawer,Field,SearchBox} from "./components";
@@ -22,13 +22,32 @@ function Year({year}) {
 function Identity({person:p}) {
   return <><span className="plan-name"><b>{p.lastName}</b>, {p.firstName}</span><Year year={p.asYear}/></>;
 }
-function composition(people) {
+export function composition(people) {
   const counts=new Map();
   for(const p of people)counts.set(p.asYear,(counts.get(p.asYear)||0)+1);
   return [...counts].sort(([a],[b])=>compareAsYearsForDisplay(a,b));
 }
 
-export default function FlightPlanner({snapshot,projection,board,locked,commit,undo,canUndo,jobs,edit,overrides,live=false}) {
+export function flightGroups(roster) {
+  const flights=roster.flights.filter(f=>!isAbroad(f)).sort(flightOrder);
+  const squadrons=roster.squadrons.filter(s=>flights.some(f=>f.squadronId===s.squadronId)).sort(squadOrder);
+  return {flights,squadrons};
+}
+
+function jump(id) {
+  const el=document.getElementById("plan-"+id);
+  if(!el)return;
+  el.focus({preventScroll:true});
+  const panel=el.closest(".active-assignments");
+  if(!panel)return el.scrollIntoView({block:"start"});
+  // Use the natural column position even when a shorter list is pinned.
+  const column=el.closest(".squadron-list,.flight-pool");
+  const top=node=>node.getBoundingClientRect().top;
+  const offset=getComputedStyle(column).position==="sticky" ? top(column)-top(column.parentElement) : 0;
+  panel.scrollTop+=top(el)-offset-top(panel)-panel.querySelector(".flight-shortcuts").offsetHeight-10;
+}
+
+export default function FlightPlanner({snapshot,projection,board,locked,commit,undo,canUndo,jobs,edit,overrides,live=false,focus}) {
   const {roster,seats,leaders,blocked}=projection;
   const {plan,moves,commands={},exclusions={}}=board;
   const [query,setQuery]=useState(""),[year,setYear]=useState(""),[byName,setByName]=useState(false);
@@ -40,8 +59,26 @@ export default function FlightPlanner({snapshot,projection,board,locked,commit,u
   const excluded=all.filter(p=>blocked.has(p.personId));
   const available=p=>!locked.has(p.personId) && !leaders.has(p.personId);
   const remaining=active.filter(p=>!p.flightId && available(p));
-  const flights=roster.flights.filter(f=>!isAbroad(f)).sort(flightOrder);
-  const squadrons=roster.squadrons.filter(s=>flights.some(f=>f.squadronId===s.squadronId)).sort(squadOrder);
+  const {flights,squadrons}=flightGroups(roster);
+  useEffect(()=>{
+    if(!live)return;
+    const planner=drag.planner.current, panel=planner.closest(".active-assignments");
+    const shortcuts=planner.querySelector(".flight-shortcuts");
+    const columns=planner.querySelectorAll(".flight-board > section,.flight-board > .squadron-list");
+    // Pin short columns under the shortcuts. A long column must scroll far
+    // enough to expose its last row before it can stick to the bottom.
+    const observer=new ResizeObserver(()=>{
+      for(const column of columns)column.style.top=Math.min(shortcuts.offsetHeight+10,
+        panel.clientHeight-column.offsetHeight-10)+"px";
+    });
+    [panel,shortcuts,...columns].forEach(el=>observer.observe(el));
+    return ()=>observer.disconnect();
+  },[live,drag.planner]);
+  useEffect(()=>{
+    if(!focus)return;
+    const frame=requestAnimationFrame(()=>jump(focus));
+    return ()=>cancelAnimationFrame(frame);
+  },[focus]);
   const styles=f=>cellStyle(flightColors(f.label,squadrons.find(s=>s.squadronId===f.squadronId)?.label));
   const inFlight=id=>active.filter(p=>(p.flightId||null)===id);
   const visible=p=>(!year || p.asYear===year) && matches(p,query);
@@ -184,11 +221,6 @@ export default function FlightPlanner({snapshot,projection,board,locked,commit,u
   }
   const unassigned=inFlight(null);
   const pool=(outside?excluded:unassigned).filter(visible);
-  function jump(id) {
-    const el=document.getElementById("plan-"+id);
-    el.focus({preventScroll:true});
-    el.scrollIntoView({block:"start"});
-  }
   const largest=Math.max(1,...flights.map(f=>inFlight(f.flightId).length));
   return <div ref={drag.planner} className="flight-planner">
     <div className="flight-touch-preview" aria-hidden="true" ref={drag.preview} data-ready={!!drag.hint}>
@@ -223,15 +255,24 @@ export default function FlightPlanner({snapshot,projection,board,locked,commit,u
           onClick={()=>setYear(year===y?"":y)}>{y} <b>{n}</b></button>)}
       {(year || query) && <button type="button" onClick={()=>{setYear("");setQuery("");}}><X size={15}/>Clear</button>}
     </div>
+    {live && <nav className="flight-shortcuts" aria-label="Flight rosters">
+      <button type="button" onClick={()=>{setOutside(false);jump("pool");}} aria-label="Unassigned cadets" {...drop(null)}>
+        Unassigned <b>{unassigned.length}</b>
+      </button>
+      {flights.map(f=><button key={f.flightId} type="button" onClick={()=>jump(f.flightId)}
+        aria-label={flightName(f)} {...drop(f.flightId)}>
+        <i style={styles(f)}/>{f.displayLabel}<b>{inFlight(f.flightId).length}</b>
+      </button>)}
+    </nav>}
     <div className="flight-board">
-      {pool.length>8 && <nav className="flight-jumps" aria-label="Jump to roster">
+      {!live && pool.length>8 && <nav className="flight-jumps" aria-label="Jump to roster">
         <button type="button" onClick={()=>jump("pool")}>{outside?"Excluded":"Unassigned"}</button>
         {squadrons.map(s=><button type="button" key={s.squadronId} onClick={()=>jump("sq-"+s.squadronId)}>{s.displayLabel}</button>)}
       </nav>}
       <section className="flight-pool" id="plan-pool" tabIndex={-1} aria-label={outside?"Excluded":"Unassigned"} {...(outside?{}:drop(null))}>
         <div className="pool-tabs">
           <button type="button" aria-pressed={!outside} onClick={()=>{setOutside(false);setYear("");}}>Unassigned <b>{unassigned.length}</b></button>
-          <button type="button" aria-pressed={outside} onClick={()=>{setOutside(true);setYear("");}}>Excluded <b>{excluded.length}</b></button>
+          {(!live || excluded.length>0) && <button type="button" aria-pressed={outside} onClick={()=>{setOutside(true);setYear("");}}>Excluded <b>{excluded.length}</b></button>}
         </div>
         <div className="flight-members-list">{pool.map(p=>outside?
           <div className="excluded-cadet" key={p.personId}>

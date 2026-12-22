@@ -1,18 +1,20 @@
 import React,{useEffect,useState} from "react";
-import {ArrowRight,CloudUpload,Users} from "lucide-react";
+import {ArrowRight,CloudUpload,Pencil,Users} from "lucide-react";
 import {api,name} from "./api";
 import {Drawer} from "./components";
-import {projectBoard} from "./flight-plan.mjs";
+import {flightCommands,projectBoard,semesterCatalog,isAbroad} from "./flight-plan.mjs";
+import {alphabetic} from "./RosterViews";
+import {cellStyle,flightColors,yearColors} from "./roster-colors";
 import {trainingWeekRange} from "./schedule.mjs";
 import {handoffStatus} from "./handoff-status.mjs";
-import FlightPlanner from "./FlightPlanner";
+import FlightPlanner,{composition,flightGroups} from "./FlightPlanner";
 import "./semester-import.css";
 import "./current-semester.css";
 
 const path="/semester/current";
 const pending=job=>job && !["done","failed"].includes(job.state);
 
-export function useHandoff(enabled,busy,plans) {
+export function useHandoff(enabled,busy,plans,overview=false) {
   const [status,setStatus]=useState(null), [error,setError]=useState("");
   const [attempt,retry]=useState(0);
   useEffect(()=>{
@@ -21,7 +23,14 @@ export function useHandoff(enabled,busy,plans) {
     let timer;
     async function read() {
       try {
-        const result=await api(path,undefined,{signal:controller.signal});
+        const request=url=>api(url,undefined,{signal:controller.signal});
+        // The roster endpoint is restricted to Flight planners. Other
+        // administrators retain their existing preparation workflow.
+        const result=overview ? await request(path+"?open=1").catch(error=>{
+          if(error.status===403)return request(path);
+          throw error;
+        }) : await request(path);
+        if(controller.signal.aborted)return;
         setStatus(result);
         setError("");
         if(pending(result.job)) timer=setTimeout(read,12000);
@@ -31,11 +40,11 @@ export function useHandoff(enabled,busy,plans) {
     }
     read();
     return ()=>{controller.abort();clearTimeout(timer);};
-  },[enabled,busy,plans,attempt]);
+  },[enabled,busy,plans,attempt,overview]);
   return {status:enabled?status:null,error,reload:()=>retry(n=>n+1)};
 }
 
-export function CurrentSemester({handoff,propose,refresh,current}) {
+export function CurrentSemester({handoff,propose,refresh,current,mode}) {
   const {status,error,reload}=handoff;
   const [board,setBoard]=useState(null), [review,setReview]=useState(null);
   const [issue,setIssue]=useState(""), [busy,setBusy]=useState(false);
@@ -61,13 +70,23 @@ export function CurrentSemester({handoff,propose,refresh,current}) {
       setReview(null);reload();
     });
   }
-  return <section className="current-semester">
-    {term && <div className="term-line">
+  function openBoard(focus) {
+    return run(async()=>{
+      const result=await api(path+"?open=1");
+      if(result.term.termId!==term.termId || pending(result.job)) {
+        reload();
+        return;
+      }
+      setBoard({...result,focus});
+    });
+  }
+  return <section className="current-semester" data-mode={mode}>
+    {term && !mode && <div className="term-line">
       <div><strong>{term.label}</strong><span className="term-live">Active</span></div>
-      <button onClick={()=>run(async()=>setBoard(await api(path+"?open=1")))} disabled={busy || !!waiting}>
+      <button onClick={()=>openBoard()} disabled={busy || !!waiting}>
         <Users size={16}/>Flight assignments</button>
     </div>}
-    {plan && <div className="term-line">
+    {plan && mode!=="current" && <div className="term-line">
       <div><strong>{plan.target}</strong><span>Prepared</span>
         <p>{dates(plan)}</p>
         {!!plan.outdated && <p className="error">Records changed after preparation. Cancel and prepare the updated draft.</p>}
@@ -81,13 +100,17 @@ export function CurrentSemester({handoff,propose,refresh,current}) {
     </div>}
     {(waiting || progress?.issue) && <div className="term-line" role={progress.issue?"alert":"status"}>
       <div><strong className={progress.issue?"error":undefined}>{progress.title}</strong>
-        {progress.issue && <p>{ready && job.operation==="transition.accept"
+        {progress.issue && <p>{mode==="current" && plan && job.operation==="transition.accept"
+          ? "Open Next semester to review the preparation."
+          : ready && job.operation==="transition.accept"
           ? "Backup verified. Select Start "+plan.target+" to retry with this plan."
           : progress.detail}</p>}</div>
       <button onClick={reload}>Refresh</button></div>}
-    {job?.state==="done" && Date.now()-job.updated<600000 && <div className="term-line" role="status">
+    {mode!=="next" && job?.state==="done" && Date.now()-job.updated<600000 && <div className="term-line" role="status">
       {progress.title}</div>}
     {(error || (issue && !review)) && <p className="error" role="alert">{error || issue} <button onClick={reload}>Refresh</button></p>}
+    {mode==="current" && status.snapshot && <FlightOverview data={status} open={openBoard}
+      disabled={busy || !!waiting || !!error} />}
     {review && <Drawer modal title={"Start "+review.target+"?"} onClose={()=>{if(!busy)setReview(null);}}>
       <div className="fields term-confirm">
         <strong>{dates(review)}</strong>
@@ -104,6 +127,63 @@ export function CurrentSemester({handoff,propose,refresh,current}) {
   </section>;
 }
 
+function FlightOverview({data,open,disabled}) {
+  const {snapshot,flightPlan,moves}=data;
+  const [preview,setPreview]=useState(false);
+  const draft=!!moves.length && !pending(data.job);
+  const roster=semesterCatalog(snapshot,flightPlan);
+  const {seats}=flightCommands(roster,snapshot.flights);
+  const {flights,squadrons}=flightGroups(roster);
+  const edits=new Map((draft && preview ? moves : []).map(m=>[m.personId,m.flightId]));
+  const abroad=new Set(snapshot.flights.filter(isAbroad).map(f=>f.flightId));
+  const included=roster.people.filter(p=>p.active && !abroad.has(p.flightId))
+    .map(p=>edits.has(p.personId) ? {...p,flightId:edits.get(p.personId)} : p);
+  const unassigned=included.filter(p=>!p.flightId);
+  const assigned=included.length-unassigned.length;
+  const excluded=roster.people.length-included.length;
+  return <div className="flight-overview">
+    <header>
+      <h2>Flights and Squadrons</h2>
+      <button className="primary" disabled={disabled} onClick={()=>open()}>
+        <Pencil size={16}/>{draft?"Resume shared draft":"Flight assignments"}
+      </button>
+    </header>
+    <div className="placement-summary">
+      {draft && <div className="plan-options" role="group" aria-label="Compare assignments">
+        <button aria-pressed={!preview} onClick={()=>setPreview(false)}>Published</button>
+        <button aria-pressed={preview} onClick={()=>setPreview(true)}>Draft</button>
+      </div>}
+      <div><strong>{assigned} of {included.length} assigned</strong>
+        <progress aria-label="Flight placements" value={assigned} max={included.length || 1}/>
+      </div>
+      <button disabled={disabled} onClick={()=>open("pool")}>{unassigned.length} unassigned</button>
+      {!!excluded && <span>{excluded} excluded</span>}
+      {draft && <span>{moves.length} unpublished {moves.length===1?"change":"changes"}</span>}
+    </div>
+    {squadrons.map(s=>{
+      const group=flights.filter(f=>f.squadronId===s.squadronId);
+      const total=included.filter(p=>group.some(f=>p.flightId===f.flightId)).length;
+      return <section className="plan-squadron" key={s.squadronId} data-tone={s.label.toLowerCase()}>
+        <h3>{s.displayLabel} Squadron <span>{total} {total===1?"cadet":"cadets"}</span></h3>
+        <div>{group.map(f=>{
+          const members=included.filter(p=>p.flightId===f.flightId);
+          return <button className="flight-overview-item" key={f.flightId} disabled={disabled}
+            aria-label={"Plan "+f.displayLabel+" Flight"} onClick={()=>open(f.flightId)}>
+            <span style={cellStyle(flightColors(f.label,s.label))}><strong>{f.displayLabel} Flight</strong>
+              <b>{members.length}</b><ArrowRight size={16}/></span>
+            {["Commander","Deputy"].map((title,i)=>{
+              const occupants=seats.get(f.flightId+(i?":deputy":""));
+              return <span key={title}><small>{title}</small>{occupants?.map(p=>name(p)).join(", ") || "Vacant"}</span>;
+            })}
+            <span className="flight-composition">{composition(members).map(([year,n])=>
+              <span key={year} style={cellStyle(yearColors(year))}>{year} <b>{n}</b></span>)}</span>
+          </button>;
+        })}</div>
+      </section>;
+    })}
+  </div>;
+}
+
 function ActiveBoard({data,close}) {
   const {term,snapshot,basis}=data;
   const [revision,setRevision]=useState(data.revision);
@@ -114,7 +194,7 @@ function ActiveBoard({data,close}) {
   const base=Object.fromEntries(snapshot.people.map(p=>[p.personId,{flightId:p.flightId}]));
   const project=edits=>({...snapshot,people:snapshot.people.map(p=>({...p,...edits[p.personId]}))});
   const projection=projectBoard(snapshot,base,board,locked,{},project);
-  const moves=snapshot.people.filter(p=>p.flightId!==projection.assignments[p.personId].flightId)
+  const moves=snapshot.people.filter(p=>p.flightId!==projection.assignments[p.personId].flightId).sort(alphabetic)
     .map(p=>({personId:p.personId,version:p.version,flightId:projection.assignments[p.personId].flightId}));
   const [saved,setSaved]=useState(()=>JSON.stringify(moves));
   const dirty=saved!==JSON.stringify(moves);
@@ -135,7 +215,7 @@ function ActiveBoard({data,close}) {
     else close();
   }
   return <Drawer modal title={term.label+" Flight Assignments"} onClose={back}>
-    <div className="fields semester-import" data-review="true" key={review?"review":"edit"}>
+    <div className="fields semester-import active-assignments" data-review="true" key={review?"review":"edit"}>
       {error && <p role="alert" className="error">{error}</p>}
       {data.skipped>0 && <p role="status">Roster changes affected {data.skipped} saved assignments. Check those cadets again.</p>}
       {review ? <div className="term-changes">
@@ -146,7 +226,7 @@ function ActiveBoard({data,close}) {
             <span>{label(person.flightId)}</span><ArrowRight size={16}/><b>{label(m.flightId)}</b></div>;
         })}
       </div> : <div inert={busy?true:undefined}>
-        <FlightPlanner live snapshot={snapshot} jobs={[]} overrides={{}} locked={locked} board={board} projection={projection}
+        <FlightPlanner live focus={data.focus} snapshot={snapshot} jobs={[]} overrides={{}} locked={locked} board={board} projection={projection}
           commit={patch=>setHistory(old=>[...old.slice(-79),{...board,...patch}])}
           undo={()=>setHistory(old=>old.slice(0,-1))} canUndo={history.length>1}/>
       </div>}

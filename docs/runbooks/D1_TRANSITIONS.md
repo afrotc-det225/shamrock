@@ -331,7 +331,7 @@ Synthetic and private local real-data rehearsals validate this protocol. Hosted 
 
 ## Production semester handoff
 
-1. In Semester planning, import the approved OPLAN, check duty titles,
+1. In Semester planning, select **Next semester**. Import the approved OPLAN, check duty titles,
    reporting lines, exclusions and vacancies, then add the assignments.
    Leave the remaining Flights empty if the incoming staff will place cadets.
    Check the first Sunday and week range. Prepare the reviewed plan.
@@ -366,7 +366,11 @@ publisher checks access again for the new confirmation. A stopped attempt
 does not authorize a retry. The database checks the source, permission
 policy and chart in separate statements in one transaction to stay within
 D1 expression limits. Failure of any check rolls the entire transaction back.
-5. The active board is separate from the next semester draft. Full admins
+5. Reopen Semester planning after activation. Confirm the active roster
+   totals match the reviewed placements. Open a Flight under its Squadron
+   to plan changes. Check that saving a shared draft leaves the published
+   totals unchanged and that **Resume shared draft** restores the moves.
+   The active board is separate from the next semester draft. Full admins
    and verified current Wing and Operations Group commanders and deputies
    may save and publish. View as, Squadron commanders and scoped grants alone
    cannot. The board omits private contact and access fields. An optional
