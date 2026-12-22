@@ -77,7 +77,7 @@ The D1 system has separate builds and environments in `packages/domain/`, `apps/
 - Pull remote Apps Script changes: `npm run pull`
 - Check clasp status: `npm run status`
 
-Do not run `npm run push`, `npm run pull`, or deployment-affecting commands unless the user asks for deployment or the task explicitly requires it.
+Routine SHAMROCK production releases have standing authorization. Unless the user asks to keep work local, deploy requested fixes and features after validation, commit and push without asking for another confirmation. Follow the current production runbook in the production checkout for the affected website or Google adapter. Root `npm run push` and `npm run pull` target the legacy Apps Script project and remain reserved for explicit legacy work. Release authorization alone does not authorize changing live assignments, activating semesters, modifying grants or destructive data operations.
 
 ## System Invariants
 
@@ -185,7 +185,7 @@ For code or behavior changes, the expected lifecycle is:
 4. Commit with a clear message.
 5. Push the branch to GitHub.
 6. Open/update a PR or merge only when requested.
-7. Deploy to production SHAMROCK with `npm run push` only when explicitly requested or approved.
+7. Release the tested commit to the applicable production service following the production runbook and verify the previous release for rollback.
 8. Run post-deploy validation and report the result.
 
 The GitHub history is the source edit log for Apps Script changes. Do not deploy uncommitted local code.
