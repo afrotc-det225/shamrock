@@ -70,7 +70,7 @@ export function navigationGroups(workspace, fullWing, leadership, personal, flig
     const links=pages.map(page => entries.get(page)).filter(Boolean);
     if (flights && pages.includes("Leadership")) {
       const at=links.findIndex(([title])=>title==="Leadership");
-      links.splice(at<0 ? links.length : at+1,0,["Flight assignments",UsersRound,"board"]);
+      links.splice(at<0 ? links.length : at+1,0,["Flight assignments",UsersRound,workspace]);
     }
     return [label,links];
   })

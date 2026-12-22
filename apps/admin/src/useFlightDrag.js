@@ -52,7 +52,7 @@ export function useFlightDrag() {
 
   useEffect(()=>{
     if(!drag || drag.touch)return;
-    const dialog=planner.current.closest("dialog");
+    const dialog=planner.current.closest("dialog,.flight-page");
     const {track,stop}=edgeScroll(planner.current);
     function leave(e) {
       if(!dialog.contains(e.relatedTarget))stop();

@@ -33,6 +33,24 @@
 .flight-overview-item small {color:#50647a;font-size:.9rem;font-weight:500}
 .flight-overview-item .flight-composition {margin:auto 1rem 0;padding:.8rem 0;border-top:1px solid #e4ebf1}
 .flight-overview-item .flight-composition:empty {border:0;padding-top:0}
+/* The board owns the remaining viewport below the phone navigation. */
+.app:has(.flight-page) {display:flex;flex-direction:column;height:100dvh;min-height:0}
+.app:has(.flight-page) .mobile-bar {flex:none}
+.workspace:has(.flight-page) {flex:1;min-height:0}
+.workspace main:has(>.flight-page) {height:100%;max-width:none;padding:0}
+.flight-page {
+  container:flight-page / inline-size;
+  --inset:clamp(.75rem,2vw,2rem);
+  display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);
+  height:100%;color:var(--navy);
+}
+.flight-page>header,.flight-page>footer {display:flex;align-items:center;gap:.75rem;padding:.85rem var(--inset)}
+.flight-page>header h1 {font-family:inherit;font-size:clamp(1.25rem,2vw,1.7rem);margin:0;letter-spacing:-.035em}
+.flight-page>header span {font-weight:600;color:#435c72;white-space:nowrap}
+.flight-page>header {border-bottom:1px solid var(--border)}
+.flight-page .flight-status,.flight-page .active-assignments {overflow:auto;overscroll-behavior:contain;padding:1rem var(--inset)}
+.flight-page .flight-status p {margin-top:0}
+.flight-page>footer {border-top:1px solid var(--border);padding-bottom:calc(.85rem + env(safe-area-inset-bottom))}
 .flight-shortcuts {
   display:flex;gap:.5rem;position:sticky;top:0;z-index:3;overflow-x:auto;
   background:white;padding:.65rem .2rem;margin:0 -.2rem 1rem;border-block:1px solid var(--border);
@@ -58,6 +76,8 @@
 @media(max-width:760px) {
   .semester-switch {gap:.75rem}
   .semester-switch button {flex:1;padding:.45rem 0 .82rem;font-size:.98rem}
+}
+@container flight-page (max-width:810px) {
   .flight-shortcuts {display:grid;grid-template-columns:1.15fr repeat(3,minmax(0,1fr));gap:.3rem;margin-bottom:.6rem;padding-block:.5rem}
   .flight-shortcuts button {padding:.25rem .12rem;min-height:40px;gap:.3rem;flex-wrap:wrap;font-size:.84rem}
   .flight-shortcuts button:first-child {grid-row:span 2;flex-direction:column}
@@ -66,10 +86,15 @@
   .semester-import.active-assignments .year-filter {flex-wrap:wrap;gap:.35rem}
   .semester-import.active-assignments .year-filter button {font-size:.82rem;padding:.35rem .5rem;gap:.35rem}
   .active-assignments .year-filter button b {padding-left:.35rem}
-  .drawer:has(.active-assignments)>footer.actions {display:grid;grid-template-columns:1fr 1fr}
-  .drawer:has(.active-assignments)>footer.actions button {font-size:.9rem;padding:.6rem .3rem;min-height:44px;gap:.3rem}
-  .drawer:has(.active-assignments)>footer.actions button:first-child {margin:0}
-  .drawer:has(.active-assignments)>footer.actions:has(>button:nth-child(3)) button:first-child {display:none}
+  .flight-page>footer.actions {display:grid;grid-template-columns:1fr 1fr}
+  .flight-page>footer.actions button {font-size:.9rem;padding:.6rem .3rem;min-height:44px;gap:.3rem}
+  .flight-page>footer.actions button:first-child {margin:0}
+  .flight-page>footer.actions button:only-child {grid-column:1/-1}
+  .flight-page>header h1 {font-size:1.1rem}
+}
+@container flight-page (max-width:560px) {
+  .flight-board {grid-template-columns:minmax(0,1fr);gap:1rem}
+  .flight-board > .flight-pool,.flight-board > .squadron-list {position:static}
 }
 .term-line {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:.8rem 0;gap:.6rem}
 .term-line + .term-line {border-top:1px solid var(--border)}

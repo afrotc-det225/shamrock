@@ -1,7 +1,8 @@
-import React,{useEffect,useState} from "react";
+import React,{useEffect,useRef,useState} from "react";
 import {ArrowRight,CloudUpload,Pencil} from "lucide-react";
 import {retryWorkspaceRequest} from "./workspace-retry";
 import {api,name} from "./api";
+import {pageHref} from "./page-url";
 import {Drawer} from "./components";
 import {flightCommands,projectBoard,semesterCatalog,isAbroad} from "./flight-plan.mjs";
 import {alphabetic} from "./RosterViews";
@@ -63,42 +64,38 @@ export function useHandoff(enabled,busy,plans,overview=false,flightPreview) {
     read();
     return ()=>{controller.abort();clearTimeout(timer);};
   },[enabled,busy,plans,attempt,overview,flightPreview]);
-  useEffect(()=>{
-    if(!enabled || !overview || flightPreview)return;
-    const refresh=()=>retry(n=>n+1);
-    window.addEventListener("shamrock-flights-changed",refresh);
-    return ()=>window.removeEventListener("shamrock-flights-changed",refresh);
-  },[enabled,overview,flightPreview]);
   return {status:enabled?status:null,error,reload:()=>retry(n=>n+1)};
 }
 
-export function SidebarFlights({preview,close}) {
+export function FlightAssignments({preview}) {
   const {status,error,reload}=useHandoff(true,false,0,true,preview?.entryAuditId);
   const [submitted,setSubmitted]=useState(null);
   const waiting=pending(status?.job);
   const issue=error || (status && (!status.allowed || !status.snapshot || !!status.readOnly!==!!preview)
     ? "Flight assignments are unavailable for this account." : "");
-  if(status && !issue && !waiting && !submitted) return <ActiveBoard data={status} close={published=>{
-    if(!preview)window.dispatchEvent(new Event("shamrock-flights-changed"));
-    if(published)setSubmitted(status);
-    else close();
-  }}/>;
   const progress=status===submitted ? null : handoffStatus(status?.job);
-  return <Drawer modal title="Flight assignments" onClose={close}>
-    <div className="fields">
-      {issue ? <p role="alert" className="error">{issue}</p> :
-        <p role="status">{progress?.title || (submitted?"Flight changes queued":"Loading Flight assignments…")}</p>}
-    </div>
-    <footer className="actions">
-      {(issue || waiting) && <button onClick={reload}>Refresh</button>}
-      <button onClick={close}>Close</button>
-    </footer>
-  </Drawer>;
+  const ready=status && !issue && !waiting && !submitted;
+  return <section className="flight-page">
+    <header>
+      <h1>{status && !issue ? status.term.label+" Flight Assignments" : "Flight assignments"}</h1>
+      {preview && <span>Read only</span>}
+    </header>
+    {ready ? <ActiveBoard data={status} focus={window.history.state?.flightFocus}
+      published={()=>{setSubmitted(status);reload();}}/> :
+      <div className="flight-status">
+        {issue ? <p role="alert" className="error">{issue}</p> :
+          <p role="status">{progress?.title || (submitted?"Flight changes queued":"Loading Flight assignments…")}</p>}
+        {(issue || waiting || submitted) && <button onClick={()=>{
+          if(submitted && !waiting && status!==submitted && !issue)setSubmitted(null);
+          else reload();
+        }}>{submitted && !waiting && status!==submitted && !issue?"Return to assignments":"Refresh"}</button>}
+      </div>}
+  </section>;
 }
 
 export function CurrentSemester({handoff,propose,refresh,current,mode}) {
   const {status,error,reload}=handoff;
-  const [board,setBoard]=useState(null), [review,setReview]=useState(null);
+  const [review,setReview]=useState(null);
   const [issue,setIssue]=useState(""), [busy,setBusy]=useState(false);
   const {term,job}=status || {};
   useEffect(()=>{
@@ -123,14 +120,8 @@ export function CurrentSemester({handoff,propose,refresh,current,mode}) {
     });
   }
   function openBoard(focus) {
-    return run(async()=>{
-      const result=await api(path+"?open=1");
-      if(result.term.termId!==term.termId || pending(result.job)) {
-        reload();
-        return;
-      }
-      setBoard({...result,focus});
-    });
+    history.pushState({flightFocus:focus},"",pageHref("leadership","Flight assignments"));
+    window.dispatchEvent(new PopStateEvent("popstate"));
   }
   return <section className="current-semester" data-mode={mode}>
     {plan && mode!=="current" && <div className="term-line">
@@ -170,7 +161,6 @@ export function CurrentSemester({handoff,propose,refresh,current,mode}) {
       <footer className="actions"><button disabled={busy} onClick={()=>setReview(null)}>Back</button>
         <button className="primary" disabled={busy} onClick={activate}>{review.state==="ready"?"Activate semester":"Back up and activate"}</button></footer>
     </Drawer>}
-    {board && <ActiveBoard data={board} close={()=>{setBoard(null);reload();}}/>}
   </section>;
 }
 
@@ -231,7 +221,7 @@ function FlightOverview({data,open,disabled}) {
   </div>;
 }
 
-function ActiveBoard({data,close}) {
+function ActiveBoard({data,focus,published}) {
   const {term,snapshot,basis,readOnly}=data;
   const [revision,setRevision]=useState(data.revision);
   const [history,setHistory]=useState(()=>[{plan:data.flightPlan,moves:Object.fromEntries(data.moves.map(m=>[m.personId,m.flightId]))}]);
@@ -244,6 +234,7 @@ function ActiveBoard({data,close}) {
   const moves=snapshot.people.filter(p=>p.flightId!==projection.assignments[p.personId].flightId).sort(alphabetic)
     .map(p=>({personId:p.personId,version:p.version,flightId:projection.assignments[p.personId].flightId}));
   const [saved,setSaved]=useState(()=>JSON.stringify(moves));
+  const replay=useRef(false);
   const dirty=saved!==JSON.stringify(moves);
   const label=id=>projection.roster.flights.find(f=>f.flightId===id)?.displayLabel || "Unassigned";
   async function submit(action) {
@@ -251,18 +242,42 @@ function ActiveBoard({data,close}) {
     setBusy(action);setError("");
     try {
       const result=await api(path,{termId:term.termId,basis,revision,action,moves});
-      if(action==="publish" || leaving) close(action==="publish");
+      if(action==="publish") published();
+      else if(leaving) leaving();
       else {setRevision(result.revision);setSaved(JSON.stringify(moves));}
     } catch(e) {setError(e.message);setLeaving(false);setReview(false);}
     finally {setBusy("");}
   }
-  function back(){
-    if(busy) return;
-    if(review) setReview(false);
-    else if(dirty) setLeaving(true);
-    else close();
-  }
-  return <Drawer modal title={term.label+" Flight Assignments"+(readOnly?" (read only)":"")} onClose={back}>
+  useEffect(()=>{
+    if(!dirty && !busy)return;
+    const controller=new AbortController();
+    const options={signal:controller.signal,capture:true};
+    const url=location.href, state=window.history.state;
+    window.addEventListener("beforeunload",event=>{
+      event.preventDefault();
+      event.returnValue=true;
+    },options);
+    window.addEventListener("popstate",event=>{
+      if(location.href===url)return;
+      if(!busy && window.confirm("Discard unsaved Flight changes?"))return;
+      event.stopImmediatePropagation();
+      window.history.pushState(state,"",url);
+    },options);
+    document.addEventListener("click",event=>{
+      if(replay.current || event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey)return;
+      const link=event.target.closest(".sidebar .workspace-page-link, .sidebar a, .mobile-bar a");
+      if(!link || link.dataset.guideTarget || link.getAttribute("aria-current")==="page")return;
+      event.preventDefault();
+      event.stopPropagation();
+      if(!busy)setLeaving(()=>()=>{
+        replay.current=true;
+        try {link.click();} finally {replay.current=false;}
+        setLeaving(false);
+      });
+    },options);
+    return ()=>controller.abort();
+  },[dirty,busy]);
+  return <>
     <div className="fields semester-import active-assignments" data-review="true" key={review?"review":"edit"}>
       {error && <p role="alert" className="error">{error}</p>}
       {data.skipped>0 && <p role="status">Roster changes affected {data.skipped} saved assignments. Check those cadets again.</p>}
@@ -274,21 +289,21 @@ function ActiveBoard({data,close}) {
             <span>{label(person.flightId)}</span><ArrowRight size={16}/><b>{label(m.flightId)}</b></div>;
         })}
       </div> : <div inert={busy?true:undefined}>
-        <FlightPlanner live readOnly={readOnly} focus={data.focus} snapshot={snapshot} jobs={[]} overrides={{}} locked={locked} board={board} projection={projection}
+        <FlightPlanner live readOnly={readOnly} focus={focus} snapshot={snapshot} jobs={[]} overrides={{}} locked={locked} board={board} projection={projection}
           commit={patch=>setHistory(old=>[...old.slice(-79),{...board,...patch}])}
           undo={()=>setHistory(old=>old.slice(0,-1))} canUndo={history.length>1}/>
       </div>}
     </div>
-    <footer className="actions">
-      <button disabled={!!busy} onClick={back}>{review?"Back":"Close"}</button>
+    {(!readOnly || review || moves.length>0) && <footer className="actions">
+      {review && <button disabled={!!busy} onClick={()=>setReview(false)}>Back</button>}
       {!readOnly && !review && <button disabled={!!busy || !dirty} onClick={()=>submit("save")}><CloudUpload size={16}/>
         {busy==="save"?"Saving…":!dirty && revision?"Draft saved":"Save shared draft"}</button>}
       {(!readOnly || (!review && moves.length>0)) && <button className="primary" disabled={!!busy || !moves.length} onClick={()=>review?submit("publish"):setReview(true)}>
         {review?(busy?"Publishing…":"Publish Flight assignments"):"Review changes ("+moves.length+")"}</button>}
-    </footer>
+    </footer>}
     {leaving && <Drawer modal title="Save Flight changes?" onClose={()=>setLeaving(false)}>
-      <footer className="actions"><button disabled={!!busy} onClick={()=>close()}>Discard edits</button>
+      <footer className="actions"><button disabled={!!busy} onClick={leaving}>Discard edits</button>
         <button className="primary" disabled={!!busy} onClick={()=>submit("save")}>Save shared draft</button></footer>
     </Drawer>}
-  </Drawer>;
+  </>;
 }

@@ -43,7 +43,7 @@ const Assistant = lazy(() => import("./Assistant").catch(() => ({
 const profileFor = page => page === "Cadets" ? cadetBrowseProfile() : ({
   Leadership:"leadership", Attendance:"attendance", Excusals:"excusals",
   "Semester planning":"semester", Overview:"overview", Events:"events",
-  History:"access", Feedback:"access", Assistant:"access", System:"access", Mail:"access",
+  "Flight assignments":"access", History:"access", Feedback:"access", Assistant:"access", System:"access", Mail:"access",
 }[page] || "full");
 function App() {
   const [page, setPage] = useState(() => pageFromUrl("leadership") || "Overview"),
@@ -153,6 +153,7 @@ function App() {
       bootstrap.current = Promise.resolve({...currentSession, viewAs:value.viewAs || null});
       if (
         (value.snapshot?.access || value.manifest?.access) &&
+        (nextPage || live.current.page)!=="Flight assignments" &&
         !(value.snapshot?.access || value.manifest.access).capabilities.fullSnapshot
       ) {
         const allowed = profile === "excusals" ? "Excusals" : "Attendance";
@@ -360,7 +361,7 @@ function App() {
     // A tab switch can supersede an in-flight refresh.
     const needsRefresh = !data?.snapshot || pendingRead.current || pendingActions.current > 0;
     const needsSystemHistory = value === "System" && !data?.receiptsDeferred && !Array.isArray(data?.history);
-    if (needsRefresh && (!["History", "Assistant", "System", "Mail", "Feedback"].includes(value) || !data || needsSystemHistory)) {
+    if (needsRefresh && (!["History", "Assistant", "System", "Mail", "Feedback", "Flight assignments"].includes(value) || !data || needsSystemHistory)) {
       const next = {page:value};
       setDestination(next);
       setReadProgress(null);
@@ -596,7 +597,7 @@ function App() {
                   <Mail key={JSON.stringify([data.manifest?.scope, data.manifest?.revision?.access])} visible={navigationPage === "Mail" && !outageScreen} />
                 </div>
               )}
-            {blockedPreview ? <section><Heading title="View as unavailable"/><p role="status">{viewAsStatus[preview.status] || "This account cannot be previewed."}</p></section> : !data || (!data.snapshot && !browseReady && !["History", "Assistant", "System", "Mail", "Feedback"].includes(page) && !(page === "Events" && data.eventsList)) ? (
+            {blockedPreview ? <section><Heading title="View as unavailable"/><p role="status">{viewAsStatus[preview.status] || "This account cannot be previewed."}</p></section> : !data || (!data.snapshot && !browseReady && !["History", "Assistant", "System", "Mail", "Feedback", "Flight assignments"].includes(page) && !(page === "Events" && data.eventsList)) ? (
               error ? <button onClick={() =>
                 run(() => { bootstrap.current = null; return reload(true); })
               }>Retry connection</button> : <PageSkeleton page={navigationPage}

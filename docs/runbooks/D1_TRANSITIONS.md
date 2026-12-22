@@ -375,7 +375,10 @@ D1 expression limits. Failure of any check rolls the entire transaction back.
    The active board is separate from the next semester draft. Full admins
    and verified current Wing and Operations Group commanders and deputies
    may save and publish. Verify **Flight assignments** in the sidebar and mobile
-   menu. **View as** checks the selected person's current rights and the
+   menu. Confirm it opens a dedicated page at `/flight-assignments` or
+   `/me/flight-assignments`, including after a reload. Open a Flight from
+   **Semester planning** and check the roster focus, unsaved edits prompt
+   and browser Back. **View as** checks the selected person's current rights and the
    administrator's active audit entry. Eligible previews can inspect the board
    and draft, with all writes blocked. Confirm the shortcut disappears for an
    ordinary cadet. Squadron command and scoped grants alone do not confer

@@ -625,7 +625,7 @@ export default function CadetWorkspace({ session, requireSignIn }) {
   const pending = useRef(null),
     active = useRef(false),
     preview = !!session.viewAs;
-  const section = tab==="Overview" ? "overview" : tab==="Cadets" ? "directory" : tab==="Leadership" ? "leadership" : tab==="Excusals" ? "excusals" : ["My profile","My feedback"].includes(tab) ? "profile" : tab==="Signature Block" ? "signature" : tab==="Submit attendance" ? "report" : tab==="My attendance" ? "attendance" : "";
+  const section = tab==="Overview" ? "overview" : tab==="Cadets" ? "directory" : tab==="Leadership" ? "leadership" : tab==="Excusals" ? "excusals" : ["My profile","My feedback","Flight assignments"].includes(tab) ? "profile" : tab==="Signature Block" ? "signature" : tab==="Submit attendance" ? "report" : tab==="My attendance" ? "attendance" : "";
   const currentSection=useRef(section);
   currentSection.current=section;
   const [readError,setReadError] = useState(null);
@@ -731,7 +731,7 @@ export default function CadetWorkspace({ session, requireSignIn }) {
     (f) => f.flightId === state.profile?.flightId,
   )?.label;
   const pages = personalPages(state);
-  const page = pages.find(([title]) => title === tab)?.[0] || pages[0]?.[0];
+  const page = tab==="Flight assignments" && !state?.registration ? tab : pages.find(([title]) => title === tab)?.[0] || pages[0]?.[0];
   useEffect(() => {
     const restore = () => {
       if (workspaceFromUrl() !== "leadership") setTab(pageFromUrl("cadet") || personalHome);
