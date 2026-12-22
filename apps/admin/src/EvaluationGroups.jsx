@@ -154,7 +154,7 @@ export default function EvaluationGroups({board,labs,lab,select,save}) {
     <div className="to-bar to-lab">
       {labs.length===1 ? <strong>{labLabel(lab)}</strong> :
         <Select label="LLAB" value={lab.eventId} onChange={select} options={options} disabled={!!busy}/>}
-      {board.writable && <button disabled={!!busy || outdated} onClick={()=>{setIndex(groups.length);setError("");}}>
+      {board.matrixWritable && <button disabled={!!busy || outdated} onClick={()=>{setIndex(groups.length);setError("");}}>
         <Plus size={16}/>Add group
       </button>}
       <button className="primary" onClick={printAll} disabled={!!busy || !ready}>
@@ -168,7 +168,7 @@ export default function EvaluationGroups({board,labs,lab,select,save}) {
         <span>{count(evaluators.length,"evaluator")}</span>{ready && <span>{count(pageCount,"page")}</span>}
       </div>
       {outdated && <div className="fb-check">The roster changed. Clear unavailable assignments before editing or printing.
-        {board.writable && <button disabled={!!busy} onClick={()=>replace(groups.map(g=>({...g,
+        {board.matrixWritable && <button disabled={!!busy} onClick={()=>replace(groups.map(g=>({...g,
           evaluators:g.evaluators.filter(id=>roster.get(id)?.eligible),cadets:g.cadets.filter(id=>roster.has(id))})),
           "Remove inactive cadets and ineligible evaluators from all groups for this LLAB?")}>Clear unavailable assignments</button>}
       </div>}
@@ -177,7 +177,7 @@ export default function EvaluationGroups({board,labs,lab,select,save}) {
         <tbody>{groups.map((g,i)=><tr key={g.label}>
           <th scope="row">
             <div>{g.label}
-              {board.writable && <button disabled={!!busy || outdated} title={"Edit "+g.label}
+              {board.matrixWritable && <button disabled={!!busy || outdated} title={"Edit "+g.label}
                 aria-label={"Edit "+g.label} onClick={()=>{setIndex(i);setError("");}}><Pencil size={16}/></button>}
             </div>
             <span className="group-size">{count(g.cadets.length,"cadet")}</span>

@@ -1,7 +1,7 @@
 import React, {useEffect, useRef, useState} from "react";
 import {LockKeyhole} from "lucide-react";
 import {Drawer, Empty, SearchBox, Select} from "./components";
-import {filterPeople} from "./FeedbackPicker";
+import {filterPeople,placement} from "./FeedbackPicker";
 import {labKey, labLabel} from "./FeedbackFields";
 import {move, pinWeekHeader} from "./feedback-matrix";
 import {compareCadetsForDisplay} from "../../../packages/domain/src/cadet-display-order";
@@ -28,10 +28,10 @@ function StaffingEditor({board, lab, personId, people, save, close}) {
   const changed = original.size!==draft.size || [...draft].some(([id,r])=>duty(r)!==original.get(id));
   const pocic = [...draft].find(([,r])=>r==="POCIC")?.[0];
   const evaluators = [...draft].filter(([,r])=>r==="Evaluator").map(([id])=>id);
-  const canEdit = role => board.writable && (role==="Evaluator" ? board.lead : !role || board.planner);
+  const canEdit = role => board.matrixWritable && (role==="Evaluator" ? board.evaluations : !role || board.planner);
   const stale = [...draft].find(([id,r])=>canEdit(r) && !people.get(id)?.eligible);
   const invalidName = [...draft].find(([,r])=>canEdit(r) && invalid(r));
-  const ready = board.writable && changed && !busy && !invalidName && !stale;
+  const ready = board.matrixWritable && changed && !busy && !invalidName && !stale;
   const groupedCadets=new Set(lab.groups?.flatMap(g=>g.cadets));
   const affected=lab.groups?.filter(g=>g.evaluators.some(id=>!evaluators.includes(id))) || [];
   const activeEvaluators = evaluators.filter(id=>people.get(id)?.eligible).length;
@@ -72,7 +72,7 @@ function StaffingEditor({board, lab, personId, people, save, close}) {
     setBusy(true);
     try {
       await save({kind:"staffing",...labKey(lab),
-        ...(board.lead ? {evaluators} : {}), ...(board.planner ? {roles} : {})});
+        ...(board.evaluations ? {evaluators} : {}), ...(board.planner ? {roles} : {})});
       close();
     } catch(e) {
       setError(e.message);
@@ -95,7 +95,7 @@ function StaffingEditor({board, lab, personId, people, save, close}) {
           const custom = typeof role==="object";
           return <div className="staff-person" key={id} ref={id===personId ? selected : null} data-selected={id===personId}>
             <div><strong>{name}</strong>
-              <small>{p.eligible ? p.flight+" Flight, "+p.asYear : "No longer eligible"}</small>
+              <small>{p.eligible ? placement(p) : "No longer eligible"}</small>
             </div>
             {locked ? <span className="staff-locked">
               <LockKeyhole size={13} aria-hidden/>{duty(role) || "Available"}
@@ -103,7 +103,7 @@ function StaffingEditor({board, lab, personId, people, save, close}) {
             <select aria-label={"Role for "+name} disabled={busy} value={custom ? "Other" : role || ""}
               onChange={e=>change(id,e.target.value==="Other" ? {label:""} : e.target.value)}>
               <option value="">Unassigned</option>
-              {board.lead && <option value="Evaluator" disabled={!p.eligible || groupedCadets.has(id)}>
+              {board.evaluations && <option value="Evaluator" disabled={!p.eligible || groupedCadets.has(id)}>
                 {groupedCadets.has(id) ? "Evaluator (in cadet group)" : "Evaluator"}
               </option>}
               {board.planner && [...standard,"Other"].map(r=><option key={r} disabled={!p.eligible}>{r}</option>)}
@@ -120,8 +120,8 @@ function StaffingEditor({board, lab, personId, people, save, close}) {
         {invalidName && <p role="alert">Enter a role name for {fullName(people.get(invalidName[0]))}. Use the menu for POCIC or evaluator assignments.</p>}
         {error && <p role="alert" className="error">{error}</p>}
         <div className="actions">
-          <button onClick={cancel} disabled={busy}>{board.writable ? "Cancel" : "Close"}</button>
-          {board.writable && <button className="primary" disabled={!ready}
+          <button onClick={cancel} disabled={busy}>{board.matrixWritable ? "Cancel" : "Close"}</button>
+          {board.matrixWritable && <button className="primary" disabled={!ready}
             onClick={submit}>{busy ? "Saving…" : "Save staffing"}</button>}
         </div>
       </footer>
@@ -164,7 +164,7 @@ export default function FeedbackStaffing({board,labs,save}) {
       <Select label="Staffing filter" value={filter} onChange={setFilter}
         options={[{value:"",label:"All LLABs"},...gaps.map(g=>({value:g.key,label:g.label+" ("+columns.filter(g.test).length+")"}))]}/>
     </div>
-    {!board.writable && <p className="staff-locked"><LockKeyhole size={15}/>Read-only</p>}
+    {!board.matrixWritable && <p className="staff-locked"><LockKeyhole size={15}/>Read-only</p>}
     {!visible.length ? <Empty>All LLABs covered for this role. <button onClick={()=>setFilter("")}>Show all LLABs</button></Empty> :
     !rows.length ? <Empty>{query ? "No matching POC." : "No POC on the current roster."}</Empty> :
     <div className="matrix-scroll staff-scroll fb-weeks">
@@ -185,7 +185,7 @@ export default function FeedbackStaffing({board,labs,save}) {
           const count=columns.filter(c=>c.booked.get(id)==="Evaluator").length;
           return <tr key={id} data-year-start={r>0 && rows[r-1].asYear!==p.asYear}>
             <th scope="row">{fullName(p)}
-              <small>{p.eligible ? p.flight+" Flight, "+p.asYear : "No longer eligible"}</small>
+              <small>{p.eligible ? placement(p) : "No longer eligible"}</small>
               <small>{total} LLAB{total===1 ? "" : "s"}, {count} eval{count===1 ? "" : "s"}</small>
             </th>
             {visible.map(({lab,booked},c)=>{

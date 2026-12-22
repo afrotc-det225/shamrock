@@ -102,8 +102,14 @@ The unified Worker checks the signed-in school identity against the active
 principal, Directory profile, membership, generation and current semester.
 View as is excluded. A cadet reads their own current feedback. Flight Commanders
 also read feedback for active members of their current Flight. Deputy access
-to attendance does not grant this permission. OGV authority requires reviewed,
-term-specific person IDs. OGV and assigned active POC can submit. The separate
+to attendance does not grant this permission. Private OGV records require
+reviewed, term-specific person IDs. Matrix permissions can also come from
+the current semester transition when the active Directory role still matches
+the approved appointment and the cadet is included. OGV manages evaluation
+groups, evaluators and objectives. LLAB Operations can read the objectives
+and manage exercise duties. These planning permissions work before Flight
+placement. Submissions and feedback recipients still require a Flight.
+OGV and assigned active POC can submit. The separate
 administrator route checks the signed-in principal's full Wing administrator
 authority on each request and again in the database transaction. It supports
 both OGV and planner management actions, with submission restricted to

@@ -112,7 +112,7 @@ await page.route("**/*",async route=>{
     if (user==="eval" && !body) for (let i=0;i<3;i++) data.people.push({
       ...data.people[0],personId:"paper-"+i,firstName:["June","Lee","Alexandra"][i],lastName:"Winter-Springfield",
     });
-    if(awaitingFlight)return json({...data,writable:false,destination:undefined,labs:data.labs.map(l=>({...l,canSubmit:false,draft:undefined}))});
+    if(awaitingFlight)return json({...data,lead:false,writable:false,destination:undefined,labs:data.labs.map(l=>({...l,canSubmit:false,draft:undefined}))});
     return json(data);
   } catch(e) {
     errors.push(e.message);
@@ -137,14 +137,21 @@ try {
   await button("LLAB plans").click();
   await page.locator(".to-plans").waitFor();
   await button("Staffing").click();
-  await page.getByText("Read-only",{exact:true}).waitFor();
-  await button("OGV records").click();
+  await button("Staff TW-22 Air Operations Center").click();
+  await page.getByLabel("Role for Dana Planner").waitFor();
+  await button("Cancel").click();
+  assert.equal(await button("OGV records").count(),0);
   assert.equal(await button("Drive folder").count(),0);
   assert.equal(await button("Submit feedback").count(),0);
   await open("planner",390);
   await button("Staffing").click();
-  await page.getByText("Read-only",{exact:true}).waitFor();
+  await button("Staff TW-22 Air Operations Center").click();
+  await page.getByLabel("Role for Dana Planner").waitFor();
+  await button("Cancel").click();
   assert.equal(await button("OGV records").count(),0);
+  await button("LLAB plans").click();
+  await page.locator(".to-plans").waitFor();
+  assert.equal(await button("Evaluation groups").count(),0);
   awaitingFlight=false;
   await open("planner",390);
   await button("Staffing").click();

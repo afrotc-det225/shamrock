@@ -2,10 +2,10 @@ import React from "react";
 import {flightConflict,rosterCandidates} from "./feedback-photo";
 import {ScanText} from "lucide-react";
 import {Field} from "./components";
-import {CadetField} from "./FeedbackPicker";
+import {CadetField,placement} from "./FeedbackPicker";
 import {objectives,observationProblem} from "../training-objectives.mjs";
 
-export const cadetLabel=p=>p.lastName+", "+p.firstName+" ("+p.flight+" Flight, "+p.asYear+")";
+export const cadetLabel=p=>p.lastName+", "+p.firstName+" ("+placement(p)+")";
 export const labLabel=lab=>lab.week && !/^TW[- ]?\d/i.test(lab.label) ? "TW-"+lab.week+" "+lab.label : lab.label;
 export const labKey=lab=>({eventId:lab.eventId,version:lab.version,eventVersion:lab.eventVersion});
 export const labOptions=labs=>labs.map(lab=>({value:lab.eventId,label:labLabel(lab)}));

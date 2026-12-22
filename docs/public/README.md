@@ -41,9 +41,12 @@ comment counts, even for cadets with no feedback yet. Only OGV can open the
 original mixed-flight sheets through SHAMROCK.
 
 Before Flight placement, linked cadets can read their own **My feedback**.
-Current OGV readers can open **LLAB plans**, **Staffing** and **OGV records**.
-LLAB planners can view **Staffing**. Personal access before placement is
-read-only and excludes original evaluation sheets.
+The semester's approved OGV chief and deputy can edit **LLAB plans**, evaluation
+groups and evaluator assignments in **Staffing**. The LLAB Operations chief,
+deputy and advising team can read **LLAB plans** and assign the POCIC and
+other exercise duties in **Staffing**. Both teams can plan with cadets who
+are still waiting for Flights. **OGV records** requires separate access.
+Original sheets and feedback submission remain unavailable before placement.
 
 Full Wing administrators can open **Feedback** in the Wing sidebar to manage
 LLAB plans, evaluation groups, staffing and OGV records. Administrators linked
@@ -660,7 +663,9 @@ plan shows **Backup verified**, choose **Start** again and confirm
 leave it running.
 
 Open **Flight assignments** beside **Leadership** in the sidebar or phone menu.
-Administrators can also open a Flight from **Semester planning**. In **View as**,
+Administrators can also select a Flight in **Semester planning** to open the
+same page at that roster. Use **Save shared draft** before leaving to keep
+your edits. In **View as**,
 the shortcut appears only when the selected person can plan Flights. You can
 search the board and review the shared draft. Exit the preview to make changes.
 Select a Flight in the top row to jump to its roster. The row also accepts

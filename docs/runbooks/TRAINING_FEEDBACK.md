@@ -17,17 +17,24 @@ unchanged. The hosted feature is off until the operator enables it.
 2. On the unified site, set private `OGV_TERM_ID` to the current semester key
    and `OGV_PERSON_IDS` to comma-separated, reviewed Directory person IDs for
    the OGV chief and deputy. Set `LLAB_PLANNER_PERSON_IDS` to the separate,
-   comma-separated list of reviewed planner IDs for that term. A person who
-   serves both functions must be on both lists. Review access at turnover.
-   Both personal grants expire when the current term changes. A chart title
-   alone grants no access. Full Wing administrators have a separate **Feedback**
+   comma-separated list of additional reviewed planner IDs for that term.
+   Review access at turnover. Both personal grants expire when the term changes.
+   The current semester's reviewed appointments independently grant matrix
+   access while the exact Directory duties still match the activation record.
+   OGV chief and deputy manage objectives, evaluation groups and evaluators.
+   LLAB Operations chief, deputy and advising team can see the objectives and
+   manage POCIC and exercise roles. A title alone grants no access.
+   These appointments grant no private record or Drive permissions.
+   Full Wing administrators have a separate **Feedback**
    page with LLAB plans, groups, staffing and record corrections. An administrator
    needs an active Directory profile to publish under their own name. Wing read
    access and View as do not grant these tools or original photo access.
    Check **My feedback** for a linked current cadet waiting for a Flight.
-   Verify personal comments, the OGV and planning tabs for eligible readers,
-   and absence of editing, submissions, original photos or folder access.
-   Verify that an excluded cadet cannot open the page.
+   Verify personal comments, matrix controls for each office, and that neither
+   office can edit the other's fields. Verify that only separately granted OGV
+   readers see **OGV records** and that submissions, original photos and folder
+   access are unavailable before placement. Check that an excluded cadet
+   cannot open the page and a system pause blocks matrix saves.
 3. Use the dedicated SHAMROCK OGV Google client in production mode. Its
    information and privacy pages are `/ogv-archive` and `/ogv-privacy` on the
    public website. Keep sign-in OAuth separate. Authorize the custodian with

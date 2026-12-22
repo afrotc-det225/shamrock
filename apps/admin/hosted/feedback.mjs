@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { wingPanelAdministratorSql } from "../../../.build/v3/apps/worker/src/panel-read.js";
-import { pendingFlightSql } from "../../../.build/v3/apps/worker/src/cadet-workspace.js";
+import { pendingFlightSql, workspaceMemberSql } from "../../../.build/v3/apps/worker/src/cadet-workspace.js";
 import { POC } from "../../../.build/admin/domain.mjs";
 import { PanelError } from "../errors.mjs";
 import { canArchive, canScan, imageType, openArchive, transcribe } from "./feedback-photos.mjs";
@@ -14,6 +14,15 @@ const uuid=value=>typeof value==="string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a
 const activeRoster=`FROM directory_profiles d JOIN memberships m ON m.person_id=d.person_id
   AND m.unit_id=d.flight_id AND m.active=1 JOIN organizational_units u ON u.unit_id=d.flight_id
   WHERE d.flight_path_status NOT IN ('Inactive','Dropped','Commissioned')`;
+// The planning roster includes reviewed cadets who are waiting for a Flight.
+// Feedback recipients and Flight record access still require active membership.
+const planningRoster=`FROM directory_profiles d LEFT JOIN organizational_units u ON u.unit_id=d.flight_id
+  WHERE d.flight_path_status NOT IN ('Inactive','Dropped','Commissioned') AND ${workspaceMemberSql}`;
+const reviewedAppointment=`EXISTS(SELECT 1 FROM term_transitions x JOIN transition_people_history h USING(transition_id)
+  WHERE x.target_term_id=t.term_id AND x.kind='semester' AND x.state IN ('publishing','complete')
+  AND h.person_id=d.person_id AND d.role=json_extract(h.after_json,'$.role')
+  AND NOT EXISTS(SELECT 1 FROM json_each(x.plan_json,'$.excludedPersonIds') WHERE value=d.person_id)
+  AND NOT EXISTS(SELECT 1 FROM leadership_contacts c WHERE c.person_id=d.person_id AND c.active=0))`;
 const currentLab=`FROM event_details d JOIN events e USING(event_id)
   WHERE d.term_id=? AND d.event_type='llab' AND d.status='active' AND e.active=1`;
 const latestPlan=`SELECT COALESCE(MAX(version),0) FROM feedback_plans WHERE term_id=? AND event_id=?`;
@@ -56,14 +65,15 @@ async function administratorContext(env,actor) {
   if (!term) throw denied();
   const guard={sql:sql+" AND t.term_id=? AND d.person_id IS ?",args:[...args,term.termId,term.personId]};
   return {me:{personId:term.personId || hash(actor)},term,guard,writable:!!term.writable,
-    administrator:true,lead:true,planner:true,commander:false,poc:false,canSign:!!term.personId};
+    administrator:true,matrixWritable:!!term.writable,evaluations:true,lead:true,planner:true,commander:false,poc:false,canSign:!!term.personId};
 }
 
 async function personalContext(env,actor,workspace) {
   const db=env.DB, me=workspace.profile;
   if (!me || !workspace.linked || workspace.registration) throw denied();
   const pending=workspace.awaitingFlight===true && me.flightId===null;
-  const sql=`SELECT t.term_id AS termId,t.label,d.version,d.role,d.as_year AS asYear,u.label AS flight
+  const sql=`SELECT t.term_id AS termId,t.label,d.version,d.role,d.as_year AS asYear,u.label AS flight,
+    sc.accepting_commands AS writable,${reviewedAppointment} AS reviewed
     FROM principals p JOIN principal_accounts a USING(principal_id)
     JOIN directory_profiles d ON d.person_id=p.person_id AND lower(d.email)=a.email
     LEFT JOIN memberships m ON m.person_id=d.person_id AND m.unit_id=d.flight_id AND m.active=1
@@ -77,18 +87,26 @@ async function personalContext(env,actor,workspace) {
   if (!term || term.version!==me.version) throw denied();
   const assigned=ids=>term.termId===env.OGV_TERM_ID &&
     (ids || "").split(",").some(id=>id.trim()===me.personId);
-  const lead=assigned(env.OGV_PERSON_IDS), planner=assigned(env.LLAB_PLANNER_PERSON_IDS);
+  // Appointments carry only matrix privileges. Private records and Drive
+  // access still depend on an explicit, current-term grant.
+  const titles=term.reviewed ? term.role.split(";").map(title=>title.trim()) : [];
+  const lead=assigned(env.OGV_PERSON_IDS);
+  const evaluations=lead || titles.some(title=>/^(chief|deputy)( of|,)? operations group (evaluations|evaluator)$/i.test(title));
+  const planner=assigned(env.LLAB_PLANNER_PERSON_IDS) ||
+    titles.some(title=>/^((chief|deputy)( of|,)? LLAB operations|LLAB operations advising team)$/i.test(title));
+  const matrixWritable=!!term.writable && (evaluations || planner) && (pending || !!workspace.writable);
   // Attendance also gives deputies access. Feedback is restricted to the commander.
   const commander=!pending && !!workspace.flightCommander && !/deputy/i.test(term.role);
   const poc=!pending && POC.includes(term.asYear);
-  const guard={sql:sql+" AND d.version=? AND t.term_id=?",args:[...args,term.version,term.termId]};
-  return {me,term,guard,writable:!pending && workspace.writable,lead,planner,commander,poc,canSign:lead && !pending,planningOnly:pending};
+  const guard={sql:sql+" AND d.version=? AND t.term_id=? AND d.role IS ? AND ("+reviewedAppointment+")=?",
+    args:[...args,term.version,term.termId,term.role,term.reviewed]};
+  return {me,term,guard,matrixWritable,evaluations,writable:!pending && workspace.writable,lead,planner,commander,poc,canSign:lead && !pending,planningOnly:pending};
 }
 
 async function context(env,actor,workspace) {
   const identity=workspace.administrator ? await administratorContext(env,actor) : await personalContext(env,actor,workspace);
-  const {term,lead,planner,poc,me,canSign}=identity, db=env.DB;
-  const labs=lead || planner || poc ? (await db.prepare(`SELECT d.event_id AS eventId,e.label,d.training_week AS week,
+  const {term,lead,evaluations,planner,poc,me,canSign}=identity, db=env.DB;
+  const labs=evaluations || planner || poc ? (await db.prepare(`SELECT d.event_id AS eventId,e.label,d.training_week AS week,
     d.start_at AS startAt,d.version AS eventVersion,
     (SELECT json_object('version',p.version,'confirmed',p.confirmed,'evaluators',json(p.evaluators),'roles',json(p.roles),
       'groups',json(p.evaluation_groups),'opportunities',json(p.opportunities))
@@ -96,7 +114,7 @@ async function context(env,actor,workspace) {
     ${currentLab} ORDER BY d.display_order,d.event_id`).bind(term.termId).all()).results.map(({plan,...lab})=>({
       ...lab,...(plan ? JSON.parse(plan) : {version:0,confirmed:0,evaluators:[],roles:{},groups:[],opportunities:suggestedPlan(term,lab)}),
     })).map(lab=>({...lab,canSubmit:canSign || (poc && lab.evaluators.includes(me.personId))}))
-    .filter(lab=>lead || planner || lab.canSubmit) : [];
+    .filter(lab=>evaluations || planner || lab.canSubmit) : [];
   const destination=!identity.planningOnly && (lead || labs.some(l=>l.canSubmit)) ? await db.prepare(
     "SELECT folder_id AS folder,version,verified FROM feedback_archive_settings WHERE term_id=? ORDER BY version DESC LIMIT 1"
   ).bind(term.termId).first() : null;
@@ -150,10 +168,10 @@ function assignedGroup(lab,me) {
   return lab.canSubmit && lab.groups.find(group=>group.evaluators.includes(me.personId));
 }
 
-async function board({db,actor,me,lead,planner,commander,labs,term,guard,writable,destination,administrator=false,planningOnly=false}, env) {
+async function board({db,actor,me,lead,evaluations,matrixWritable,planner,commander,labs,term,guard,writable,destination,administrator=false,planningOnly=false}, env) {
   const evaluator=labs.some(l=>l.canSubmit);
   const query=[db.prepare(guard.sql).bind(...guard.args)];
-  const roster=lead || planner || evaluator || commander;
+  const roster=evaluations || planner || evaluator || commander;
   const visible=[];
   const args=[];
   if (commander) {visible.push("d.flight_id=?");args.push(me.flightId);}
@@ -161,9 +179,9 @@ async function board({db,actor,me,lead,planner,commander,labs,term,guard,writabl
     visible.push("d.as_year IN (SELECT value FROM json_each(?))");
     args.push(JSON.stringify(POC));
   }
-  const limited=!lead && !evaluator;
+  const limited=!evaluations && !evaluator;
   if (roster) query.push(db.prepare(`SELECT d.person_id AS personId,d.first_name AS firstName,d.last_name AS lastName,
-    d.as_year AS asYear,d.flight_id AS flightId,u.label AS flight ${activeRoster}
+    d.as_year AS asYear,d.flight_id AS flightId,u.label AS flight ${evaluations || planner ? planningRoster : activeRoster}
     ${limited ? "AND ("+visible.join(" OR ")+")" : ""} ORDER BY d.last_name,d.first_name,d.person_id`)
     .bind(...(limited ? args : [])));
   const own="f.person_id=?";
@@ -184,8 +202,8 @@ async function board({db,actor,me,lead,planner,commander,labs,term,guard,writabl
       ...(lead ? [] : commander ? [me.personId,me.flightId] : [me.personId])));
   const results=await db.batch(query);
   if (!results[0].results.length) throw denied();
-  const people=roster ? results[1].results.map(p=>({...p,eligible:(lead || planner) && POC.includes(p.asYear)})) : [];
-  const active=new Set(people.map(p=>p.personId));
+  const people=roster ? results[1].results.map(p=>({...p,eligible:(evaluations || planner) && POC.includes(p.asYear)})) : [];
+  const active=new Set(people.filter(p=>p.flightId).map(p=>p.personId));
   // Scope keys only to grants resolved by this read, never caller-supplied IDs.
   const assigned=labs.filter(l=>l.canSubmit);
   const drafts=new Map();
@@ -198,13 +216,13 @@ async function board({db,actor,me,lead,planner,commander,labs,term,guard,writabl
   }
   const connected=!planningOnly && (lead || evaluator) && canArchive(await archiveEnvironment(env,term.termId));
   return {
-    me:me.personId,administrator,term:{termId:term.termId,label:term.label},lead,planner,writable,
+    me:me.personId,administrator,term:{termId:term.termId,label:term.label},lead,evaluations,matrixWritable,planner,writable,
     flight:commander ? {id:me.flightId,label:term.flight} : null,
     labs:labs.map(plan=>{
       const {evaluators,roles,groups,opportunities,...lab}=plan;
       const group=assignedGroup(plan,me);
-      const visible=lead ? plan : {...lab,...(planner ? {roles,evaluators} : {}),
-        codes:lab.canSubmit ? Object.keys(opportunities) : []};
+      const visible=evaluations ? plan : planner ? {...lab,roles,evaluators,opportunities} :
+        {...lab,codes:lab.canSubmit ? Object.keys(opportunities) : []};
       return {...visible,...(drafts.has(lab.eventId) ? {draft:drafts.get(lab.eventId)} : {}),
         ...(group ? {myGroup:{label:group.label,cadets:group.cadets.filter(id=>active.has(id))}} : {})};
     }),
@@ -229,11 +247,13 @@ async function commit(ctx, lab, test, args, statements) {
   }
   try {
     await db.batch([
-      // Keep the full Wing permission predicate outside the nested LLAB checks (D1 expression limit).
+      // Separate the roster and authority assertions to stay under D1's
+      // expression limit. Either failure rolls back the entire batch.
       db.prepare(`WITH authorized AS (${guard.sql} AND sc.accepting_commands=1)
-        INSERT INTO command_assertions VALUES(?,(${condition}) AND (${test}))`)
-        .bind(...guard.args,id,...values,...args),
-      ...statements,db.prepare("DELETE FROM command_assertions WHERE command_id=?").bind(id),
+        INSERT INTO command_assertions VALUES(?,(${condition}))`)
+        .bind(...guard.args,id,...values),
+      db.prepare(`INSERT INTO command_assertions VALUES(?,(${test}))`).bind(id+"-check",...args),
+      ...statements,db.prepare("DELETE FROM command_assertions WHERE command_id IN (?,?)").bind(id,id+"-check"),
     ]);
   } catch (error) {
     if (/constraint|unique/i.test(error.message)) throw changed();
@@ -272,14 +292,14 @@ async function plan(ctx,lab,body) {
   // concurrent changes to the other offices' assignments and debriefs.
   const staffing=body.kind==="staffing", grouping=body.kind==="groups";
   if (grouping) {
-    if (!ctx.lead || Object.keys(body).some(key=>!["kind","termId","personIdForSession","eventId","eventVersion","version","groups"].includes(key)))
+    if (!ctx.evaluations || Object.keys(body).some(key=>!["kind","termId","personIdForSession","eventId","eventVersion","version","groups"].includes(key)))
       throw denied();
   } else if ("groups" in body) throw denied();
   else if (staffing) {
-    if ((!ctx.planner && !ctx.lead) || (!ctx.planner && "roles" in body) ||
-        (!ctx.lead && "evaluators" in body) || "opportunities" in body) throw denied();
+    if ((!ctx.planner && !ctx.evaluations) || (!ctx.planner && "roles" in body) ||
+        (!ctx.evaluations && "evaluators" in body) || "opportunities" in body) throw denied();
     if (!("roles" in body || "evaluators" in body)) throw invalid("Choose an assignment.");
-  } else if (!ctx.lead || "roles" in body || "evaluators" in body) throw denied();
+  } else if (!ctx.evaluations || "roles" in body || "evaluators" in body) throw denied();
   const opportunities=body.kind==="plan" ? body.opportunities : lab.opportunities;
   validatePlan(opportunities);
   const members=grouping ? groupMembers(body.groups) : null;
@@ -310,11 +330,11 @@ async function plan(ctx,lab,body) {
   // members. Retired assignees on the other side cannot block a removal.
   const edited=grouping ? [...members.evaluators] :
     [...("roles" in body ? Object.keys(roles) : []),...("evaluators" in body ? ids : [])];
-  const test=`(SELECT COUNT(*) ${activeRoster} AND d.person_id IN (SELECT value FROM json_each(?))
+  const test=`(SELECT COUNT(*) ${planningRoster} AND d.person_id IN (SELECT value FROM json_each(?))
     AND d.as_year IN (SELECT value FROM json_each(?)))=?`;
   const args=[JSON.stringify(edited),JSON.stringify(POC),edited.length];
   if (grouping) args.push(...recipients(members.cadets));
-  await commit(ctx,lab,grouping ? test+" AND "+validRecipients : test,args,[
+  await commit(ctx,lab,grouping ? test+` AND (SELECT COUNT(*) ${planningRoster} AND d.person_id IN (SELECT value FROM json_each(?)))=?` : test,args,[
     db.prepare(`INSERT INTO feedback_plans(term_id,event_id,version,actor_id,recorded_at,evaluators,opportunities,roles,confirmed,evaluation_groups)
       VALUES(?,?,?,?,?,?,?,?,?,?)`)
       .bind(term.termId,lab.eventId,lab.version+1,actor,ctx.now,JSON.stringify(ids),JSON.stringify(opportunities),
@@ -404,7 +424,8 @@ async function correct(ctx,body) {
 export async function feedback(env, actor, workspace, body, bytes, send) {
   const ctx=await context(env,actor,workspace);
   if (body===undefined) return board(ctx,env);
-  if (!ctx.writable) throw new PanelError("WRITES_PAUSED","Submissions are paused.",409);
+  const matrix=["plan","staffing","groups"].includes(body?.kind);
+  if (!ctx.writable && !(matrix && ctx.matrixWritable)) throw new PanelError("WRITES_PAUSED","Submissions are paused.",409);
   if (body?.termId!==ctx.term.termId || body?.personIdForSession!==ctx.me.personId) throw changed();
   ctx.now=new Date().toISOString();
   ctx.source=env.ENVIRONMENT==="production" ? ["web","shamrock-web"] : ["test","admin-staging-web"];
@@ -414,7 +435,7 @@ export async function feedback(env, actor, workspace, body, bytes, send) {
   if (!lab) throw denied();
   if (lab.eventVersion!==body.eventVersion || !Number.isSafeInteger(body.version) ||
       body.version<0 || body.version>lab.version) throw changed();
-  if (body.kind==="plan" || body.kind==="staffing" || body.kind==="groups") {
+  if (matrix) {
     if (lab.version!==body.version) throw changed();
     return plan(ctx,lab,body);
   }

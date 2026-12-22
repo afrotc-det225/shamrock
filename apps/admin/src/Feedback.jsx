@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useRef, useState} from "react";
+import React, {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {ExternalLink, FolderOpen, Pencil} from "lucide-react";
 import {api} from "./api";
 import {Drawer, Empty, Select} from "./components";
@@ -180,13 +180,16 @@ export default function Feedback({personId,administrator=false}) {
     }).catch(e=>{if (!controller.signal.aborted) {setBoard(null);setError(e.message);}});
     return ()=>controller.abort();
   },[personId,revision,administrator,endpoint]);
+  // Draft recovery follows the board identity. Keep that identity stable
+  // when autosave updates the list of saved LLABs.
+  const records=useMemo(()=>board && {...board,people:board.people.filter(person=>person.flightId)},[board]);
   if (error) return <p role="alert">{error} <button onClick={()=>reload(r=>r+1)}>Retry</button></p>;
   if (!board) return <SkeletonStatus label="Loading feedback"><SkeletonTable rows={4} columns={2}/></SkeletonStatus>;
   const labs=board.labs.map(l=>({...l,codes:l.codes ? [...l.codes].sort() : Object.keys(l.opportunities).sort()}));
   const assigned=labs.filter(l=>l.canSubmit);
   const tabs=administrator ? ["LLAB plans","Staffing","OGV records",...(assigned.length ? ["Submit feedback"] : [])] :
     ["Received",...(board.flight ? ["My Flight"] : []),...(assigned.length ? ["Submit feedback"] : []),
-    ...(board.lead ? ["LLAB plans"] : []),...(board.lead || board.planner ? ["Staffing"] : []),
+    ...(board.evaluations || board.planner ? ["LLAB plans","Staffing"] : []),
     ...(board.lead ? ["OGV records"] : [])];
   const selected=tabs.includes(mode) ? mode : tabs[0];
   const post=(body,sheet)=>api(endpoint,{...body,termId:board.term.termId,personIdForSession:board.me},{sheet});
@@ -231,9 +234,9 @@ export default function Feedback({personId,administrator=false}) {
         }}><span>{tab}</span><span>{compactTab[tab] || tab}</span></button>)}</nav>
     </header>}
     {message && <p role="status" className="fb-success">{message}</p>}
-    {selected==="Submit feedback" ? <FeedbackSubmission board={board} labs={assigned} post={post} save={save} saved={saved} remember={remember}/>
+    {selected==="Submit feedback" ? <FeedbackSubmission board={records} labs={assigned} post={post} save={save} saved={saved} remember={remember}/>
       : selected==="Staffing" ? <FeedbackStaffing board={board} labs={labs} save={save}/>
       : selected==="LLAB plans" ? <FeedbackPlans board={board} labs={labs} save={save}/>
-      : <Records key={selected} board={board} mode={selected} save={save}/>}
+      : <Records key={selected} board={records} mode={selected} save={save}/>}
   </section>;
 }

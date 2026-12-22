@@ -4,13 +4,14 @@ import {SearchBox, Select} from "./components";
 import {compareFlightLabels, textOrder} from "./RosterViews";
 import {FeedbackModal} from "./FeedbackModal";
 
+export const placement=p=>(p.flight ? p.flight+" Flight" : "Unassigned")+", "+p.asYear;
 const normalized=value=>value.normalize("NFD").replace(/\p{M}|['’]/gu,"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
 export function filterPeople(people,query,flight,year) {
   const terms=normalized(query).replace(/\bas +(\d+)/g,"as$1").split(" ").filter(t=>t && t!=="flight");
   return people.filter(p=>{
     if ((flight && p.flightId!==flight) || (year && p.asYear!==year)) return false;
     const name=normalized([p.firstName,p.lastName].join(" "));
-    const flightName=normalized(p.flight || ""),asYear=normalized(p.asYear || "");
+    const flightName=normalized(p.flight || "Unassigned"),asYear=normalized(p.asYear || "");
     return terms.every(t=>name.includes(t) || (t.length>=3 && (flightName.startsWith(t) || asYear.includes(t))));
   });
 }
@@ -51,7 +52,7 @@ export function CadetSearch({people,value,select,close,counts}) {
       <div className="fb-match-count" role="status">{visible.length===1 ? "1 cadet" : visible.length+" cadets"}</div>
       <div key={JSON.stringify([query,flight,year])} className="fb-results" ref={list}>
         {visible.map(p=><button type="button" key={p.personId} aria-pressed={p.personId===value} onClick={()=>select(p.personId)}>
-          <span><b>{p.lastName}, {p.firstName}</b><small>{p.flight} Flight, {p.asYear}</small></span>
+          <span><b>{p.lastName}, {p.firstName}</b><small>{placement(p)}</small></span>
           {counts && <small>{counts.get(p.personId) || 0} {counts.get(p.personId)===1 ? "comment" : "comments"}</small>}
           {p.personId===value && <Check size={18}/>}
         </button>)}
@@ -67,7 +68,7 @@ export function CadetField({people,value,onChange,counts,placeholder="Find a cad
   return <div className="field fb-cadet">
     <span>Cadet</span>
     <button type="button" aria-label="Cadet" aria-haspopup="dialog" aria-describedby={id} data-assigned={!!person} onClick={()=>setOpen(true)}>
-      <Search size={17}/><span id={id}>{person ? <>{person.lastName}, {person.firstName} <small>{person.flight} Flight, {person.asYear}</small></> : placeholder}</span>
+      <Search size={17}/><span id={id}>{person ? <>{person.lastName}, {person.firstName} <small>{placement(person)}</small></> : placeholder}</span>
     </button>
     {open && <CadetSearch people={people} counts={counts} value={value} close={()=>setOpen(false)}
       select={id=>{onChange(id);setOpen(false);}}/>}

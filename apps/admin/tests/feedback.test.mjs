@@ -7,7 +7,7 @@ import {suggestedPlan} from "../training-objectives.mjs";
 
 const photo=Buffer.from("ffd8ffe000104a46494600010100000100010000ffd9","hex");
 const publish=rows=>({kind:"publish",id:crypto.randomUUID(),reviewed:true,...assignment,rows});
-test("current personal feedback grants work read-only before Flight placement",async t=>{
+test("reviewed appointments enable matrix edits before Flight placement, without granting access to private records",async t=>{
   const {env,execute,call,users,dispose}=await fixture();t.after(dispose);
   await execute("INSERT INTO admin_commands VALUES('binding','fixture','ogv','transition.accept','spring','test','[]','test','fixture','binding',1,'now','{}')");
   await execute(`INSERT INTO term_transitions(transition_id,source_term_id,target_term_id,kind,version,state,plan_json,
@@ -28,10 +28,39 @@ test("current personal feedback grants work read-only before Flight placement",a
     assert.equal(board.labs.length,id==="cadet"?0:1);
     assert(!board.labs.some(l=>l.canSubmit || l.draft));
     assert.equal(board.flight,null);
-    await assert.rejects(call(id,{kind:"staffing"}),{status:409});
+    assert.equal(board.matrixWritable,id!=="cadet");
+    await assert.rejects(call(id,{kind:"publish"}),{status:409});
   }
   env.OGV_TERM_ID="fall";
-  assert.equal((await call("ogv")).lead,false);
+  await execute("UPDATE directory_profiles SET role='Deputy of Operations Group Evaluations' WHERE person_id='ogv'");
+  await execute("UPDATE directory_profiles SET role='LLAB Operations Advising Team' WHERE person_id='planner'");
+  assert.equal((await call("ogv")).evaluations,false);
+  await execute("INSERT INTO transition_people_history SELECT 'review',person_id,0,1,'{}',json_object('role',role) FROM directory_profiles");
+  const ogv=await call("ogv");
+  assert.equal(ogv.lead,false);
+  assert.ok(ogv.matrixWritable && ogv.evaluations && !ogv.planner);
+  assert.ok(ogv.people.some(p=>p.personId==="planner" && !p.flight && p.eligible));
+  assert.equal(ogv.destination,undefined);
+  const planner=await call("planner");
+  assert.ok(planner.matrixWritable && planner.planner && !planner.evaluations);
+  assert.deepEqual(planner.labs[0].opportunities,ogv.labs[0].opportunities);
+  assert.equal(planner.labs[0].groups,undefined);
+  const staff={...assignment,kind:"staffing",version:0};
+  await assert.rejects(call("ogv",{...staff,roles:{planner:"Assistant"}}),{status:403});
+  await assert.rejects(call("planner",{...staff,evaluators:["ogv"]}),{status:403});
+  await assert.rejects(call("planner",{...staff,kind:"plan",opportunities:opportunity}),{status:403});
+  await call("ogv",{...staff,evaluators:["ogv"]});
+  await call("planner",{...staff,version:1,roles:{planner:"POCIC"}});
+  await call("ogv",{...staff,version:2,kind:"plan",opportunities:opportunity});
+  assert.equal((await call("planner")).labs[0].roles.planner,"POCIC");
+  assert.equal((await call("ogv")).labs[0].canSubmit,false);
+  await assert.rejects(call("ogv",{kind:"correct"}),{status:409});
+  await execute("UPDATE system_control SET accepting_commands=0");
+  assert.equal((await call("ogv")).matrixWritable,false);
+  await assert.rejects(call("ogv",{...staff,version:3,evaluators:[]}),{status:409});
+  await execute("UPDATE system_control SET accepting_commands=1");
+  await execute("UPDATE directory_profiles SET role='Other' WHERE person_id='ogv'");
+  assert.equal((await call("ogv")).labs.length,0);
   await execute(`UPDATE term_transitions SET plan_json='{"excludedPersonIds":["planner"]}'`);
   await assert.rejects(call("planner"),{status:403});
 });
@@ -184,7 +213,8 @@ test("LLAB planners and OGV deconflict POC against the same revision without sha
   const planner=await call("planner");
   assert.equal(planner.entries.length,0);
   assert.ok(planner.people.every(p=>p.eligible));
-  assert.equal(planner.labs[0].opportunities,undefined);
+  assert.ok(planner.labs[0].opportunities);
+  assert.equal(planner.labs[0].groups,undefined);
   assert.equal(planner.scan,false);
   assert.equal((await call("eval")).labs[0].roles,undefined);
   await call("planner",{...roster,version:3,roles:{planner:"POCIC",deputy:"Station lead"}});

@@ -207,7 +207,7 @@ export default function FeedbackPlans({board,labs,save}) {
   return <section className="to-plans">
     <div className="to-bar">
       <div className="to-views" role="group" aria-label="Training opportunities">
-        {views.map((name,i)=><button key={name} aria-label={name} aria-pressed={view===name}
+        {views.map((name,i)=>(i!==3 || board.evaluations) && <button key={name} aria-label={name} aria-pressed={view===name}
           onClick={()=>{setView(name);setQuery("");}}>
           <span>{name}</span><span>{shortViews[i]}</span>
         </button>)}
@@ -224,7 +224,7 @@ export default function FeedbackPlans({board,labs,save}) {
     {!rows.length ? <Empty>No matching objectives.</Empty>
       : view===views[2] ? <Reference rows={rows}/>
       : !lab ? <Empty>No active LLABs this semester.</Empty>
-      : view===views[3] ? <EvaluationGroups key={lab.eventId} board={board} labs={labs} lab={lab} select={setEvent} save={save}/>
+      : view===views[3] && board.evaluations ? <EvaluationGroups key={lab.eventId} board={board} labs={labs} lab={lab} select={setEvent} save={save}/>
       : view===views[1] ? <Coverage rows={rows} labs={labs}/>
       : <>
         {(level || assignedOnly) && <button className="to-reset" onClick={()=>{setLevel("");setAssignedOnly(false);}}>
@@ -239,6 +239,6 @@ export default function FeedbackPlans({board,labs,save}) {
           <Matrix labs={labs} active={lab} rows={assigned} level={level} edit={edit}/>
         </> : <Empty>No assigned objectives match these filters.</Empty>}
       </>}
-    {editing && <PlanEditor {...editing} people={board.people} writable={board.writable} level={level} save={save} close={()=>setEditing(null)}/>}
+    {editing && <PlanEditor {...editing} people={board.people} writable={board.matrixWritable && board.evaluations} level={level} save={save} close={()=>setEditing(null)}/>}
   </section>;
 }
