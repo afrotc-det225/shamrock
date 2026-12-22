@@ -10,6 +10,7 @@ const layouts = {
   Events: "schedule",
   Cadets: "directory",
   Excusals: "queue",
+  Feedback: "queue",
   "Attendance reviews": "queue",
   Leadership: "chart",
   Attendance: "matrix",

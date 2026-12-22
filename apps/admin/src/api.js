@@ -36,7 +36,7 @@ export async function api(path, body, options = {}) {
   const matchingProfile = previous?.browse ? (previous.browse.profile === profile || (profile === "events" && previous.browse.profile === "event-list")) : !wantsBrowse;
   const conditional = previous?.transport === "paged-v1" && matchingProfile &&
     (profile !== "events" || previous.eventsList || previous.snapshot);
-  const sheet = path === "/feedback" && options.sheet;
+  const sheet = ["/feedback","/feedback/admin"].includes(path) && options.sheet;
   const response = await fetch(`/api${path}${path === "/state" ? `?profile=${encodeURIComponent(profile)}` : ""}`, {
     method: body === undefined ? "GET" : "POST",
     headers: {

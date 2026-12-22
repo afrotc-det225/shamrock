@@ -19,33 +19,35 @@ unchanged. The hosted feature is off until the operator enables it.
    the OGV chief and deputy. Set `LLAB_PLANNER_PERSON_IDS` to the separate,
    comma-separated list of reviewed planner IDs for that term. A person who
    serves both functions must be on both lists. Review access at turnover.
-   Both grants expire when the current term changes. Neither a chart title
-   nor Wing admin access confers these permissions.
-3. In the POC Drive, use a dedicated **OGV / Evaluation sheets** folder with
-   limited access. Review every direct member and group, including the upload
-   identity. Keep only authorized OGV readers and required custodians. Check
-   shared-drive manager access separately. Never share the folder with the
-   whole POC, a Flight or an evaluator group. Confirm a nonmember cannot read a
-   fictional sheet. The Worker never changes Drive sharing.
-4. Set `OGV_DRIVE_ACCOUNT` to the SHAMROCK custodian email and `OGV_DRIVE_ID`
-   to the POC shared drive ID as private bindings. Use a dedicated custodian
-   OAuth client with verified email and Drive access to that folder and its files. Set
+   Both personal grants expire when the current term changes. A chart title
+   alone grants no access. Full Wing administrators have a separate **Feedback**
+   page with LLAB plans, groups, staffing and record corrections. An administrator
+   needs an active Directory profile to publish under their own name. Wing read
+   access and View as do not grant these tools or original photo access.
+3. Use the dedicated SHAMROCK OGV Google client in production mode. Its
+   information and privacy pages are `/ogv-archive` and `/ogv-privacy` on the
+   public website. Keep sign-in OAuth separate. Authorize the custodian with
+   OpenID, email and the Drive file scope, with offline access. Verify the
+   identity and scopes. Set `OGV_DRIVE_ACCOUNT` to the custodian email and
    `OGV_DRIVE_CLIENT_ID`, `OGV_DRIVE_CLIENT_SECRET` and `OGV_DRIVE_REFRESH_TOKEN`
-   as Worker secrets. Prefer the Drive file scope with a folder selected or
-   created through that OAuth application. Check folder metadata, permission
-   listing, creation, and checksum readback under that exact grant. Keep
-   sign-in OAuth separate. No browser receives the storage credential.
+   as private Worker secrets. Keep the grant out of source control and browsers.
+4. In the custodian's My Drive, use that grant to create a private semester
+   folder and an **OGV** folder inside it. Enable limited access on **OGV**
+   and give each current OGV officer direct Viewer access at their Directory
+   address. Leave the parent private. A link in the corresponding semester's
+   **OGV** folder on the POC drive is optional. Never put originals there.
 
-   In **My feedback → OGV records → Drive folder**, OGV pastes the limited
-   folder link for this semester. **Save folder** records a pending destination
-   until the custodian grant is available. Use **Verify and save** once connected.
-   Only current OGV officers can view or change the destination. Verification
-   checks the custodian address, POC shared drive, limited access, upload rights
-   and readers. Only individual OGV accounts, the custodian and inherited
-   individual shared-drive managers may have content access. If verification
-   fails, the last saved setting stays in effect. Each revision records the
-   actor and time. Repeat at turnover or to change folders. Existing files
-   stay in their original folders.
+   In **OGV records → Drive folder**, OGV or a full Wing administrator pastes
+   the private folder link and selects **Verify and save**. **Save folder**
+   can record a pending destination before the connection is available.
+   Verification checks the custodian, ownership, limited access, upload rights
+   and exact reader list again before each upload. Any extra access, inherited
+   reader, missing officer or shared drive fails verification. Check a fictional
+   upload, its checksum, and a nonmember's denial. The Worker never changes
+   sharing. A failed verification leaves the previous setting in effect.
+   Revisions record the actor and time. At turnover, review existing readers,
+   change the term and officer bindings and verify the destination for the new
+   semester. Settings do not carry over. Existing photos stay in place.
 5. Photo selection starts transcription with GPT-5.4 (`gpt-5.4-2026-03-05`).
    Verify access to this model on the existing `ASSISTANT_KEY` project.
    Chat keeps its own model. Scans still use one three-slot reservation each.
@@ -243,7 +245,7 @@ Before operational intake, rehearse on an isolated site with a fictional photo.
    can search only the roster it can access.
 4. Save two groups with different cadets and three evaluators across them.
    Reload and check the saved assignments in OGV and the grants in Staffing.
-   Verify only OGV can see or edit the full plan. Print all three copies
+   Verify OGV and full Wing administrators can edit the full plan. Print all three copies
    together. Check the names, page numbering per evaluator and single-page
    copies without numbering. Remove an evaluator in Staffing and check the
    group updates. Confirm a second OGV session cannot overwrite a newer plan.

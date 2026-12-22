@@ -1072,11 +1072,21 @@ test("feedback hosted route uses school identity, CSRF, operational D1 and exclu
   }}`;
   const f=await fixture(t,script,true,config);
   const db=await f.mf.getD1Database("DB","panel");
-  await seedFeedback(db,"staging");
+  const {execute}=await seedFeedback(db,"staging");
   await f.run("INSERT INTO identity_bindings VALUES('example-sub','ogv',1)");
   await f.run("INSERT INTO sessions VALUES(?,?,?,?)",key,"example-sub",csrf,Date.now()+60000);
   const cookie="__Host-shamrock-v2="+token+"; __Host-shamrock-school="+await sealSchoolEmail(email,config,key);
   const url=siteOrigin+"/api/feedback";
+  const admin=()=>f.mf.dispatchFetch(url+"/admin",{headers:{cookie:"__Host-shamrock-v2="+token}});
+  assert.equal((await admin()).status,403);
+  await execute("INSERT INTO admin_grants VALUES('ogv','frontend.read','wing','*')");
+  assert.equal((await admin()).status,403);
+  for (const capability of ["directory.manage","leadership.manage","events.manage","attendance.correct"])
+    await execute("INSERT INTO admin_grants VALUES('ogv','"+capability+"','wing','*')");
+  const management=await admin();
+  assert.equal(management.status,200);
+  assert.equal((await management.json()).administrator,true);
+  assert.equal((await f.mf.dispatchFetch(url+"/admin",{headers:{cookie,origin:siteOrigin},method:"POST",body:"{}"})).status,403);
   const read=()=>f.mf.dispatchFetch(url,{headers:{cookie}});
   assert.equal((await f.mf.dispatchFetch(url)).status,401);
   const result=await read();
@@ -1096,5 +1106,6 @@ test("feedback hosted route uses school identity, CSRF, operational D1 and exclu
   assert.equal((await bad.json()).error.code,"INVALID_PHOTO");
   await f.run("INSERT INTO session_previews VALUES(?,?,?,'ready')",key,"other","entry");
   assert.equal((await read()).status,403);
+  assert.equal((await admin()).status,403);
   assert.equal((await f.mf.dispatchFetch(url,{headers,method:"POST",body})).status,403);
 });

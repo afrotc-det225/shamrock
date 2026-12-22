@@ -51,7 +51,7 @@ export async function seedFeedback(db,environment="local") {
 }
 async function service(mf,db,users,execute) {
   const env={DB:db,ENVIRONMENT:"local",GENERATION:"1",OGV_PERSON_IDS:"ogv",LLAB_PLANNER_PERSON_IDS:"planner",OGV_TERM_ID:"spring",
-    OGV_DRIVE_ID:"poc",OGV_DRIVE_ACCOUNT:"archive@example.invalid",OGV_DRIVE_CLIENT_ID:"fixture",OGV_DRIVE_CLIENT_SECRET:"fixture",
+    OGV_DRIVE_ACCOUNT:"archive@example.invalid",OGV_DRIVE_CLIENT_ID:"fixture",OGV_DRIVE_CLIENT_SECRET:"fixture",
     OGV_DRIVE_REFRESH_TOKEN:"fixture",ASSISTANT_KEY:"fixture",PANEL_DB:{reserveAssistant:async()=>true,
       feedbackDraftKeys:async scopes=>scopes.map(scope=>createHash("sha256").update("fictional-"+scope).digest("base64"))}};
   await execute("INSERT INTO feedback_archive_settings VALUES('spring',1,'ogv','2027-01-01','fictional-folder',1)");
@@ -70,11 +70,12 @@ async function service(mf,db,users,execute) {
     }
     if (url.endsWith("/token")) return Response.json({access_token:"fixture"});
     if (url.includes("/about?")) return Response.json({user:{emailAddress:provider.account || env.OGV_DRIVE_ACCOUNT}});
-    if (url.includes("/permissions?")) return Response.json({permissions:[{type:provider.public ? "anyone" : "user",
-      emailAddress:provider.reader || env.OGV_DRIVE_ACCOUNT}]});
+    if (url.includes("/permissions?")) return Response.json({permissions:[{type:"user",role:"owner",emailAddress:env.OGV_DRIVE_ACCOUNT},
+      {type:provider.public ? "anyone" : "user",role:provider.role || "reader",
+       permissionDetails:[{inherited:!!provider.inherited}],emailAddress:provider.reader || "ogv@example.invalid"}]});
     if (url.includes("generateIds")) return Response.json({ids:[crypto.randomUUID()]});
     if (url.includes("inheritedPermissionsDisabled")) return Response.json({mimeType:"application/vnd.google-apps.folder",
-      driveId:provider.drive || "poc",inheritedPermissionsDisabled:provider.restricted,capabilities:{canAddChildren:true}});
+      driveId:provider.drive,ownedByMe:!provider.foreign,inheritedPermissionsDisabled:provider.restricted,capabilities:{canAddChildren:true}});
     if (options.method==="POST") return new Response(null,{headers:{location:"https://www.googleapis.com/upload/drive/fixture"}});
     if (options.method==="PUT") {
       provider.uploads++;

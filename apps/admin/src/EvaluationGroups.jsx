@@ -133,12 +133,12 @@ export default function EvaluationGroups({board,labs,lab,select,save}) {
     request.current=controller;
     try {
       // Resolve names and Flights at print time and fail closed on plan changes.
-      const latest=await api("/feedback",undefined,{signal:controller.signal});
+      const latest=await api(board.administrator ? "/feedback/admin" : "/feedback",undefined,{signal:controller.signal});
       const current=latest.labs.find(l=>l.eventId===lab.eventId);
       const people=directory(latest.people);
       if (!latest.lead || latest.me!==board.me || latest.term.termId!==board.term.termId ||
           current?.version!==lab.version || current.eventVersion!==lab.eventVersion ||
-          current.groups.some(g=>groupIssue(g,people))) throw Error("The LLAB or roster changed. Refresh feedback before printing.");
+          current.groups.some(g=>groupIssue(g,people))) throw Error("The LLAB or roster changed. Reopen feedback before printing.");
       const packet=current.groups.flatMap(g=>{
         const ids=new Set(g.cadets);
         const members=latest.people.filter(p=>ids.has(p.personId));

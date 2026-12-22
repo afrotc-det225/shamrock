@@ -70,7 +70,7 @@ export async function transcribe(env, bytes, codes, send=fetch) {
 }
 
 export function canArchive(env) {
-  return !!(env.OGV_DRIVE_ID && env.OGV_DRIVE_ACCOUNT && env.OGV_DRIVE_CLIENT_ID && env.OGV_DRIVE_CLIENT_SECRET && env.OGV_DRIVE_REFRESH_TOKEN);
+  return !!(env.OGV_PERSON_IDS && env.OGV_DRIVE_ACCOUNT && env.OGV_DRIVE_CLIENT_ID && env.OGV_DRIVE_CLIENT_SECRET && env.OGV_DRIVE_REFRESH_TOKEN);
 }
 
 const drive="https://www.googleapis.com/drive/v3/files";
@@ -98,16 +98,27 @@ export async function openArchive(env, parent, send=fetch) {
   const headers={Authorization:"Bearer "+access_token};
   const owner=await json("https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)",{headers});
   if (owner.user?.emailAddress?.toLowerCase()!==env.OGV_DRIVE_ACCOUNT.toLowerCase()) throw unavailable();
-  const folder=await json(drive+"/"+parent+"?supportsAllDrives=true&fields=driveId,mimeType,trashed,inheritedPermissionsDisabled,capabilities(canAddChildren)",{headers});
-  if (folder.driveId!==env.OGV_DRIVE_ID || folder.trashed || folder.mimeType!=="application/vnd.google-apps.folder" ||
+  const folder=await json(drive+"/"+parent+"?supportsAllDrives=true&fields=driveId,ownedByMe,mimeType,trashed,inheritedPermissionsDisabled,capabilities(canAddChildren)",{headers});
+  if (folder.driveId || folder.ownedByMe!==true || folder.trashed || folder.mimeType!=="application/vnd.google-apps.folder" ||
       !folder.inheritedPermissionsDisabled || !folder.capabilities?.canAddChildren) throw unavailable();
   const access=await json(drive+"/"+parent+"/permissions?supportsAllDrives=true&pageSize=100&fields=nextPageToken,permissions(type,view,emailAddress,role,permissionDetails(inherited))",{headers});
-  const officers=await env.DB.prepare("SELECT lower(email) email FROM directory_profiles WHERE person_id IN (SELECT value FROM json_each(?))")
-    .bind(JSON.stringify(env.OGV_PERSON_IDS.split(",").map(id=>id.trim()))).all();
-  const allowed=new Set([env.OGV_DRIVE_ACCOUNT.toLowerCase(),...officers.results.map(p=>p.email).filter(Boolean)]);
-  const safe=p=>p.view==="metadata" || (p.type==="user" && (allowed.has(p.emailAddress?.toLowerCase()) ||
-    (p.role==="organizer" && p.permissionDetails?.length && p.permissionDetails.every(detail=>detail.inherited))));
-  if (!access.permissions?.length || access.nextPageToken || !access.permissions.every(safe)) throw unavailable();
+  const ids=new Set(env.OGV_PERSON_IDS.split(",").map(id=>id.trim()).filter(Boolean));
+  const officers=await env.DB.prepare(`SELECT lower(email) email FROM directory_profiles
+    WHERE person_id IN (SELECT value FROM json_each(?)) AND flight_path_status NOT IN ('Inactive','Dropped','Commissioned')`)
+    .bind(JSON.stringify([...ids])).all();
+  const readers=new Set(officers.results.map(p=>p.email).filter(Boolean));
+  const custodian=env.OGV_DRIVE_ACCOUNT.toLowerCase();
+  if (!ids.size || readers.size!==ids.size || readers.has(custodian) || access.nextPageToken ||
+      access.permissions?.length!==readers.size+1) throw unavailable();
+  let owned=false;
+  for (const permission of access.permissions) {
+    const email=permission.emailAddress?.toLowerCase();
+    if (permission.type!=="user" || permission.view) throw unavailable();
+    if (permission.role==="owner" && email===custodian) owned=true;
+    else if (permission.role!=="reader" || permission.permissionDetails?.some(d=>d.inherited) ||
+      !readers.delete(email)) throw unavailable();
+  }
+  if (!owned || readers.size) throw unavailable();
   return {
     async allocate() {
       const id=(await json(drive+"/generateIds?count=1&space=drive",{headers})).ids?.[0];

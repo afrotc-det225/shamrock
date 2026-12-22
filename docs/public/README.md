@@ -40,6 +40,11 @@ filter by LLAB and search their Flight by name or AS year. The results include
 comment counts, even for cadets with no feedback yet. Only OGV can open the
 original mixed-flight sheets through SHAMROCK.
 
+Full Wing administrators can open **Feedback** in the Wing sidebar to manage
+LLAB plans, evaluation groups, staffing and OGV records. Administrators linked
+to an active cadet can also submit under their own name. These tools are
+unavailable in **View as**.
+
 In **LLAB plans** and **Staffing**, scroll down the page to see all rows.
 Swipe across the grid for later weeks. The week headings and the objective or
 POC stay in view. On phones, **Coverage** shows BC, BCL, ICL and SCL together.
@@ -86,7 +91,9 @@ for unclear or conflicting matches. Check each name, TO and comment against
 the sheet before publishing. Feedback appears immediately on refresh. Ask OGV
 to correct or withdraw errors.
 
-OGV can set the semester’s restricted folder in **OGV records → Drive folder**.
+OGV and full Wing administrators can set the semester’s private SHAMROCK-owned
+folder in **OGV records → Drive folder**. Only the custodian and current OGV
+officers have access to archived originals.
 Paste the folder link and choose **Verify and save**. If the connection is
 pending, **Save folder** keeps the link for later verification. Until then,
 publishing saves the reviewed feedback and clears the photo draft on this

@@ -1,6 +1,7 @@
 import {chromium} from "playwright";
 import assert from "node:assert/strict";
 import {createPanelServer} from "../server.mjs";
+import {feedback} from "../hosted/feedback.mjs";
 import {fixture,addSemester} from "./feedback-fixture.mjs";
 
 const f=await fixture(), server=createPanelServer();
@@ -13,7 +14,7 @@ await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
 const origin="http://127.0.0.1:"+server.address().port;
 const browser=await chromium.launch(process.env.SHAMROCK_CHROMIUM_PATH ? {executablePath:process.env.SHAMROCK_CHROMIUM_PATH}:{});
 const evidence=process.env.SHAMROCK_QA_DIR;
-let user="ogv";
+let user="ogv",administrator=false;
 const page=await browser.newPage({viewport:{width:1280,height:880}});
 page.setDefaultTimeout(45000);
 await page.addInitScript(()=>{window.print=()=>{window.printRequested=true;};});
@@ -89,9 +90,11 @@ await page.route("**/*",async route=>{
   if (url.origin!==origin) return route.abort();
   if (!url.pathname.startsWith("/api/")) return route.continue();
   const json=value=>route.fulfill({json:value});
-  if (url.pathname==="/api/session") return json({csrf:"fixture",schoolLogin:true,guideProgress:{offered:true}});
+  if (url.pathname==="/api/session") return json({csrf:"fixture",schoolLogin:!administrator,hosted:true,guideProgress:{offered:true}});
   if (url.pathname==="/api/cadet") return json({...f.users[user],section:"profile",events:[],actions:[],requests:[],queue:[],roster:[]});
-  if (url.pathname!=="/api/feedback") return route.abort();
+  if (administrator && url.pathname==="/api/state") return json({transport:"paged-v1",
+    manifest:{access:{capabilities:{canViewAs:true,fullSnapshot:true}}},meta:{hosted:true,feedbackAvailable:true}});
+  if (url.pathname!==(administrator ? "/api/feedback/admin" : "/api/feedback")) return route.abort();
   try {
     const header=req.headers()["x-shamrock-sheet"];
     const body=header ? JSON.parse(decodeURIComponent(header)) : req.method()==="POST" ? req.postDataJSON() : undefined;
@@ -100,7 +103,8 @@ await page.route("**/*",async route=>{
       assert.equal(body.personIdForSession,user);
       assert.equal(body.termId,"spring");
     }
-    const data=await f.call(user,body,header ? req.postDataBuffer() : undefined);
+    const data=administrator ? await feedback(f.env,user,{administrator:true},body)
+      : await f.call(user,body,header ? req.postDataBuffer() : undefined);
     // Exercise a second printed page without adding real accounts or assignments.
     if (user==="eval" && !body) for (let i=0;i<3;i++) data.people.push({
       ...data.people[0],personId:"paper-"+i,firstName:["June","Lee","Alexandra"][i],lastName:"Winter-Springfield",
@@ -115,7 +119,9 @@ async function open(id,width) {
   user=id;
   await page.setViewportSize({width,height:880});
   await page.goto(origin+"/me/feedback");
-  await page.getByRole("heading",{name:"Spring 2027"}).waitFor();
+  await page.locator(".feedback").waitFor();
+  assert.equal(await page.getByRole("heading",{name:"Spring 2027"}).count(),0);
+  assert.equal(await page.getByRole("button",{name:"Refresh feedback"}).count(),0);
   assert.equal(await page.title(),"My feedback | SHAMROCK");
   assert.equal(page.url(),origin+"/me/feedback");
 }
@@ -314,7 +320,7 @@ try {
   await f.assign(savedPlan.evaluators,savedPlan.version);
   await page.evaluate(()=>{window.printRequested=false;});
   await button("Print all sheets").click();
-  await page.getByText(/Refresh feedback before printing/).waitFor();
+  await page.getByText(/Reopen feedback before printing/).waitFor();
   assert.equal(await page.evaluate(()=>window.printRequested),false);
   await button("AFROTCI table").click();
   assert.equal(await page.locator(".to-reference tbody tr:has(td)").count(),30);
@@ -480,7 +486,7 @@ try {
   await shot("records-mobile");
   await button("Drive folder").click();
   const folder=page.getByRole("dialog",{name:"Evaluation sheets"});
-  await folder.getByLabel("POC Drive folder link").fill("https://drive.google.com/drive/folders/fictional-folder");
+  await folder.getByLabel("Drive folder link").fill("https://drive.google.com/drive/folders/fictional-folder");
   await button(pending ? "Save folder" : "Verify and save").click();
   await page.getByText(pending ? "Folder saved. Drive connection pending." : "Drive folder verified.").waitFor();
   assert.equal((await f.call("ogv")).destination.version,pending ? 1 : 2);
@@ -632,6 +638,21 @@ try {
   await editor.waitFor({state:"detached"});
   assert.equal(await page.locator(".group-list tbody tr").count(),1);
   assert.equal(await button("Edit Eagle").count(),1);
+  administrator=true;
+  user="other";
+  for (const grant of ["frontend.read","directory.manage","leadership.manage","events.manage","attendance.correct"])
+    await f.execute("INSERT INTO admin_grants VALUES('other','"+grant+"','wing','*')");
+  await page.goto(origin+"/feedback");
+  await button("LLAB plans").waitFor();
+  assert.equal(await page.getByRole("link",{name:"Feedback",exact:true}).getAttribute("aria-current"),"page");
+  assert.equal(await button("Received").count(),0);
+  await button("Staffing").click();
+  await page.locator(".staff-table").waitFor();
+  await page.setViewportSize({width:360,height:800});
+  await button("OGV records").click();
+  await button("Drive folder").click();
+  await page.getByLabel("Drive folder link").waitFor();
+  assert.equal(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1),false);
   assert.deepEqual(errors,[]);
   console.log(origin+"/me/feedback","passed LLAB assignments, evaluation groups, batch printing, offline autosave, draft isolation, photo recovery, paperless and photo review, publication, Flight and cadet scopes, correction and reload");
 } catch(e) {

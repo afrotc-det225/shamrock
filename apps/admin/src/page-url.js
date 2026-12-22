@@ -1,7 +1,7 @@
 const pages = {
   leadership: {
     Overview:"overview", Cadets:"cadets", Leadership:"leadership", Events:"events",
-    Attendance:"attendance", Excusals:"excusals", History:"history",
+    Attendance:"attendance", Excusals:"excusals", Feedback:"feedback", History:"history",
     "Semester planning":"semester", Mail:"mail", System:"system", Assistant:"assistant",
   },
   cadet: {Overview:"overview", Cadets:"cadets", Leadership:"leadership","My attendance":"attendance","My feedback":"feedback","Submit attendance":"submit-attendance","Attendance reviews":"attendance-reviews","My excusals":"requests", "My profile":"profile", "Signature Block":"signature-block", "My Flight":"flight", Excusals:"excusals"},

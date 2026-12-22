@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {feedback} from "../hosted/feedback.mjs";
 import {fixture,assignment,row,opportunity} from "./feedback-fixture.mjs";
 import {matchCadet,rosterCandidates} from "../src/feedback-photo.js";
 import {suggestedPlan} from "../training-objectives.mjs";
@@ -347,7 +348,7 @@ test("semester Drive settings restrict readers, reject stale edits and allow tra
   env.OGV_DRIVE_REFRESH_TOKEN=refresh;
   await assert.rejects(call("ogv",folder),{status:409});
   folder.version=1;
-  for (const key of ["account","drive","reader"]) {
+  for (const key of ["account","drive","reader","role","inherited","foreign"]) {
     provider[key]="unapproved";
     await assert.rejects(call("ogv",folder),{status:400});
     delete provider[key];
@@ -358,4 +359,32 @@ test("semester Drive settings restrict readers, reject stale edits and allow tra
   delete env.OGV_DRIVE_REFRESH_TOKEN;
   await assert.rejects(call("ogv",{...folder,version:2}),{status:400});
   await assert.rejects(call("eval",{kind:"archive",...assignment},photo),{status:503});
+});
+
+test("Wing administrators manage current feedback without gaining photo links or signing as an unlinked user",async t=>{
+  const {env,call,execute,assign,dispose}=await fixture();t.after(dispose);
+  const admin=body=>feedback(env,"other",{administrator:true},body);
+  await assign();
+  const {photoId}=await call("eval",{...assignment,kind:"archive"},photo);
+  await call("eval",publish([{...row,photoId}]));
+  await assert.rejects(admin(),{status:403});
+  for (const grant of ["frontend.read","directory.manage","leadership.manage","events.manage","attendance.correct"])
+    await execute("INSERT INTO admin_grants VALUES('other','"+grant+"','wing','*')");
+  const view=await admin();
+  assert.ok(view.lead && view.planner && view.administrator && view.labs[0].canSubmit);
+  assert.equal(view.entries[0].comment,row.comment);
+  assert.equal(view.entries[0].driveId,undefined);
+  assert.equal((await call("other")).lead,false);
+  await execute("UPDATE principals SET person_id=NULL WHERE principal_id='other'");
+  const unlinked=await admin();
+  assert.equal(unlinked.labs[0].canSubmit,false);
+  const session={termId:"spring",personIdForSession:unlinked.me};
+  await assert.rejects(admin({...session,...publish([row])}),{status:403});
+  const plan={...session,...assignment,kind:"plan",opportunities:opportunity};
+  await admin(plan);
+  await admin({...session,...assignment,kind:"staffing",roles:{planner:"POCIC"},evaluators:["eval"],version:2});
+  assert.equal((await admin()).labs[0].roles.planner,"POCIC");
+  await execute("DELETE FROM admin_grants WHERE principal_id='other' AND capability='events.manage'");
+  await assert.rejects(admin({...plan,version:3}),{status:403});
+  await assert.rejects(admin(),{status:403});
 });

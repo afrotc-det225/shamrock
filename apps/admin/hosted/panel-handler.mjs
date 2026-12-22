@@ -110,13 +110,15 @@ export default {
           backend,
           new ProposalStore(env.PANEL_DB, backend.binding, user.principal_id, preview ? null : user.token_hash),
         );
-      const feedbackEnabled = env.FEEDBACK_ENABLED==="1" && isUnifiedSite(env) && !preview && !!user.schoolEmail;
-      if (url.pathname === "/api/feedback" && ["GET","POST"].includes(request.method)) {
-        if (!feedbackEnabled) throw new PanelError("FEEDBACK_ACCESS","Use your own school account to open feedback.",403);
+      const feedbackSite = env.FEEDBACK_ENABLED==="1" && isUnifiedSite(env) && !preview;
+      const feedbackEnabled = feedbackSite && !!user.schoolEmail;
+      const feedbackAdmin = url.pathname === "/api/feedback/admin";
+      if ((feedbackAdmin || url.pathname === "/api/feedback") && ["GET","POST"].includes(request.method)) {
+        if (!(feedbackAdmin ? feedbackSite : feedbackEnabled)) throw new PanelError("FEEDBACK_ACCESS","Use your own school account to open feedback.",403);
         const saving=request.method==="POST";
         if (saving) await csrfCheck(request,env,user);
-        const principalId=user.principal_id.startsWith("school.") ? "google."+await sha(user.schoolEmail) : user.principal_id;
-        const workspace=await backend.post("/v1/cadet/workspace",{...backend.identity(),principalId,email:user.schoolEmail,section:"profile"});
+        const principalId=!feedbackAdmin && user.principal_id.startsWith("school.") ? "google."+await sha(user.schoolEmail) : user.principal_id;
+        const workspace=feedbackAdmin ? {administrator:true} : await backend.post("/v1/cadet/workspace",{...backend.identity(),principalId,email:user.schoolEmail,section:"profile"});
         let input, bytes;
         if (saving) {
           const type=request.headers.get("content-type")?.split(";")[0];
@@ -331,6 +333,7 @@ export default {
               hosted: true,
               delegatedEdits: !!backend.delegating,
               viewAsEnabled: env.VIEW_AS_ENABLED === "1" && manifest?.access?.capabilities?.canViewAs === true,
+              feedbackAvailable: feedbackSite && manifest.access.capabilities.canViewAs === true,
               assistantAvailable: available(env, user, preview, manifest.access.capabilities) && manifest.access.capabilities.fullSnapshot,
               model,
               transitionPolicy: TRANSITION_POLICY,

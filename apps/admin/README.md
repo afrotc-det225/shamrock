@@ -13,7 +13,9 @@ Attendance and History share the Overall and LLAB color scale from coral at 80% 
 
 ## Training Objective feedback
 
-The personal **My feedback** page uses the unified Worker and records D1.
+Personal **My feedback** and Wing administrator **Feedback** use the unified
+Worker and records D1. The separate administrator endpoint rechecks full Wing
+authority and excludes original file links.
 See the [OGV runbook](../../docs/runbooks/TRAINING_FEEDBACK.md) for setup and
 validation. The browser loads the HEIC decoder only when native image decoding
 fails. The pinned [heic-to package](https://www.npmjs.com/package/heic-to)

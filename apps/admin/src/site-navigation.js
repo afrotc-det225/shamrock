@@ -15,16 +15,17 @@ export const pageLabel = page => labels[page] ?? page;
 const wingGroups = [
   ["Wing", [
     ["Overview", Home], ["Events", CalendarDays], ["Attendance", ClipboardList],
-    ["Excusals", FileCheck2], ["Cadets", Users], ["Leadership", ChevronsUp], ["Assistant", Sparkles],
+    ["Excusals", FileCheck2], ["Feedback", MessageSquareText], ["Cadets", Users], ["Leadership", ChevronsUp], ["Assistant", Sparkles],
   ]],
   ["Administration", [["Semester planning", Layers], ["Mail", Mail], ["System", Settings]]],
 ];
 const wingPages = wingGroups.flatMap(([, pages]) => pages);
 
-export function leadershipPages(full, preview, assistantAvailable = false, mailAvailable = false) {
+export function leadershipPages(full, preview, assistantAvailable = false, mailAvailable = false, feedbackAvailable = false) {
   if (!full) return wingPages.filter(([page]) => page === "Attendance" || page === "Excusals");
   return wingPages.filter(([page]) => {
     if (page === "Assistant") return !preview && assistantAvailable;
+    if (page === "Feedback") return !preview && feedbackAvailable;
     if (page === "Mail") return !preview && mailAvailable;
     return !preview || !["Semester planning", "System"].includes(page);
   });

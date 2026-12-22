@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useRef, useState} from "react";
-import {ExternalLink, FolderOpen, Pencil, RefreshCw} from "lucide-react";
+import {ExternalLink, FolderOpen, Pencil} from "lucide-react";
 import {api} from "./api";
 import {Drawer, Empty, Select} from "./components";
 import {SkeletonStatus,SkeletonTable} from "./LoadingSkeleton";
@@ -66,7 +66,7 @@ function DriveFolder({destination,save,term,writable}) {
       <form className="fields fb-editor" onSubmit={submit}>
         <h3>{term.label}</h3>
         {destination.account && <div><strong>SHAMROCK account</strong><p>{destination.account}</p></div>}
-        <label className="field">POC Drive folder link
+        <label className="field">Drive folder link
           <input type="url" inputMode="url" autoComplete="off" required value={link} disabled={busy || !writable}
             onChange={event=>setLink(event.target.value)} placeholder="https://drive.google.com/drive/folders/…"/>
         </label>
@@ -131,7 +131,8 @@ function Records({board,mode,save}) {
   </>;
 }
 
-export default function Feedback({personId}) {
+export default function Feedback({personId,administrator=false}) {
+  const endpoint=administrator ? "/feedback/admin" : "/feedback";
   const [board,setBoard]=useState(null),[error,setError]=useState(""),[revision,reload]=useState(0);
   const [mode,setMode]=useState(""),[message,setMessage]=useState("");
   const [saved,setSaved]=useState(()=>new Map());
@@ -167,8 +168,8 @@ export default function Feedback({personId}) {
   useEffect(()=>{
     const controller=new AbortController();
     setError("");
-    api("/feedback",undefined,{signal:controller.signal}).then(async data=>{
-      if (data.me!==personId) throw Error("Your account changed. Reload SHAMROCK.");
+    api(endpoint,undefined,{signal:controller.signal}).then(async data=>{
+      if (administrator ? !data.administrator : data.me!==personId) throw Error("Your account changed. Reload SHAMROCK.");
       if (data.labs.some(l=>l.draft)) {
         const times=await savedLabs(data.labs).catch(()=>new Map());
         if (controller.signal.aborted) return;
@@ -178,16 +179,17 @@ export default function Feedback({personId}) {
       setBoard(data);
     }).catch(e=>{if (!controller.signal.aborted) {setBoard(null);setError(e.message);}});
     return ()=>controller.abort();
-  },[personId,revision]);
+  },[personId,revision,administrator,endpoint]);
   if (error) return <p role="alert">{error} <button onClick={()=>reload(r=>r+1)}>Retry</button></p>;
   if (!board) return <SkeletonStatus label="Loading feedback"><SkeletonTable rows={4} columns={2}/></SkeletonStatus>;
   const labs=board.labs.map(l=>({...l,codes:l.codes ? [...l.codes].sort() : Object.keys(l.opportunities).sort()}));
   const assigned=labs.filter(l=>l.canSubmit);
-  const tabs=["Received",...(board.flight ? ["My Flight"] : []),...(assigned.length ? ["Submit feedback"] : []),
+  const tabs=administrator ? ["LLAB plans","Staffing","OGV records",...(assigned.length ? ["Submit feedback"] : [])] :
+    ["Received",...(board.flight ? ["My Flight"] : []),...(assigned.length ? ["Submit feedback"] : []),
     ...(board.lead ? ["LLAB plans"] : []),...(board.lead || board.planner ? ["Staffing"] : []),
     ...(board.lead ? ["OGV records"] : [])];
-  const selected=tabs.includes(mode) ? mode : "Received";
-  const post=(body,sheet)=>api("/feedback",{...body,termId:board.term.termId,personIdForSession:personId},{sheet});
+  const selected=tabs.includes(mode) ? mode : tabs[0];
+  const post=(body,sheet)=>api(endpoint,{...body,termId:board.term.termId,personIdForSession:board.me},{sheet});
   const save=async body=>{
     const receipt=await post(body);
     if (body.kind==="publish") {
@@ -198,8 +200,8 @@ export default function Feedback({personId}) {
     if (body.kind==="groups") {
       // Keep the LLAB selected and use the saved revision before allowing another edit.
       try {
-        const latest=await api("/feedback");
-        if (!latest.lead || latest.me!==personId || latest.term.termId!==board.term.termId) throw Error();
+        const latest=await api(endpoint);
+        if (!latest.lead || latest.me!==board.me || latest.term.termId!==board.term.termId) throw Error();
         setBoard(latest);
         setMessage("Groups saved.");
       } catch {
@@ -218,19 +220,16 @@ export default function Feedback({personId}) {
   };
   const matrix=selected==="LLAB plans" || selected==="Staffing";
   return <section className={matrix ? "feedback fb-wide" : "feedback"}>
-    <header className="fb-title">
-      <h2>{board.term.label}</h2>
-      {tabs.length>1 && <nav aria-label="Feedback views">{tabs.map(tab=><button key={tab} aria-label={tab}
+    {tabs.length>1 && <header className="fb-title">
+      <nav aria-label="Feedback views">{tabs.map(tab=><button key={tab} aria-label={tab}
         aria-pressed={selected===tab} onClick={()=>{
           // Refresh records after the editor has cleared the published draft.
           if (published.current && tab!==selected) {
             published.current=false;setBoard(null);reload(r=>r+1);
           }
           setMode(tab);setMessage("");
-        }}><span>{tab}</span><span>{compactTab[tab] || tab}</span></button>)}</nav>}
-      {selected!=="Submit feedback" && <button aria-label="Refresh feedback" title="Refresh feedback"
-        onClick={()=>{setMessage("");setBoard(null);reload(r=>r+1);}}><RefreshCw size={17}/></button>}
-    </header>
+        }}><span>{tab}</span><span>{compactTab[tab] || tab}</span></button>)}</nav>
+    </header>}
     {message && <p role="status" className="fb-success">{message}</p>}
     {selected==="Submit feedback" ? <FeedbackSubmission board={board} labs={assigned} post={post} save={save} saved={saved} remember={remember}/>
       : selected==="Staffing" ? <FeedbackStaffing board={board} labs={labs} save={save}/>

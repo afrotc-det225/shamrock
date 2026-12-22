@@ -83,13 +83,18 @@ principal, Directory profile, membership, generation and current semester.
 View as is excluded. A cadet reads their own current feedback. Flight Commanders
 also read feedback for active members of their current Flight. Deputy access
 to attendance does not grant this permission. OGV authority requires reviewed,
-term-specific person IDs. Only OGV or active POC assigned to the LLAB may submit.
+term-specific person IDs. OGV and assigned active POC can submit. The separate
+administrator route checks the signed-in principal's full Wing administrator
+authority on each request and again in the database transaction. It supports
+both OGV and planner management actions, with submission restricted to
+administrators linked to an active cadet. View as is excluded on both routes.
 
 Each visible entry includes the current Directory name of the original
 submitter, resolved from `feedback_submissions.actor_id`. A correction or
 staffing change preserves that attribution. The name is available even
 when the evaluator is outside the reader’s Flight. It grants no additional
-roster access. Original Drive references and edit versions remain OGV-only.
+roster access. Edit versions are available to OGV and full Wing administrators.
+Only the personal OGV view returns original photo references.
 
 Production uses versions 0023 through 0026 for shared migrations 0021 through 0024.
 The earlier production retirement and CIP guards keep versions 0021 and 0022.
@@ -99,7 +104,7 @@ in `feedback_corrections`. Migration 0022 adds a POC role map and confirmation
 flag to each plan revision. Planners and OGV have separate term-bound grants.
 Migration 0023 adds `evaluation_groups` to each plan revision. The array
 holds labels and lists of cadet and evaluator person IDs. Existing plans
-start empty. Only OGV reads or changes the full group plan. The submission
+start empty. OGV and full Wing administrators manage the full group plan. The submission
 view includes the signed-in evaluator’s group label and active cadet IDs
 for that LLAB. It resolves names and Flights from the current roster.
 Each participant may belong to one group per LLAB. A group evaluator must be active, POC and
@@ -118,7 +123,9 @@ during the write invalidates the batch. Extra manual entries and photo rows
 still use the LLAB-wide roster. Typed-only submissions require no photo,
 Drive upload or model call. Publishing and corrections recheck write gates
 and versions in the same transaction as the change. Shared migration 0024 versions
-`feedback_archive_settings` by semester. Only OGV can save a folder link.
+`feedback_archive_settings` by semester. OGV and full Wing administrators can save a
+folder link. The dedicated per-file credential must own the private My Drive
+folder with limited access and exactly the current OGV officers as direct readers.
 Before verification, scans publish as reviewed text without uploading originals
 to Drive. After verification, photo submissions require a successful upload
 to the restricted folder. The Worker rechecks the custodian, destination and
