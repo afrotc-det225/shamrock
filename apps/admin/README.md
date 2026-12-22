@@ -94,6 +94,11 @@ Full Wing administrators can open **Review semester plan**, compare changes
 and check unassigned cadets. **Prepare semester** leaves the current term in
 place. A verified archive and separate authorization are required to activate it.
 Administrator grants persist for active accounts across semesters.
+Set **First training week** independently of **Training weeks**. Spring
+continues Fall numbering by default. Check the range in **Check progress**
+and use **Review cancellation** to replace a frozen proposal. After archive
+verification, authorized activation can switch rosters before the first
+Sunday while keeping every event on its scheduled date.
 
 ### Editor and preview loading
 

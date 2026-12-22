@@ -1,6 +1,7 @@
 import React, {useState} from "react";
 import {Drawer,SearchBox} from "./components";
 import {cellStyle,yearColors} from "./roster-colors";
+import {trainingWeekRange} from "./schedule.mjs";
 import {operationallyActive} from "../../../packages/domain/src/admin";
 import "./semester-review.css";
 
@@ -39,7 +40,7 @@ export default function SemesterReview({plan,roster,summary,busy,preparing,error
   return <Drawer modal title={summary.target+" Review"} onClose={close}>
     <div className="semester-review">
       <div className="semester-summary">
-        <strong>{schedule.weeks} training weeks from {new Date(schedule.firstSunday+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}</strong>
+        <strong>{trainingWeekRange(schedule)} starting {new Date(schedule.firstSunday+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}</strong>
         <span>LLAB {meeting(schedule.llab)}</span><span>Mando {meeting(schedule.mando)}</span>
         {plan.organization && <strong>Replace Wing chart with {plan.organization.positions.length} positions</strong>}
         {edits.map(f=><span key={f.id}>{flights.get(f.id) || "Unknown"} Flight {f.omit ? "excluded" : "renamed to "+f.label}</span>)}

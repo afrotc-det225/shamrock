@@ -48,8 +48,11 @@ function reviewData(r) {
 }
 export function validateDraft(input) {
   const meeting=m=>({weekday:num(m.weekday),hour:num(m.hour),minute:num(m.minute),durationMinutes:num(m.durationMinutes)});
-  const {title,first,weeks,schedule,changes,groupRules,review}=record(input);
+  const {title,first,firstTrainingWeek,weeks,schedule,changes,groupRules,review}=record(input);
+  if(firstTrainingWeek!==undefined && firstTrainingWeek!=="" &&
+    (!Number.isInteger(firstTrainingWeek) || firstTrainingWeek<1 || firstTrainingWeek>99)) invalid();
   const result={title:text(title,120),first:text(first,10),weeks:text(weeks,4),
+    ...(firstTrainingWeek===undefined ? {} : {firstTrainingWeek}),
     schedule:{mando:meeting(schedule.mando),llab:meeting(schedule.llab)},
     changes:map(changes,c=>({...pick(c,["asYear","rank","role","flightPathStatus"]),
       ...(Object.hasOwn(c,"flightId") ? {flightId:flight(c.flightId)} : {})})),

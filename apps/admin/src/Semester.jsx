@@ -9,9 +9,35 @@ import { Heading, Field, Select, Table } from "./components";
 import { name, years, statuses, api } from "./api";
 import { semesterAsYear } from "../../../packages/domain/src/transitions";
 import { operationallyActive } from "../../../packages/domain/src/admin";
-import { semesterDefaults } from './schedule.mjs';
+import { semesterDefaults, trainingWeekRange } from './schedule.mjs';
 import { useReceipts, ReceiptStatus } from './receipts';
 const SemesterImport=lazy(()=>import("./SemesterImport"));
+
+function PlanProgress({transition,hasDraft}) {
+  const {plan,state,needsArchiveSetup,hasTransitionAuthority,effects}=transition;
+  const waiting=state==="proposed" || state==="archiving";
+  const needsSetup=waiting && needsArchiveSetup;
+  const published=effects?.filter(effect=>effect.state==="done").length ?? 0;
+  const step=needsSetup ? "Archive setup required" : {
+    proposed:"Waiting for archive verification",archiving:"Verifying archive",
+    ready:"Archive verified",publishing:"Semester active",complete:"Publication complete",cancelled:"Preparation cancelled",
+  }[state];
+  const detail=needsSetup ? "A SHAMROCK maintainer must configure an archive verifier before activation." : {
+    proposed:"The previous semester must be archived before activation.",
+    archiving:"The current semester stays active until you approve the switch.",
+    ready:hasTransitionAuthority ? "Activation switches the roster immediately, even before the first training week." :
+      "A semester approver can activate this plan before training begins.",
+    publishing:published===2 ? "Both publication checks passed." : `${published} of 2 publication checks complete.`,
+  }[state];
+  const date=new Date(plan.schedule.firstSunday+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});
+  return <div role="status" className="semester-progress" data-blocked={!!needsSetup}>
+    <div><h3>{plan.targetTerm.label}</h3><span>{trainingWeekRange(plan.schedule)} starting {date}</span></div>
+    <div><strong>{step}</strong>{detail && <p>{detail}</p>}</div>
+    {["proposed","archiving","ready"].includes(state) && <small>{hasDraft
+      ? "To change the schedule, check your shared draft before cancelling this preparation."
+      : "Save a draft before cancelling if you need to keep your edits."}</small>}
+  </div>;
+}
 
 export default function Semester(props) {
   const term=props.snapshot.terms.find(t=>t.isCurrent);
@@ -35,6 +61,7 @@ function SemesterPlan({
     [defaults] = useState(() => semesterDefaults(s)),
     [title, setTitle] = useState(defaults.label),
     [first, setFirst] = useState(""),
+    [firstTrainingWeek, setFirstTrainingWeek] = useState(defaults.firstTrainingWeek),
     [weeks, setWeeks] = useState(defaults.weeks),
     [changes, setChanges] = useState({}),
     [schedule, setSchedule] = useState(defaults.schedule);
@@ -52,10 +79,12 @@ function SemesterPlan({
       setStatusError(e.message);
     }
   };
+  const closed=new Set((receipt.rows || []).filter(r=>r.state==="complete" &&
+    ["Cancel semester preparation","Verify semester completion"].includes(r.summary.title)).map(r=>r.summary.transitionId));
   const plans = (receipt.rows || []).filter(
     (r) =>
       r.summary.title === "Prepare semester" &&
-      r.summary.transitionId &&
+      r.summary.transitionId && !closed.has(r.summary.transitionId) &&
       r.state === "complete",
   );
   const [groupRules, setGroupRules] = useState({});
@@ -103,10 +132,12 @@ function SemesterPlan({
     ...previous, [p.personId]: {...previous[p.personId], [key]:value},
   }));
   const commissioning=planned.filter(p=>assignments[p.personId]?.role && p.role && p.flightPathStatus==="Commissioned");
-  const form={title,first,weeks,schedule,changes,groupRules};
+  const form={title,first,firstTrainingWeek,weeks,schedule,changes,groupRules};
+  const weekRange=trainingWeekRange(form);
   const draft=useSemesterDraft(current?.termId,(data,settings,flights)=>{
     setTitle(data.title);
     setFirst(data.first);
+    setFirstTrainingWeek(data.firstTrainingWeek ?? defaults.firstTrainingWeek);
     setWeeks(data.weeks);
     setSchedule(data.schedule);
     setGroupRules(data.groupRules);
@@ -134,7 +165,7 @@ function SemesterPlan({
   }
   const submit = async (e) => {
     e.preventDefault();
-    if (commandIssue || commissioning.length || imported?.pending || draft.needsOpen || draft.busy) return;
+    if (!weekRange || commandIssue || commissioning.length || imported?.pending || draft.needsOpen || draft.busy) return;
     if (draft.enabled && !await draft.verify()) return;
     propose("transition.prepare", {
       plan: {
@@ -153,7 +184,7 @@ function SemesterPlan({
         ...(imported?.organization ? {organization:imported.organization} : {}),
         schedule: {
           firstSunday: first,
-          firstTrainingWeek: 1,
+          firstTrainingWeek,
           weeks: Number(weeks),
           ...schedule,
         },
@@ -215,17 +246,9 @@ function SemesterPlan({
               {statusError}
             </p>
           )}
-          {transition && (
-            <div className="form-section">
-              <h3>{transition.plan.targetTerm.label}</h3>
-              <p>
-                Status: {transition.state}. Archive:{" "}
-                {transition.archive?.state || "Not requested"}.
-              </p>
-              <p>
-                Activation requires a verified archive. Publication must finish
-                before the semester can be marked complete.
-              </p>
+          {transition && plans.some(p=>p.summary.transitionId===transition.transitionId) && (
+            <div>
+              <PlanProgress transition={transition} hasDraft={!!draft.head}/>
               <div className="section-actions">
                 <button onClick={() => loadStatus(transition.transitionId)}>
                   Refresh progress
@@ -243,7 +266,7 @@ function SemesterPlan({
                     Review cancellation
                   </button>
                 )}
-                {transition.state === "ready" && (
+                {transition.state === "ready" && transition.hasTransitionAuthority && (
                   <button
                     className="primary"
                     onClick={() =>
@@ -257,7 +280,7 @@ function SemesterPlan({
                     Review activation
                   </button>
                 )}
-                {transition.state === "publishing" && (
+                {transition.state === "publishing" && transition.hasTransitionAuthority && (
                   <button
                     onClick={() =>
                       propose("transition.complete", {
@@ -277,8 +300,11 @@ function SemesterPlan({
       )}
       {!awaitingResume && <form onSubmit={submit} inert={!!draft.busy && draft.busy!=="checking" ? true : undefined} data-dirty={dirty} onChangeCapture={e=>{if(e.target.type!=="search")setDirty(true);}}>
         <section className="form-section semester-schedule">
-          <h2>Schedule</h2>
-          <div className="form-grid">
+          <header>
+            <h2>Training schedule</h2>
+            <strong role="status">{weekRange}</strong>
+          </header>
+          <div className="form-grid semester-dates">
             <Field
               label="New semester name" maxLength={120}
               required
@@ -294,6 +320,15 @@ function SemesterPlan({
               onChange={(e) => setFirst(e.target.value)}
             />
             <Field
+              label="First training week"
+              required
+              type="number"
+              min="1"
+              max="99"
+              value={firstTrainingWeek}
+              onChange={(e) => setFirstTrainingWeek(e.target.value==="" ? "" : Number(e.target.value))}
+            />
+            <Field
               label="Training weeks"
               required
               type="number"
@@ -303,6 +338,8 @@ function SemesterPlan({
               onChange={(e) => setWeeks(e.target.value)}
             />
           </div>
+          {!weekRange && firstTrainingWeek!=="" && weeks!=="" &&
+            <p role="alert" className="error">Choose 1 to 20 weeks within TW-1 to TW-99.</p>}
           <div className="form-grid">
             {Object.entries(schedule).map(([key, value]) => (
               <fieldset key={key}>
@@ -455,7 +492,7 @@ function SemesterPlan({
           {!imported?.pending && commandIssue && <p className="error" role="alert">{commandIssue}</p>}
           {!imported?.pending && !!withoutFlight && <p><strong>{withoutFlight} {withoutFlight===1?"cadet will have no Flight":"cadets will have no Flight"} at activation.</strong> They need a Flight for cadet workspace access, attendance and excusals.</p>}
           {imported?.pending && <button type="button" onClick={()=>setImporting(true)}>Finish assignment review</button>}
-          <button className="primary" disabled={!!commandIssue || busy || !!draft.busy || draft.needsOpen || !!imported?.pending || !current || !!commissioning.length}>
+          <button className="primary" disabled={!weekRange || !!commandIssue || busy || !!draft.busy || draft.needsOpen || !!imported?.pending || !current || !!commissioning.length}>
             Review semester plan
           </button>
         </section>

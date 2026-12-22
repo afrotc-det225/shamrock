@@ -2,6 +2,7 @@ import React,{useEffect,useState} from "react";
 import {Check,CloudUpload,UsersRound} from "lucide-react";
 import {api} from "./api";
 import {makeDraft} from "../semester-draft.mjs";
+import {trainingWeekRange} from "./schedule.mjs";
 import "./semester-draft.css";
 
 const path="/semester/draft";
@@ -91,6 +92,7 @@ export function DraftActions({draft,dirty,onSave,compact=false}) {
     <div className="placement-totals">
       {head.first && <span>Starts {new Date(head.first+"T12:00:00").toLocaleDateString(undefined,{month:"short",day:"numeric"})}</span>}
       {head.weeks && <span>{head.weeks} training weeks</span>}
+      {trainingWeekRange(head) && <span>{trainingWeekRange(head)}</span>}
       {!!head.positions && <span>{head.positions} positions</span>}
     </div>
     {error && <p role="alert" className="draft-error">{error}</p>}

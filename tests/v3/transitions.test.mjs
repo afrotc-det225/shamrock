@@ -85,6 +85,37 @@ test('acceptance rolls back every event/profile/receipt if any audit insert fail
  assert.equal((await f.db.prepare("SELECT state FROM term_transitions").first()).state,'ready');assert.equal(await f.count('command_assertions'),0);
 });
 
+test('semester activation before training switches terms now and preserves all 16 future weeks starting at TW-17',async t=>{
+ const f=await fixture(t),proposal=plan();
+ proposal.kind='semester';
+ proposal.targetTerm.label='Spring 2035';
+ Object.assign(proposal.schedule,{firstSunday:'2035-01-07',firstTrainingWeek:17,weeks:16});
+ const p=await prepared(f,proposal);
+ assert.equal((await f.db.prepare('SELECT term_id FROM terms WHERE is_current=1').first()).term_id,'current');
+ assert.equal((await f.send(next('transition.accept',p,1))).status,409);
+ await archived(f,p);
+ const status=await f.send({...identity,transitionId:p.transitionId},'/v1/admin/transitions/status');
+ assert.equal(status.body.hasTransitionAuthority,true);
+ assert.equal(status.body.needsArchiveSetup,false);
+ const accepted=await f.send(next('transition.accept',p));
+ assert.equal(accepted.status,200,JSON.stringify(accepted.body));
+ assert.equal(accepted.body.result.state,'publishing');
+ assert.equal((await f.db.prepare('SELECT term_id FROM terms WHERE is_current=1').first()).term_id,'next');
+ assert.equal(await f.count('event_roster_policies'),48);
+ const {results}=await f.db.prepare("SELECT * FROM event_details WHERE term_id='next' ORDER BY display_order").all();
+ assert.equal(results.length,48);
+ for(const [i,event] of results.entries()){
+   const week=17+Math.floor(i/3);
+   assert.equal(event.training_week,week);
+   assert.equal(event.event_type,['mando','secondary','llab'][i%3]);
+   assert.equal(event.event_id,`next:tw${week}:${event.event_type}`);
+   assert.ok(event.column_label.endsWith('TW-'+week));
+ }
+ assert.equal(results[1].start_at,'2035-01-07T05:00:00.000Z');
+ assert.equal(results[2].start_at,'2035-01-09T20:30:00.000Z');
+ assert.equal(results.at(-1).start_at,'2035-04-24T19:30:00.000Z');
+});
+
 test('largest reviewed schedule uses bounded query count and concurrent acceptance keeps one term',async t=>{
  const f=await fixture(t),proposal=plan();proposal.schedule.weeks=20;proposal.schedule.firstSunday='2035-01-07';
  const p=await prepared(f,proposal);await archived(f,p);let preparedQueries=0;
@@ -185,7 +216,10 @@ test('explicit full Wing administrators can plan and cancel across terms without
    .bind(JSON.stringify(['leadership.manage','events.manage','attendance.correct'])).run();
  assert.deepEqual((await f.send(identity,access)).body,{canPrepare:true,needsArchiveSetup:true});
  const p=await prepared(f);
- assert.equal((await f.send({...identity,transitionId:p.transitionId},'/v1/admin/transitions/status')).status,200);
+ const status=await f.send({...identity,transitionId:p.transitionId},'/v1/admin/transitions/status');
+ assert.equal(status.status,200);
+ assert.equal(status.body.needsArchiveSetup,true);
+ assert.equal(status.body.hasTransitionAuthority,false);
  assert.equal((await f.send({...identity,workerId:'archive-adapter',transitionId:p.transitionId},'/v1/admin/transitions/archive/claim')).status,409);
  assert.equal((await f.db.prepare('SELECT state FROM transition_archive_jobs').first()).state,'pending');
  assert.equal((await f.send(next('transition.accept',p,1))).status,403);

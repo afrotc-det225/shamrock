@@ -415,7 +415,7 @@ try {
   await page
     .getByRole("button", { name: "Check progress for Spring 2027" })
     .click();
-  await page.getByText("Status: proposed. Archive: pending.").waitFor();
+  await page.getByText("Waiting for archive verification",{exact:true}).waitFor();
   const {plan:prepared} = await (await statusResponse).json();
   const exception = prepared.people.find(p => p.personId === example.personId);
   assert.equal(exception.asYear,"AS500");

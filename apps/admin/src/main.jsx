@@ -293,7 +293,7 @@ function App() {
   const propose = (operation, payload, close, reviewContext) =>
     run(async () => {
       const p = await api("/proposals", { operation, payload, ...(preview?{viewEntry:preview.entryAuditId}:{}) });
-      setProposal({...p, reviewContext, plan:operation==="transition.prepare" ? payload.plan : null});
+      setProposal({...p, operation, reviewContext, plan:operation==="transition.prepare" ? payload.plan : null});
       close?.();
     });
   const decisionReceipt = useRef(null);
@@ -558,7 +558,7 @@ function App() {
                   })
                 }
               >
-                Cancel change
+                {proposal.operation?.startsWith("transition.") ? "Back" : "Cancel change"}
               </button>
               {proposal.providerReview && <button type="button" disabled={busy}
                 onClick={()=>downloadJson("shamrock-semester-activation.json",proposal.providerReview)}>
@@ -569,7 +569,9 @@ function App() {
                 disabled={busy}
                 onClick={() => apply(proposal)}
               >
-                {busy ? preparingSemester ? "Preparing semester…" : "Saving…" : proposal.providerReview ? "Check activation" : "Apply change"}
+                {busy ? preparingSemester ? "Preparing semester…" : "Saving…" : proposal.providerReview ? "Check activation" :
+                  proposal.operation==="transition.cancel" ? "Cancel preparation" :
+                  proposal.operation==="transition.accept" ? "Activate semester" : "Apply change"}
               </button>
             </footer>
           </Drawer>

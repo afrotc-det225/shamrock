@@ -14,6 +14,10 @@ The authenticated web panel uses `/api/semester/draft` for one working copy
 bound to the current source term and installation. Reads and writes require
 full Wing access and current organization edit permission. View as is blocked.
 The summary includes the revision, title, save time, dates and position count.
+The draft and its summary carry the optional numeric `firstTrainingWeek`
+or an empty value while editing. Opening older drafts uses the current
+semester suggestion until the operator saves. Prepared plans always use
+their frozen schedule, including plans that start at TW-1.
 Opening the draft retrieves working data and current chart settings. The
 server validates a bounded projection of the form, individual exceptions,
 parsed offices and seat matches, mapped spreadsheet fields, corrections and
@@ -92,6 +96,13 @@ three-event convention, excluding Abroad from standard event Flights and using a
 of operational cadets. Preview those generated scopes and dates before approval.
 One-off events remain separate reviewed event commands.
 
+For a Fall ending at TW-16, check that Spring suggests TW-17. Review 16
+weeks and verify TW-17 to TW-32 in the draft, review and progress panels.
+Check that the planner rejects an end above TW-99 and the next Fall resets
+to TW-1. To change a prepared range, verify the shared draft first, cancel
+the unaccepted proposal and prepare a fresh reviewed plan. A shared draft
+and a frozen proposal are independent copies.
+
 Policy `explicit-term-review-v2` also approves the current-active-membership
 policy for generated standard events whose start is still future at acceptance.
 Subsequent verified enrollments and Flight changes refresh those future rosters
@@ -141,6 +152,12 @@ Global command registry and source uniqueness prevent cross-family collisions.
 `/v1/admin/transitions/status` takes
 `{environment,generation,principalId,transitionId}` and returns the plan, version,
 state, archive status and refresh dependencies. It stays readable while paused.
+The response also reports `needsArchiveSetup` if no active principal holds
+transition authority, and `hasTransitionAuthority` for the viewer. These
+indicators do not establish provider readiness or grant permissions. If setup
+is missing, arrange an authorized archive custodian and a private archive
+consumer before relying on **Refresh progress**. Confirm the source snapshot
+and verified archive through the normal claim and acknowledgment workflow.
 Do not infer completion from a command's original `pendingEffects` receipt.
 
 ## Durable workflow and archive contract
@@ -177,6 +194,11 @@ intake without deleting old attendance, requests, decisions or event history.
 Manual Leadership contacts remain intact. Generated events receive individual
 registered child receipts/audits in the same transaction, preserving event-roster
 command identity. Any failed write rolls back the entire acceptance.
+
+Acceptance can precede the first Sunday and LLAB. On a fictional schedule,
+verify that acceptance immediately makes the new term current, preserves
+all future event dates and creates 48 future roster policies for 16 weeks.
+Do not move the calendar earlier to make the roster current.
 
 The accepted workflow remains `publishing`. It enqueues one `frontend.refresh`
 and one `forms.refresh` effect. `transition.complete` succeeds only after both

@@ -14,14 +14,26 @@ export function meetingDefault(events, type, fallback) {
   return [...counts.values()].sort((a,b) => b.count-a.count)[0]?.value || fallback;
 }
 
+export function trainingWeekRange({firstTrainingWeek,weeks}) {
+  const first=Number(firstTrainingWeek), count=Number(weeks);
+  if (!Number.isInteger(first) || first<1 || !Number.isInteger(count) || count<1 || count>20 || first+count-1>99)
+    return "";
+  return count===1 ? `TW-${first}` : `TW-${first} to TW-${first+count-1}`;
+}
+
 export function semesterDefaults(snapshot) {
   const current = snapshot.terms.find(t => t.isCurrent);
   const currentLabel = (current?.label || '').replace(/^(\d{4})-(Spring|Fall)$/i, '$2 $1');
   const match = /\b(Spring|Fall)\s+(\d{4})\b/i.exec(currentLabel);
   const label = match ? `${match[1].toLowerCase()==='fall' ? 'Spring' : 'Fall'} ${Number(match[2]) + (match[1].toLowerCase()==='fall' ? 1 : 0)}` : '';
   const events = snapshot.events.filter(e => e.termId === current?.termId);
-  const weeks = Math.max(...events.map(e => e.trainingWeek || 0), 0);
-  return {label, weeks: weeks > 0 && weeks <= 20 ? weeks : 15,
+  const numbered = events.map(e => e.trainingWeek).filter(w => Number.isInteger(w) && w>0 && w<=99);
+  const last = Math.max(...numbered, 0);
+  // Fall can have a break with no events. Spring can be numbered 17 through 32.
+  const span = label.startsWith("Fall ") && numbered.length ? last-Math.min(...numbered)+1 : last;
+  const weeks = span>0 && span<=20 ? span : 15;
+  const firstTrainingWeek = label.startsWith("Spring ") && last+weeks<=99 ? last+1 : 1;
+  return {label, weeks, firstTrainingWeek,
     schedule: {
       mando:meetingDefault(events,'mando',{weekday:4,hour:6,minute:30,durationMinutes:60}),
       llab:meetingDefault(events,'llab',{weekday:2,hour:15,minute:30,durationMinutes:120}),

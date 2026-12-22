@@ -9,7 +9,7 @@ export function semesterDraftStore(kv,{termId,operation,revision,draft,actor},no
   const current=saved?.termId===termId ? saved : null;
   const head=item=>item ? {
     revision:item.revision,updated:item.updated,title:item.draft.title,
-    first:item.draft.first,weeks:item.draft.weeks,
+    first:item.draft.first,weeks:item.draft.weeks,firstTrainingWeek:item.draft.firstTrainingWeek,
     positions:item.draft.review?.jobs.filter(j=>!j.skip).length || 0,
   } : null;
   if(operation==="status") return {head:head(current)};

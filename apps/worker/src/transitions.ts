@@ -34,14 +34,15 @@ export function transitionAuthority(env: TransitionEnv, principalId: string, wri
       EXISTS(SELECT 1 FROM transition_authorities a WHERE a.principal_id=p.principal_id AND a.active=1)${planner}))`,
         values: [env.ENVIRONMENT, Number(env.GENERATION), principalId] as Value[] };
 }
+const archiveAuthoritySql = `EXISTS(SELECT 1 FROM transition_authorities a JOIN principals p USING(principal_id)
+    WHERE p.active=1 AND a.active=1)`;
 export async function transitionAccess(env: TransitionEnv, input: unknown) {
     const r = record(input, ['environment','generation','principalId']);
     if (r.environment !== env.ENVIRONMENT || r.generation !== Number(env.GENERATION))
         fail('INVALID_TRANSITION', 'Reload the semester planner.', 400);
     const auth = transitionAuthority(env, adminIdentifier(r.principalId), false, true);
-    const row = await stmt(env.DB, `SELECT (${auth.sql}) AS allowed, EXISTS(
-        SELECT 1 FROM transition_authorities a JOIN principals p USING(principal_id)
-        WHERE p.active=1 AND a.active=1) AS archiveAuthority`, ...auth.values).first<{allowed:number;archiveAuthority:number}>();
+    const row = await stmt(env.DB, `SELECT (${auth.sql}) AS allowed, ${archiveAuthoritySql} AS archiveAuthority`,
+        ...auth.values).first<{allowed:number;archiveAuthority:number}>();
     return { canPrepare: row?.allowed === 1, needsArchiveSetup:row?.allowed===1 && !row.archiveAuthority };
 }
 export interface TransitionCommand {
@@ -265,8 +266,10 @@ export async function transitionStatus(env: TransitionEnv, input: unknown): Prom
     if (r.environment !== env.ENVIRONMENT || r.generation !== Number(env.GENERATION))
         fail('INVALID_TRANSITION', 'Wrong transition environment.', 400);
     const auth = transitionAuthority(env, adminIdentifier(r.principalId), false, true);
+    const approver = transitionAuthority(env, adminIdentifier(r.principalId), false);
     const result = await env.DB.batch<Record<string, unknown>>([
-        stmt(env.DB, `SELECT (${auth.sql}) AS allowed`, ...auth.values),
+        stmt(env.DB, `SELECT (${auth.sql}) AS allowed, ${archiveAuthoritySql} AS archiveAuthority,
+            (${approver.sql}) AS approver`, ...auth.values, ...approver.values),
         stmt(env.DB, `SELECT transition_id AS transitionId,version,state,plan_json AS plan,plan_hash AS planHash,NULLIF(snapshot_hash,'') AS snapshotHash,(SELECT descriptor_hash FROM transition_snapshot_bindings b WHERE b.transition_id=term_transitions.transition_id) AS descriptorHash FROM term_transitions WHERE transition_id=?`, adminIdentifier(r.transitionId)),
         stmt(env.DB, 'SELECT j.state,j.lease_expires_at AS leaseExpiresAt,j.receipt_json AS receipt FROM transition_archive_jobs j WHERE transition_id=?', adminIdentifier(r.transitionId)),
         stmt(env.DB, 'SELECT e.kind,e.state FROM admin_effects e JOIN term_transitions t ON t.accepted_command_id=e.command_id WHERE t.transition_id=? ORDER BY e.kind', adminIdentifier(r.transitionId)),
@@ -276,7 +279,8 @@ export async function transitionStatus(env: TransitionEnv, input: unknown): Prom
     const row = result[1].results[0];
     if (!row)
         fail('NOT_FOUND', 'Transition not found.', 404);
-    return { ...row, plan: JSON.parse(String(row.plan)), archive: result[2].results[0], effects: result[3].results };
+    return { ...row, plan: JSON.parse(String(row.plan)), archive: result[2].results[0], effects: result[3].results,
+        needsArchiveSetup: !result[0].results[0].archiveAuthority, hasTransitionAuthority: result[0].results[0].approver === 1 };
 }
 export async function transitionArchive(env: TransitionEnv, action: 'claim' | 'ack', input: unknown): Promise<unknown> {
     const r = record(input, action === 'claim' ? ['environment', 'generation', 'principalId', 'workerId', 'transitionId'] : ['environment', 'generation', 'principalId', 'workerId', 'transitionId', 'claimToken', 'proof']);

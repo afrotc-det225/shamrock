@@ -281,6 +281,9 @@ test("shared draft restores review work and excludes files, unrelated cells, con
     changes:{"sample-3":{flightId:null,role:"",privateField:"private-contact"}},
     groupRules:{"fall-spring":{"AF Civ":"AF Civ",AS100:"AS150"}}};
   const draft=makeDraft(form,review,true);
+  assert.equal(validateDraft(draft).firstTrainingWeek,undefined);
+  assert.equal(validateDraft({...draft,firstTrainingWeek:17}).firstTrainingWeek,17);
+  for(const invalid of [null,0,1.5,100,"17",{}]) assert.throws(()=>validateDraft({...draft,firstTrainingWeek:invalid}));
   assert.doesNotMatch(JSON.stringify(draft),/private-|unrelated-column|raw-output|verified|paragraphs|Retired staff|More text/);
   assert.deepEqual(draft.changes,{"sample-3":{flightId:null,role:""}});
   assert.deepEqual(draft.groupRules,form.groupRules);

@@ -608,11 +608,31 @@ can review, prepare and cancel plans. Their administrator grants follow their
 active accounts across semesters, independent of Flight and duty title.
 An inactive, dropped or commissioned school account still loses access.
 
+In **Training schedule**, choose the Sunday of the first training week.
+Set **First training week** to the number printed on the schedule and
+**Training weeks** to the count. Spring continues from the last numbered
+Fall week by default. Fall starts at TW-1. For example, starting at 17
+for 16 weeks creates TW-17 to TW-32. Save the draft to share this choice.
+
 **Review semester plan** opens a searchable comparison. Check **Changes**,
 **Unassigned** and **All** before choosing **Prepare semester**. Flight names
 include planned renames. **Back** returns to the editable plan. Activation
 requires a verified archive and separate approval. A rejected preparation
 requires a new review. An interrupted preparation can resume in System tools.
+
+**Check progress** shows the prepared dates and week numbers. To revise
+them before activation, check that the shared draft has the assignments
+you want to keep. Choose **Review cancellation**, then **Cancel preparation**.
+**Resume draft**, review imported assignments, choose **Add assignments to
+plan** and check the schedule before preparing again. Cancellation keeps
+the draft and the active semester.
+
+**Archive setup required** means a maintainer must configure the verifier
+for the outgoing semester. After the archive is verified, an authorized
+semester approver can choose **Review activation** and **Activate semester**
+before the first Sunday or LLAB. Activation switches rosters and closes the
+old semester's attendance immediately. The new events keep their scheduled
+dates. Choose **Verify completion** after the workbook and Forms publish.
 
 In **Semester planning**, Wing administrators can start with **Save draft**
 or choose **Save shared draft** during assignment review, even with unfinished

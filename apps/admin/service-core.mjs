@@ -1,4 +1,5 @@
 import { PanelError } from "./errors.mjs";
+import { trainingWeekRange } from "./src/schedule.mjs";
 import {
   parseAdminCommand,
   parseAttendanceCorrection,
@@ -167,8 +168,11 @@ export class AdminService {
         target: status.plan.targetTerm.label,
         transitionId: payload.transitionId,
         changes: [{ field: "Current status", value: status.state },
+          {field:"Training weeks",value:trainingWeekRange(status.plan.schedule)},
+          {field:"First training-week Sunday",value:status.plan.schedule.firstSunday},
           ...(operation==="transition.accept" && status.plan.organization ? [{field:"Wing organization",value:"Replace the cadet staff chart and apply reviewed ranks, roles and Flights."}] : [])],
-        consequence: "",
+        consequence: operation==="transition.cancel" ? "The shared draft and current semester will stay unchanged." :
+          operation==="transition.accept" ? "Activation switches the roster immediately and closes attendance for the previous semester. Training begins on the scheduled dates." : "",
       };
     }
     if (summary.canPrepare === false) return { summary, state:"preview" };
@@ -301,6 +305,7 @@ export class AdminService {
         message:
           command.operation === "transition.prepare"
             ? "Semester plan prepared. Waiting for its verified archive."
+            : command.operation === "transition.cancel" ? "Preparation cancelled. The shared draft is unchanged."
             : "Saved.",
       };
       await this.store
