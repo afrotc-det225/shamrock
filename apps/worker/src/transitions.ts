@@ -122,11 +122,16 @@ export async function transitionCommand(env: TransitionEnv, input: unknown, host
     }
     const now = new Date().toISOString(), writes: D1PreparedStatement[] = [];
     let condition: string, values: Value[], before: unknown = {}, after: unknown, version: number, state: string;
+    // D1 limits expression depth. Keep the chart and permission predicates in
+    // separate statements against the same CHECK-constrained assertion row.
+    // The entire batch rolls back if any check fails, before the first change.
+    const checks: D1PreparedStatement[] = [];
+    function requireCheck(guard: {sql: string; values: Value[]}) {
+        checks.push(stmt(env.DB, `UPDATE command_assertions SET ok=(${guard.sql}) WHERE command_id=?`, ...guard.values, c.commandId));
+    }
     function requireOrganizationEdit(organization: TransitionPlan['organization']) {
         if (!organization) return;
-        const guard = organizationGuard(c.actor.principalId, Number(env.GENERATION), organization.expectedVersion);
-        condition += ` AND (${guard.sql})`;
-        values.push(...guard.values);
+        requireCheck(organizationGuard(c.actor.principalId, Number(env.GENERATION), organization.expectedVersion));
     }
     if (c.plan) {
         const frozen = await readFrozenTransitionCatalog(env, c.commandId);
@@ -188,7 +193,7 @@ export async function transitionCommand(env: TransitionEnv, input: unknown, host
             values.push(c.transitionId, row.base_operations_revision, row.base_administration_revision, plan.sourceTermId, plan.targetTerm.termId, plan.targetTerm.sortOrder);
             const changed = prepared.people.filter(p => plan.people.some(change => change.personId === p.personId));
             const permissionChange = await prepareTransitionPermissions(env, {commandId:c.commandId,principalId:c.actor.principalId,people:changed,now,payloadHash:digest}, hosted);
-            if(permissionChange) { condition+=` AND (${permissionChange.assertion.sql})`;values.push(...permissionChange.assertion.values); }
+            if(permissionChange) requireCheck(permissionChange.assertion);
             const changesJson = JSON.stringify(changed), oldJson = JSON.stringify(snapshot.people);
             const eventsSource=paged?'(SELECT e.value FROM transition_prepared_event_pages p,json_each(p.events_json) e WHERE p.command_id=?)':'json_each(?)';
             const eventRows=paged?null:await Promise.all(('events' in prepared?prepared.events:[]).map(async event=>({...event,commandId:'transition-event-'+await hash(JSON.stringify([c.commandId,event.eventId]))})));
@@ -246,6 +251,7 @@ export async function transitionCommand(env: TransitionEnv, input: unknown, host
     try {
         await env.DB.batch([
             stmt(env.DB, `INSERT INTO command_assertions VALUES(?,(${auth.sql}) AND (${condition}))`, c.commandId, ...auth.values, ...values),
+            ...checks,
             stmt(env.DB, "INSERT INTO command_registry VALUES(?,'admin')", c.commandId),
             stmt(env.DB, `INSERT INTO admin_commands VALUES(?,?,?,?,?,'transitions.manage','[]',?,?,?,?,?,?)`, c.commandId, digest, c.actor.principalId, c.operation, c.transitionId, c.source.kind, c.source.resourceKey, c.source.submissionId, c.source.revision, now, receipt),
             ...writes,

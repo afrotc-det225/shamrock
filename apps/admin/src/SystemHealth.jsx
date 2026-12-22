@@ -3,6 +3,7 @@ import { CheckCircle2, CircleAlert, RefreshCw, Clock3 } from "lucide-react";
 import { api, displayDate } from "./api";
 import { PageLink } from "./WorkspaceShell";
 import { SkeletonStatus, SkeletonTable } from "./LoadingSkeleton";
+import { handoffStatus } from "./handoff-status.mjs";
 
 const minute = 60_000;
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
@@ -36,6 +37,14 @@ function HealthSummary({ data, navigate }) {
     sheets.confirmedAt ? Date.parse(sheets.confirmedAt) : 0,
   );
   const issues = [];
+  const handoff=handoffStatus(data.handoff);
+  const delayed=handoff && data.handoff.state!=="done" && checkedAt-data.handoff.updated>=15*minute;
+  if (handoff?.issue || delayed) {
+    issues.push([handoff.issue?handoff.title:"Semester update delayed",<>
+      {handoff.issue?handoff.detail:handoff.title+". Check the scheduled publisher."}{" "}
+      <PageLink title="Semester planning" workspace="leadership" navigate={navigate}>Open Semester planning</PageLink>
+    </>]);
+  }
   if (!accepting) issues.push(["Record updates paused", "SHAMROCK is currently closed to new changes."]);
   if (latest?.state === "failed")
     issues.push([
@@ -145,6 +154,10 @@ function HealthSummary({ data, navigate }) {
           </tbody>
         </table>
         <dl className="system-facts">
+          {handoff && <div>
+            <dt>Semester and Flights</dt>
+            <dd>{handoff.title}{data.handoff.updated && <small className="system-failure-detail">{displayDate(data.handoff.updated)}</small>}</dd>
+          </div>}
           <div>
             <dt>Workbook publisher</dt>
             <dd>{latest ? publisherLabels[latest.state] + " · " + displayDate(latest.at) : "No report yet"}</dd>

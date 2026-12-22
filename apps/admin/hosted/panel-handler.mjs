@@ -365,7 +365,9 @@ export default {
         const status = await backend.send("/v1/admin/system/status",backend.identity());
         const publisher = env.ENVIRONMENT === "production" && env.PANEL_DB.publisherStatus
           ? await env.PANEL_DB.publisherStatus().catch(() => null) : null;
-        return secure(json({...status,publisher}));
+        const handoff = isProductionSite(env) && env.PANEL_DB.semesterWork
+          ? await env.PANEL_DB.semesterWork({op:"status"}).catch(()=>({state:"unknown"})) : undefined;
+        return secure(json({...status,publisher,handoff}));
       }
       if (request.method === "GET" && url.pathname === "/api/system/usage" && !url.search) {
         const before = await backend.panelAuthority();

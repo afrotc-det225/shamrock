@@ -105,8 +105,18 @@ try {
   await overall.getByText("Publisher status unconfirmed",{exact:true}).waitFor();
   await page.getByText("Database usage monitoring is not connected.").waitFor();
   monitor.publisher={...publisher,latest:{state:"published",at:now,reason:null}};
+  monitor.sheets=queue;
+  monitor.handoff={operation:"transition.accept",state:"failed",updated:now};
+  await refresh.click();
+  await overall.getByText("Semester activation stopped",{exact:true}).waitFor();
+  assert.equal(await overall.getByRole("link",{name:"Open Semester planning"}).getAttribute("href"),"/semester");
+  monitor.handoff={operation:"flights.publish",state:"publishing",updated:now-16*60000};
+  await refresh.click();
+  await overall.getByText("Semester update delayed",{exact:true}).waitFor();
+  monitor.handoff={operation:"transition.accept",state:"done",updated:now};
   await refresh.click();
   await overall.getByText("No current alerts",{exact:true}).waitFor();
+  await page.getByText("Semester activated and published",{exact:false}).first().waitFor();
   await page.getByText("Published ·",{exact:false}).first().waitFor();
   assert.equal(await overall.getByText("Spreadsheet sync failed",{exact:true}).count(),0);
   await page.setViewportSize({width:390,height:844});

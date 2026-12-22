@@ -233,7 +233,7 @@ test('confirmed early handoff archives before switching, then unassigned command
  const {semesterPanel,semesterTick}=await import('../../apps/admin/hosted/semester-handoff.mjs');
  const {semesterWork}=await import('../../apps/admin/hosted/semester-work.mjs');
  const f=await fixture(t,true), {db}=f;
- const p=plan();
+ const p=withChart();
  p.kind='semester';
  const extra=await f.send(envelope('directory.upsert',{personId:'excluded',expectedVersion:0,flightId:'alpha',
    profile:{...profile(),lastName:'Abroad',role:'Cadet',email:'away@example.invalid'}},'another-person'),'/v1/admin/commands');
@@ -265,7 +265,20 @@ test('confirmed early handoff archives before switching, then unassigned command
   db.prepare("INSERT INTO permission_publishers VALUES('outsider',1)"),
   db.prepare("UPDATE permission_policy_control SET enabled=1,config_json=?").bind(JSON.stringify({operationalSquadronIds:['blue']})),
  ]);
- const env={...f.env,ENVIRONMENT:'production'};
+ // The hosted database rejects the combined chart and permission predicate.
+ // Miniflare alone permits a deeper expression tree than production.
+ const queries=[];
+ let revokeFence=false;
+ const env={...f.env,ENVIRONMENT:'production',DB:{
+   prepare(sql){queries.push(sql);return db.prepare(sql);},
+   async batch(statements){
+     if(revokeFence && statements.length>20) {
+       revokeFence=false;
+       await db.prepare("UPDATE permission_change_fences SET expires_at='2000-01-01T00:00:00.000Z'").run();
+     }
+     return db.batch(statements);
+   },
+ }};
  const kv=new Map(); kv.put=kv.set; const store=input=>semesterWork(kv,input);
  const publisher={environment:'production',generation:1,principalId:'outsider'};
  const tick=(extra={})=>semesterTick(env,store,{...publisher,...extra});
@@ -291,7 +304,25 @@ test('confirmed early handoff archives before switching, then unassigned command
  await assert.rejects(()=>panel(admin,{...activation,planHash:'0'.repeat(64)}));
  await panel(admin,activation);
  assert.equal((await one("SELECT state FROM term_transitions")).state,'proposed');
+ const {state,...work}=await tick();
+ assert.equal(state,'fence');
+ await attestPermissionFence(env,{...publisher,...work,expectedVersion:0,checkpointSha256:'a'.repeat(64)});
+ revokeFence=true;
+ assert.equal((await tick(work)).state,'failed');
+ const stopped=store({op:'status'});
+ assert.deepEqual(stopped,{operation:'transition.accept',state:'failed',updated:stopped.updated,failedAt:'access'});
+ assert.equal(await f.count('command_assertions'),0);
+ assert.equal(await f.count('transition_people_history'),0);
+ assert.equal(await f.count('wing_organization_revisions'),0);
+ assert.equal((await one("SELECT term_id FROM terms WHERE is_current=1")).term_id,'current');
+ const retry=await panel();
+ assert.equal(retry.plan.state,'ready');
+ await panel(admin,{...activation,...retry.plan});
  await commit();
+ assert.equal(store({op:'status'}).state,'done');
+ assert.equal(await f.count('wing_organization_revisions'),1);
+ assert.ok(!queries.some(sql=>sql.includes('permission_change_fences') && sql.includes('wing_organization_revisions')));
+ assert.equal(await f.count('command_assertions'),0);
  assert.equal((await one("SELECT state FROM term_transitions")).state,'complete');
  assert.equal((await one("SELECT min(training_week) first FROM event_details")).first,17);
  assert.equal(await f.count("event_roster_members"),0);

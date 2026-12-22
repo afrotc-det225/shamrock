@@ -56,6 +56,11 @@ POC drive may contain a link. Store original photos in SHAMROCK’s My Drive.
 
 ## Validate the web System tools tab
 
+**Semester and Flights** reports the last action and time independently of
+the Google queues. A stopped action or 15 minutes without progress needs
+attention even if both queues are clear. Check the current term and
+[handoff status](D1_TRANSITIONS.md#production-semester-handoff) before retrying.
+
 1. Open **System tools** in your own Wing administrator workspace. Compare the workbook publisher time with its five-minute Apps Script trigger. If a spreadsheet sync fails, match the displayed time and failure category to the production Apps Script execution. If the publisher is overdue, check that the trigger is enabled and inspect its recent executions. Reports can also stop when the connection to SHAMROCK fails.
 2. In **Google sync**, review the spreadsheet and Forms queues. An update waiting 15 minutes or a claimed update whose confirmation deadline expired raises an alert. Inspect the corresponding execution and its saved checkpoint using the [production recovery procedure](D1_PRODUCTION_CUTOVER.md). After the next successful publication, use **Refresh status** and check the confirmation time. Earlier reported failures remain visible. For blocked or uncertain notices, use **Review outgoing mail**.
 3. Review **Usage over the last 7 days**. Counts of sync requests and new outgoing notices are bounded at 1,000+ per day. Database totals come from Cloudflare for the configured D1 database. A missing day has a dash. A disconnected or unavailable analytics source has a status message.

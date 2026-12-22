@@ -4,15 +4,13 @@ import {api,name} from "./api";
 import {Drawer} from "./components";
 import {projectBoard} from "./flight-plan.mjs";
 import {trainingWeekRange} from "./schedule.mjs";
+import {handoffStatus} from "./handoff-status.mjs";
 import FlightPlanner from "./FlightPlanner";
 import "./semester-import.css";
 import "./current-semester.css";
 
 const path="/semester/current";
 const pending=job=>job && !["done","failed"].includes(job.state);
-const progress={backup:"Backing up the current semester",queued:"Flight changes queued",
-  access:"Checking Google access",publishing:"Updating Forms and workbooks",
-  failed:"Changes stopped. Reopen the plan and review it again."};
 
 export function useHandoff(enabled,busy,plans) {
   const [status,setStatus]=useState(null), [error,setError]=useState("");
@@ -48,6 +46,8 @@ export function CurrentSemester({handoff,propose,refresh,current}) {
   if(!status?.allowed && !(propose && error)) return null;
   const plan=propose && status?.plan;
   const waiting=pending(job);
+  const progress=handoffStatus(job);
+  const ready=plan?.state==="ready" && !plan.outdated;
   const dates=p=>trainingWeekRange(p.schedule)+" starting "+new Date(p.schedule.firstSunday+"T12:00:00")
     .toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});
   async function run(fn) {
@@ -79,21 +79,26 @@ export function CurrentSemester({handoff,propose,refresh,current}) {
           termId:term.termId,source:term.label,revision:status.revision})}>Start {plan.target}</button>
       </div>}
     </div>}
-    {(waiting || job?.state==="failed") && <div className="term-line" role="status">
-      <span>{progress[job.state]}</span><button onClick={reload}>Refresh</button></div>}
+    {(waiting || progress?.issue) && <div className="term-line" role={progress.issue?"alert":"status"}>
+      <div><strong className={progress.issue?"error":undefined}>{progress.title}</strong>
+        {progress.issue && <p>{ready && job.operation==="transition.accept"
+          ? "Backup verified. Select Start "+plan.target+" to retry with this plan."
+          : progress.detail}</p>}</div>
+      <button onClick={reload}>Refresh</button></div>}
     {job?.state==="done" && Date.now()-job.updated<600000 && <div className="term-line" role="status">
-      {job.operation==="flights.publish"?"Flight assignments published":"Semester activated and published"}</div>}
+      {progress.title}</div>}
     {(error || (issue && !review)) && <p className="error" role="alert">{error || issue} <button onClick={reload}>Refresh</button></p>}
     {review && <Drawer modal title={"Start "+review.target+"?"} onClose={()=>{if(!busy)setReview(null);}}>
       <div className="fields term-confirm">
         <strong>{dates(review)}</strong>
         {!!review.positions && <p>Replace the Wing chart with {review.positions} reviewed positions.</p>}
-        <p>SHAMROCK will back up {review.source} and switch the Wing to {review.target} now.</p>
+        <p>{review.state==="ready" ? "The "+review.source+" backup is verified. Switch the Wing to "+review.target+" now?"
+          : "SHAMROCK will back up "+review.source+" and switch the Wing to "+review.target+" now."}</p>
         <p>The new staff can assign Flights before training begins. Unassigned cadets stay off attendance rosters until assigned.</p>
         {issue && <p className="error" role="alert">{issue}</p>}
       </div>
       <footer className="actions"><button disabled={busy} onClick={()=>setReview(null)}>Back</button>
-        <button className="primary" disabled={busy} onClick={activate}>Back up and activate</button></footer>
+        <button className="primary" disabled={busy} onClick={activate}>{review.state==="ready"?"Activate semester":"Back up and activate"}</button></footer>
     </Drawer>}
     {board && <ActiveBoard data={board} close={()=>{setBoard(null);reload();}}/>}
   </section>;

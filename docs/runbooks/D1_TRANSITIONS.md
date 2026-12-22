@@ -352,6 +352,15 @@ Synthetic and private local real-data rehearsals validate this protocol. Hosted 
    If the review is stale, cancel the preparation and review the saved draft
    again. If publication is pending, repair the publisher and let it resume.
    Never repeat activation or clear a private checkpoint to force completion.
+
+If activation stopped before the switch, check **System tools** and the
+current semester. When the saved plan shows **Backup verified** and the
+source has not changed, choose **Start** on that same plan and confirm
+**Activate semester**. This uses the existing verified archive. The Google
+publisher checks access again for the new confirmation. A stopped attempt
+does not authorize a retry. The database checks the source, permission
+policy and chart in separate statements in one transaction to stay within
+D1 expression limits. Failure of any check rolls the entire transaction back.
 5. The active board is separate from the next semester draft. Full admins
    and verified current Wing and Operations Group commanders and deputies
    may save and publish. View as, Squadron commanders and scoped grants alone

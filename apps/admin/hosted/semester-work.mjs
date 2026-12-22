@@ -44,18 +44,21 @@ export function semesterWork(kv,input) {
   const key="semester-work", draftKey="active-flights:"+termId;
   const job=kv.get(key);
   const pending=job && !["failed","done"].includes(job.state);
+  const summary=job ? {operation:job.command.operation,state:job.state,updated:job.updated,
+    ...(job.failedAt ? {failedAt:job.failedAt} : {})} : null;
+  if(op==="status") return summary;
   if(op==="poll") return pending ? job : null;
   if(op==="advance") {
     if(!pending || job.command.commandId!==input.id || job.state!==input.from) return false;
     if(input.state==="done" && job.command.operation==="flights.publish") kv.delete("active-flights:"+job.termId);
     const finished=["failed","done"].includes(input.state);
     const command=finished ? {commandId:input.id,operation:job.command.operation} : job.command;
-    kv.put(key,{...job,command,state:input.state,updated:Date.now()});
+    kv.put(key,{...job,command,state:input.state,updated:Date.now(),
+      ...(input.state==="failed" ? {failedAt:job.state} : {})});
     return true;
   }
   const draft=kv.get(draftKey) || {revision:null,moves:[]};
-  if(op==="read") return {draft,job:job ? {operation:job.command.operation,state:job.state,
-    termId:job.termId,updated:job.updated} : null};
+  if(op==="read") return {draft,job:summary && {...summary,termId:job.termId}};
   if(pending || draft.revision!==revision) return false;
   if(op==="draft") {
     const next={revision:crypto.randomUUID(),moves:input.moves};

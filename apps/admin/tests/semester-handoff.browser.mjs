@@ -45,6 +45,14 @@ try {
       assert.equal(changes.length,0);
       await button("Back up and activate").waitFor();
       await button("Back").click();
+      data.job={operation:"transition.accept",state:"failed",updated:Date.now()};
+      data.plan={...plan,state:"ready",version:2};
+      await page.reload();
+      await page.getByText("Backup verified. Select Start Next Spring to retry with this plan.").waitFor();
+      await button("Start Next Spring").click();
+      await button("Activate semester").waitFor();
+      assert.equal(changes.length,0);
+      await button("Back").click();
     } else assert.equal(await button("Start Next Spring").count(),0);
     await button("Flight assignments").click();
     await button("Balance unassigned (3)").click();
@@ -65,9 +73,10 @@ try {
     assert.ok(changes[1].moves.every(m=>m.personId!==people[0].personId));
     if(admin) {
       await button("Start Next Spring").click();
-      await button("Back up and activate").click();
+      await button("Activate semester").click();
       await page.locator(".term-confirm").waitFor({state:"detached"});
       assert.equal(changes[2].planHash,"review");
+      assert.equal(changes[2].version,2);
     }
     await page.close();
   }

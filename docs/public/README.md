@@ -633,6 +633,12 @@ chart, closes the old semester's attendance and updates Google access,
 Forms and workbooks. Training stays on the planned dates. Flights can
 start empty. Signing out does not interrupt a confirmed switch.
 
+**System tools** flags stopped semester and Flight updates even when the
+Google queues are clear. If the previous semester is still active and the
+plan shows **Backup verified**, choose **Start** again and confirm
+**Activate semester**. If SHAMROCK is already updating Forms and workbooks,
+leave it running.
+
 Open **Flight assignments** from Semester planning or the personal workspace.
 The Wing commander, Wing deputy, Operations Group commander and Operations
 Group deputy have the same Flight planning and publishing rights as full
