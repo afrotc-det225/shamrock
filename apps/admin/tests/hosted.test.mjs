@@ -840,6 +840,7 @@ test('View as keeps the verified actor, wraps reads, and blocks every mutation e
   const stale=await f.mf.dispatchFetch(origin+'/api/cadet?section=profile',{headers:{...headers,'x-shamrock-workspace':'previous-entry'}});
   assert.equal(stale.status,409);
   assert.deepEqual((await stale.json()).error,{code:'WORKSPACE_SWITCHED',message:'Your workspace changed in another tab.',workspace:'personal'});
+  assert.equal((await post('/api/wing-organization',{assignments:[]})).status,403);
   for(const path of ['/api/cadet','/api/proposals','/api/proposals/00000000-0000-4000-8000-000000000001/apply','/api/proposals/00000000-0000-4000-8000-000000000001/cancel','/api/chat']){
     const r=await post(path,{operation:'excusal.decide',approved:true,payload:{}});assert.equal(r.status,403);assert.equal((await r.json()).error.code,'VIEW_AS_READ_ONLY');
   }
@@ -1108,4 +1109,29 @@ test("feedback hosted route uses school identity, CSRF, operational D1 and exclu
   assert.equal((await read()).status,403);
   assert.equal((await admin()).status,403);
   assert.equal((await f.mf.dispatchFetch(url,{headers,method:"POST",body})).status,403);
+});
+
+test('Wing assignment saves use the signed actor and keep protected changes under review',async t=>{
+  const script=`export default {async fetch(request) {
+    const body=await request.json();
+    if(!request.headers.get('x-shamrock-signature') || new URL(request.url).pathname!=='/v1/admin/commands'
+      || body.actor.principalId!=='operator' || body.operation!=='wing.assignments' || body.source.submissionId!==body.commandId)
+      return Response.json({error:{code:'WRONG_ACTOR'}},{status:403});
+    if(body.payload.assignments[0].role==='Wing Commander')
+      return Response.json({error:{code:'PERMISSION_FENCE_REQUIRED',message:'Google review required'}},{status:409});
+    return Response.json({version:2});
+  }}`;
+  const f=await fixture(t,script,false,{SOURCE_KIND:"test"}), key=random(), csrf=random();
+  await f.run("INSERT INTO identity_bindings VALUES('org-sub','operator',1)");
+  await f.run("INSERT INTO sessions VALUES(?,?,?,?)",await sha(key),'org-sub',csrf,Date.now()+60000);
+  const headers=new Headers({origin,'content-type':'application/json','x-shamrock-csrf':csrf});
+  headers.set('Cookie','__Host-shamrock-v2='+key);
+  const post=role=>f.mf.dispatchFetch(origin+'/api/wing-organization',{method:'POST',headers,body:JSON.stringify({
+    requestId:crypto.randomUUID(),principalId:'other',termId:'term',expectedVersion:1,positions:[],versions:[['cadet',1]],
+    assignments:[{personId:'cadet',version:1,role}],
+  })});
+  assert.deepEqual(await (await post('Fitness Operations')).json(),{version:2});
+  const review=await (await post('Wing Commander')).json();
+  assert.equal(review.providerReview.actor.principalId,'operator');
+  assert.equal(review.providerReview.payload.assignments[0].role,'Wing Commander');
 });

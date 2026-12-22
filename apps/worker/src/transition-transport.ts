@@ -9,10 +9,22 @@ import { HttpError } from './http-error.js';
 type Value=string|number|null;
 const stmt=(db:D1Database,sql:string,...values:Value[])=>db.prepare(sql).bind(...values);
 const hash=async(text:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),b=>b.toString(16).padStart(2,'0')).join('');
-function fail(code='TRANSITION_CAPTURE_CONFLICT',status=409):never {throw new HttpError(status,code,'Resume the matching reviewed preparation or start a new reviewed command after source changes.');}
+const messages: Record<string,string> = {
+  NOT_AUTHORIZED: 'Semester preparation requires full SHAMROCK administrator access or semester authority.',
+  TRANSITION_CATALOG_INCOMPLETE: 'Resolve missing Directory profiles or event details before preparing this semester.',
+  TRANSITION_CAPTURE_CAPACITY: 'The semester archive exceeds the capture limit. Contact the system maintainer.',
+  TRANSITION_CAPTURE_CORRUPT: 'The archived data could not be verified. Contact the system maintainer.',
+  TRANSITION_CAPTURE_REQUIRED: 'Finish capturing the current semester before submitting the plan.',
+  COMMAND_ID_CONFLICT: 'This review is no longer current. Review the plan again.',
+  INVALID_TRANSITION: 'Check the semester dates and roster, then review the plan again.',
+  LEASE_CONFLICT: 'Renew the archive claim before continuing.',
+};
+function fail(code='TRANSITION_CAPTURE_CONFLICT',status=409):never {
+  throw new HttpError(status,code,messages[code] || 'The semester or source records changed. Check semester progress before reviewing a new plan.');
+}
 const id=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(v);
 interface Preparation {command_id:string;payload_hash:string;actor_id:string;environment:string;generation:number;source_kind:string;source_resource:string;plan_json:string;event_week:number;state:string;manifest_json:string;next_section:number;next_offset:number;page_count:number;total_bytes:number;descriptor_json:string|null;descriptor_hash:string|null;}
-function sourceAuth(env:TransitionEnv,principalId:string,kind:string,resource:string){const auth=transitionAuthority(env,principalId);auth.sql+=' AND EXISTS(SELECT 1 FROM adapter_sources WHERE source_kind=? AND resource_key=? AND active=1)';auth.values.push(kind,resource);return auth;}
+function sourceAuth(env:TransitionEnv,principalId:string,kind:string,resource:string){const auth=transitionAuthority(env,principalId,true,true);auth.sql+=' AND EXISTS(SELECT 1 FROM adapter_sources WHERE source_kind=? AND resource_key=? AND active=1)';auth.values.push(kind,resource);return auth;}
 const revisionGuard=`(SELECT COALESCE(MAX(audit_id),0) FROM audit_events)=? AND (SELECT COALESCE(MAX(audit_id),0) FROM admin_audit_events)=? AND NOT EXISTS(SELECT 1 FROM legacy_import_runs WHERE state<>'complete') AND NOT EXISTS(SELECT 1 FROM legacy_operational_adoptions WHERE state<>'complete')`;
 const progress=(row:Preparation)=>({preparation:{commandId:row.command_id,state:row.state,sequence:row.page_count+row.event_week}});
 /** Creates a private capture journal, not an accepted operational transition or a notification. */
@@ -81,5 +93,5 @@ export async function readTransitionArchivePage(env:TransitionEnv,input:unknown)
 /** Release only an unconsumed private draft; immutable captured evidence is retained. */
 export async function abandonTransitionPreparation(env:TransitionEnv,input:unknown):Promise<unknown>{
   if(!input||typeof input!=='object'||Array.isArray(input))fail('INVALID_TRANSITION',400);const r=input as Record<string,unknown>;if(Object.keys(r).sort().join(',')!=='commandId,environment,generation,principalId'||!id(r.commandId)||!id(r.principalId)||r.environment!==env.ENVIRONMENT||r.generation!==Number(env.GENERATION))fail('INVALID_TRANSITION',400);
-  const auth=transitionAuthority(env,String(r.principalId));const row=await stmt(env.DB,`UPDATE transition_snapshot_preparations SET state='abandoned',updated_at=? WHERE command_id=? AND actor_id=? AND state IN ('capturing','complete','abandoned') AND (${auth.sql}) RETURNING command_id`,new Date().toISOString(),String(r.commandId),String(r.principalId),...auth.values).first();if(!row)fail();return {abandoned:true};
+  const auth=transitionAuthority(env,String(r.principalId),true,true);const row=await stmt(env.DB,`UPDATE transition_snapshot_preparations SET state='abandoned',updated_at=? WHERE command_id=? AND actor_id=? AND state IN ('capturing','complete','abandoned') AND (${auth.sql}) RETURNING command_id`,new Date().toISOString(),String(r.commandId),String(r.principalId),...auth.values).first();if(!row)fail();return {abandoned:true};
 }

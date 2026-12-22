@@ -11,6 +11,7 @@ import CadetWorkspace from "./CadetWorkspace";
 import Excusals from "./Excusals";
 import AttendancePage from "./AttendancePage";
 import Semester from "./Semester";
+import SemesterReview from "./SemesterReview";
 import Mail from "./Mail";
 import { Overview } from "./Secondary";
 import SystemTools from "./SystemTools";
@@ -292,7 +293,7 @@ function App() {
   const propose = (operation, payload, close, reviewContext) =>
     run(async () => {
       const p = await api("/proposals", { operation, payload, ...(preview?{viewEntry:preview.entryAuditId}:{}) });
-      setProposal({...p, reviewContext});
+      setProposal({...p, reviewContext, plan:operation==="transition.prepare" ? payload.plan : null});
       close?.();
     });
   const decisionReceipt = useRef(null);
@@ -314,8 +315,13 @@ function App() {
       try {
         const {id} = entry;
         let result = await api(`/proposals/${id}/apply`, { approved: true, ...(preview?{viewEntry:preview.entryAuditId}:{}) });
-        for (let step = 0; result.state === "continuing" && step < 40; step++) {
-          setPreparingSemester(true);
+        // The capture journal allows 512 archive pages and 20 training weeks.
+        // Stop on stalled progress instead of starting a second preparation.
+        let lastSequence=0;
+        for (let step=0; result.state==="continuing" && step<532; step++) {
+          if (!Number.isInteger(result.sequence) || result.sequence<=lastSequence) break;
+          lastSequence=result.sequence;
+          setPreparingSemester(lastSequence);
           result = await api(`/proposals/${id}/apply`, { approved: true, ...(preview?{viewEntry:preview.entryAuditId}:{}) });
         }
         if (result.state==="permission-review") {
@@ -511,7 +517,15 @@ function App() {
         onSignOut={data?.meta.hosted ? () => run(logout) : undefined} tabTitle={outageScreen ? "Records unavailable" : navigationPage === "History" ? "Attendance history" : pageLabel(navigationPage)} pages={visiblePages} page={navigationPage === "History" ? "Attendance" : navigationPage} navigate={navigate}
         accountActions={!preview && !scoped && data?.meta.viewAsEnabled &&
               <ViewAsSelector people={data.snapshot?.people ?? (["cadets","leadership","cadet-details","semester"].includes(data.browse?.profile) ? data.list.people : null)} onSelect={viewAs} busy={busy} />}
-        account={access && <p>{scoped ? "Flight / Squadron access" : "Administrator"}</p>} drawer={proposal && (
+        account={access && <p>{scoped ? "Flight / Squadron access" : "Administrator"}</p>} drawer={proposal?.plan ? (
+          <SemesterReview plan={proposal.plan} roster={proposal.reviewContext} summary={proposal.summary}
+            busy={busy} preparing={preparingSemester} error={error} apply={()=>apply(proposal)}
+            close={()=>{if(!busy) {setProposal(null);setError("");}}}
+            cancel={()=>run(async()=>{
+              if(proposal.id) await api(`/proposals/${proposal.id}/cancel`,{});
+              setProposal(null);
+            })}/>
+        ) : proposal && (
           <Drawer modal title="Review change" onClose={() => setProposal(null)}>
             <div className="fields">
               <h3>{proposal.summary.title}</h3>

@@ -22,6 +22,7 @@ const paths = new Set([
   "/v1/admin/commands",
   "/v1/commands",
   "/v1/admin/transitions/status",
+  "/v1/admin/transitions/access",
   "/v1/admin/transitions/commands",
   "/v1/admin/transitions/prepare/begin",
   "/v1/admin/transitions/prepare/step",
@@ -225,7 +226,9 @@ export class HostedBackend {
             409,
           );
     }
-    return { proposedValuesOnly: true, events: [], people: [], leadership: [] };
+    const access = operation === "transition.prepare" ? await this.post("/v1/admin/transitions/access",this.identity()) : null;
+    return { proposedValuesOnly: true, events: [], people: [], leadership: [],
+      ...(access ? {canPrepare:access.canPrepare===true, needsArchiveSetup:access.needsArchiveSetup===true} : {}) };
   }
   submit(command) {
     const path = ["excusal.decide", "attendance.correct"].includes(

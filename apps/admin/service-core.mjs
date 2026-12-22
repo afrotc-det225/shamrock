@@ -131,38 +131,20 @@ export class AdminService {
         : null;
       summary = {
         title: "Prepare semester",
+        canPrepare: snapshot.canPrepare !== false,
+        needsArchiveSetup: snapshot.needsArchiveSetup === true,
         target: plan.targetTerm.label,
         transitionId: plan.transitionId,
         changes: [
-          {
-            field: "Cadet changes",
-            value: plan.people.map((p) => ({
-              name: snapshot.proposedValuesOnly
-                ? p.personId
-                : snapshot.people.find((x) => x.personId === p.personId)
-                    ?.firstName +
-                  " " +
-                  snapshot.people.find((x) => x.personId === p.personId)
-                    ?.lastName,
-              status: p.flightPathStatus,
-              asYear: p.asYear,
-              flight: snapshot.flights?.find(f => f.flightId === p.flightId)?.label ?? p.flightId ?? "Unassigned",
-              rank: p.rank,
-              appointment: p.role,
-            })),
-          },
+          {field:"Cadet changes",value:plan.people.length},
           ...(events
             ? [{ field: "Events to create", value: events.length }]
             : [{ field: "Training weeks", value: plan.schedule.weeks }]),
-          ...(plan.flightPlan ? [{field:"Semester names and exclusions",value:[
-            ...plan.flightPlan.flights.map(f=>({flight:snapshot.flights?.find(x=>x.flightId===f.id)?.label || f.id,
-              name:f.label || "Catalog name",status:f.omit?"Omitted":"Included"})),
-            ...plan.flightPlan.squadrons.map(s=>({squadron:snapshot.squadrons?.find(x=>x.squadronId===s.id)?.label || s.id,name:s.label})),
-          ]}] : []),
+          ...(plan.flightPlan ? [{field:"Flight and Squadron changes",value:plan.flightPlan.flights.length+plan.flightPlan.squadrons.length}] : []),
           ...(plan.organization ? [{field:"Wing organization",value:"Replace the cadet staff chart at activation with "+plan.organization.positions.length+" reviewed positions and office settings."}] : []),
           { field: "Schedule", value: plan.schedule },
         ],
-        consequence: "Prepare now; activate after the archive is verified.",
+        consequence: "Activation requires a verified archive.",
       };
     } else {
       if (
@@ -189,6 +171,7 @@ export class AdminService {
         consequence: "",
       };
     }
+    if (summary.canPrepare === false) return { summary, state:"preview" };
     const record = {
       id,
       command,
@@ -304,6 +287,7 @@ export class AdminService {
             .run(id);
           return {
             state: "continuing",
+            sequence: capture.preparation.sequence,
             message:
               "Preparation is saved. Continue to capture the next batch.",
             proposalId: id,
@@ -334,8 +318,9 @@ export class AdminService {
           : error.status >= 400 && error.status < 500
             ? "rejected"
             : "retryable";
-      if (command.operation === "directory.upsert" &&
-          ["PERMISSION_MANAGER_REQUIRED", "PERMISSION_FENCE_REQUIRED", "PERMISSION_REFRESH_PENDING", "DIRECTORY_EMAIL_IN_USE"].includes(error.code)) {
+      if ((command.operation === "transition.prepare" && ["NOT_AUTHORIZED","TRANSITION_CATALOG_INCOMPLETE","TRANSITION_CAPTURE_CAPACITY"].includes(error.code)) ||
+          (command.operation === "directory.upsert" &&
+          ["PERMISSION_MANAGER_REQUIRED", "PERMISSION_FENCE_REQUIRED", "PERMISSION_REFRESH_PENDING", "DIRECTORY_EMAIL_IN_USE"].includes(error.code))) {
         await this.store
           .prepare("UPDATE proposals SET state=?,result=? WHERE id=?")
           .run(state, JSON.stringify({ failureCode: error.code }), id);

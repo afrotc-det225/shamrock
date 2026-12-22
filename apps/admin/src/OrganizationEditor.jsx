@@ -1,6 +1,8 @@
 import React, {useLayoutEffect,useMemo,useRef,useState} from "react";
 import {Check,Download,FileUp,List,Network,Pencil,Plus,Trash2,Undo2} from "lucide-react";
 import {api,name} from "./api";
+import {downloadJson} from "./download-json";
+import {cellStyle,yearColors} from "./roster-colors";
 import {Drawer,Field,SearchBox} from "./components";
 import {prepareJobImport} from "./organization-import.mjs";
 import {buildWingOrganization,wingJobs,normalizePositionTitle as titleKey} from "./wing-organization";
@@ -12,7 +14,7 @@ const assigned=job=>job.people.map(name).join(", ") || "Vacant";
 const same=(a,b)=>a?.title===b?.title && a?.parentId===b?.parentId && a?.code===b?.code;
 
 function organization(roster,positions) {
-  const {root}=buildWingOrganization(roster,positions);
+  const {root,appointments,records}=buildWingOrganization(roster,positions);
   const renamed=new Map([...roster.flights,...roster.squadrons]
     .filter(item=>item.displayLabel && item.displayLabel!==item.label)
     .map(item=>[item.flightId || item.squadronId,item]));
@@ -21,7 +23,7 @@ function organization(roster,positions) {
     const display=office ? office.displayLabel+job.title.slice(office.label.length) : job.title;
     return {...job,display};
   });
-  return {root,jobs,byId:new Map(jobs.map(job=>[job.id,job]))};
+  return {root,jobs,appointments,records,roster,byId:new Map(jobs.map(job=>[job.id,job]))};
 }
 
 function matches(job,query) {
@@ -59,6 +61,37 @@ function ParentField({model,id,value,onChange,caption="Reports to"}) {
   </>;
 }
 
+const occupants=job=>job?.people.map(p=>p.personId || p.contactId).sort().join("|");
+const sameJob=(a,b)=>same(a,b) && occupants(a)===occupants(b);
+
+function CadetPicker({model,id,selected,pick,close}) {
+  const [search,setSearch]=useState("");
+  const {flights,squadrons}=model.roster;
+  const office=id.replace(/:deputy$/,"");
+  const home=flights.find(f=>f.flightId===office);
+  const squadron=squadrons.find(s=>s.squadronId===office);
+  const options=[...model.records.values()].flatMap(p=>{
+    if(!p.personId || selected.includes(p.personId)) return [];
+    const flight=flights.find(f=>f.flightId===p.flightId);
+    if(home && home!==flight || squadron && squadron.squadronId!==flight?.squadronId) return [];
+    const label=flight ? (flight.displayLabel || flight.label)+" Flight" : "Unassigned";
+    const text=[name(p),p.role,p.asYear,label].join(" ").toLowerCase();
+    return search.toLowerCase().trim().split(/[\s,]+/).every(w=>text.includes(w)) ? [{p,label}] : [];
+  }).sort((a,b)=>a.p.lastName.localeCompare(b.p.lastName,undefined,{numeric:true}) || a.p.firstName.localeCompare(b.p.firstName));
+  return <Drawer modal title="Choose a cadet" onClose={close}>
+    <div className="wing-panel wing-parents">
+      <SearchBox type="search" value={search} onChange={setSearch} placeholder="Search by name, AS year or Flight"/>
+      <div className="wing-choices">
+        {options.map(({p,label})=><button type="button" key={p.personId} aria-label={"Choose "+name(p)} onClick={()=>pick(p.personId)}>
+          <span><strong>{p.lastName},</strong> {p.firstName}<small>{label}</small>{p.role && <small>{p.role}</small>}</span>
+          <span className="profile-tag" style={cellStyle(yearColors(p.asYear))}>{p.asYear}</span>
+        </button>)}
+        {!options.length && <p role="status">No matching cadets</p>}
+      </div>
+    </div>
+  </Drawer>;
+}
+
 function PositionForm({model,positions,selection,apply,close,add}) {
   const {id,parentId}=selection;
   const job=model.byId.get(id);
@@ -66,7 +99,12 @@ function PositionForm({model,positions,selection,apply,close,add}) {
   const initial=positions.find(p=>p.id===id) || {id,title:"",code:job?.code || "",parentId:parentId || ""};
   const [row,setRow]=useState(initial);
   const [error,setError]=useState("");
-  const changed=!same(initial,{...row,code:row.code.trim(),title:row.title.trim()});
+  const holders=job?.people.filter(p=>p.personId).map(p=>p.personId) || [];
+  const [selected,setSelected]=useState(holders), [picking,setPicking]=useState(null);
+  const canAssign=!["detachment","cadre-operations"].includes(id) && !job?.people.some(p=>!p.personId);
+  const assignmentChanged=holders.length!==selected.length || holders.some(key=>!selected.includes(key));
+  const metadataChanged=!same(initial,{...row,code:row.code.trim(),title:row.title.trim()});
+  const changed=metadataChanged || assignmentChanged;
   const reports=model.jobs.some(item=>item.parentId===id);
   const losesMatch=job?.people.length>0 && custom && titleKey(row.title)!==titleKey(job.title);
   function update(patch) {
@@ -81,16 +119,37 @@ function PositionForm({model,positions,selection,apply,close,add}) {
       return;
     }
     const exists=positions.some(p=>p.id===id);
-    apply(exists ? positions.map(p=>p.id===id ? next : p) : [...positions,next],setError);
+    const nextPositions=!metadataChanged ? positions : exists ? positions.map(p=>p.id===id ? next : p) : [...positions,next];
+    const people=model.roster.people.map(person=>{
+      const was=holders.includes(person.personId), now=selected.includes(person.personId);
+      if(!assignmentChanged || (was===now && !(was && losesMatch))) return person;
+      const parts=model.appointments.get(person.personId) || [];
+      const other=parts.filter(part=>part.slot!==job?.people).map(part=>part.title);
+      if(now) other.push(custom ? next.title : job.title);
+      return {...person,role:other.join("; ")};
+    });
+    if(people.some(p=>p.role?.length>240)) return setError("Combined duty titles must fit within 240 characters.");
+    apply(nextPositions,setError,false,people);
   }
   return <Drawer modal title={job ? "Edit position" : "Add position"} onClose={close}>
     <form className="wing-panel" onSubmit={submit}>
       {custom ? <Field label="Duty title" required maxLength={120} value={row.title}
         onChange={e=>update({title:e.target.value})}/> : <h3>{job.display}{job.title!==job.display && <small>{job.title}</small>}</h3>}
-      {job && <div className="wing-people">
-        <small>Directory assignment</small>{assigned(job)}
-      </div>}
-      {losesMatch && <p className="wing-warning">This title no longer matches the current assignment. Directory roles will stay the same.</p>}
+      {canAssign ? <div className="wing-people">
+        <small>Assigned to</small>
+        {selected.map((key,i)=><div className="wing-holder" key={key}>
+          <strong>{name(model.records.get(key))}</strong>
+          <button type="button" onClick={()=>setPicking(i)}>Replace</button>
+          <button type="button" className="wing-remove" aria-label={"Remove "+name(model.records.get(key))}
+            onClick={()=>setSelected(selected.filter(k=>k!==key))}><Trash2 size={16}/></button>
+        </div>)}
+        <button className="wing-add" type="button" onClick={()=>setPicking(selected.length)}>
+          <Plus size={16}/>{selected.length ? "Add another cadet" : "Assign cadet"}
+        </button>
+      </div> : <div className="wing-people"><small>Contact</small>{assigned(job)}</div>}
+      {picking!==null && <CadetPicker {...{model,id,selected}} close={()=>setPicking(null)}
+        pick={key=>{const next=[...selected];next[picking]=key;setSelected(next);setPicking(null);}}/>}
+      {losesMatch && !assignmentChanged && <p className="wing-warning">This title no longer matches the current assignment. Directory roles will stay the same.</p>}
       <Field label="Office symbol" maxLength={64} value={row.code} onChange={e=>update({code:e.target.value})}/>
       {custom ? <ParentField model={model} id={id} value={row.parentId} onChange={parentId=>update({parentId})}/> :
         job.parentId && <div><small>Reports to</small>{model.byId.get(job.parentId)?.display}</div>}
@@ -142,8 +201,8 @@ function ImportForm({model,positions,apply,close}) {
   </Drawer>;
 }
 
-function Changes({before,after,changed,close}) {
-  return <Drawer modal title="Organization changes" onClose={close}>
+function Changes({before,after,changed,close,assignments,saving,save,error,command}) {
+  return <Drawer modal title="Organization changes" onClose={()=>{if(!saving)close();}}>
     <div className="wing-panel">
       {[...changed].map(id=>{
         const old=before.byId.get(id), next=after.byId.get(id);
@@ -153,41 +212,57 @@ function Changes({before,after,changed,close}) {
           <strong>{old && next && old.title!==next.title && <del>{old.title}</del>}{(next || old).display}</strong>
           {old?.code!==next?.code && <div>Office symbol {old?.code && <del>{old.code}</del>}{next?.code || "None"}</div>}
           {old?.parentId!==next?.parentId && next && <div>Reports to {old && <del>{parent(before,old)}</del>}{parent(after,next)}</div>}
-          {old?.people.length>0 && (!next || assigned(old)!==assigned(next)) &&
+          {!assignments.length && old?.people.length>0 && (!next || assigned(old)!==assigned(next)) &&
             <p className="wing-warning">{assigned(old)} will no longer appear in this position. Directory roles will stay the same.</p>}
           {next?.people.length>0 && (!old || assigned(old)!==assigned(next)) && <div>Assigned to {assigned(next)}</div>}
         </div>;
       })}
-      <footer><button onClick={close}>Back to editor</button></footer>
+      {assignments.length>0 && <h3>Directory changes</h3>}
+      {assignments.map(({personId,role})=><div key={personId} className="wing-diff">
+        <strong>{name(after.records.get(personId))}</strong>
+        <div><del>{before.records.get(personId).role || "No duty title"}</del></div>
+        <div>{role || "No duty title"}</div>
+      </div>)}
+      {error && <div className="error" role="alert">{error}</div>}
+      {command && <div className="wing-warning">Access changes need Google verification by a permission manager.
+        <button onClick={()=>downloadJson("wing-assignments.json",command)}><Download size={16}/>Download reviewed command</button>
+      </div>}
+      <footer><button disabled={saving} onClick={close}>Back to editor</button>
+        {assignments.length>0 && <button className="primary" disabled={saving} onClick={save}>
+          {saving ? "Saving…" : command ? "Check status" : "Save assignments"}</button>}
+      </footer>
     </div>
   </Drawer>;
 }
 
-export default function OrganizationEditor({roster,settings,initialView,Chart,onClose,onSave}) {
+export default function OrganizationEditor({roster:liveRoster,settings:liveSettings,initialView,Chart,onClose,onSave}) {
+  const [roster]=useState(liveRoster), [settings]=useState(liveSettings);
+  const [command,setCommand]=useState(null);
   const [history,setHistory]=useState([]);
   const [view,setView]=useState(initialView), [search,setSearch]=useState("");
   const [panel,setPanel]=useState(null);
   const [error,setError]=useState(""), [saving,setSaving]=useState(false);
   const request=useRef(null), previewRef=useRef(null), reveal=useRef(null);
-  const positions=history.at(-1) ?? settings.positions;
+  const {positions,people}=history.at(-1) ?? {positions:settings.positions,people:roster.people};
+  const assignments=people.flatMap((p,i)=>p.role===roster.people[i].role ? [] : [{personId:p.personId,version:p.version,role:p.role}]);
   useLayoutEffect(()=>{
     if (!reveal.current) return;
     const card=Array.from(previewRef.current.querySelectorAll("[data-position]")).find(el=>el.dataset.position===reveal.current);
     card?.scrollIntoView({block:"nearest"});
     card?.focus({preventScroll:true});
     reveal.current=null;
-  },[positions]);
+  },[positions,people]);
   const original=useMemo(()=>organization(roster,settings.positions),[roster,settings.positions]);
-  const model=useMemo(()=>positions===settings.positions ? original : organization(roster,positions),
-    [roster,positions,settings.positions,original]);
-  const changed=new Set([...original.byId.keys(),...model.byId.keys()].filter(id=>!same(original.byId.get(id),model.byId.get(id))));
+  const model=useMemo(()=>positions===settings.positions && people===roster.people ? original : organization({...roster,people},positions),
+    [roster,positions,people,settings.positions,original]);
+  const changed=new Set([...original.byId.keys(),...model.byId.keys()].filter(id=>!sameJob(original.byId.get(id),model.byId.get(id))));
   const vacant=model.jobs.filter(job=>!job.people.length);
   const mode=search.trim() && view==="chart" ? "jobs" : view;
   const results=(mode==="vacant" ? vacant : model.jobs).filter(job=>matches(job,search));
-  const close=()=>setPanel(null);
+  const close=()=>{setPanel(null);setCommand(null);setError("");};
   const add=parentId=>setPanel({id:newId(),parentId});
   const edit=id=>setPanel({id});
-  function apply(next,fail,imported=false) {
+  function apply(next,fail,imported=false,nextPeople=people) {
     if (next.length>160 || new TextEncoder().encode(JSON.stringify(next)).length>44000) {
       fail("The organization is too large. Reduce the number or length of positions.");
       return;
@@ -202,12 +277,12 @@ export default function OrganizationEditor({roster,settings,initialView,Chart,on
       }
       titles.add(key);
     }
-    const preview=organization(roster,next);
-    if (preview.jobs.length===model.jobs.length && preview.jobs.every(job=>same(job,model.byId.get(job.id)))) {
+    const preview=organization({...roster,people:nextPeople},next);
+    if (preview.jobs.length===model.jobs.length && preview.jobs.every(job=>sameJob(job,model.byId.get(job.id)))) {
       fail("No changes to preview.");
       return;
     }
-    setHistory([...history,next]);
+    setHistory([...history,{positions:next,people:nextPeople}]);
     setError("");
     const current=preview.byId.get(panel.id);
     const removedAssigned=original.byId.get(panel.id)?.people.length && !current;
@@ -219,13 +294,16 @@ export default function OrganizationEditor({roster,settings,initialView,Chart,on
     }
   }
   async function save() {
-    const serial=JSON.stringify(positions);
+    const serial=JSON.stringify([positions,assignments]);
     if (request.current?.serial!==serial) request.current={serial,id:crypto.randomUUID()};
     setSaving(true);
     setError("");
     try {
-      onSave(await api("/wing-organization",{positions,termId:settings.termId,
-        expectedVersion:settings.version,requestId:request.current.id}));
+      const result=await api("/wing-organization",{positions,termId:settings.termId,
+        expectedVersion:settings.version,requestId:request.current.id,
+        ...(assignments.length ? {assignments,versions:roster.people.map(p=>[p.personId,p.version])} : {})});
+      if(result.providerReview) setCommand(result.providerReview);
+      else onSave(result,assignments.length>0);
     } catch(e) {
       setError(e.message);
     } finally {
@@ -274,16 +352,17 @@ export default function OrganizationEditor({roster,settings,initialView,Chart,on
             {!results.length && <p role="status">{search ? "No matching positions" : "No vacant positions"}</p>}
           </div>}
       </div>
-      {error && <div className="error" role="alert">{error}</div>}
+      {error && panel!=="review" && <div className="error" role="alert">{error}</div>}
       <footer>
         <button disabled={!history.length} onClick={()=>{setHistory(history.slice(0,-1));setError("");}}><Undo2 size={17}/>Undo</button>
         {!!changed.size && <button className="wing-review" onClick={()=>setPanel("review")}>{changed.size} {changed.size===1 ? "change" : "changes"}</button>}
-        <button className="primary" disabled={!changed.size} onClick={save}>{saving ? "Saving…" : "Save organization"}</button>
+        <button className="primary" disabled={!changed.size} onClick={assignments.length ? ()=>setPanel("review") : save}>
+          {saving ? "Saving…" : assignments.length ? "Review assignments" : "Save organization"}</button>
       </footer>
     </fieldset>
     {panel?.id && <PositionForm key={panel.id} {...{model,positions,apply,close,add}} selection={panel}/>}
     {panel==="import" && <ImportForm {...{model,positions,apply,close}}/>}
-    {panel==="review" && <Changes before={original} after={model} changed={changed} close={close}/>}
+    {panel==="review" && <Changes before={original} after={model} {...{changed,close,assignments,save,saving,error,command}}/>}
     {panel==="discard" && <Drawer modal title="Discard changes?" onClose={close}>
       <div className="wing-panel"><footer>
         <button onClick={close}>Keep editing</button><button className="wing-remove" onClick={onClose}>Discard changes</button>

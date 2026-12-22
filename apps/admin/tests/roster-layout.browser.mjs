@@ -34,7 +34,7 @@ try {
       flights:[{flightId:"blue-flight",label:"Alpha",squadronId:"blue"},{flightId:"gold-flight",label:"Delta",squadronId:"gold"}],
       squadrons:[{squadronId:"blue",label:"Blue"},{squadronId:"gold",label:"Gold"}]}, reporting:{}, history:[], meta:{hosted:true},
   }}));
-  let rejectedRequest;
+  let rejectedRequest,roleSave;
   let organization={canEdit:true,version:0,termId:"fixture-term",positions:[]};
   await page.route("**/api/wing-organization",route=>{
     if (route.request().method()==="POST") {
@@ -46,7 +46,15 @@ try {
         rejectedRequest=payload.requestId;
         return route.fulfill({status:503,json:{error:{message:"Test interruption"}}});
       }
-      if (rejectedRequest) assert.equal(payload.requestId,rejectedRequest);
+      if (organization.version===1 && rejectedRequest) assert.equal(payload.requestId,rejectedRequest);
+      if (payload.assignments) {
+        roleSave=payload;
+        for (const change of payload.assignments) {
+          const p=people.find(x=>x.personId===change.personId);
+          p.role=change.role;
+          p.version++;
+        }
+      }
       organization={...organization,version:organization.version+1,positions:payload.positions};
     }
     return route.fulfill({json:organization});
@@ -369,6 +377,36 @@ try {
       await editor.waitFor({state:"hidden"});
       assert.equal(organization.positions.find(job=>job.id==="wing").semester,true);
       assert.equal(organization.positions.find(job=>job.id==="blue-flight").code,"TEST/A");
+      await region.getByRole("button",{name:"Edit organization",exact:true}).click();
+      const office=button("Edit Chief, Operations Group Evaluations");
+      await office.click();
+      await button("Remove Sample Cadet 0",position).click();
+      await button("Assign cadet",position).waitFor();
+      await button("Apply changes",position).click();
+      assert.match(await office.innerText(),/Vacant/);
+      await button("Undo").click();
+      await office.click();
+      await button("Replace",position).click();
+      const picker=dialog("Choose a cadet");
+      await page.setViewportSize({width:360,height:760});
+      await picker.getByRole("searchbox").fill("Cadet 41");
+      assert.equal(await picker.locator(".wing-choices button").count(),1);
+      assert(await picker.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      if(process.env.SHAMROCK_QA_DIR) await page.screenshot({animations:"disabled",path:process.env.SHAMROCK_QA_DIR+"/cadet-picker.png"});
+      await button("Choose Sample Cadet 41",picker).click();
+      await button("Apply changes",position).click();
+      assert.match(await office.innerText(),/Sample Cadet 41/);
+      await button("Review assignments").click();
+      const review=dialog("Organization changes");
+      assert.match(await review.innerText(),/MSS - Support office 41; Chief, Operations Group Evaluations/);
+      assert.equal(roleSave,undefined);
+      await button("Save assignments",review).click();
+      await editor.waitFor({state:"hidden"});
+      assert.equal(roleSave.assignments.length,2);
+      assert.equal(roleSave.assignments[0].role,"");
+      assert.equal(roleSave.versions.length,55);
+      await region.getByRole("button",{name:"Contact details for Sample Cadet 41",exact:true}).first().waitFor();
+      await page.setViewportSize({width:1440,height:850});
       continue;
     }
     await page.getByRole("button",{name:"Sample Cadet 0",exact:true}).waitFor();

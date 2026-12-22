@@ -244,6 +244,11 @@ Post-deploy validation checklist:
 
 For the D1 web panel, follow [Import a semester](D1_ORGANIZATIONAL_CATALOG.md#import-a-semester)
 to preview the OPLAN, plan Flight assignments and verify activation.
+Use [semester authority checks](D1_TRANSITIONS.md#commands-and-authority)
+for a rejected preparation. Reopen the draft and review it again after the
+access issue is resolved. Check the archive verifier before scheduling activation.
+For live Leadership assignment validation use
+[Wing chart permissions](D1_ROLE_PERMISSIONS.md#assignments-from-the-wing-chart).
 Publish and verify the dedicated [managed Forms](D1_MANAGED_FORMS.md)
 adapter that handles empty Flight assignments before the web release.
 Rehearse [shared drafts](D1_ORGANIZATIONAL_CATALOG.md#share-a-semester-draft)

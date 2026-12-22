@@ -246,6 +246,16 @@ export default {
       if (url.pathname === "/api/wing-organization" && ["GET","POST"].includes(request.method)) {
         if (preview) throw new PanelError("VIEW_AS_READ_ONLY","Exit View as to use the organization editor.",403);
         const saving=request.method==="POST";
+        if (saving && body?.assignments !== undefined) {
+          const {termId,expectedVersion,positions,assignments,versions,requestId}=body;
+          if (!/^[a-f0-9-]{36}$/.test(requestId ?? "")) throw new PanelError("INVALID_REQUEST","Review the organization again.");
+          const command=backend.envelope("wing.assignments",{termId,expectedVersion,positions,assignments,versions},"wing-"+requestId);
+          try { return secure(json(await backend.submit(command))); }
+          catch(error) {
+            if (error.code!=="PERMISSION_FENCE_REQUIRED") throw error;
+            return secure(json({providerReview:command}));
+          }
+        }
         return secure(json(await backend.post("/v1/admin/wing-organization"+(saving ? "/save" : ""),
           saving ? {...body,...backend.identity()} : backend.identity())));
       }

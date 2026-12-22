@@ -134,3 +134,45 @@ test('Wing organization revisions require current access, retain audit history a
     assert.equal(readOnly.version,1);
     assert.equal((await f.db.prepare('SELECT COUNT(*) AS n FROM wing_organization_revisions').first()).n,1);
 });
+
+test('chart assignments replace both holders atomically and retain every other Directory field',async t=>{
+    const f=await fixture(t);
+    await f.records();
+    await f.ok(envelope('second','directory.upsert',{personId:'second',flightId:'bravo',expectedVersion:0,
+        profile:{...profile,email:'second-'+profile.email,role:'Training Liaison; Fitness Operations'}}));
+    const payload={termId:'current',expectedVersion:0,positions:[{id:'job:liaison',parentId:'wing',title:'Training Liaison',code:''}],
+        versions:[['second',1],['cadet',1]],assignments:[{personId:'second',version:1,role:'Fitness Operations'},{personId:'cadet',version:1,role:'Training Liaison'}]};
+    const cmd=envelope('save-roles','wing.assignments',payload);
+    assert.equal((await f.send(envelope('forbidden','wing.assignments',payload,'flight-manager'))).status,403);
+    assert.equal((await f.send(envelope('bad','wing.assignments',{...payload,versions:[['cadet',1]]}))).status,409);
+    assert.equal((await f.send(envelope('inject','wing.assignments',{...payload,assignments:[{...payload.assignments[0],rank:'C/Col'}]}))).status,400);
+    await f.db.prepare("CREATE TRIGGER fail_save BEFORE INSERT ON admin_audit_events BEGIN SELECT RAISE(ABORT,'test'); END").run();
+    assert.equal((await f.send(cmd)).status,409);
+    assert.equal((await f.db.prepare("SELECT count(*) n FROM directory_profiles WHERE version=1").first()).n,2);
+    assert.equal((await f.db.prepare("SELECT count(*) n FROM wing_organization_revisions").first()).n,0);
+    await f.db.prepare("DROP TRIGGER fail_save").run();
+    const receipt=await f.ok(cmd);
+    assert.equal(receipt.version,1);
+    assert.deepEqual(await f.ok(cmd),receipt);
+    assert.equal((await f.send({...cmd,payload:{...payload,positions:[]}})).status,409);
+    assert.deepEqual((await f.db.prepare("SELECT role,version,flight_id,rank FROM directory_profiles ORDER BY person_id").all()).results,
+        [{role:'Training Liaison',version:2,flight_id:'alpha',rank:profile.rank},{role:'Fitness Operations',version:2,flight_id:'bravo',rank:profile.rank}]);
+    assert.equal((await f.db.prepare("SELECT count(*) n FROM admin_audit_events WHERE operation='wing.assignments'").first()).n,1);
+});
+
+test('ordinary assignments preserve policy and access-bearing titles require native verification',async t=>{
+    const f=await fixture(t);await f.records();await f.enable();
+    const command=(id,role,version)=>envelope(id,'wing.assignments',{termId:'current',expectedVersion:version-1,
+        positions:[],versions:[['cadet',version]],assignments:[{personId:'cadet',version,role}]});
+    const neutral=command('ordinary','Fitness Operations',1);
+    assert.equal((await f.send(neutral)).status,409);
+    await f.db.prepare("UPDATE permission_refresh_jobs SET state='done'").run();
+    await f.db.prepare("INSERT INTO admin_grants VALUES('manager','attendance.correct','wing','*')").run();
+    await f.ok(neutral);
+    const protectedRole=command('command-role','Alpha Flight Commander',2);
+    const result=await f.send(protectedRole);
+    assert.equal(result.body.error.code,'PERMISSION_FENCE_REQUIRED');
+    await f.fence(protectedRole,2,true);
+    assert.equal((await f.ok(protectedRole)).version,2);
+    assert.equal((await f.db.prepare('SELECT version FROM permission_policy_control').first()).version,3);
+});

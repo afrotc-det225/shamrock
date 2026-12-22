@@ -41,6 +41,7 @@ export async function wingOrganization(env: Env, input: unknown, write: boolean)
         return {termId:row.termId, canEdit:!!row.canEdit, version:row.version ?? 0, positions:JSON.parse(row.positions ?? '[]'),
             ...(row.flightPlan ? {flightPlan:JSON.parse(row.flightPlan)} : {})};
     }
+    if ('assignments' in req || 'versions' in req) return invalid();
     const authority = await env.DB.prepare(`WITH binding(actor) AS (VALUES(?))
         SELECT (${validBinding} AND ${wingPanelReadSql(actorSql)}) AS allowed, ${manage} AS canEdit`)
         .bind(req.principalId, env.ENVIRONMENT, generation).first<{allowed:number;canEdit:number}>();

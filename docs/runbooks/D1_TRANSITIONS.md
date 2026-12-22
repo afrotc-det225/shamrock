@@ -103,11 +103,24 @@ original identities. There is no silent reinterpretation of a saved v1 plan.
 ## Commands and authority
 
 All routes are signed POST JSON operations using the existing bridge protocol.
-A current principal must have an active entry in `transition_authorities`.
-This narrow grant is independent of ordinary roster/event editing. Preparation
-also requires the existing Wing `frontend.read` grant to obtain the coherent
-source snapshot. Commands recheck registered source, principal, generation and
-command fence atomically. No API grants its own transition permission.
+An active principal can plan with an active `transition_authorities` entry
+or all five explicit Wing administrator grants. These are `frontend.read`,
+`directory.manage`, `leadership.manage`, `events.manage` and `attendance.correct`
+at Wing scope. Role-derived and scoped grants never count toward that set.
+Explicit grants persist across term changes. Account and school sign-in checks
+still apply. Removing a required grant immediately revokes that planning path.
+
+The signed read `/v1/admin/transitions/access` checks eligibility before
+confirmation. Planning covers capture, resume, abandonment, preparation, status
+and cancellation. The coherent snapshot also requires Wing read access.
+Archive claims, archive pages, acknowledgment, acceptance and completion
+still require separate active transition authority. Acceptance also requires
+the existing permission checks. No planning operation grants those rights.
+The panel warns when no active archive verifier exists. A prepared plan
+will wait until a custodian verifies the archive, or can be cancelled.
+Verify this workflow on fictional data with a full administrator, a scoped
+account and a revoked administrator. A rejected proposal needs a new review.
+Resume only an interrupted proposal with the same saved command.
 
 `/v1/admin/transitions/commands` uses the standard command envelope and one of:
 

@@ -167,6 +167,7 @@ export function buildWingOrganization(roster, positions = []) {
     const letter={alpha:"a",bravo:"b",charlie:"c",delta:"d",echo:"e",foxtrot:"f"}[normalize(f.label)];
     if(letter) prefixes.push([letter+" flt ",node]);
   }
+  const appointments=new Map();
   const ordered=[...records.values()].sort((a,b)=>(a.lastName || "").localeCompare(b.lastName || "") || (a.firstName || "").localeCompare(b.firstName || ""));
   for(const person of ordered) {
     const slots=new Set();
@@ -174,28 +175,34 @@ export function buildWingOrganization(roster, positions = []) {
     const titles=raw.split(";").flatMap(t=>splitTitles(t,roles));
     const flight=flights.get(person.flightId);
     const homeFlight=()=>flight || child(operations,"Flight unassigned");
+    const parts=[];
+    if(person.personId) appointments.set(person.personId,parts);
     for(const title of titles) {
+      function assign(slot) {
+        slots.add(slot);
+        parts.push({title,slot});
+      }
       const normalized=normalize(title);
       const known=flight?.roles.some(r=>normalize(r)===normalized) ? flight.assigned :
         flight?.deputy.roles.some(r=>normalize(r)===normalized) ? flight.deputy.assigned : roles.get(normalized);
-      if(known) {slots.add(known);continue;}
+      if(known) {assign(known);continue;}
       if(!person.personId) {staff.push(person);break;}
       if(flight && ["flight commander","deputy flight commander","flight deputy commander"].includes(normalized)) {
-        slots.add(normalized==="flight commander" ? flight.assigned : flight.deputy.assigned);
+        assign(normalized==="flight commander" ? flight.assigned : flight.deputy.assigned);
         continue;
       }
       if(normalized==="squadron commander" && flight) {
         const squadron=operations.children.find(n=>n.children?.includes(flight));
-        if(squadron) {slots.add(squadron.assigned);continue;}
+        if(squadron) {assign(squadron.assigned);continue;}
       }
       const matches=prefixes.filter(([prefix])=>normalized.startsWith(prefix));
       const entry=matches.find(([,node])=>node===flight) || matches[0];
       if(entry) {
         const duty=title.replace(/^.*?\b(?:flight|flt)\s+/i,"");
-        slots.add(child(entry[1],duty).assigned);
+        assign(child(entry[1],duty).assigned);
       } else if(/^MSS\s*-\s*/i.test(title)) {
-        slots.add(child(support || wing,title.replace(/^MSS\s*-\s*/i,"")).assigned);
-      } else slots.add(child(homeFlight(),title).assigned);
+        assign(child(support || wing,title.replace(/^MSS\s*-\s*/i,"")).assigned);
+      } else assign(child(homeFlight(),title).assigned);
     }
     if(!titles.length) {
       if(person.personId) {
@@ -232,7 +239,7 @@ export function buildWingOrganization(roster, positions = []) {
     while(ancestor && !seen.has(ancestor)) {seen.add(ancestor);ancestor=parents.get(ancestor);}
     (ancestor ? root : parent).children.push(node);
   }
-  return {root,wing,records};
+  return {root,wing,records,appointments};
 }
 
 // Each row represents a position; a person can appear in more than one row.

@@ -84,6 +84,17 @@ The panel handles identities and version checks. Operators never enter record ID
 API requests, SQL, or version numbers. When a record has changed, reload and review;
 never guess a version, use zero, or increment it manually.
 
+### Leadership and semester review
+
+Open **Leadership → Edit organization**, select a cadet position and use
+**Assign cadet** or **Replace**. Review all Directory changes before saving.
+A permission manager must verify changes affecting access.
+
+Full Wing administrators can open **Review semester plan**, compare changes
+and check unassigned cadets. **Prepare semester** leaves the current term in
+place. A verified archive and separate authorization are required to activate it.
+Administrator grants persist for active accounts across semesters.
+
 ### Editor and preview loading
 
 Leadership editors open from the authorized Leadership list, including contact versions and office and cell phone fields. Cadet editing fetches the selected Directory record when needed. A single event edit loads only that event’s roster assignments. Bulk scheduling loads the current semester’s assignments. View as opens immediately and reuses the displayed Directory roster or fetches a compact name list. Selecting a person checks their current access.

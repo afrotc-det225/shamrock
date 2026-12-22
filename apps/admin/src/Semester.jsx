@@ -158,7 +158,7 @@ function SemesterPlan({
           ...schedule,
         },
       },
-    });
+    },undefined,s);
   };
   return (
     <>
@@ -230,7 +230,7 @@ function SemesterPlan({
                 <button onClick={() => loadStatus(transition.transitionId)}>
                   Refresh progress
                 </button>
-                {["proposed", "ready"].includes(transition.state) && (
+                {["proposed", "archiving", "ready"].includes(transition.state) && (
                   <button
                     onClick={() =>
                       propose("transition.cancel", {

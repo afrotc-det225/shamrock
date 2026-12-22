@@ -158,13 +158,19 @@ position to edit its office symbol or add a direct report. For a custom
 position, edit the duty title or use **Change** beside **Reports to** to
 select a new parent. Move direct reports before removing a position.
 
-Assign a job by using its appointment title on the cadet’s Directory profile or in
-**Semester planning**. Use semicolons between appointments when one cadet
-holds several jobs. The chart reads current Directory roles; position and symbol
-edits do not grant access to a sheet, change Directory roles, or override the
-Flight catalog. Chart edits take effect on save and carry forward to the next
-semester. A saved revision records the editor, time, and current term in
-migration `0020_wing_organization.sql`.
+For a current cadet position, choose **Assign cadet**, **Replace**, or remove
+the occupant. **Add another cadet** supports shared appointments. Flight and
+Squadron command choices use the corresponding roster. Cadre contacts stay
+in Leadership contact management. **Apply changes** updates the preview.
+Check **Review assignments** and **Save assignments** to update Directory
+duty titles. An access-bearing change requires a permission manager and the
+reviewed native command workflow in [Role permissions](D1_ROLE_PERMISSIONS.md).
+Renaming or removing a position alone leaves Directory titles unchanged.
+
+Test with fictional records. Replace one holder, undo it, then clear and
+refill the seat. Verify that unrelated appointments, ranks and Flights stay
+intact. A concurrent roster edit must reject the entire save. Check the
+Directory after refresh. Use **Semester planning** for future assignments.
 
 To start with the OPLAN’s job table, export its spreadsheet version as CSV or
 TSV. In **Edit organization**, choose **Import** for the template. Include

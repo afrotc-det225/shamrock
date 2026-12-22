@@ -344,24 +344,69 @@ export async function prepareCatalogPermissions(env:Env,c:CatalogCommand,now:str
     }else{const p=c.payload;f.squadrons=f.squadrons.filter(x=>x.squadronId!==p.squadronId);f.squadrons.push({squadronId:p.squadronId,label:p.label});}
     return {managerRequired:true,assertion,roleLabels,profileVersions,writes:[...roleWrites,stmt(env.DB,'UPDATE permission_change_fences SET consumed_at=? WHERE command_id=?',now,c.commandId),...await policyWrites(env,f,c.commandId,c.actor.principalId,now),stmt(env.DB,'INSERT INTO permission_command_requirements VALUES(?)',c.commandId)]};
 }
-/** Transition acceptance changes role/scope/status in one batch and must refresh the same policy. */
-export async function prepareTransitionPermissions(env: Env, input: {
+// A full Wing administrator may edit ordinary duty titles from Leadership.
+// Access-bearing changes still require a permission manager and native review.
+export async function wingRolePermissions(env: Env, roles: Map<string,string>, actor: string, commandId: string, now: string, digest: string): Promise<PermissionMutation> {
+    const f = await facts(env), assertion = sourceGuard(f);
+    assertion.sql += ' AND EXISTS(SELECT 1 FROM permission_policy_control WHERE singleton=1 AND enabled=?)';
+    assertion.values.push(Number(f.enabled));
+    if (!f.enabled) return {managerRequired:false, assertion, writes:[]};
+    const changes = f.people.filter(p=>roles.has(p.personId)).map(p=>({...p,role:roles.get(p.personId)!,version:p.version+1}));
+    if (changes.length!==roles.size) throw conflict();
+    const before = buildRolePermissionPolicy({...f,operationalSquadronIds:f.config.operationalSquadronIds});
+    const protectedChange = changes.some(next=>{
+        const prior=f.people.find(p=>p.personId===next.personId)!;
+        const flight=f.flights.find(row=>row.flightId===prior.flightId);
+        const squadron=f.squadrons.find(row=>row.squadronId===flight?.squadronId);
+        const access=(role:string)=>directoryLeadershipRole(role,flight?.label || '',squadron?.label || '');
+        return access(prior.role)!==access(next.role);
+    });
+    if (protectedChange) {
+        return protectedRoleChanges(env,f,assertion,{commandId,principalId:actor,people:changes,now,payloadHash:digest});
+    }
+    const full = explicitWingAdministratorSql('?');
+    const allowed = `(${full} OR ${permissionManagerSql})`;
+    if (!(await stmt(env.DB,`SELECT ${allowed} AS ok`,actor,actor).first<{ok:number}>())?.ok)
+        throw new HttpError(403,'NOT_AUTHORIZED','Full Wing administrator access is required to assign cadets.');
+    const settled = "NOT EXISTS(SELECT 1 FROM permission_refresh_jobs WHERE state<>'done')";
+    const stored=await stmt(env.DB,`SELECT policy_json AS json FROM permission_policy_control WHERE singleton=1 AND version=? AND ${settled}`,f.version).first<{json:string}>();
+    if(!stored)throw new HttpError(409,'PERMISSION_REFRESH_PENDING','Wait for the current access update to finish, then try again.');
+    if(await sha(stored.json)!==f.hash || permissionCanonical(before)!==permissionCanonical(JSON.parse(stored.json))) throw conflict();
+    f.people=f.people.map(p=>changes.find(n=>n.personId===p.personId) ?? p);
+    const after=buildRolePermissionPolicy({...f,operationalSquadronIds:f.config.operationalSquadronIds});
+    for(const member of before.members) {
+        if(member.sourceKind!=='directory') continue;
+        const next=changes.find(p=>p.personId===member.sourceId);
+        if(next) { member.sourceRole=next.role; member.sourceVersion=next.version; }
+    }
+    if(permissionCanonical(before)!==permissionCanonical(after)) throw conflict();
+    assertion.sql+=` AND ${allowed} AND ${settled} AND EXISTS(SELECT 1 FROM permission_policy_control WHERE singleton=1 AND policy_hash=?)`;
+    assertion.values.push(actor,actor,f.hash);
+    return {managerRequired:false,assertion,writes:await policyWrites(env,f,commandId,actor,now)};
+}
+
+type RoleChange = {
     commandId: string;
     principalId: string;
     people: DirectoryRecord[];
     now: string;
     payloadHash: string;
-}): Promise<PermissionMutation | null> {
+};
+/** Transition acceptance changes role/scope/status in one batch and must refresh the same policy. */
+export async function prepareTransitionPermissions(env: Env, input: RoleChange): Promise<PermissionMutation | null> {
     const enabled = await stmt(env.DB, 'SELECT enabled FROM permission_policy_control WHERE singleton=1').first<{
         enabled: number;
     }>();
     if (!enabled?.enabled)
         return null;
-    const f = await facts(env), assertion = sourceGuard(f);
+    const f = await facts(env);
+    return protectedRoleChanges(env,f,sourceGuard(f),input);
+}
+async function protectedRoleChanges(env:Env,f:Facts,assertion:PermissionMutation['assertion'],input:RoleChange):Promise<PermissionMutation> {
     const manager=await stmt(env.DB, `SELECT (${permissionManagerSql}) AS allowed`,input.principalId).first<{allowed:number}>();
-    if(!manager?.allowed)throw new HttpError(403,'NOT_AUTHORIZED','Current permission-manager authority is required.');
+    if(!manager?.allowed)throw new HttpError(403,'NOT_AUTHORIZED','These changes affect access. Ask a SHAMROCK permission manager to review them.');
     const fence=await stmt(env.DB,`SELECT (${fenceSql}) AS allowed`,input.commandId,input.payloadHash,f.version,input.now).first<{allowed:number}>();
-    if(!fence?.allowed)throw new HttpError(409,'PERMISSION_FENCE_REQUIRED','Verify the exact native access fence before accepting this transition.');
+    if(!fence?.allowed)throw new HttpError(409,'PERMISSION_FENCE_REQUIRED','Verify Google access for this reviewed change.');
     assertion.sql += ` AND ${permissionManagerSql} AND ${fenceSql}`;
     assertion.values.push(input.principalId, input.commandId, input.payloadHash, f.version, input.now);
     f.people = f.people.map(p => input.people.find(n => n.personId === p.personId) ?? p);

@@ -41,7 +41,7 @@ function DirectoryValue({ field, value, person, member }) {
 
 export default function People({
   snapshot, list, browse, run, captureKey, manifest, viewAsRevision, meta,
-  propose, notify,
+  propose, notify, refresh,
   busy,
   leadership = false,
   readOnly = false, member = false,
@@ -316,7 +316,10 @@ export default function People({
       {waitingForField && (fieldError
         ? <p role="alert">{fieldError} <button onClick={()=>setRetry(retry+1)}>Retry</button></p>
         : <span className="page-transfer" role="status">Loading directory fields…</span>)}
-      {leadership ? <LeadershipChart hosted={meta?.hosted && !viewAsRevision && !readOnly} roster={s} query={query} onQueryChange={setQuery}
+      {leadership ? <LeadershipChart onAssignmentsSaved={()=>{
+        notify("Directory assignments saved.");
+        refresh(true).catch(()=>notify("Assignments saved. Reload Leadership to see the updated roster."));
+      }} hosted={meta?.hosted && !viewAsRevision && !readOnly} roster={s} query={query} onQueryChange={setQuery}
         onEdit={readOnly ? undefined : open} contactAction={!member && <button type="button" className="org-action primary"
           aria-label="Add contact" title="Add contact" disabled={readOnly} onClick={()=>open()}>
           <Plus size={17} aria-hidden="true"/><span>Add contact</span>

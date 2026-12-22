@@ -195,7 +195,7 @@ function EditorChart({root,renderPosition}) {
   </ReviewPosition.Provider></SelectContact.Provider>;
 }
 
-export default function LeadershipChart({roster,query="",onQueryChange,contactAction,onEdit,hosted,draftPositions,reviewPosition}) {
+export default function LeadershipChart({roster,onAssignmentsSaved,query="",onQueryChange,contactAction,onEdit,hosted,draftPositions,reviewPosition}) {
   const [settings,setSettings]=useState(null), [settingsError,setSettingsError]=useState("");
   const [editing,setEditing]=useState(false), [view,setView]=useState("chart");
   const [attempt,retry]=useState(0);
@@ -276,7 +276,7 @@ export default function LeadershipChart({roster,query="",onQueryChange,contactAc
     </Table> : <OrganizationTree tree={tree} selected={selected} needle={needle} onFocus={onFocus}/>}
   </section>
     {editing && <OrganizationEditor Chart={EditorChart} initialView={view} roster={catalog} settings={settings} onClose={()=>setEditing(false)}
-      onSave={result=>{setSettings({...settings,...result});setEditing(false);}}/>}
+      onSave={(result,rolesChanged)=>{setSettings({...settings,...result});setEditing(false);if(rolesChanged)onAssignmentsSaved?.();}}/>}
     {contact && <ContactCard contact={contact} dutyTitle={selectedJob?.title} officeSymbol={symbols.join(", ")} flight={roster.flights.find(f=>f.flightId===contact.flightId)?.label}
       onClose={()=>selectContact(null)} onEdit={onEdit}/>}
   </SelectContact.Provider></ReviewPosition.Provider>;

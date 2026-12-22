@@ -17,6 +17,14 @@ or change it. Saves compare revisions and never prepare or activate a term.
 Reopened imports require fresh review. D1 remains authoritative for operational
 records and reviewed transitions.
 
+Full explicit Wing administrator grants persist independently of term,
+Flight and duty title. Active administrators can prepare, inspect and cancel
+semester plans. Archive verification and acceptance retain separate authority.
+A Leadership assignment updates only reviewed Directory duty titles and the
+versioned Wing chart in one audited transaction. The transaction rechecks
+roster versions and enforces the access policy and native verification when
+required. Metadata-only edits leave the Directory untouched.
+
 Web semester plans can include a versioned Wing organization. Preparation and
 activation require current Wing edit authority and the reviewed chart version.
 Activation records the new chart revision and Directory changes atomically

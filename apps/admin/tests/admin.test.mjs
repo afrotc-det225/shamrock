@@ -153,7 +153,21 @@ test("semester preparation remains separate from activation", async (t) => {
       llab: { weekday: 2, hour: 15, minute: 30, durationMinutes: 120 },
     },
   };
+  await f.db.prepare("DELETE FROM transition_authorities").run();
+  const {HostedBackend}=await import("../hosted/backend.mjs");
+  const host=Object.create(HostedBackend.prototype);
+  host.identity=()=>f.backend.identity();
+  host.post=(path,body)=>f.backend.post(path,body);
+  host.authorizeOperation=async()=>({access:{capabilities:{fullSnapshot:true}}});
+  f.backend.previewContext=(operation,payload)=>host.previewContext(operation,payload);
+  await f.db.prepare("DELETE FROM admin_grants WHERE capability='leadership.manage'").run();
+  const preview=await f.s.propose("transition.prepare",{plan});
+  assert.equal(preview.summary.canPrepare,false);
+  assert.equal(preview.id,undefined);
+  await f.db.prepare("INSERT INTO admin_grants VALUES('panel-owner','leadership.manage','wing','*')").run();
   const p = await f.s.propose("transition.prepare", { plan });
+  assert.equal(p.summary.canPrepare,true);
+  assert.equal(p.summary.needsArchiveSetup,true);
   let preparation = await f.s.apply(p.id, true);
   while (preparation.state === "continuing")
     preparation = await f.s.apply(p.id, true);

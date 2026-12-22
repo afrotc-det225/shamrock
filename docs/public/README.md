@@ -595,10 +595,24 @@ Search by name, duty title or office symbol, or choose **Vacant**.
 Use **Add direct report** to place a new job under the selected office.
 To move a custom job, select **Change** beside **Reports to**.
 
-Select the change count to review edits. **Undo** reverses the last edit or
-import. Only **Save organization** updates the current chart. Directory
-roles stay unchanged, so check the assignment before renaming a position.
-Use **Semester planning** for next semester’s assignments.
+Select **Assign cadet** or **Replace** and search by name, AS year or Flight.
+Use the trash button to clear an assignment. **Apply changes** previews the
+result. **Undo** reverses the last edit or import. **Review assignments**
+shows the old and new Directory duty titles. **Save assignments** saves both
+sides of a replacement together. Roles that affect access require permission
+manager review and Google verification. Editing an office symbol or reporting
+line alone uses **Save organization** and leaves Directory roles unchanged.
+
+Use **Semester planning** for future assignments. Full SHAMROCK administrators
+can review, prepare and cancel plans. Their administrator grants follow their
+active accounts across semesters, independent of Flight and duty title.
+An inactive, dropped or commissioned school account still loses access.
+
+**Review semester plan** opens a searchable comparison. Check **Changes**,
+**Unassigned** and **All** before choosing **Prepare semester**. Flight names
+include planned renames. **Back** returns to the editable plan. Activation
+requires a verified archive and separate approval. A rejected preparation
+requires a new review. An interrupted preparation can resume in System tools.
 
 In **Semester planning**, Wing administrators can start with **Save draft**
 or choose **Save shared draft** during assignment review, even with unfinished

@@ -35,6 +35,13 @@ test('review, protected archive, acceptance and refresh receipts preserve histor
  const f=await fixture(t), p=await prepared(f);const before=await f.db.prepare('SELECT * FROM directory_profiles').first();
  assert.deepEqual(await f.send(p.c),(await f.send(p.c)));assert.equal(await f.count('term_transitions'),1);
  assert.equal((await f.send(next('transition.accept',p,1))).status,409);
+ // Roster turnover must never remove the separately granted administrator role.
+ const account={...identity,principalId:'outsider'};
+ const access=()=>f.send(account,'/v1/admin/transitions/access');
+ await f.db.prepare("UPDATE principals SET person_id='person' WHERE principal_id='outsider'").run();
+ await f.db.prepare("INSERT INTO admin_grants SELECT 'outsider',value,'wing','*' FROM json_each(?)")
+   .bind(JSON.stringify(['frontend.read','directory.manage','leadership.manage','events.manage','attendance.correct'])).run();
+ assert.equal((await access()).body.canPrepare,true);
  const archive=await archived(f,p);assert.equal(archive.claim.snapshot.people[0].asYear,'AS300');
  assert.deepEqual(await f.send(archive.request,'/v1/admin/transitions/archive/ack'),{status:200,body:{status:'done'}});
  const accepted=await f.send(next('transition.accept',p));assert.equal(accepted.status,200,JSON.stringify(accepted.body));assert.equal(accepted.body.result.state,'publishing');
@@ -45,6 +52,9 @@ test('review, protected archive, acceptance and refresh receipts preserve histor
  await f.db.prepare("UPDATE admin_effects SET state='done' WHERE command_id='transition.accept' AND kind='frontend.refresh'").run();assert.equal((await f.send(next('transition.complete',p,3))).status,409);
  await f.db.prepare("UPDATE admin_effects SET state='done' WHERE command_id='transition.accept' AND kind='forms.refresh'").run();
  assert.equal((await f.send(next('transition.complete',p,3))).body.result.state,'complete');
+ assert.equal((await access()).body.canPrepare,true);
+ await f.db.prepare("UPDATE principals SET active=0 WHERE principal_id='outsider'").run();
+ assert.equal((await access()).body.canPrepare,false);
  assert.equal((await f.db.prepare('PRAGMA foreign_key_check').all()).results.length,0);assert.equal(await f.count('command_assertions'),0);
 });
 
@@ -162,4 +172,25 @@ test('a semester can clear Flight membership without changing history or deactiv
  assert.equal((await f.db.prepare('SELECT flight_id FROM term_roster_snapshots').first()).flight_id,'alpha');
  assert.equal(await f.count('event_roster_members'),0);
  assert.equal(await f.count('events'),6);
+});
+
+test('explicit full Wing administrators can plan and cancel across terms without archive or activation authority',async t=>{
+ const f=await fixture(t),access='/v1/admin/transitions/access';
+ await f.db.prepare("DELETE FROM transition_authorities").run();
+ const denied=await f.send(envelope('transition.prepare',{plan:plan()}),'/v1/admin/transitions/prepare/begin');
+ assert.equal(denied.status,403);
+ assert.match(JSON.stringify(denied.body),/full SHAMROCK administrator/);
+ assert.equal((await f.send(identity,access)).body.canPrepare,false);
+ await f.db.prepare("INSERT INTO admin_grants SELECT 'admin',value,'wing','*' FROM json_each(?)")
+   .bind(JSON.stringify(['leadership.manage','events.manage','attendance.correct'])).run();
+ assert.deepEqual((await f.send(identity,access)).body,{canPrepare:true,needsArchiveSetup:true});
+ const p=await prepared(f);
+ assert.equal((await f.send({...identity,transitionId:p.transitionId},'/v1/admin/transitions/status')).status,200);
+ assert.equal((await f.send({...identity,workerId:'archive-adapter',transitionId:p.transitionId},'/v1/admin/transitions/archive/claim')).status,409);
+ assert.equal((await f.db.prepare('SELECT state FROM transition_archive_jobs').first()).state,'pending');
+ assert.equal((await f.send(next('transition.accept',p,1))).status,403);
+ assert.equal((await f.send(next('transition.cancel',p,1))).status,200);
+ await f.db.prepare("DELETE FROM admin_grants WHERE capability='attendance.correct'").run();
+ assert.equal((await f.send(identity,access)).body.canPrepare,false);
+ assert.equal((await f.send(p.c)).status,403);
 });

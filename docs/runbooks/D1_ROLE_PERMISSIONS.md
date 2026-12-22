@@ -29,7 +29,7 @@ existing Sheets permissions or authorize production cutover.
 
 ## Changes and revocation
 
-Except for the Wing administrator Dropped workflow below, a trusted Directory Role, email, Flight/Squadron scope or Flight Path change, a Leadership role/email/person-link/activation change, or transition acceptance requires explicit permission-manager authority in addition to the existing command capability. Ordinary Leadership editors can change harmless contact fields, such as office location and phone. Linked profile fields still belong to Directory, not the contact record. Directory self-service Forms cannot set Role, operational status, scope or verified email; automatic enrollment uses the fixed initial cadet policy.
+Except for the Wing administrator workflows below, a trusted Directory Role, email, Flight/Squadron scope or Flight Path change, a Leadership role/email/person-link/activation change, or transition acceptance requires explicit permission-manager authority in addition to the existing command capability. Ordinary Leadership editors can change harmless contact fields, such as office location and phone. Linked profile fields still belong to Directory, not the contact record. Directory self-service Forms cannot set Role, operational status, scope or verified email; automatic enrollment uses the fixed initial cadet policy.
 
 Every accepted Directory/Leadership edit rebuilds derived authorization in its existing atomic D1 transaction. Thus a phone change does not leave version-bound permissions permanently revoked. Transition acceptance and reviewed Flight/Squadron catalog changes also update permissions atomically. Submitted Excusal ownership is captured separately: derived commander decisions use that retained Squadron even after a Flight reparent; see [D1_ORGANIZATIONAL_CATALOG.md](D1_ORGANIZATIONAL_CATALOG.md). Each revision includes a source/version guard, audit record and durable refresh job. Derived grants independently verify current profile/contact version, verified named account, active membership and linked contact version on every command. Unmanaged source drift therefore revokes D1 authority until explicitly reconciled.
 
@@ -115,6 +115,22 @@ Before a live gate, rehearse real named-account role removal, transfer, commande
 Google API references: [complete paginated permissions](https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/list), [permission creation and invitation control](https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/create), [permission removal](https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/delete).
 
 A permission manager can change only the flight path status of an unbound cadet in the web Directory. The transaction verifies the absence of a current account or retained policy binding and records the manager requirement on the receipt. Dropping an enrolled cadet also retires their derived web grants in the same transaction when the previous, saved, and proposed Google sharing policies match. If the status change alters Google access, apply it through the native Directory workflow so its publisher can verify sharing before the change commits.
+
+### Assignments from the Wing chart
+
+The hosted panel submits a reviewed `wing.assignments` command. With policy
+enabled, ordinary titles require full explicit Wing administrator or permission
+manager authority plus Wing Directory edit access. The server compares the
+stored, current and proposed policies. Only the changed Directory source roles
+and versions may differ for an ordinary assignment. A pending refresh blocks
+this path. Access-bearing role changes require a permission manager and the
+exact native command fence. Keep any downloaded command private and use the
+native command workflow above. Verify the receipt with **Check status**.
+
+The chart revision, Directory role updates, audit, derived policy and refresh
+jobs commit in one batch. Term, chart version and roster versions must still
+match. A stale review requires reopening Leadership. A lost response can be
+retried with the same request identifier.
 
 ### Wing administrator drops
 

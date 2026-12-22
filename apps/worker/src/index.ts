@@ -1,4 +1,5 @@
 import { isEnvironment } from '../../../packages/domain/src/environment.js';
+import { assignWingRoles } from './wing-assignments.js';
 import { wingOrganization } from './wing-organization.js';
 import { cadetRoute, knownDirectoryEmail, managedFormReportPermission } from './cadet-workspace.js';
 import { delegatePanel, previewCadetWorkspace } from './panel-view-as.js';
@@ -24,7 +25,7 @@ import { parseAttendanceCorrection } from '../../../packages/domain/src/correcti
 import { prepareCloseout, advanceCloseout, closeoutStatus } from './closeout.js';
 import { listLegacyHistory, readLegacyHistory, listLegacyRequestHistory } from './legacy-history.js';
 import { recoverAdminEffect } from './effect-recovery.js';
-import { transitionCommand, transitionStatus, transitionArchive } from './transitions.js';
+import { transitionAccess, transitionCommand, transitionStatus, transitionArchive } from './transitions.js';
 import { planNotifications, notificationStatus, recentMail, processNotificationTask, notificationDelivery } from './notifications.js';
 import { acceptAttendanceCorrection } from './corrections.js';
 import { acceptAdminCommand, adminEffect, authorizeDirectoryReview, frontendSnapshot, getAdminReceipt } from './admin.js';
@@ -530,6 +531,7 @@ const worker = {
       if (url.pathname === '/v1/admin/closeout/prepare' && !url.search) return json(await prepareCloseout(env, input));
       if (url.pathname === '/v1/admin/closeout/advance' && !url.search) return json(await advanceCloseout(env, input));
       if (url.pathname === '/v1/admin/closeout/status' && !url.search) return json(await closeoutStatus(env, input));
+      if (url.pathname === '/v1/admin/transitions/access' && !url.search) return json(await transitionAccess(env,input));
       if (url.pathname === '/v1/admin/transitions/prepare/begin' && !url.search) return json(await beginTransitionPreparation(env,input));
       if (url.pathname === '/v1/admin/transitions/prepare/step' && !url.search) return json(await stepTransitionPreparation(env,input));
       if (url.pathname === '/v1/admin/transitions/prepare/abandon' && !url.search) return json(await abandonTransitionPreparation(env,input));
@@ -556,6 +558,8 @@ const worker = {
       if (url.pathname === '/v1/admin/catalog' && !url.search) return json(await readOrganizationalCatalog(env,input));
       if (url.pathname === '/v1/admin/commands' && !url.search) {
         if(input&&typeof input==='object'&&'operation' in input&&input.operation==='event.roster.apply')return json(await applyEventRoster(env,input));
+        if(input && typeof input==='object' && 'operation' in input && input.operation==='wing.assignments')
+          return json(await assignWingRoles(env,input,await digest(JSON.stringify(input))));
         if(input&&typeof input==='object'&&'operation' in input&&['flight.upsert','squadron.upsert'].includes(String(input.operation)))return json(await acceptCatalogCommand(env,input));
         if (input && typeof input === 'object' && 'operation' in input && input.operation === 'attendance.correct') {
           return json(await acceptAttendanceCorrection(env, input));

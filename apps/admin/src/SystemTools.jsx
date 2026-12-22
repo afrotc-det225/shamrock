@@ -17,7 +17,10 @@ const outcomes = {
   cancelled: {label:"Cancelled"},
 };
 
-const directoryFailureHints = {
+const failureHints = {
+  NOT_AUTHORIZED: "Semester preparation requires full administrator access or semester authority.",
+  TRANSITION_CATALOG_INCOMPLETE: "Resolve missing Directory profiles or event details before preparing the semester.",
+  TRANSITION_CAPTURE_CAPACITY: "The semester archive exceeds the capture limit. Contact the system maintainer.",
   PERMISSION_MANAGER_REQUIRED: "Ask a SHAMROCK permission manager to review this change.",
   PERMISSION_FENCE_REQUIRED: "Have a permission manager apply this change in the protected Directory sheet so SHAMROCK can verify Google access.",
   PERMISSION_REFRESH_PENDING: "Google access is still being verified. Reload the cadet and try again after the refresh completes.",
@@ -50,7 +53,9 @@ function ChangeHistory({receipt, retry, busy}) {
       {visibleRows.map(row => {
         const outcome = outcomes[row.state] ?? {label:"Status unavailable"};
         const target = historyTarget(row.summary);
-        const hint = directoryFailureHints[row.result?.failureCode] ?? outcome.hint;
+        const hint = failureHints[row.result?.failureCode] ??
+          (row.state==="rejected" && row.summary.title==="Prepare semester"
+            ? "Review the semester plan again. This attempt can’t be resumed." : outcome.hint);
         return <li key={row.id}>
           <div className="system-entry-record">
             <strong>{row.summary.title}</strong>

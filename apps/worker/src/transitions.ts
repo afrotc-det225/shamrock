@@ -1,3 +1,4 @@
+import {explicitWingAdministratorSql} from './permission-grants.js';
 import {organizationGuard} from './wing-organization.js';
 import { sourceMatchesEnvironment } from '../../../packages/domain/src/environment.js';
 import { prepareTransitionPermissions, permissionManagerSql } from './permissions.js';
@@ -24,10 +25,24 @@ function record(value: unknown, keys: string[]): Record<string, unknown> {
         return fail('INVALID_TRANSITION', 'Unexpected transition fields.', 400);
     return row;
 }
-export function transitionAuthority(env: TransitionEnv, principalId: string, write = true) {
+export function transitionAuthority(env: TransitionEnv, principalId: string, write = true, planning = false) {
+    // Full, explicit Wing grants survive a change of term. Role-derived access
+    // never authorizes planning, archive attestation or activation.
+    const planner = planning ? ` OR ${explicitWingAdministratorSql('p.principal_id')}` : '';
     return { sql: `EXISTS(SELECT 1 FROM system_control WHERE singleton=1 AND environment=? AND generation=?${write ? ' AND accepting_commands=1' : ''})
-    AND EXISTS(SELECT 1 FROM principals p JOIN transition_authorities a ON a.principal_id=p.principal_id WHERE p.principal_id=? AND p.active=1 AND a.active=1)`,
+    AND EXISTS(SELECT 1 FROM principals p WHERE p.principal_id=? AND p.active=1 AND (
+      EXISTS(SELECT 1 FROM transition_authorities a WHERE a.principal_id=p.principal_id AND a.active=1)${planner}))`,
         values: [env.ENVIRONMENT, Number(env.GENERATION), principalId] as Value[] };
+}
+export async function transitionAccess(env: TransitionEnv, input: unknown) {
+    const r = record(input, ['environment','generation','principalId']);
+    if (r.environment !== env.ENVIRONMENT || r.generation !== Number(env.GENERATION))
+        fail('INVALID_TRANSITION', 'Reload the semester planner.', 400);
+    const auth = transitionAuthority(env, adminIdentifier(r.principalId), false, true);
+    const row = await stmt(env.DB, `SELECT (${auth.sql}) AS allowed, EXISTS(
+        SELECT 1 FROM transition_authorities a JOIN principals p USING(principal_id)
+        WHERE p.active=1 AND a.active=1) AS archiveAuthority`, ...auth.values).first<{allowed:number;archiveAuthority:number}>();
+    return { canPrepare: row?.allowed === 1, needsArchiveSetup:row?.allowed===1 && !row.archiveAuthority };
 }
 export interface TransitionCommand {
     commandId: string;
@@ -81,7 +96,7 @@ interface TransitionRow {
 }
 export async function transitionCommand(env: TransitionEnv, input: unknown): Promise<unknown> {
     const c = parseTransitionCommand(input, env), digest = await hash(JSON.stringify(input));
-    const auth = transitionAuthority(env, c.actor.principalId);
+    const auth = transitionAuthority(env, c.actor.principalId, true, c.operation === 'transition.prepare' || c.operation === 'transition.cancel');
     auth.sql += ' AND EXISTS(SELECT 1 FROM adapter_sources WHERE source_kind=? AND resource_key=? AND active=1)';
     auth.values.push(c.source.kind, c.source.resourceKey);
     auth.sql+=` AND (NOT EXISTS(SELECT 1 FROM permission_command_requirements WHERE command_id=?) OR ${permissionManagerSql})`;
@@ -249,7 +264,7 @@ export async function transitionStatus(env: TransitionEnv, input: unknown): Prom
     const r = record(input, ['environment', 'generation', 'principalId', 'transitionId']);
     if (r.environment !== env.ENVIRONMENT || r.generation !== Number(env.GENERATION))
         fail('INVALID_TRANSITION', 'Wrong transition environment.', 400);
-    const auth = transitionAuthority(env, adminIdentifier(r.principalId), false);
+    const auth = transitionAuthority(env, adminIdentifier(r.principalId), false, true);
     const result = await env.DB.batch<Record<string, unknown>>([
         stmt(env.DB, `SELECT (${auth.sql}) AS allowed`, ...auth.values),
         stmt(env.DB, `SELECT transition_id AS transitionId,version,state,plan_json AS plan,plan_hash AS planHash,NULLIF(snapshot_hash,'') AS snapshotHash,(SELECT descriptor_hash FROM transition_snapshot_bindings b WHERE b.transition_id=term_transitions.transition_id) AS descriptorHash FROM term_transitions WHERE transition_id=?`, adminIdentifier(r.transitionId)),

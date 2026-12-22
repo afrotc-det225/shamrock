@@ -405,7 +405,7 @@ try {
   await page.setViewportSize({width:1488,height:1056});
   await page.getByLabel("Training weeks", { exact: true }).fill("2");
   await page.getByRole("button", { name: "Review semester plan" }).click();
-  await page.getByRole("button", { name: "Apply change", exact: true }).click();
+  await page.getByRole("button", { name: "Prepare semester", exact: true }).click();
   await page.locator("dialog[open]").waitFor({ state: "detached" });
   assert.equal(
     (await service.snapshot()).terms.find((t) => t.isCurrent).termId,
