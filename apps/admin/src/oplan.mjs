@@ -9,10 +9,29 @@ const stripRank=value=>tidy(value).replace(/^C\/(?:[1-4]C|Col|Lt Col|Maj|Capt|[1
 const unique=items=>items.length===1 ? items[0] : null;
 const titleKey=title=>key(title).replace(/^(chief|deputy) of /,"$1 ")
   .replace(/^deputy chief (?:of )?(?=(?:operations group|og) evaluat)/,"deputy ")
-  .replace(/^(chief|deputy) (?:operations group|og) evaluat(?:ors?|ions?)$/,"$1 operations group evaluations");
+  .replace(/^(chief|deputy) (?:operations group|og) evaluat(?:ors?|ions?)$/,"$1 operations group evaluations")
+  .replace(/\b(?:pt|physical training) operations\b/,"fitness operations")
+  .replace(/\btf\b/g,"task force")
+  .replace(/^field (?:evaluation )?training task force(?: commander)?$/,"field evaluation training task force");
 const flightSymbol=code=>symbol(code).match(/^(?:[A-Z]+SQ\/)?(DO[A-H](?:[A-Z]|\/C[CD])?)$/)?.[1];
 const sameSymbol=(a,b)=>symbol(a)===symbol(b) || flightSymbol(a)===symbol(b) || flightSymbol(b)===symbol(a);
-const embeddedSymbol=/\s*\(((?:225\s*)?(?:(?:CW|OG|MSS|\w+ Sq)\s*\/\s*\w+|OGVD?|DO[A-H][A-Z]?))\)\.?$/i;
+const embeddedSymbol=/\s*\(((?:225\s*)?(?:(?:CW|OG|OGV|MSS|\w+ (?:Sq|TF))\s*\/\s*\w+|OGVD?|DO[A-H][A-Z]?))\)\.?$/i;
+const isDeputy=p=>/\bdeputy\b/i.test(p.title);
+
+// Compare offices independently of where "Deputy" appears in a title.
+// Only use this key to pair positions, never to combine their occupants.
+function officeKey(title) {
+  return titleKey(title).replace(/\b(?:deputy|commander|chief|senior|cadet)\b/g," ")
+    .replace(/\s+/g," ").trim().replace(/^of /,"")
+    .replace(/^(?:(?:operations(?: group)?|og) )?evaluat(?:ors?|ions?)$/,"operations group evaluations");
+}
+
+function principalOf(deputy,rows) {
+  const offices=rows.filter(p=>!isDeputy(p));
+  const name=officeKey(deputy.title);
+  const byName=name && unique(offices.filter(p=>officeKey(p.title)===name));
+  return byName || (deputy.code && unique(offices.filter(p=>sameSymbol(p.code,deputy.code))));
+}
 
 function evaluationOffice(title,code) {
   const name=titleKey(title);
@@ -45,6 +64,10 @@ function officeFields(row) {
       code=evaluation.code;
     }
   }
+  if(/^deputy(?: commander)?$/i.test(title) && row.reportsTo) {
+    const principal=tidy(row.reportsTo);
+    title=/\b(?:flight|flt)$/i.test(principal) ? principal+" Deputy" : "Deputy "+principal;
+  }
   title=title.replace(/^Deputy (\w+) (Flight|Flt) Commander$/i,"$1 Deputy Flight Commander");
   const short=flightSymbol(code), named=flightOf(title), coded=short && flightLabel(short[2]);
   if(named && coded && key(named)!==key(coded)) notes.push("Office symbol indicates "+coded+" Flight. Check the Flight.");
@@ -54,6 +77,7 @@ function officeFields(row) {
     const duty=named ? title.replace(/^\w+\s+(?=(?:Deputy\s+)?(?:Flight|Flt)\b)/i,"") : title;
     const expanded=duty.replace(/\bFlt\b/i,"Flight");
     title=flight+(/^(?:Deputy )?Flight\b/i.test(expanded)?" ":" Flight ")+expanded;
+    if(/^Flight$/i.test(expanded)) title+=" Commander";
   }
   return {...row,title,code,notes:[...new Set(notes)],original:row.original??row.title};
 }
@@ -133,7 +157,15 @@ export function dutyLines(paragraphs) {
       // list them in the subject of the reporting sentence.
       const subject=/^Flight\b/i.test(match[1]) ? match[3].match(/\bDO[A-H][A-Z]\b/gi) || [] : [];
       const codes=[...new Set([...symbols,...subject].map(symbol))];
-      result.push({title:match[1],codes,code:codes.length===1 ? symbols[0] : "",reports:match[4]});
+      const clauses=match[4].split(/;\s*/).map((part,index)=>{
+        const clause=index ? part.match(/^(.+?)\s+reports? (?:directly )?to (?:the )?(.+)$/i) : null;
+        const subject=clause ? clause[1] : match[3];
+        const flights=subject.match(/\bDO[A-H]\b/gi);
+        return {flights,reports:clause ? clause[2] : part};
+      });
+      if(clauses.length>1 && clauses.every(c=>c.flights)) {
+        for(const clause of clauses) result.push({title:match[1],codes:clause.flights.map(symbol),code:"",reports:clause.reports});
+      } else result.push({title:match[1],codes,code:codes.length===1 ? symbols[0] : "",reports:match[4]});
     }
   }
   return result;
@@ -146,6 +178,9 @@ function flightOf(title) {
 const titlesBySymbol=new Map(Object.entries({
   "CW/CC":"Cadet Wing Commander","CW/CD":"Deputy Wing Commander","CW/SGA":"Senior GMC Advisor",
   "CW/DGA":"Deputy GMC Advisor","OG/CC":"Operations Group Commander","OG/CD":"Operations Group Deputy Commander",
+  "MSS/CC":"Mission Support Squadron Commander","MSS/CD":"Mission Support Squadron Deputy Commander",
+  "MSS/DC":"Mission Support Squadron Deputy Commander",
+  "OGV/CC":evaluationOffices.chief.title,"OGV/CD":evaluationOffices.deputy.title,
 }));
 const slotsByTitle=new Map(Object.entries({
   "cadet wing commander":"wing","wing commander":"wing","deputy wing commander":"wing:deputy",
@@ -156,18 +191,54 @@ function canonical(title,code) {
   const flight=flightOf(title);
   if (flight && /^\w+ (?:Deputy Flight Commander|Flight (?:Commander|Deputy(?: Commander)?))$/i.test(title))
     return flight+(/deputy/i.test(title)?" Deputy Flight Commander":" Flight Commander");
-  return flight ? title : titlesBySymbol.get(symbol(code)) || title;
+  const mapped=titlesBySymbol.get(symbol(code)), deputy=isDeputy({title});
+  const office=officeKey(title);
+  if(!flight && mapped && deputy===isDeputy({title:mapped}) &&
+    (!office || office===officeKey(mapped) || /^(?:og|mss|ogv|cw)$/.test(office))) return mapped;
+  if(deputy) {
+    if(office==="wing") return "Deputy Wing Commander";
+    if(office==="operations group") return "Operations Group Deputy Commander";
+  }
+  return title;
 }
-const isDeputy=p=>/\bdeputy\b/i.test(p.title);
 function matchOffice(row,table) {
   const flight=flightOf(row.title);
   const same=table.filter(t=>isDeputy(t)===isDeputy(row) && key(flightOf(t.title))===key(flight));
   const named=unique(same.filter(t=>titleKey(canonical(t.title,t.code))===titleKey(canonical(row.title,row.code))));
   const coded=row.code && unique(same.filter(t=>sameSymbol(t.code,row.code)));
   if(named || coded) return named || coded;
+  const office=officeKey(canonical(row.title,row.code));
+  const related=office && unique(same.filter(t=>officeKey(t.title)===office));
+  if(related) return related;
   // When symbols disagree, reconcile only an unambiguous shared occupant.
   if(!row.code || /team members?$/i.test(row.title)) return null;
   return unique(same.filter(t=>t.occupants.some(o=>row.occupants.some(v=>sameName(v.name,o.name)))));
+}
+
+// A shared symbol is valid. Replace it only with direct evidence for this
+// deputy, never by appending a suffix to every commander's symbol.
+function reconcileSymbol(row,code,source,rows) {
+  if(!code || sameSymbol(row.code,code)) return;
+  if(!row.code) {row.code=code;return;}
+  const chief=isDeputy(row) && principalOf(row,rows);
+  const flightCommand=isDeputy(row) && flightOf(row.title) && /Deputy Flight Commander$/i.test(canonical(row.title,row.code));
+  if((chief && sameSymbol(chief.code,row.code)) || (flightCommand && /^DO[A-H]$/.test(flightSymbol(row.code)))) {
+    const primary=chief?.code || row.code;
+    const base=symbol(primary), short=flightSymbol(code);
+    const expanded=short && symbol(code)===short && flightSymbol(primary) ?
+      primary.replace(/DO[A-H]$/i,short) : code;
+    const compatible=sameSymbol(expanded,base+"D") ||
+      sameSymbol(expanded,base+"/CD") ||
+      (base.endsWith("/CC") && symbol(expanded)===base.slice(0,-2)+"CD") ||
+      (source==="Duty description" && !flightOf(row.title) && base.includes("/") &&
+        symbol(code).startsWith(base.split("/")[0]+"/"));
+    if(compatible && !rows.some(r=>r!==row && sameSymbol(r.code,expanded))) {
+      row.notes.push("Table lists "+row.code+". "+source+" identifies the deputy as "+expanded+".");
+      row.code=expanded;
+      return;
+    }
+  }
+  row.notes.push(source+" lists "+code+". Check the office symbol.");
 }
 
 function reconcile(table,chart,flightChart) {
@@ -185,8 +256,7 @@ function reconcile(table,chart,flightChart) {
     t.chart=raw;
     t.source="Table + chart";
     t.notes.push(...p.notes.filter(note=>!t.notes.includes(note)));
-    if(!t.code) t.code=p.code;
-    else if(p.code && !sameSymbol(t.code,p.code)) t.notes.push("Chart symbol: "+p.code);
+    reconcileSymbol(t,p.code,"Diagram",rows);
     const agrees=p.occupants.length===t.occupants.length && t.occupants.every(o=>
       p.occupants.some(v=>sameName(v.name,o.name) && (!v.rank || !o.rank || key(v.rank)===key(o.rank))));
     if(!agrees) t.notes.push("Chart shows "+(p.occupants.map(o=>[o.rank,o.name].join(" ")).join(", ")||"a vacancy")+". Check against the table.");
@@ -200,19 +270,23 @@ function reconcile(table,chart,flightChart) {
   for (const raw of flightChart) {
     const p=officeFields(raw);
     const short=symbol(p.code).match(/DO[A-H](?:[A-Z]|\/CC)$/)?.[0];
-    const exact=short && unique(rows.filter(t=>symbol(t.code).endsWith(short)));
-    const surname=unique([...remaining].filter(t=>flightOf(t.title) &&
+    const exact=short && unique(rows.filter(t=>isDeputy(t)===isDeputy(p) && symbol(t.code).endsWith(short)));
+    const surname=unique([...remaining].filter(t=>flightOf(t.title) && isDeputy(t)===isDeputy(p) &&
       t.occupants.some(o=>p.occupants.some(v=>nameKey(v.name).endsWith(" "+nameKey(o.name))))));
     const t=exact || surname || matchOffice(p,rows);
     if (!t) {
       rows.push({...p,chart:raw,source:"Flight chart",notes:[...p.notes,"Only in the Flight diagram. Check this position."]});
       continue;
     }
-    if (!remaining.has(t)) continue;
+    if (!remaining.has(t)) {
+      if(isDeputy(t)) reconcileSymbol(t,p.code,"Flight diagram",rows);
+      continue;
+    }
     remaining.delete(t);
     t.source="Table + Flight chart";
     t.chart=raw;
-    if (short && !symbol(t.code).endsWith(short) && surname===t && t.notes.length) {
+    if(isDeputy(t)) reconcileSymbol(t,p.code,"Flight diagram",rows);
+    else if (short && !symbol(t.code).endsWith(short) && surname===t && t.notes.length) {
       t.notes.push("Table lists "+t.code+". Confirm the correction from the Flight diagram.");
       t.title=t.title.replace(/^\w+ Flight/,flightLabel(short[2])+" Flight");
       t.code=short;
@@ -232,19 +306,22 @@ export function draftOffices(doc,chart,snapshot,flightChart=[]) {
   // Resolve missing symbols before looking up any supervisors. A shared
   // heading listing several Flights cannot identify an individual office.
   for(const row of rows) {
-    const duty=unique(duties.filter(d=>titleKey(d.title)===titleKey(row.title)));
+    const duty=unique(duties.filter(d=>titleKey(d.title)===titleKey(row.title))) ||
+      (isDeputy(row) && officeKey(row.title) && unique(duties.filter(d=>isDeputy(d) && officeKey(d.title)===officeKey(row.title))));
     const code=duty?.code;
     if(!code) continue;
     if(!row.code) Object.assign(row,officeFields({...row,code}));
-    else if(!sameSymbol(row.code,code))
-      row.notes.push("Duty description lists "+code+". Check the office symbol.");
+    else reconcileSymbol(row,code,"Duty description",rows);
   }
   const jobs=rows.map((p,i)=>{
-    const title=canonical(p.title,p.code);
+    let title=canonical(p.title,p.code);
     const flight=flightOf(title);
     const f=flight && snapshot.flights.find(f=>key(f.label)===key(flight));
-    const sq=snapshot.squadrons.find(s=>key(title)===key(s.label+" Squadron Commander"));
-    const builtin=slotsByTitle.get(key(title)) || sq?.squadronId ||
+    const sq=snapshot.squadrons.find(s=>[s.label+" Squadron",s.label+" Squadron Commander",
+      s.label+" Deputy Squadron Commander",s.label+" Squadron Deputy Commander","Deputy "+s.label+" Squadron Commander"]
+      .some(option=>key(option)===key(title)));
+    if(sq) title=sq.label+(isDeputy(p)?" Deputy":"")+" Squadron Commander";
+    const builtin=slotsByTitle.get(key(title)) || (sq && sq.squadronId+(isDeputy(p)?":deputy":"")) ||
       (f && /flight commander$/i.test(title) ? f.flightId+(isDeputy(p)?":deputy":"") : "");
     const notes=[...p.notes];
     const seats=p.occupants.map(o=>{
@@ -269,18 +346,27 @@ export function draftOffices(doc,chart,snapshot,flightChart=[]) {
     return {...p,title,id:builtin||"job:oplan-"+i,fixed:!!builtin,flight,flightId:f?.flightId,
       seats,notes,parentId:"",skip:false};
   });
-  const byCode=code=>unique(jobs.filter(j=>symbol(j.code)===symbol(code) && !isDeputy(j)));
-  const evaluationsChief=byCode("OG/OGV");
+  const byCode=code=>{
+    const matches=jobs.filter(j=>j.code && sameSymbol(j.code,code));
+    return unique(matches) || unique(matches.filter(j=>!isDeputy(j)));
+  };
   for (const j of jobs) {
     if (j.id==="wing") continue;
     const code=symbol(j.code);
+    const principal=isDeputy(j) && principalOf(j,jobs);
     // The duty section abbreviates e.g. Blue Sq/DOAU to DOAU.
     const duty=unique(duties.filter(d=>d.codes.some(c=>sameSymbol(code,c)) &&
       isDeputy(d)===isDeputy(j))) ||
-      unique(duties.filter(d=>titleKey(d.title)===titleKey(j.title)));
+      unique(duties.filter(d=>titleKey(d.title)===titleKey(j.title))) ||
+      (j.fixed && j.flight && principal && unique(duties.filter(d=>isDeputy(d) &&
+        d.codes.some(c=>sameSymbol(principal.code,c)))));
     const diagram=unique(jobs.filter(p=>p.chart && titleKey(p.chart.title)===titleKey(j.chart?.reportsTo)));
-    const written=duty && byCode(duty.reports);
-    if (duty && !written) j.notes.push("Check the reporting line in the duty description.");
+    const supervisors=duty ? duty.reports.split(/,\s*(?:and )?|\s+and\s+/i)
+      .map(line=>byCode(line.replace(/^the /i,""))).filter(p=>p && p!==j) : [];
+    // For a joint reporting line prefer the most specific office. The
+    // original text, including any secondary supervisor, stays in the editor.
+    const written=supervisors.find(p=>p===diagram) || supervisors.at(-1);
+    if (duty && !written && !principal && !j.fixed) j.notes.push("Check the reporting line in the duty description.");
     const flight=snapshot.flights.find(f=>f.flightId===j.flightId);
     const parent=snapshot.squadrons.find(s=>s.squadronId===flight?.squadronId);
     const sq=j.code.match(/(?:^|\s)(\w+) Sq\//i)?.[1];
@@ -290,6 +376,7 @@ export function draftOffices(doc,chart,snapshot,flightChart=[]) {
     if (!flight && written && diagram && written!==diagram) j.notes.push("Diagram reports to "+diagram.title+".");
     const prefix=jobs.filter(k=>k!==j && !isDeputy(k) && symbol(k.code) && code.startsWith(symbol(k.code)))
       .sort((a,b)=>b.code.length-a.code.length)[0];
+    const commander=code.includes("/") && byCode(code.split("/")[0]+"/CC");
     const section=jobs.find(k=>k.group && k.group===j.group && k!==j && /(?:squadron commander|group commander)$/i.test(k.title));
     if (j.fixed && diagram && flight && !isDeputy(j) && diagram.id!==parent?.squadronId)
       j.notes.push("The catalog determines this Flight’s Squadron. Diagram reports to "+diagram.title+".");
@@ -299,9 +386,8 @@ export function draftOffices(doc,chart,snapshot,flightChart=[]) {
     // Functional instructions to report to a staff section remain in
     // j.duty. The catalog supplies a Flight node even without a commander.
     else if(flight) j.parentId=flight.flightId;
-    else if(code==="OG/OGVD" && evaluationsChief) j.parentId=evaluationsChief.id;
-    else if(written && isDeputy(j) && !isDeputy(written) && diagram && written!==diagram) j.parentId=diagram.id;
-    else j.parentId=(written || diagram || prefix || section)?.id || (code.startsWith("OG/")?"operations":"wing");
+    else j.parentId=(principal || written || diagram || prefix || (commander!==j && commander) || section)?.id ||
+      (code.startsWith("OG/")?"operations":"wing");
     if (j.parentId.endsWith(":deputy")) {
       j.notes.push("Reports through a deputy. Confirm the primary office.");
       j.parentId=j.parentId.slice(0,-7);

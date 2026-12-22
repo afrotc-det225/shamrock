@@ -642,6 +642,13 @@ The importer recognizes both **Operations Group Evaluator** and
 deputy uses **225 OG/OGVD**. If the positions table repeats the chief’s
 symbol for the deputy, check the correction in the preview.
 
+Deputies appear under their own principal. Leave diagram reading on to
+catch deputy symbols printed only in the chart. For example, a Flight
+Commander and deputy may share **Blue Sq/DOA** in the table, while the
+diagram gives the deputy **Blue Sq/DOAD**. The preview shows the more
+specific symbol and keeps the original in a source note. If both sources
+share a Flight symbol, the two positions remain separate.
+
 Flight officers appear under their Flight Commander, including when the
 command seat is vacant. Open the position to see any instructions to
 report to a staff section for that duty. Existing drafts keep their saved

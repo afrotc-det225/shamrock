@@ -13,6 +13,7 @@ const instructions = [
   "Trace the boxes top down, then left to right within each branch. Include EVERY office, deputy, team and team member, even in small boxes, outside boxes, under dashed lines or without office symbols.",
   "Use a distinct duty title for each box. Expand Wing Commander to Cadet Wing Commander, group/squadron/flight names to e.g. Operations Group Commander, Blue Squadron Commander, Alpha Flight Commander (A through F are Alpha through Foxtrot). Identify each deputy by the full office, e.g. Alpha Deputy Flight Commander. Distinguish task force commanders from their team members. Use one position with multiple occupants for a shared job.",
   "Copy each office symbol exactly including prefixes. reportsTo is the EXACT title of the immediate superior in your answer, empty for the Wing Commander. Deputies report to their principal. Use connector lines, not proximity.",
+  "Read each deputy's own symbol independently, including the final letter and Squadron prefix. Preserve shared symbols if printed. Never copy the principal's code into an empty box or invent a deputy suffix.",
   "Count each line of each team exactly once. Do not add or repeat people. Copy names without ranks. Preserve initials, punctuation and cadet rank as printed. Never guess missing names or ranks. Use an empty occupants array for a vacancy and empty strings for missing text.",
 ].join(" ");
 

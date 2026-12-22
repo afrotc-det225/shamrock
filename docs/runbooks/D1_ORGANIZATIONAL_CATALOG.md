@@ -260,6 +260,16 @@ does not remove the shared copy.
    description can supply a missing symbol. Review symbol conflicts in
    the position editor.
 
+   Compare each deputy with the corresponding commander, chief or advisor.
+   The importer checks titles, duty descriptions and diagram labels before
+   using a more specific deputy symbol in place of a shared one. When the
+   table already supplies a distinct symbol, review any conflicting diagram
+   value before changing it. A table-only preview retains shared Flight
+   symbols when the document text gives no distinct deputy symbol.
+   The Senior GMC Advisor belongs to the Wing command office. Open the
+   position to see the written reporting line to the Deputy Wing Commander.
+   The Deputy GMC Advisor appears beneath the Senior GMC Advisor.
+
    Verify that PA/PO, Uniform and Supply officers appear beneath their
    respective Flights even when the command seat is vacant. The editor
    retains the functional reporting instruction from the OPLAN. Compare a
