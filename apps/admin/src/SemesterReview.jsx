@@ -18,7 +18,7 @@ export default function SemesterReview({plan,roster,summary,busy,preparing,error
   const changes=new Map(plan.people.map(p=>[p.personId,p]));
   const value=(p,key,next=false)=>{
     if(key!=="flightId") return p[key] || "None";
-    if(!p.flightId) return "Unassigned";
+    if(!p.flightId) return next && plan.excludedPersonIds?.includes(p.personId) ? "Excluded" : "Unassigned";
     return (next && edits.find(f=>f.id===p.flightId)?.label) || flights.get(p.flightId) || "Unknown Flight";
   };
   const rows=roster.people.flatMap(person=>{

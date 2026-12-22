@@ -19,7 +19,19 @@ records and reviewed transitions.
 
 Full explicit Wing administrator grants persist independently of term,
 Flight and duty title. Active administrators can prepare, inspect and cancel
-semester plans. Archive verification and acceptance retain separate authority.
+semester plans. A separate, explicit confirmation by a full administrator
+queues the exact reviewed semester for automatic private backup, readback,
+verified access changes and activation. Existing signed transition commands
+retain their separate authority checks. The authenticated school mailbox
+and current operational Directory appointments of Wing and Operations Group
+commanders and deputies authorize only active Flight planning and publication,
+including before Flight membership. Full administrators also have this capability.
+The publisher rechecks authority and roster versions at commit. No grant
+is inferred from a draft, client or self-service field. The current board
+keeps command seats and exclusions fixed. Flight moves and versioned future
+event roster changes commit together with audit, Google policy and refresh
+jobs. Started events retain their original roster versions.
+
 A Leadership assignment updates only reviewed Directory duty titles and the
 versioned Wing chart in one audited transaction. The transaction rechecks
 roster versions and enforces the access policy and native verification when

@@ -21,6 +21,9 @@ export default {
       const local = {fetch: upstream => {
         const bindings = recordsEnvironment(upstream, env);
         if (bindings.ENVIRONMENT === "production" && bindings.BRIDGE_KEY_ID === env.BRIDGE_KEY_ID &&
+            new URL(upstream.url).pathname === "/v1/admin/permissions/semester")
+          bindings.semesterWork = input => panelControlStore(env).semesterTick(input);
+        if (bindings.ENVIRONMENT === "production" && bindings.BRIDGE_KEY_ID === env.BRIDGE_KEY_ID &&
             new URL(upstream.url).pathname === "/v1/admin/system/publisher")
           bindings.recordPublisherReport = report => panelControlStore(env).recordPublisherReport(report);
         return records.fetch(upstream, bindings);

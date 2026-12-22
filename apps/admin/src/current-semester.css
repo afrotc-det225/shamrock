@@ -1,0 +1,17 @@
+.current-semester {margin:0 0 1.3rem;color:var(--navy);border-block:1px solid var(--border)}
+.term-line {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:.8rem 0;gap:.6rem}
+.term-line + .term-line {border-top:1px solid var(--border)}
+.term-line strong {font-size:1.12rem;margin-right:.8rem}
+.term-line p {margin:.25rem 0 0;font-size:.94rem}
+.term-live {color:var(--green);font-weight:650}
+.term-confirm p {margin:0}
+.term-changes {width:min(100%,46rem);margin:1.5rem auto;color:var(--navy)}
+.term-changes>div {display:grid;align-items:center;grid-template-columns:minmax(0,2fr) 1fr 1rem 1fr;gap:.85rem;padding:.7rem .2rem;border-top:1px solid var(--border)}
+.term-changes span {text-align:right}
+.term-changes b {color:var(--green)}
+@media(max-width:550px){
+  .term-line .section-actions {display:flex;flex-wrap:wrap}
+  .term-changes>div {grid-template-columns:1fr 1rem 1fr;gap:.4rem}
+  .term-changes strong {grid-column:1/-1}
+  .term-changes span {text-align:left}
+}

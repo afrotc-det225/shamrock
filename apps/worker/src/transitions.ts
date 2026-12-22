@@ -95,12 +95,15 @@ interface TransitionRow {
     base_administration_revision: number;
     accepted_command_id: string | null;
 }
-export async function transitionCommand(env: TransitionEnv, input: unknown): Promise<unknown> {
+export async function transitionCommand(env: TransitionEnv, input: unknown, hosted = false): Promise<unknown> {
     const c = parseTransitionCommand(input, env), digest = await hash(JSON.stringify(input));
-    const auth = transitionAuthority(env, c.actor.principalId, true, c.operation === 'transition.prepare' || c.operation === 'transition.cancel');
+    const auth = transitionAuthority(env, c.actor.principalId, true, hosted || c.operation === 'transition.prepare' || c.operation === 'transition.cancel');
+    // Only the internal publisher may finish a confirmed web handoff.
+    if (hosted) auth.sql += ` AND (${explicitWingAdministratorSql('?')})`;
+    if (hosted) auth.values.push(c.actor.principalId);
     auth.sql += ' AND EXISTS(SELECT 1 FROM adapter_sources WHERE source_kind=? AND resource_key=? AND active=1)';
     auth.values.push(c.source.kind, c.source.resourceKey);
-    auth.sql+=` AND (NOT EXISTS(SELECT 1 FROM permission_command_requirements WHERE command_id=?) OR ${permissionManagerSql})`;
+    auth.sql+=` AND (NOT EXISTS(SELECT 1 FROM permission_command_requirements WHERE command_id=?) OR ${hosted ? explicitWingAdministratorSql('?') : permissionManagerSql})`;
     auth.values.push(c.commandId,c.actor.principalId);
     const check = await stmt(env.DB, `SELECT (${auth.sql}) AS allowed`, ...auth.values).first<{
         allowed: number;
@@ -184,7 +187,7 @@ export async function transitionCommand(env: TransitionEnv, input: unknown): Pro
       AND NOT EXISTS(SELECT 1 FROM attendance_closeouts WHERE state IN ('processing','notifying'))`;
             values.push(c.transitionId, row.base_operations_revision, row.base_administration_revision, plan.sourceTermId, plan.targetTerm.termId, plan.targetTerm.sortOrder);
             const changed = prepared.people.filter(p => plan.people.some(change => change.personId === p.personId));
-            const permissionChange = await prepareTransitionPermissions(env, {commandId:c.commandId,principalId:c.actor.principalId,people:changed,now,payloadHash:digest});
+            const permissionChange = await prepareTransitionPermissions(env, {commandId:c.commandId,principalId:c.actor.principalId,people:changed,now,payloadHash:digest}, hosted);
             if(permissionChange) { condition+=` AND (${permissionChange.assertion.sql})`;values.push(...permissionChange.assertion.values); }
             const changesJson = JSON.stringify(changed), oldJson = JSON.stringify(snapshot.people);
             const eventsSource=paged?'(SELECT e.value FROM transition_prepared_event_pages p,json_each(p.events_json) e WHERE p.command_id=?)':'json_each(?)';
@@ -282,12 +285,12 @@ export async function transitionStatus(env: TransitionEnv, input: unknown): Prom
     return { ...row, plan: JSON.parse(String(row.plan)), archive: result[2].results[0], effects: result[3].results,
         needsArchiveSetup: !result[0].results[0].archiveAuthority, hasTransitionAuthority: result[0].results[0].approver === 1 };
 }
-export async function transitionArchive(env: TransitionEnv, action: 'claim' | 'ack', input: unknown): Promise<unknown> {
+export async function transitionArchive(env: TransitionEnv, action: 'claim' | 'ack', input: unknown, hosted = false): Promise<unknown> {
     const r = record(input, action === 'claim' ? ['environment', 'generation', 'principalId', 'workerId', 'transitionId'] : ['environment', 'generation', 'principalId', 'workerId', 'transitionId', 'claimToken', 'proof']);
     if (r.environment !== env.ENVIRONMENT || r.generation !== Number(env.GENERATION))
         fail('INVALID_TRANSITION', 'Wrong transition environment.', 400);
     const principal = adminIdentifier(r.principalId), worker = adminIdentifier(r.workerId), transitionId = adminIdentifier(r.transitionId);
-    const auth = transitionAuthority(env, principal), now = new Date().toISOString();
+    const auth = transitionAuthority(env, principal, true, hosted), now = new Date().toISOString();
     if (action === 'claim') {
         const token = crypto.randomUUID(), expiry = new Date(Date.now() + 600000).toISOString();
         const result = await env.DB.batch<Record<string, unknown>>([

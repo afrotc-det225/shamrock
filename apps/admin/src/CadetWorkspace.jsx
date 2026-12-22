@@ -1,3 +1,4 @@
+import {CurrentSemester,useHandoff} from "./CurrentSemester";
 import SignatureBlock from "./SignatureBlock";
 import {PageSkeleton, SkeletonStatus, SkeletonTable} from "./LoadingSkeleton";
 import React, { useEffect, useState, useRef, useMemo, useId } from "react";
@@ -629,6 +630,7 @@ export default function CadetWorkspace({ session, requireSignIn }) {
   const currentSection=useRef(section);
   currentSection.current=section;
   const [readError,setReadError] = useState(null);
+  const handoff=useHandoff(session.hosted && !preview);
   const [readAttempt,setReadAttempt] = useState(0);
   const exitView = async () => {
     if (leaving.current || active.current) return;
@@ -796,11 +798,12 @@ export default function CadetWorkspace({ session, requireSignIn }) {
       </p>
     </>}>
 
+      <CurrentSemester handoff={handoff}/>
       {error && <p className="error" role="alert">{error}</p>}
       <WorkspaceNotice notice={notice} onClear={setNotice}/>
       {exiting ? <p role="status">Returning to your workspace…</p>
       : preview && session.viewAs.status !== "ready" ? <p role="status">{viewAsStatus[session.viewAs.status] || "This account cannot be previewed."}</p>
-      : sectionError ? (
+      : sectionError && handoff.status?.allowed && sectionError.status===403 ? null : sectionError ? (
         !error && <p className="error" role="alert">
           {preview ? previewUnavailable : sectionError.message}{" "}
           {(!preview || !previewEnded(sectionError)) &&

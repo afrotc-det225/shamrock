@@ -120,6 +120,65 @@ export function createNativePermissionRuntime(services: NativeFrontendServices, 
             pause();
         return result;
     }
+    // No plan or Directory contents cross this channel. The signed publisher
+    // attests only the reviewed command digest returned by the private queue.
+    function semester(c:NonNullable<ReturnType<typeof load>>) {
+        const work=c.rpc('semester');
+        const checkpoint='SHAMROCK_SEMESTER_FENCE';
+        if(work.state!=='fence' && !props.getProperty(checkpoint)) return {status:'idle'};
+        return frontend.permissionSession(session=>{
+            const state=c.state.load() as State;
+            const p=provider(c,session);
+            if(props.getProperty(PERMISSION_PROPERTIES.setup)!==setupFingerprint(c,p.books))
+                fail('The permission bindings changed after setup.');
+            if(state.pending || (state.pendingChange && !state.pendingChange.receipt) || claimStore.load()) return {status:'pending'};
+            const policy=c.rpc('status');
+            if(!policy.enabled || !policy.applied || !state.applied || policy.version!==state.applied.version ||
+                policy.policyHash!==state.applied.policyHash) return {status:'pending'};
+            const saved=props.getProperty(checkpoint);
+            const prior=saved ? JSON.parse(saved) : null;
+            if(!prior && props.getProperty(PERMISSION_FENCE_PROPERTY)!==null) return {status:'pending'};
+            p.native.assertIsolation();
+            if(prior && (work.state!=='fence' || prior.commandId!==work.commandId)) {
+                // The command either stopped before commit or its refresh was
+                // acknowledged. Restore only the verified, current policy.
+                if(props.getProperty(PERMISSION_FENCE_PROPERTY)!==null) {
+                    p.native.assertMemberships(state.applied.policy);
+                    p.native.applyProtections(state.applied.policy);
+                    p.native.assertProtections(state.applied.policy);
+                    const after=c.rpc('status');
+                    if(!after.applied || after.policyHash!==policy.policyHash || after.version!==policy.version)
+                        fail('Recheck the current policy before reopening.');
+                    props.deleteProperty(PERMISSION_FENCE_PROPERTY);
+                }
+                props.deleteProperty(checkpoint);
+                return {status:'idle'};
+            }
+            const {commandId,payloadSha256}=work;
+            if(!/^[a-f0-9-]{36}$/.test(commandId) || !/^[a-f0-9]{64}$/.test(payloadSha256) ||
+                (prior && prior.payloadSha256!==payloadSha256)) fail('Recheck the confirmed semester change.');
+            const persist=(value:unknown)=>{
+                const text=JSON.stringify(value);
+                props.setProperty(checkpoint,text);
+                if(props.getProperty(checkpoint)!==text) fail('Semester checkpoint did not persist.');
+            };
+            if(!prior) persist({commandId,payloadSha256});
+            setFence();
+            p.native.fenceProvider();
+            p.native.assertProviderFenced();
+            const evidence={generation:c.config.generation,commandId,payloadSha256,policyVersion:policy.version,
+                books:p.books.map(b=>({spreadsheetId:b.spreadsheetId,permissions:p.api.readPermissions(b.spreadsheetId),
+                    protections:p.api.readProtectionInput(b.spreadsheetId).metadata}))};
+            const attestation=prior?.checkpointSha256 ? prior : {commandId,payloadSha256,expectedVersion:policy.version,
+                checkpointSha256:c.signer.sha256(permissionCanonical(evidence))};
+            persist(attestation);
+            // If an earlier request lost its response, let the server recheck
+            // the existing proof. Missing or expired proof fails closed.
+            if(!prior?.checkpointSha256) c.rpc('fence',attestation);
+            c.rpc('semester',{commandId,payloadSha256});
+            return {status:'pending'};
+        });
+    }
     function refresh() {
         const c = load();
         if (!c?.config.enabled || props.getProperty(PERMISSION_PROPERTIES.pause) === 'true')
@@ -129,6 +188,7 @@ export function createNativePermissionRuntime(services: NativeFrontendServices, 
         let claim = claimStore.load();
         if (!claim) {
             const response = c.rpc('claim', { workerId: c.config.workerId });
+            if (!response.job && original && c.config.environment==='production') return semester(c);
             if (!response.job)
                 return { status: 'idle' };
             claim = response.job;

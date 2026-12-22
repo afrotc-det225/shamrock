@@ -28,7 +28,7 @@ function composition(people) {
   return [...counts].sort(([a],[b])=>compareAsYearsForDisplay(a,b));
 }
 
-export default function FlightPlanner({snapshot,projection,board,locked,commit,undo,canUndo,jobs,edit,overrides}) {
+export default function FlightPlanner({snapshot,projection,board,locked,commit,undo,canUndo,jobs,edit,overrides,live=false}) {
   const {roster,seats,leaders,blocked}=projection;
   const {plan,moves,commands={},exclusions={}}=board;
   const [query,setQuery]=useState(""),[year,setYear]=useState(""),[byName,setByName]=useState(false);
@@ -60,7 +60,7 @@ export default function FlightPlanner({snapshot,projection,board,locked,commit,u
     if(!reason)setOutside(false);
   }
   const jobFor=key=>jobs.find(j=>!j.skip && j.id===key);
-  const eligible=(p,id,slot)=>available(p) && (slot ? !Object.hasOwn(overrides[p.personId]||{},"role") : (p.flightId||null)!==id);
+  const eligible=(p,id,slot)=>available(p) && (!live || !slot) && (slot ? !Object.hasOwn(overrides[p.personId]||{},"role") : (p.flightId||null)!==id);
   function assign(p,id,slot,job) {
     if(!eligible(p,id,slot))return;
     const patch={moves:{...moves,[p.personId]:id}};
@@ -93,7 +93,7 @@ export default function FlightPlanner({snapshot,projection,board,locked,commit,u
     const review=job?.seats.some(s=>s.personId!==":vacant");
     const label=commandLabels[slot],title=flightName(f)+" "+label;
     if(occupants) return occupants.map(person=>{
-      const removable=!locked.has(person.personId) && !Object.hasOwn(overrides[person.personId]||{},"role");
+      const removable=!live && !locked.has(person.personId) && !Object.hasOwn(overrides[person.personId]||{},"role");
       return <div className="command-seat" key={key+person.personId} data-muted={!visible(person)} data-conflict={occupants.length>1}
         {...unavailableSeat}>
         <button type="button" disabled={!job || removable} aria-label={title+", "+name(person)} onClick={()=>edit(job)}>
@@ -104,6 +104,7 @@ export default function FlightPlanner({snapshot,projection,board,locked,commit,u
           onClick={()=>change({commands:{...commands,[person.personId]:null}})}><X size={15}/></button>}
       </div>;
     });
+    if(live) return null;
     return <button type="button" className="open-seat" key={slot} aria-label={(review?"Review ":"Assign ")+title}
       {...(review?unavailableSeat:drop(f.flightId,slot,job))} data-issue={!!review}
       onClick={()=>review?edit(job):open({flight:f,slot,job})}>
@@ -174,9 +175,9 @@ export default function FlightPlanner({snapshot,projection,board,locked,commit,u
             </button>)}
             {current && <button type="button" onClick={()=>move({[person.personId]:null})}><UserMinus size={15}/>Unassigned</button>}
           </div>
-          <h3>Exclude this semester</h3>
+          {!live && <><h3>Exclude this semester</h3>
           <div className="plan-reasons">{["Abroad","Inactive","Other"].map(reason=>
-            <button type="button" key={reason} onClick={()=>exclude(person.personId,reason)}>{reason}</button>)}</div>
+            <button type="button" key={reason} onClick={()=>exclude(person.personId,reason)}>{reason}</button>)}</div></>}
         </>}
       </div>
     </Drawer>;
@@ -202,8 +203,8 @@ export default function FlightPlanner({snapshot,projection,board,locked,commit,u
         <button type="button" aria-pressed={!byName} onClick={()=>setByName(false)}>AS year</button>
         <button type="button" aria-pressed={byName} onClick={()=>setByName(true)}>Last name</button>
       </div>
-      <button type="button" aria-pressed={settings} onClick={()=>setSettings(!settings)}>
-        {settings?<><Check size={16}/>Done editing</>:"Edit Flights and Squadrons"}</button>
+      {!live && <button type="button" aria-pressed={settings} onClick={()=>setSettings(!settings)}>
+        {settings?<><Check size={16}/>Done editing</>:"Edit Flights and Squadrons"}</button>}
       <button type="button" disabled={!canUndo} onClick={undo}><Undo2 size={16}/>Undo</button>
       <button className="primary" type="button" disabled={!remaining.length || !flights.length}
         onClick={()=>{move(balanceFlights({...roster,people:active,flights},locked));setQuery("");setYear("");}}>
@@ -236,7 +237,7 @@ export default function FlightPlanner({snapshot,projection,board,locked,commit,u
           <div className="excluded-cadet" key={p.personId}>
             <span className="plan-name"><b>{p.lastName}</b>, {p.firstName}<small>{blocked.get(p.personId)}</small></span>
             <Year year={p.asYear}/>
-            {p.active && !locked.has(p.personId) ? <button type="button" aria-label={"Restore "+name(p)} title="Restore to Unassigned"
+            {!live && p.active && !locked.has(p.personId) ? <button type="button" aria-label={"Restore "+name(p)} title="Restore to Unassigned"
               onClick={()=>exclude(p.personId,null)}><RotateCcw size={16}/></button>:<LockKeyhole size={14}/>}
           </div>:member(p))}
           {!pool.length && (outside || unassigned.length>0) && <p>{year || query?"No matches":"No exclusions"}</p>}

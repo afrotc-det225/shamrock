@@ -15,8 +15,8 @@ function envelope(operation,payload,id=operation){return {commandId:id,contractV
 function native(input,path){const body=JSON.stringify(input),time=String(Math.floor(Date.now()/1000));return new Request('https://fixture.invalid'+path,{method:'POST',body,headers:{'content-type':'application/json','x-shamrock-key-id':'fixture','x-shamrock-timestamp':time,'x-shamrock-signature':createHmac('sha256',secret).update(`POST\n${path}\n${time}\n${createHash('sha256').update(body).digest('hex')}`).digest('hex')}});}
 const identity={environment:'local',generation:1,principalId:'admin'};
 const plan=()=>({transitionId:'next-term',kind:'academic-year',sourceTermId:'current',targetTerm:{termId:'next',label:'Next Fall',sortOrder:2},policyVersion:'explicit-term-review-v2',reviewReason:'Reviewed fictional roster and training schedule',people:[{personId:'person',expectedVersion:1,asYear:'AS400',rank:'C/2d Lt',role:'Flight Commander',flightId:'alpha',flightPathStatus:'Active 3/4'}],schedule:{firstSunday:'2026-08-23',firstTrainingWeek:1,weeks:2,mando:{weekday:4,hour:6,minute:30,durationMinutes:60},llab:{weekday:2,hour:15,minute:30,durationMinutes:120}}});
-async function fixture(t){
- const mf=new Miniflare({modules:true,scriptPath:resolve('.build/v3-artifacts/worker.mjs'),compatibilityDate:'2026-07-01',d1Databases:{DB:'transition-fixture'},log:new Log(LogLevel.NONE)});t.after(()=>mf.dispose());const db=await mf.getD1Database('DB');await db.batch(sql.map(s=>db.prepare(s)));
+async function fixture(t,handoff=false){
+ const mf=new Miniflare({modules:true,scriptPath:resolve('.build/v3-artifacts/worker.mjs'),compatibilityDate:'2026-07-01',d1Databases:{DB:'transition-fixture'},log:new Log(LogLevel.NONE)});t.after(()=>mf.dispose());const db=await mf.getD1Database('DB');await db.batch(sql.map(s=>db.prepare(handoff ? s.replace("'local', 'staging'", "'local', 'staging', 'production'").replace("'form', 'sheet', 'test'", "'form', 'sheet', 'test', 'web'") : s)));
  await db.batch([db.prepare("INSERT INTO system_control VALUES(1,'local',1,1)"),db.prepare("INSERT INTO principals VALUES('admin',NULL,1),('outsider',NULL,1)"),db.prepare("INSERT INTO transition_authorities VALUES('admin',1)"),db.prepare("INSERT INTO organizational_units VALUES('alpha','Alpha',1)"),db.prepare("INSERT INTO squadrons VALUES('blue','Blue')"),db.prepare("INSERT INTO flight_hierarchy VALUES('alpha','blue')"),db.prepare("INSERT INTO terms VALUES('current','Current Spring',1,1)"),db.prepare("INSERT INTO admin_grants SELECT 'admin',value,'wing','*' FROM json_each('[\"directory.manage\",\"frontend.read\"]')"),db.prepare("INSERT INTO adapter_sources VALUES('test','console',1)")]);
  const env={DB:db,ENVIRONMENT:'local',GENERATION:'1',BRIDGE_KEY_ID:'fixture',BRIDGE_SECRET:secret};
  const send=async(input,path='/v1/admin/transitions/commands',override=env)=>{const response=await worker.fetch(native(input,path),override);return {status:response.status,body:await response.json()};};
@@ -227,4 +227,105 @@ test('explicit full Wing administrators can plan and cancel across terms without
  await f.db.prepare("DELETE FROM admin_grants WHERE capability='attendance.correct'").run();
  assert.equal((await f.send(identity,access)).body.canPrepare,false);
  assert.equal((await f.send(p.c)).status,403);
+});
+
+test('confirmed early handoff archives before switching, then unassigned command staff can publish and swap', async t=>{
+ const {semesterPanel,semesterTick}=await import('../../apps/admin/hosted/semester-handoff.mjs');
+ const {semesterWork}=await import('../../apps/admin/hosted/semester-work.mjs');
+ const f=await fixture(t,true), {db}=f;
+ const p=plan();
+ p.kind='semester';
+ const extra=await f.send(envelope('directory.upsert',{personId:'excluded',expectedVersion:0,flightId:'alpha',
+   profile:{...profile(),lastName:'Abroad',role:'Cadet',email:'away@example.invalid'}},'another-person'),'/v1/admin/commands');
+ assert.equal(extra.status,200);
+ const cadets=Array.from({length:88},(_,i)=>'member-'+i);
+ const batch=JSON.stringify(cadets);
+ await db.batch([
+   db.prepare("INSERT INTO people SELECT value,value FROM json_each(?)").bind(batch),
+   db.prepare(`INSERT INTO directory_profiles SELECT j.value,1,'alpha',j.value,'Test','AS100','','Cadet',university,
+      j.value||'@example.invalid',phone,dorm,cip_broad_area,cip_code,afsc,home_town,home_state,class_year,date_of_birth,
+      flight_path_status,photo_link,updated_at FROM directory_profiles,json_each(?) j WHERE person_id='person'`).bind(batch),
+   db.prepare("INSERT INTO memberships SELECT value,'alpha',1 FROM json_each(?)").bind(batch),
+ ]);
+ p.schedule.weeks=16;
+ p.excludedPersonIds=['excluded'];
+ p.people.push({...p.people[0],personId:'excluded',flightId:null,role:'Cadet'});
+ p.people.push(...cadets.map(personId=>({...p.people[0],personId,asYear:'AS100',flightId:null,role:'Cadet'})));
+ p.people[0].role='Operations Group Deputy Commander';
+ p.people[0].flightId=null;
+ p.schedule.firstTrainingWeek=17;
+ p.schedule.firstSunday='2028-01-09';
+ await db.batch([db.prepare("INSERT INTO organizational_units VALUES('bravo','Bravo',1)"),db.prepare("INSERT INTO flight_hierarchy VALUES('bravo','blue')")]);
+ await prepared(f,p);
+ await db.batch([
+  db.prepare("UPDATE system_control SET environment='production'"),
+  db.prepare("INSERT INTO adapter_sources VALUES('web','shamrock-web',1)"),
+  db.prepare("DELETE FROM transition_authorities"),
+  db.prepare("INSERT INTO admin_grants SELECT 'admin',value,'wing','*' FROM json_each(?)").bind(JSON.stringify(['leadership.manage','events.manage','attendance.correct'])),
+  db.prepare("INSERT INTO permission_publishers VALUES('outsider',1)"),
+  db.prepare("UPDATE permission_policy_control SET enabled=1,config_json=?").bind(JSON.stringify({operationalSquadronIds:['blue']})),
+ ]);
+ const env={...f.env,ENVIRONMENT:'production'};
+ const kv=new Map(); kv.put=kv.set; const store=input=>semesterWork(kv,input);
+ const publisher={environment:'production',generation:1,principalId:'outsider'};
+ const tick=(extra={})=>semesterTick(env,store,{...publisher,...extra});
+ const admin={principal_id:'admin'}, deputy={principal_id:'school.test',schoolEmail:profile().email};
+ const panel=(user=admin,body)=>semesterPanel(env,user,store,true,body);
+ const one=sql=>db.prepare(sql).first();
+ const {attestPermissionFence}=await import('../../.build/v3/apps/worker/src/permissions.js');
+ async function commit(){
+   const {state,...work}=await tick();
+   assert.equal(state,'fence');
+   const {version}=await one('SELECT version FROM permission_policy_control');
+   await attestPermissionFence(env,{...publisher,...work,expectedVersion:version,checkpointSha256:'a'.repeat(64)});
+   assert.equal((await tick(work)).state,'publishing');
+   assert.equal((await tick(work)).state,'publishing');
+   await db.batch([db.prepare("UPDATE permission_refresh_jobs SET state='done'"),db.prepare("UPDATE admin_effects SET state='done'")]);
+   assert.equal((await tick()).state,'done');
+ }
+ assert.equal((await tick()).state,'idle');
+ await assert.rejects(()=>tick({principalId:'admin'}),e=>e.status===403);
+ await assert.rejects(()=>panel(deputy),e=>e.status===403);
+ const initial=await panel();
+ const activation={action:'activate',termId:'current',revision:null,...initial.plan};
+ await assert.rejects(()=>panel(admin,{...activation,planHash:'0'.repeat(64)}));
+ await panel(admin,activation);
+ assert.equal((await one("SELECT state FROM term_transitions")).state,'proposed');
+ await commit();
+ assert.equal((await one("SELECT state FROM term_transitions")).state,'complete');
+ assert.equal((await one("SELECT min(training_week) first FROM event_details")).first,17);
+ assert.equal(await f.count("event_roster_members"),0);
+ assert.ok([...kv.keys()].some(k=>k.endsWith(':verified')));
+ const roster=await panel(deputy);
+ assert.equal(roster.admin,false);
+ assert.ok(roster.snapshot.people.every(p=>p.flightId===null));
+ assert.equal(roster.snapshot.people.find(p=>p.personId==='excluded').active,false);
+ await assert.rejects(()=>panel(deputy,{...activation,termId:'next'}),e=>e.status===403);
+ const input={termId:'next',action:'save',basis:roster.basis,revision:null,moves:[{personId:'person',version:2,flightId:'alpha'}]};
+ await assert.rejects(()=>panel(deputy,{...input,moves:[{...input.moves[0],personId:'excluded'}]}));
+ input.moves.push(...cadets.map((personId,i)=>({personId,version:2,flightId:i%2?'bravo':'alpha'})));
+ const saved=await panel(deputy,input);
+ await assert.rejects(()=>panel(admin,input));
+ assert.equal((await panel()).moves.length,89);
+ await panel(deputy,{...input,revision:saved.revision,action:'publish'});
+ await commit();
+ assert.equal(await f.count("event_roster_members"),89*48);
+ const next=await panel(deputy);
+ assert.equal(next.moves.length,0);
+ await db.prepare("UPDATE event_details SET start_at='2020-01-01T00:00:00Z' WHERE training_week=17").run();
+ await panel(deputy,{...input,action:'publish',basis:next.basis,moves:[{personId:'person',version:3,flightId:'bravo'}]});
+ await commit();
+ const rows=(await db.prepare('SELECT training_week,flight_id FROM event_details JOIN event_roster_members USING(event_id,version) WHERE person_id=?').bind('person').all()).results;
+ assert.equal(rows.length,48);
+ assert.ok(rows.every(r=>r.flight_id===(r.training_week===17?'alpha':'bravo')));
+ for(const role of ['Cadet Wing Commander','Deputy Wing Commander','Operations Group Commander','Operations Group Deputy Commander']){
+   await db.prepare('UPDATE directory_profiles SET role=? WHERE person_id=?').bind(role,'person').run();
+   assert.equal((await panel(deputy)).allowed,true);
+ }
+ const final=await panel(deputy);
+ await panel(deputy,{...input,action:'publish',basis:final.basis,moves:[{personId:'person',version:4,flightId:'alpha'}]});
+ await db.prepare("UPDATE directory_profiles SET role='Blue Squadron Commander'").run();
+ assert.equal((await tick()).state,'failed');
+ assert.equal((await one("SELECT flight_id FROM directory_profiles WHERE person_id='person'")).flight_id,'bravo');
+ await assert.rejects(()=>panel(deputy),e=>e.status===403);
 });

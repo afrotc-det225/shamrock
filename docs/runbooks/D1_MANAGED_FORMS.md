@@ -253,3 +253,26 @@ then issue a new reviewed monotonic control if the failed resume was consumed.
 No provider permissions are created, deleted or widened by this runtime guard.
 
 Generated Attendance items, questions and section destinations use the eight-character hexadecimal IDs returned by Google Forms. For an interrupted publication, retain the original edition and compare the actual field contents and destinations before resuming its claim.
+
+### Production semester handoff
+
+The original workbook timer checks for a confirmed semester start or Flight
+publication when its permission queue is idle. Only the registered signed
+publisher can request work. It receives a command ID and digest. It verifies
+both original workbooks and their protected ranges before requesting the
+exact change. No Drive sharing is added. The next permission refresh applies
+the reviewed access policy. An interrupted request retains the private
+`SHAMROCK_SEMESTER_FENCE` checkpoint. On rejection, the timer checks the
+current policy, membership and protection readback before reopening input.
+Never remove a fence manually. Inspect the permission queue and publisher
+status if progress stops. Restore the compatible publisher and retry the
+timer before reviewing another change.
+
+A previously open Attendance Form can close when all Flights are empty.
+The checkpoint remembers this automatic closure until the first populated
+refresh. A manually closed Form, disabled intake or maintenance window stays
+closed. Rehearse both initial states and check that only assigned cadets
+appear in the new choices. Deploy the website endpoint before updating
+the original ProductionForms bundle. Preserve the script, triggers, project
+bindings, prior source and all other files. Verify full source readback and
+an idle publisher run. Do not roll back a publisher during confirmed work.

@@ -28,6 +28,8 @@ export function panelControlStore(env) {
   });
   return {
     semesterDraft: input => call("semesterDraft",input),
+    semesterWork: input => call("semesterWork",input),
+    semesterTick: input => call("semesterTick",input),
     publisherStatus: () => call("publisherStatus"),
     recordPublisherReport: report => call("recordPublisherReport",report),
     account: async input => {

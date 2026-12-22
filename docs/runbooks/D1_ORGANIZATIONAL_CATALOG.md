@@ -319,9 +319,10 @@ does not remove the shared copy.
    the local import and keeps individual exceptions. Reloading discards
    unsaved changes. Save the shared draft before leaving.
 7. Review the schedule, progression and commissioning exceptions. Prepare the
-   semester and wait for archive verification. For Google permission updates,
-   use the reviewed activation command and private permission manager as above.
-   Check activation from the review drawer. A conflicting chart edit or lost
+   semester with the approved positions even when Flights are empty.
+   Confirm **Back up and activate** to switch now. See the
+   [active Flight workflow](D1_TRANSITIONS.md#production-semester-handoff).
+   A conflicting chart edit or lost
    edit authority blocks activation. Reload, resolve the conflict and review
    a fresh plan before retrying.
 

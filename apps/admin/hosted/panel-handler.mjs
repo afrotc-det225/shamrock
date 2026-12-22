@@ -31,6 +31,7 @@ import { eventsState } from "./events-list.mjs";
 import { dailyLimitResponse } from "./provider-errors.mjs";
 import { memberCharts, wingCharts } from "./wing-charts.mjs";
 import {semesterDraft} from "./semester-draft.mjs";
+import {semesterPanel} from "./semester-handoff.mjs";
 import {draftLimit} from "../semester-draft.mjs";
 import { semesterHistory } from "./semester-history.mjs";
 export default {
@@ -144,6 +145,14 @@ export default {
             "Use the SHAMROCK panel to make this change.",
           );
         body = await boundedJson(request, url.pathname==="/api/semester/chart" ? maxChartBytes+1024 : url.pathname==="/api/semester/draft" ? draftLimit : undefined);
+      }
+      if (url.pathname==="/api/semester/current" && ["GET","POST"].includes(request.method)) {
+        if (!isProductionSite(env) || preview || !env.PANEL_DB.semesterWork) {
+          if(request.method==="GET") return secure(json({allowed:false}));
+          throw new PanelError("FORBIDDEN","Use your own production account.",403);
+        }
+        if(request.method==="POST" && !body?.action) throw new PanelError("INVALID_REQUEST","Review this change first.");
+        return secure(json(await semesterPanel(env,user,env.PANEL_DB.semesterWork,url.searchParams.get("open")==="1",body)));
       }
       const cadetWorkspace = async section => {
         if (preview) {

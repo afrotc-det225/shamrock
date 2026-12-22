@@ -124,11 +124,10 @@ still apply. Removing a required grant immediately revokes that planning path.
 The signed read `/v1/admin/transitions/access` checks eligibility before
 confirmation. Planning covers capture, resume, abandonment, preparation, status
 and cancellation. The coherent snapshot also requires Wing read access.
-Archive claims, archive pages, acknowledgment, acceptance and completion
-still require separate active transition authority. Acceptance also requires
-the existing permission checks. No planning operation grants those rights.
-The panel warns when no active archive verifier exists. A prepared plan
-will wait until a custodian verifies the archive, or can be cancelled.
+Direct signed archive claims, archive pages, acknowledgment, acceptance
+and completion require separate active transition authority. The hosted
+production action uses the verified handoff below. Planning alone never
+triggers it.
 Verify this workflow on fictional data with a full administrator, a scoped
 account and a revoked administrator. A rejected proposal needs a new review.
 Resume only an interrupted proposal with the same saved command.
@@ -324,3 +323,45 @@ The native consumer retains the assembled snapshot and its hash before writes, c
 Final acceptance uses the frozen Directory/term/flight policy catalog and prepared event pages. SQL consumes those prepared event rows directly inside the existing atomic acceptance transaction; the Worker does not deserialize and repeat all historical attendance or event roster IDs. Training schedule rules and daylight-saving validation remain the same. This preserves the old term, its attendance and requests, and creates the new term only after archive verification.
 
 Synthetic and private local real-data rehearsals validate this protocol. Hosted CPU, native chunk assembly and full archive readback must pass separately before claiming a real-data transition ready; local timings include SQLite work and are not a Cloudflare Free-tier CPU measurement.
+
+## Production semester handoff
+
+1. In Semester planning, import the approved OPLAN, check duty titles,
+   reporting lines, exclusions and vacancies, then add the assignments.
+   Leave the remaining Flights empty if the incoming staff will place cadets.
+   Check the first Sunday and week range. Prepare the reviewed plan.
+2. A full administrator checks the frozen semester and confirms **Back up
+   and activate**. Preparation, viewing and refreshing do not authorize
+   activation. The signed original workbook timer polls the private queue
+   through `/v1/admin/permissions/semester`. Only the configured permission
+   publisher can advance it. No separate verifier account is needed.
+3. The installation's private Durable Object saves values-only pages outside
+   D1 under `semester-backup:<descriptor hash>`. Storage rejects different
+   content at an existing key. Before acknowledgment it reads the copy,
+   verifies the descriptor and every page, reassembles the coherent snapshot
+   and records its hash. There is no web download or delete route. For a
+   recovery rehearsal use a custodian-controlled offline copy and concatenate
+   the chunks for each page in offset order. Verify the manifest and assembled
+   hash against the transition receipt before using any records.
+4. Google verifies original workbook protections for the exact command.
+   The transaction rechecks the source revisions, administrator, chart,
+   archive and access policy before switching. Training dates do not gate
+   the switch. Forms, workbooks and the current access policy must acknowledge
+   publication before automatic completion. Monitor Semester planning and
+   System tools. See [publisher recovery](D1_MANAGED_FORMS.md#production-semester-handoff).
+   If the review is stale, cancel the preparation and review the saved draft
+   again. If publication is pending, repair the publisher and let it resume.
+   Never repeat activation or clear a private checkpoint to force completion.
+5. The active board is separate from the next semester draft. Full admins
+   and verified current Wing and Operations Group commanders and deputies
+   may save and publish. View as, Squadron commanders and scoped grants alone
+   cannot. The board omits private contact and access fields. An optional
+   `excludedPersonIds` list keeps semester exclusions out of balancing.
+   Each save compares the shared revision and the current roster. An already
+   assigned command seat cannot be moved on this board. A first publication
+   can record a verified leader's audit identity without granting admin access.
+6. Rehearse in isolation with an empty roster, a revoked actor, competing
+   drafts, a stopped publication and a later swap. Verify unchanged historical
+   rosters and new versions for affected future managed events. A move cannot
+   remove a cadet with existing event evidence. Verify normal attendance
+   intake resumes when the first eligible cadets are placed.

@@ -70,9 +70,8 @@ establish hosted authentication, Google publication, or production readiness.
 - **Semester planning** lets you [import an OPLAN and Flight spreadsheet](../../docs/runbooks/D1_ORGANIZATIONAL_CATALOG.md#import-a-semester),
   review a draft Wing chart and adjust assignments. Choose the first training-week
   Sunday and weekly schedule, review cadet changes, then prepare the plan.
-  **Check progress** shows the archive state. Activation requires a verified
-  archive. The local fixture has no Google archive consumer and stops at this gate.
-  Never fabricate an archive receipt.
+  In production, choose **Start** for the prepared semester and confirm
+  **Back up and activate**. The local fixture stops before activation.
 
 - **System tools** opens with alerts for failed or delayed spreadsheet publication, overdue Forms updates, paused record changes and blocked or uncertain mail. **Google sync** shows queue status, recent confirmations and the time of the last reported spreadsheet failure. Seven-day graphs show sync requests, notices created and, when connected, database rows read and written. The tab refreshes every five minutes while visible. **Your change history** shows whether your reviewed web edits were saved to SHAMROCK and lets you retry an interrupted save. Check Google sync for publication to the original spreadsheets.
 - **Assistant** can explain procedures, request permission to read records, and prepare
@@ -92,13 +91,18 @@ A permission manager must verify changes affecting access.
 
 Full Wing administrators can open **Review semester plan**, compare changes
 and check unassigned cadets. **Prepare semester** leaves the current term in
-place. A verified archive and separate authorization are required to activate it.
-Administrator grants persist for active accounts across semesters.
-Set **First training week** independently of **Training weeks**. Spring
-continues Fall numbering by default. Check the range in **Check progress**
-and use **Review cancellation** to replace a frozen proposal. After archive
-verification, authorized activation can switch rosters before the first
-Sunday while keeping every event on its scheduled date.
+place. Check **First training week** and **Training weeks** before starting.
+Spring continues Fall numbering by default. Use **Review cancellation** to
+replace a frozen plan. Full administrators can confirm the switch before
+training starts. SHAMROCK verifies a private backup and updates Google
+permissions, Forms and workbooks. Administrator grants persist across terms.
+
+**Flight assignments** opens the active roster. Full administrators and
+the Wing and Operations Group commanders and deputies can save a shared
+draft, review changes and publish from their own accounts, even before
+receiving a Flight. Select **Balance unassigned** or make individual moves
+and swaps. The active board preserves the approved command positions.
+Changes update future automatic rosters and preserve started events.
 
 ### Editor and preview loading
 

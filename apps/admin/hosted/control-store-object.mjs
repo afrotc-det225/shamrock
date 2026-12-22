@@ -1,6 +1,8 @@
 import {toolStore} from "./assistant-tools.mjs";
 import {mergeGuideProgress, unsavedGuideProgress} from "../guide-progress.mjs";
 import {semesterDraftStore} from "./semester-draft.mjs";
+import {semesterWork} from "./semester-work.mjs";
+import {semesterTick} from "./semester-handoff.mjs";
 import {SchoolAccounts} from "./accounts.mjs";
 import {storeEnvironment, validControlStoreBinding} from "./site.mjs";
 import {repositoryJob} from "./repository-jobs.mjs";
@@ -153,6 +155,14 @@ export class StagingPanelStore extends DurableObject {
     if (Object.keys(unsavedGuideProgress(progress, saved)).length)
       storage.put(key, progress);
     return progress;
+  }
+
+  semesterTick(input) {
+    return semesterTick(this.accountEnv,work=>this.semesterWork(work),input);
+  }
+
+  semesterWork(input) {
+    return this.ctx.storage.transactionSync(()=>semesterWork(this.ctx.storage.kv,input));
   }
 
   semesterDraft(input) {

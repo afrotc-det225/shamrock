@@ -393,24 +393,46 @@ type RoleChange = {
     payloadHash: string;
 };
 /** Transition acceptance changes role/scope/status in one batch and must refresh the same policy. */
-export async function prepareTransitionPermissions(env: Env, input: RoleChange): Promise<PermissionMutation | null> {
+export async function prepareTransitionPermissions(env: Env, input: RoleChange, hosted = false): Promise<PermissionMutation | null> {
     const enabled = await stmt(env.DB, 'SELECT enabled FROM permission_policy_control WHERE singleton=1').first<{
         enabled: number;
     }>();
-    if (!enabled?.enabled)
+    if (!enabled?.enabled) {
+        if (hosted) throw conflict();
         return null;
+    }
     const f = await facts(env);
-    return protectedRoleChanges(env,f,sourceGuard(f),input);
+    return protectedRoleChanges(env,f,sourceGuard(f),input,hosted ? {sql:explicitWingAdministratorSql('?'),values:[input.principalId]} : undefined);
 }
-async function protectedRoleChanges(env:Env,f:Facts,assertion:PermissionMutation['assertion'],input:RoleChange):Promise<PermissionMutation> {
-    const manager=await stmt(env.DB, `SELECT (${permissionManagerSql}) AS allowed`,input.principalId).first<{allowed:number}>();
+async function protectedRoleChanges(env:Env,f:Facts,assertion:PermissionMutation['assertion'],input:RoleChange, authority:PermissionMutation['assertion']={sql:permissionManagerSql,values:[input.principalId]}):Promise<PermissionMutation> {
+    const manager=await stmt(env.DB, `SELECT (${authority.sql}) AS allowed`,...authority.values).first<{allowed:number}>();
     if(!manager?.allowed)throw new HttpError(403,'NOT_AUTHORIZED','These changes affect access. Ask a SHAMROCK permission manager to review them.');
     const fence=await stmt(env.DB,`SELECT (${fenceSql}) AS allowed`,input.commandId,input.payloadHash,f.version,input.now).first<{allowed:number}>();
     if(!fence?.allowed)throw new HttpError(409,'PERMISSION_FENCE_REQUIRED','Verify Google access for this reviewed change.');
-    assertion.sql += ` AND ${permissionManagerSql} AND ${fenceSql}`;
-    assertion.values.push(input.principalId, input.commandId, input.payloadHash, f.version, input.now);
+    assertion.sql += ` AND (${authority.sql}) AND ${fenceSql}`;
+    assertion.values.push(...authority.values, input.commandId, input.payloadHash, f.version, input.now);
     f.people = f.people.map(p => input.people.find(n => n.personId === p.personId) ?? p);
     return { managerRequired: true, assertion, writes: [stmt(env.DB, 'UPDATE permission_change_fences SET consumed_at=? WHERE command_id=?', input.now, input.commandId), ...await policyWrites(env, f, input.commandId, input.principalId, input.now), stmt(env.DB, 'INSERT INTO permission_command_requirements VALUES(?)', input.commandId)] };
+}
+// Only used in the internal Flight publication batch. Its authority assertion is
+// checked in that same transaction, including for a commander's first sign-in.
+export async function flightPublicationPermissions(env: Env, input: Omit<RoleChange,'people'>,
+    moves: {personId:string;version:number;flightId:string|null}[], access:PermissionMutation['assertion']) {
+    const f=await facts(env);
+    if(!f.enabled) throw conflict();
+    const assertion=sourceGuard(f);
+    const people=moves.map(move=>{
+        const old=f.people.find(p=>p.personId===move.personId);
+        if(!old || old.version!==move.version || !operationallyActive(old)) throw conflict();
+        return {...old,version:old.version+1,flightId:move.flightId,active:move.flightId!==null};
+    });
+    return protectedRoleChanges(env,f,assertion,{...input,people},access);
+}
+
+export async function semesterPublisher(env:Env,input:unknown) {
+    const r=inputRecord(input,env,[],['commandId','payloadSha256']);
+    await authorized(env,String(r.principalId),true,true);
+    return r;
 }
 function inputRecord(input: unknown, env: Env, extra: string[], optional: string[] = []): Record<string, unknown> {
     if (!input || typeof input !== 'object' || Array.isArray(input))

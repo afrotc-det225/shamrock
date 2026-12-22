@@ -40,6 +40,7 @@ export interface TransitionPlan {
     reviewReason: string;
     people: TransitionPersonChange[];
     schedule: TermSchedule;
+    excludedPersonIds?: string[];
     flightPlan?: { flights: {id:string;label:string;omit:boolean}[]; squadrons: {id:string;label:string}[] };
     organization?: {expectedVersion:number; positions:Position[]};
 }
@@ -86,9 +87,12 @@ function parseFlightPlan(value:unknown): NonNullable<TransitionPlan['flightPlan'
 }
 
 export function parseTransitionPlan(value: unknown): TransitionPlan {
+    const excluded=!!value && typeof value==='object' && Object.hasOwn(value,'excludedPersonIds');
     const hasFlightPlan=!!value && typeof value==='object' && Object.hasOwn(value,'flightPlan');
     const hasOrganization = !!value && typeof value === 'object' && Object.hasOwn(value, 'organization');
-    const p = object(value, ['transitionId', 'kind', 'sourceTermId', 'targetTerm', 'policyVersion', 'reviewReason', 'people', 'schedule', ...(hasFlightPlan ? ['flightPlan'] : []), ...(hasOrganization ? ['organization'] : [])], 'plan');
+    const p = object(value, ['transitionId', 'kind', 'sourceTermId', 'targetTerm', 'policyVersion', 'reviewReason', 'people', 'schedule', ...(excluded ? ['excludedPersonIds'] : []), ...(hasFlightPlan ? ['flightPlan'] : []), ...(hasOrganization ? ['organization'] : [])], 'plan');
+    if (excluded && (p.kind!=='semester' || !Array.isArray(p.excludedPersonIds) || p.excludedPersonIds.length>500 ||
+        new Set(p.excludedPersonIds).size!==p.excludedPersonIds.length)) return invalid('excludedPersonIds');
     if (hasFlightPlan && p.kind!=='semester') return invalid('flightPlan');
     const org = hasOrganization ? object(p.organization, ['expectedVersion','positions'], 'organization') : null;
     const t = object(p.targetTerm, ['termId', 'label', 'sortOrder'], 'targetTerm');
@@ -122,6 +126,7 @@ export function parseTransitionPlan(value: unknown): TransitionPlan {
     return { transitionId: adminIdentifier(p.transitionId), kind: p.kind, sourceTermId: adminIdentifier(p.sourceTermId),
         targetTerm: { termId, label: text(t.label, 'targetTerm.label'), sortOrder: integer(t.sortOrder, 'sortOrder', 0, 1000000) },
         policyVersion: TRANSITION_POLICY, reviewReason: text(p.reviewReason, 'reviewReason', 1000), people,
+        ...(excluded ? {excludedPersonIds:(p.excludedPersonIds as unknown[]).map(id=>adminIdentifier(id))} : {}),
         ...(hasFlightPlan ? {flightPlan:parseFlightPlan(p.flightPlan)} : {}),
         ...(org ? {organization: {expectedVersion:integer(org.expectedVersion,'organization.expectedVersion',0,Number.MAX_SAFE_INTEGER-1),
             positions:parseWingPositions(org.positions)}} : {}),
@@ -181,6 +186,8 @@ export function prepareTransitionRoster(plan: TransitionPlan, snapshot: Frontend
     const people = snapshot.people.map(person => { const change = changes.get(person.personId); return change ? { ...person, ...change, version: person.version + 1, active: operationallyActive(change) } : person; });
     if (people.some(p => p.flightId && !snapshot.flights.some(f => f.flightId === p.flightId && f.squadronId)))
         return invalid('flightId');
+    if (plan.excludedPersonIds?.some(id=>!people.some(p=>p.personId===id && p.flightId===null)))
+        return invalid('excludedPersonIds','Check excluded cadets before preparing the semester.');
     const omitted=new Set(plan.flightPlan?.flights.filter(f=>f.omit).map(f=>f.id));
     if (plan.flightPlan) {
         const check=(base:{id:string;label:string}[],edits:{id:string;label:string}[])=>{

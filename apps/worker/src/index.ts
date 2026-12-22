@@ -39,6 +39,7 @@ import {
 
 export interface Env {
   recordPublisherReport?: (report:PublisherReport)=>Promise<void>;
+  semesterWork?: (input:unknown)=>Promise<unknown>;
   WING_MATRICES?: KVNamespace;
   DB: D1Database;
   ENVIRONMENT: string;
@@ -531,6 +532,8 @@ const worker = {
       if (url.pathname === '/v1/admin/closeout/prepare' && !url.search) return json(await prepareCloseout(env, input));
       if (url.pathname === '/v1/admin/closeout/advance' && !url.search) return json(await advanceCloseout(env, input));
       if (url.pathname === '/v1/admin/closeout/status' && !url.search) return json(await closeoutStatus(env, input));
+      if (url.pathname === '/v1/admin/permissions/semester' && !url.search && env.semesterWork)
+        return json(await env.semesterWork(input));
       if (url.pathname === '/v1/admin/transitions/access' && !url.search) return json(await transitionAccess(env,input));
       if (url.pathname === '/v1/admin/transitions/prepare/begin' && !url.search) return json(await beginTransitionPreparation(env,input));
       if (url.pathname === '/v1/admin/transitions/prepare/step' && !url.search) return json(await stepTransitionPreparation(env,input));

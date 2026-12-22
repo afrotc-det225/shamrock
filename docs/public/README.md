@@ -620,19 +620,27 @@ include planned renames. **Back** returns to the editable plan. Activation
 requires a verified archive and separate approval. A rejected preparation
 requires a new review. An interrupted preparation can resume in System tools.
 
-**Check progress** shows the prepared dates and week numbers. To revise
-them before activation, check that the shared draft has the assignments
-you want to keep. Choose **Review cancellation**, then **Cancel preparation**.
-**Resume draft**, review imported assignments, choose **Add assignments to
-plan** and check the schedule before preparing again. Cancellation keeps
-the draft and the active semester.
+The prepared semester shows the frozen schedule. To revise it, check
+the saved draft, choose **Review cancellation** and **Cancel preparation**.
+Choose **Resume draft**, review imported assignments, choose **Add assignments
+to plan** and check the schedule before preparing again. Cancellation keeps
+the draft and current semester.
 
-**Archive setup required** means a maintainer must configure the verifier
-for the outgoing semester. After the archive is verified, an authorized
-semester approver can choose **Review activation** and **Activate semester**
-before the first Sunday or LLAB. Activation switches rosters and closes the
-old semester's attendance immediately. The new events keep their scheduled
-dates. Choose **Verify completion** after the workbook and Forms publish.
+Once the OPLAN is approved, a full administrator can choose **Start** on
+the prepared semester and confirm **Back up and activate** before the first
+Sunday. SHAMROCK verifies a private backup, switches the roster and Wing
+chart, closes the old semester's attendance and updates Google access,
+Forms and workbooks. Training stays on the planned dates. Flights can
+start empty. Signing out does not interrupt a confirmed switch.
+
+Open **Flight assignments** from Semester planning or the personal workspace.
+The Wing commander, Wing deputy, Operations Group commander and Operations
+Group deputy have the same Flight planning and publishing rights as full
+administrators, even without a Flight themselves. Use **Save shared draft**
+to collaborate. **Review changes** shows each move before **Publish Flight
+assignments**. Assign cadets before LLAB where possible. A later swap updates
+future managed rosters without rewriting earlier LLABs. Only administrators
+can start a semester. Edit command appointments on Leadership.
 
 In **Semester planning**, Wing administrators can start with **Save draft**
 or choose **Save shared draft** during assignment review, even with unfinished

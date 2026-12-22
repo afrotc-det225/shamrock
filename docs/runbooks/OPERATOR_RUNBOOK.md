@@ -246,7 +246,9 @@ For the D1 web panel, follow [Import a semester](D1_ORGANIZATIONAL_CATALOG.md#im
 to preview the OPLAN, plan Flight assignments and verify activation.
 Use [semester authority checks](D1_TRANSITIONS.md#commands-and-authority)
 for a rejected preparation. Reopen the draft and review it again after the
-access issue is resolved. Check the archive verifier before scheduling activation.
+access issue is resolved. Full administrators confirm **Back up and activate**
+after checking the prepared schedule. Monitor the [automatic handoff](D1_TRANSITIONS.md#production-semester-handoff)
+and System tools. A pending proposal alone does not start a switch.
 For live Leadership assignment validation use
 [Wing chart permissions](D1_ROLE_PERMISSIONS.md#assignments-from-the-wing-chart).
 Publish and verify the dedicated [managed Forms](D1_MANAGED_FORMS.md)

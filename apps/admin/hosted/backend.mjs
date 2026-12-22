@@ -228,7 +228,7 @@ export class HostedBackend {
     }
     const access = operation === "transition.prepare" ? await this.post("/v1/admin/transitions/access",this.identity()) : null;
     return { proposedValuesOnly: true, events: [], people: [], leadership: [],
-      ...(access ? {canPrepare:access.canPrepare===true, needsArchiveSetup:access.needsArchiveSetup===true} : {}) };
+      ...(access ? {canPrepare:access.canPrepare===true, needsArchiveSetup:this.environment!=="production" && access.needsArchiveSetup===true} : {}) };
   }
   submit(command) {
     const path = ["excusal.decide", "attendance.correct"].includes(

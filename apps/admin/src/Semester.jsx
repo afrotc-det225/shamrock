@@ -1,3 +1,4 @@
+import {CurrentSemester,useHandoff} from "./CurrentSemester";
 import {DraftActions,useSemesterDraft} from "./SemesterDraft";
 import {reopenReview} from "../semester-draft.mjs";
 import LeadershipChart from "./LeadershipChart";
@@ -87,6 +88,7 @@ function SemesterPlan({
       r.summary.transitionId && !closed.has(r.summary.transitionId) &&
       r.state === "complete",
   );
+  const handoff=useHandoff(meta.hosted,busy,plans.length);
   const [groupRules, setGroupRules] = useState({});
   const [search, setSearch] = useState("");
   const currentSeason = current?.label.match(/\b(fall|spring)\b/i)?.[1].toLowerCase();
@@ -118,7 +120,7 @@ function SemesterPlan({
   }
   const nextRoster=semesterCatalog(project(assignments),imported?.flightPlan);
   const commandIssue=flightCommands(nextRoster,s.flights).problem;
-  const excluded=p=>p.active && !changes[p.personId]?.flightId && imported?.excluded?.includes(p.personId);
+  const excluded=p=>p.active && !p.flightId && !changes[p.personId]?.flightId && imported?.excluded?.includes(p.personId);
   const unassigned=nextRoster.people.filter(p=>p.active && !p.flightId && !excluded(p));
   const outside=nextRoster.people.filter(excluded);
   const withoutFlight=nextRoster.people.filter(p=>p.active && !p.flightId).length;
@@ -180,6 +182,7 @@ function SemesterPlan({
         policyVersion: meta.transitionPolicy,
         reviewReason: `Prepare ${title}`,
         people: planned,
+        ...(outside.length ? {excludedPersonIds:outside.map(p=>p.personId)} : {}),
         ...(imported?.flightPlan && (imported.flightPlan.flights.length || imported.flightPlan.squadrons.length) ? {flightPlan:imported.flightPlan} : {}),
         ...(imported?.organization ? {organization:imported.organization} : {}),
         schedule: {
@@ -194,6 +197,7 @@ function SemesterPlan({
   return (
     <>
       <Heading title="Semester planning" />
+      <CurrentSemester handoff={handoff} propose={propose} refresh={refresh} current={current} />
       <DraftActions draft={draft} dirty={dirty} onSave={()=>saveDraft()}/>
       {!awaitingResume && <section className="form-section semester-wing" inert={!!draft.busy && draft.busy!=="checking" ? true : undefined}>
         <header>
@@ -230,7 +234,7 @@ function SemesterPlan({
           setImporting(false);
         }}/></Suspense>}
       <ReceiptStatus receipt={receipt} />
-      {plans.length > 0 && (
+      {!handoff.status?.admin && plans.length > 0 && (
         <section className="form-section">
           <h2>Prepared plans</h2>
           {plans.map((p) => (
@@ -490,7 +494,7 @@ function SemesterPlan({
         <section className="form-section">
           {!!commissioning.length && <p className="error">Check the Flight Path for {commissioning.map(row=>name(s.people.find(p=>p.personId===row.personId))).join(", ")}. Commissioning cadets have new appointments.</p>}
           {!imported?.pending && commandIssue && <p className="error" role="alert">{commandIssue}</p>}
-          {!imported?.pending && !!withoutFlight && <p><strong>{withoutFlight} {withoutFlight===1?"cadet will have no Flight":"cadets will have no Flight"} at activation.</strong> They need a Flight for cadet workspace access, attendance and excusals.</p>}
+          {!imported?.pending && !!withoutFlight && <p><strong>{withoutFlight} {withoutFlight===1?"cadet will have no Flight":"cadets will have no Flight"} at activation.</strong> Assign Flights before attendance and excusals begin.</p>}
           {imported?.pending && <button type="button" onClick={()=>setImporting(true)}>Finish assignment review</button>}
           <button className="primary" disabled={!weekRange || !!commandIssue || busy || !!draft.busy || draft.needsOpen || !!imported?.pending || !current || !!commissioning.length}>
             Review semester plan
