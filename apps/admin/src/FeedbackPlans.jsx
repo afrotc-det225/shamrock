@@ -234,7 +234,7 @@ export default function FeedbackPlans({board,labs,save}) {
           <div className="to-legend">
             {!level && Object.entries(statuses).map(([key,label])=>
               <span key={key}><b data-status={key}>{marks[key]}</b>{label}</span>)}
-            {labs.some(l=>!l.confirmed && l.codes.length>0) && <span><b className="to-unconfirmed"/>Unconfirmed</span>}
+            {labs.some(l=>!l.confirmed && l.codes.length>0) && <span><b className="to-unconfirmed"/>OGV suggestions</span>}
           </div>
           <Matrix labs={labs} active={lab} rows={assigned} level={level} edit={edit}/>
         </> : <Empty>No assigned objectives match these filters.</Empty>}

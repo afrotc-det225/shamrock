@@ -783,7 +783,7 @@ export default function CadetWorkspace({ session, requireSignIn }) {
     requests: queue.map((r) => ({ ...r, canDecide: Boolean(state.squadron) })),
     access: { capabilities: { fullSnapshot: false } },
   };
-  const tours = preview ? [] : cadetTours(state);
+  const tours = preview || state?.awaitingFlight ? [] : cadetTours(state);
   const guides = tours.length ? {
     account:session.guideAccount, legacyAccount:"cadet." + state.profile.personId,
     remoteProgress:session.guideProgress, tours,
@@ -791,7 +791,7 @@ export default function CadetWorkspace({ session, requireSignIn }) {
   return (
     <WorkspaceShell session={session} preview={session.viewAs} onExitView={exitView} exitingView={busy || exiting} onSignOut={!preview ? () => logout().catch(e => setError(e.message)) : undefined} workspace="cadet" pages={pages} navigationPending={!state && !sectionError}
       guides={guides} page={state?.registration ? "Create profile" : waiting ? tab || page : page} navigate={navigate} account={state && <>
-      {state && !state.writable && <small role="status" className="submission-status">Submissions are paused.</small>}
+      {state && !state.writable && !state.awaitingFlight && <small role="status" className="submission-status">Submissions are paused.</small>}
       <p>
         {name && <strong className="account-name">{name}</strong>}
         {role}
@@ -846,7 +846,13 @@ export default function CadetWorkspace({ session, requireSignIn }) {
       {page==="My feedback" && !preview && <React.Suspense fallback={<PageSkeleton page={page} member/>}>
         <Feedback key={state.profile.personId} personId={state.profile.personId}/>
       </React.Suspense>}
-      {page==="My attendance" && <PersonalAttendance state={state} flags={flags} save={save} disabled={disabled}/>}
+      {page==="My attendance" && (state.awaitingFlight ?
+        <section className="form-section"><h2>Awaiting Flight assignment</h2>
+          <p>Attendance and excusals open when you join a Flight.</p>
+          <div className="section-actions"><button className="primary" onClick={()=>navigate("Overview")}>Wing overview</button>
+            <button onClick={()=>navigate("Leadership")}>Leadership</button>
+            <button onClick={()=>setReadAttempt(n=>n+1)}>Refresh</button></div>
+        </section> : <PersonalAttendance state={state} flags={flags} save={save} disabled={disabled}/>)}
       {page==="Submit attendance" && <FlightReport key={(session.viewAs?.entryAuditId || "self")+state.profile.personId} previewId={session.viewAs?.entryAuditId} state={state} save={save} disabled={disabled}/>}
       {page === "My Flight" && !state.section && (
         <Flight state={state} save={save} disabled={disabled} />

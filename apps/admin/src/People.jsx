@@ -47,8 +47,10 @@ export default function People({
   readOnly = false, member = false,
 }) {
   const s = snapshot || list;
+  const canSeeFormer = !member && (snapshot?.access || manifest?.access)?.capabilities?.canViewAs === true;
   const columnKeys = member ? memberColumns : adminColumns;
   const [query, setQuery] = useState(""),
+    [rosterStatus,setRosterStatus] = useState("Current"),
     [flight, setFlight] = useState(""),
     [squadron, setSquadron] = useState(""),
     [edit, setEdit] = useState(null);
@@ -204,10 +206,10 @@ export default function People({
   const waitingForField = extra && extended?.binding !== binding;
   const directory = extra && !waitingForField ? extended.people : s.people;
   const words=query.toLowerCase().trim().split(/[\s,]+/);
-  const includeFormerCadets = field==="flightPathStatus" && !!match.trim();
   const rows = leadership ? [] : directory.filter(p=>{
     if (squadron && flightOf(p)?.squadronId !== squadron || flight && p.flightId!==flight || year && p.asYear!==year ||
-      !includeFormerCadets && ["Dropped","Commissioned"].includes(p.flightPathStatus) ||
+      (!canSeeFormer || rosterStatus==="Current" ? ["Dropped","Commissioned","Inactive"].includes(p.flightPathStatus)
+        : rosterStatus!=="All" && p.flightPathStatus!==rosterStatus) ||
       field && match && !waitingForField && !String(valueOf(p,field) ?? "").toLowerCase().includes(match.toLowerCase())) return false;
     if(member) return words.every(word => memberColumns.some(key => String(valueOf(p,key) ?? "").toLowerCase().includes(word)));
     return [name(p),p.email,p.role,p.rank].join(" ").toLowerCase().includes(query.toLowerCase());
@@ -278,9 +280,12 @@ export default function People({
             placeholder="Find a cadet"
             value={query}
             onChange={setQuery}
-            resultCount={query || squadron || flight || year || match ? rows.length : undefined}
+            resultCount={query || squadron || flight || year || match || rosterStatus!=="Current" ? rows.length : undefined}
           />
-          <ToolbarFilters active={Boolean(squadron || flight || year || sort !== "seniority")}>
+          <ToolbarFilters collapseAt={canSeeFormer ? 1535 : 1319} active={Boolean(rosterStatus!=="Current" || squadron || flight || year || sort !== "seniority")}>
+            {canSeeFormer && <Select label="Roster" value={rosterStatus} onChange={setRosterStatus} options={[
+              {value:"Current",label:"Current cadets"},{value:"All",label:"All cadets"},"Inactive","Dropped","Commissioned"
+            ]}/>}
             <Select label="Squadron" value={squadron} onChange={changeSquadron} options={[
               {value:"",label:"Entire wing"},...(s.squadrons || []).map(q=>({value:q.squadronId,label:q.label})).sort((a,b)=>textOrder(a.label,b.label))
             ]}/>

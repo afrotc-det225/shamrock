@@ -48,8 +48,13 @@ Flight Path status. A missing person in the change list is preserved.
 The web semester planner explicitly clears previous Flight placements for active
 cadets without a new placement. A reviewed semester person change can carry
 `flightId: null` while active. The previous roster stays archived. Unassigned
-cadets have no event memberships or attendance form choices and need a Flight
-for personal workspace and excusal access. Assign them before training. Active
+cadets have no event memberships or attendance form choices. During publication
+and after completion the website checks the current semester's reviewed roster,
+active Directory status, exclusions, identity and absence of active memberships.
+Only matching unassigned cadets get the limited personal workspace, including
+in View as. Verify the Wing overview, Directory, Leadership and read-only
+profile. Attendance, excusal and profile submissions must fail until placement.
+Assign cadets before training. Active
 academic-year changes still require a Flight.
 
 The planner strips prior Flight command titles from active cadets and

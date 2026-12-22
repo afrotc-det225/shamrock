@@ -1,6 +1,28 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {buildWingOrganization,filterWingOrganization,wingJobs} from "../src/wing-organization.js";
+import {buildWingOrganization,chartOffices,filterWingOrganization,reportColumns,wingJobs} from "../src/wing-organization.js";
+
+test("balance staff rails by subtree size, retaining office order",()=>{
+  assert.deepEqual(reportColumns([8,2,3,3],2),[1,4]);
+  assert.deepEqual(reportColumns([1,1,1,1,8],3),[3,4,5]);
+  assert.deepEqual(reportColumns([1,1,1,1],2),[2,4]);
+});
+
+test("pair imported staff deputies without rewriting jobs or inventing a Flight",()=>{
+  const roster={squadrons:[],flights:[],people:[{personId:"wait",role:"",flightId:null}]};
+  for(const [title,deputy] of [
+    ["Chief of Operations Group Evaluations","Deputy of Operations Group Evaluations"],
+    ["Mission Support Squadron Commander","Mission Support Squadron Deputy Commander"],
+    ["Fitness Operations","Fitness Operations Deputy"],["Senior GMC Advisor","Deputy GMC Advisor"]]){
+    const {wing}=buildWingOrganization(roster,[{id:"wing",semester:true},
+      {id:"job:chief",title,parentId:"wing"},{id:"job:deputy",title:deputy,parentId:"job:chief",code:"D"}]);
+    const office=chartOffices(wing).children.find(n=>n.id==="job:chief");
+    assert.equal(office.deputy.id,"job:deputy");
+    assert.equal(office.children.length,0);
+    assert.ok(wingJobs(wing).some(j=>j.title===deputy && j.id==="job:deputy"));
+    assert.ok(!wingJobs(wing).some(j=>j.title==="Flight unassigned"));
+  }
+});
 
 test("chart uses the reference hierarchy with current occupants and catalog flight parents",()=>{
   const person=(personId,role,extra={})=>({personId,role,rank:"C/Capt",firstName:"Sample",lastName:personId,active:true,...extra});

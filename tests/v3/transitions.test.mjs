@@ -203,6 +203,26 @@ test('a semester can clear Flight membership without changing history or deactiv
  assert.equal((await f.db.prepare('SELECT flight_id FROM term_roster_snapshots').first()).flight_id,'alpha');
  assert.equal(await f.count('event_roster_members'),0);
  assert.equal(await f.count('events'),6);
+ const {readCadetWorkspace,canonicalPrincipal,cadetRoute}=await import('../../.build/v3/apps/worker/src/cadet-workspace.js');
+ const email='waiting@nd.edu';
+ await f.db.prepare("UPDATE directory_profiles SET email=?").bind(email).run();
+ for(const section of ['attendance','profile','directory','leadership','overview','signature','flight','excusals']) {
+   const state=await readCadetWorkspace(f.env,email,undefined,section);
+   assert.equal(state.awaitingFlight,true,section);
+   assert.equal(state.writable,false);
+   assert.deepEqual(state.queue,[]);
+ }
+ const principalId=await canonicalPrincipal(email);
+ const input={...identity,email,principalId,action:{kind:'profile',fields:{}}};
+ await assert.rejects(cadetRoute(f.env,input,()=>assert.fail('no writes')),{status:403});
+ await f.db.prepare("INSERT INTO permission_managers VALUES('admin',1)").run();
+ const entry=await f.send({...identity,action:'enter',targetPersonId:'person',auditId:'waiting'},'/v1/admin/panel/view-as/authorize');
+ assert.equal(entry.body.directoryWorkspace,true,JSON.stringify(entry));
+ const preview=()=>f.send({...identity,entryAuditId:'waiting',targetPersonId:'person',section:'directory'},'/v1/cadet/preview');
+ assert.equal((await preview()).body.awaitingFlight,true);
+ await f.db.prepare("UPDATE directory_profiles SET flight_path_status='Dropped'").run();
+ await assert.rejects(readCadetWorkspace(f.env,email,undefined,'profile'),{status:403});
+ assert.equal((await preview()).status,403);
 });
 
 test('explicit full Wing administrators can plan and cancel across terms without archive or activation authority',async t=>{

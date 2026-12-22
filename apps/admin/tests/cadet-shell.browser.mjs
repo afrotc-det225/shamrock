@@ -14,6 +14,7 @@ const wingResources = ["Wing overview","Cadet directory","Leadership","Signature
 const requests = [...selfService,"Submit attendance",...wingResources];
 const squadronTabs = [...selfService,"Attendance corrections","Excusal queue","Submit attendance",...wingResources];
 const scenarios = [
+  { role: "View as pending", tabs: ["My attendance","My profile",...wingResources] },
   { role: "Cadet", tabs: requests },
   { role: "Flight", tabs: [...selfService,"My Flight","Excusal queue","Submit attendance",...wingResources] },
   { role: "Squadron", tabs: squadronTabs },
@@ -36,6 +37,7 @@ try {
       page.on("pageerror", err => errors.push(err.message));
       await page.route("**/api/**", async route => {
         const path = new URL(route.request().url()).pathname;
+        if (path==="/api/semester/current") return route.fulfill({json:{allowed:false}});
         calls.push(route.request().method() + " " + path + decodeURIComponent(new URL(route.request().url()).search));
         if(path==="/api/account")return route.fulfill({json:accountState});
         if (path === "/api/session") return route.fulfill({ json: {
@@ -85,7 +87,7 @@ try {
         return route.fulfill({ json: {
           section,leadership:[{contactId:"linked-peer",personId:"peer",firstName:"Stale",lastName:"Contact",cellPhone:"obsolete"}],eventsForFlight:[{eventId:"other",label:"Earlier Mando"}],directory:[{personId:"peer",rank:"C/AB",phone:"202-555-0199",role:"Alpha Flight Commander",photoLink:"https://example.org/fictional-photo",firstName:"Directory",lastName:"Peer",asYear:"AS100",flight:"Alpha",squadron:"Blue",flightPathStatus:"Active 3/4",afsc:"13N",university:"Notre Dame"},
             {personId:"senior",rank:"C/Capt",firstName:"Senior",lastName:"Sample",asYear:"AS400",flight:"Delta",squadron:"Gold",afsc:"17S",flightPathStatus:"Ready 4/4"}],attendance:section==="attendance"?[{eventId:"llab",label:"TW-1 LLAB",eventType:"llab",version:1,baseVersion:0,code:"A"},{eventId:"lab2",label:"TW-2 LLAB",eventType:"llab",version:2,baseVersion:0,code:"A"}]:[],
-          linked: true, writable: true, readOnly:false, registration: role === "Registration",
+          linked: true, writable: role!=="View as pending", awaitingFlight:role==="View as pending", readOnly:false, registration: role === "Registration",
           profile: role === "Registration" ? null : {personId:"one", email:role==="Cadet"?"cadet@example.invalid":"cadet@"+"nd.edu", firstName:"Sample", lastName:"Cadet", flightId:"alpha",afsc:"13N – Nuclear and Missile Operations ".repeat(6).trim(),photoLink:"https://drive.google.com/file/d/fictional-photo/view"},
           flights: [{ flightId:"alpha", label:"Alpha" },...(section==="report-all:lab16" ? [{flightId:"bravo",label:"Bravo"}] : [])], events: [
             {eventId:"lab", eventType:"llab", label:"TW-1 LLAB", version:2},
@@ -106,6 +108,7 @@ try {
           ...(section==="report-all:lab16" ? {reportDirectory:[...expandedRoster,{personId:"outside",
             lastName:"Outside",firstName:"Cadet",asYear:"AS100",flightId:"bravo"}]} : {}),
           flightCommander:role === "Flight",
+          ...(role==="View as pending" ? {flights:[],profile:{personId:"one",firstName:"Pending",lastName:"Cadet",flightId:null}} : {}),
           squadron,
         } });
       });
@@ -124,6 +127,14 @@ try {
       assert.deepEqual(await nav.getByRole("link").allTextContents(), tabs);
       assert.equal(await page.getByRole("link",{name:"View as administrator"}).count(),0);
       if (width === 390) await page.keyboard.press("Escape");
+      if(role==="View as pending"){
+        await page.getByRole("heading",{name:"Awaiting Flight assignment"}).waitFor();
+        await page.getByRole("button",{name:"Leadership",exact:true}).click();
+        await page.locator(".wing-organization").waitFor();
+        assert.deepEqual(errors,[]);
+        await page.close();
+        continue;
+      }
       if(role==="Cadet"){
         await page.context().grantPermissions(["clipboard-read","clipboard-write"]);
         await page.clock.setFixedTime(new Date("2026-09-18T03:30:00Z"));

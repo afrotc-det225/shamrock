@@ -55,7 +55,16 @@
 .command-deputy,.command-team {border-top:1px solid #ccd7df;background:#f8fafb}
 .command-deputy b,.office-unassigned {font-size:.78rem}
 .office-unassigned {display:block;color:#566a7a;margin-top:.3rem}
-.command-deputy .office-symbol {display:block;margin-top:.2rem;font-weight:500}
+.command-deputy .office-symbol {display:inline-block;margin-left:.45rem;font-weight:500}
+.command-deputy {padding:.35rem .45rem}
+.command-deputy .command-occupant {margin-top:.08rem}
+.org-rail .command-office {text-align:left}
+.org-rail .command-primary {padding:.42rem .55rem}
+.org-rail .org-post .office-focus,.org-rail .command-office .command-occupant {margin-inline:0;text-align:left;padding-inline:0}
+.org-rail .command-primary:has(> .office-unassigned) {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.18rem}
+.org-rail .command-primary:has(> .office-unassigned) > :is(strong,.office-focus) {order:1;width:100%;font-size:.84rem}
+.org-rail .command-primary:has(> .office-unassigned) > :is(.office-symbol,.office-unassigned) {margin:0;font-size:.71rem}
+.org-rail .command-office:has(> .command-primary > .office-unassigned):not(:has(.command-deputy,.flight-members)) {border-top:1px solid #c3d0da;background:#f8fafc}
 .org-root {display:flex;justify-content:center}
 .org-root .command-office {max-width:20rem;border:1px solid #254966;border-top:3px solid var(--gold)}
 .org-root .command-primary {padding:.65rem;background:#132e49;color:white}
@@ -92,6 +101,8 @@
 .org-rail > li:has(> .org-post):last-child::before {bottom:auto;height:.42rem}
 .org-rail > li:has(> .org-post)::after {display:none}
 .org-rail > li > .org-post {position:relative}
+.org-rail > li > .org-rail {position:relative;width:100%;margin-inline:0;max-width:none;padding-top:0}
+.org-rail > li > .org-rail > li > .org-post > .command-office {max-width:none}
 .org-rail > li > .org-post::before {content:"";position:absolute;left:-.55rem;top:0;height:50%;width:.55rem;border-left:1.5px solid var(--line);border-bottom:1.5px solid var(--line);pointer-events:none}
 .org-fork > .org-column::before {width:.3rem}
 .org-fork > .org-column::after {left:.3rem;width:calc(100% - .3rem)}

@@ -210,12 +210,8 @@ export function buildWingOrganization(roster, positions = []) {
       } else assign(child(homeFlight(),title).assigned);
     }
     if(!titles.length) {
-      if(person.personId) {
-        const home=homeFlight();
-        if(!flight) home.flight=true;
-        slots.add(home.team);
-      }
-      else staff.push(person);
+      if(person.personId && flight) slots.add(flight.team);
+      else if(!person.personId) staff.push(person);
     }
     for(const slot of slots) slot.push(person);
   }
@@ -245,6 +241,44 @@ export function buildWingOrganization(roster, positions = []) {
     (ancestor ? root : parent).children.push(node);
   }
   return {root,wing,records,appointments};
+}
+
+// Imported staff deputies can be separate jobs. Pair only a single matching
+// direct report in the display tree. Editing and search keep the saved jobs.
+export function chartOffices(node) {
+  if (!node?.children?.length) return node;
+  const officeName = title => normalize(title)
+    .replace(/\b(?:chief|senior|deputy|of)\b/g," ").replace(/\s+/g," ").trim();
+  const reports=node.children.map(chartOffices);
+  const deputies=node.deputy ? [] : reports.filter(child=>
+    child.id.startsWith("job:") && /\bdeputy\b/i.test(child.title) &&
+    !child.children?.length && !child.deputy && !child.team.length &&
+    officeName(child.title) && officeName(child.title)===officeName(node.title));
+  if (deputies.length!==1) return {...node,children:reports};
+  return {...node,deputy:deputies[0],children:reports.filter(child=>child!==deputies[0])};
+}
+
+// Keep contiguous reporting lines in order while minimizing the tallest column.
+export function reportColumns(sizes,columns) {
+  const ranges=limit=>{
+    const ends=[];
+    let height=0;
+    for(let i=0;i<sizes.length;i++) {
+      if(height+sizes[i]>limit || (height && sizes.length-i===columns-ends.length-1)) {
+        ends.push(i);
+        height=0;
+      }
+      height+=sizes[i];
+    }
+    return [...ends,sizes.length];
+  };
+  let low=Math.max(...sizes), high=sizes.reduce((sum,size)=>sum+size,0);
+  while(low<high) {
+    const mid=Math.floor((low+high)/2);
+    if(ranges(mid).length>columns) low=mid+1;
+    else high=mid;
+  }
+  return ranges(low);
 }
 
 // Each row represents a position; a person can appear in more than one row.

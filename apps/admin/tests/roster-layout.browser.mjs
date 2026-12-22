@@ -30,7 +30,9 @@ try {
   for(let i=0;i<9;i++) leadership.push({contactId:"staff-"+i,role:"Instructor "+i,lastName:"Example",reportsTo:"Commander",active:true});
   leadership.push({contactId:"training",role:"Training Coordinator",lastName:"Sample",reportsTo:"Operations Officer",active:true});
   await page.route("**/api/state*", route => route.fulfill({json:{
-    snapshot:{...snapshot, people:people.map((p,i)=>({...p,flightId:i%2 ? "blue-flight" : "gold-flight"})), leadership,
+    snapshot:{...snapshot, access:{...snapshot.access,capabilities:{fullSnapshot:true,canViewAs:true}},
+      people:[...people.map((p,i)=>({...p,flightId:i%2 ? "blue-flight" : "gold-flight"})),
+        ...["Dropped","Inactive","Commissioned"].map(status=>({...people[0],personId:"former-"+status,lastName:status,flightPathStatus:status,flightId:null,photoLink:"",role:""}))], leadership,
       flights:[{flightId:"blue-flight",label:"Alpha",squadronId:"blue"},{flightId:"gold-flight",label:"Delta",squadronId:"gold"}],
       squadrons:[{squadronId:"blue",label:"Blue"},{squadronId:"gold",label:"Gold"}]}, reporting:{}, history:[], meta:{hosted:true},
   }}));
@@ -404,7 +406,8 @@ try {
       await editor.waitFor({state:"hidden"});
       assert.equal(roleSave.assignments.length,2);
       assert.equal(roleSave.assignments[0].role,"");
-      assert.equal(roleSave.versions.length,55);
+      assert.equal(roleSave.versions.length,58);
+      assert.ok(!roleSave.assignments.some(p=>p.personId.startsWith("former-")));
       await region.getByRole("button",{name:"Contact details for Sample Cadet 41",exact:true}).first().waitFor();
       await page.setViewportSize({width:1440,height:850});
       continue;
@@ -474,6 +477,18 @@ try {
     if (path==="cadets") {
       await page.evaluate(() => scrollTo(0,0));
       const squadron = page.getByRole("combobox",{name:"Squadron",exact:true});
+      const status = page.getByRole("combobox",{name:"Roster",exact:true});
+      assert.deepEqual(await status.locator("option").allTextContents(),["Current cadets","All cadets","Inactive","Dropped","Commissioned"]);
+      await status.selectOption("Commissioned");
+      assert.equal(await page.getByRole("button",{name:"Sample Cadet 0",exact:true}).count(),0);
+      assert.equal(await page.locator(".cadet-roster tbody tr").count(),1);
+      await status.selectOption("Dropped");
+      await page.getByRole("button",{name:"Edit Sample Dropped",exact:true}).click();
+      await page.getByRole("dialog",{name:"Cadet profile"}).waitFor();
+      await page.keyboard.press("Escape");
+      await status.selectOption("All");
+      assert.equal(await page.locator(".cadet-roster tbody tr").count(),58);
+      await status.selectOption("Current");
       const flight = page.getByRole("combobox",{name:"Flight",exact:true});
       await squadron.selectOption("blue");
       assert.equal(await page.locator(".cadet-roster tbody tr").count(),27);

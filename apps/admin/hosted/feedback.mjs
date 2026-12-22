@@ -101,16 +101,38 @@ async function context(env,actor,workspace) {
     destination:destination ?? {version:0,folder:"",verified:0}};
 }
 
+// Folder verification can use the two reviewed semester appointments. Never
+// carry over a previous reader list or infer a personal grant from a title.
+async function archiveEnvironment(env,termId) {
+  if (env.OGV_TERM_ID===termId) return env;
+  const {results}=await env.DB.prepare(`SELECT d.person_id AS id,d.role
+    FROM term_transitions t JOIN transition_people_history h USING(transition_id)
+    JOIN directory_profiles d ON d.person_id=h.person_id
+    WHERE t.target_term_id=? AND t.kind='semester' AND t.state IN ('publishing','complete')
+    AND d.flight_path_status NOT IN ('Inactive','Dropped','Commissioned')
+    AND d.role=json_extract(h.after_json,'$.role')
+    AND NOT EXISTS(SELECT 1 FROM json_each(t.plan_json,'$.excludedPersonIds') WHERE value=d.person_id)
+    AND NOT EXISTS(SELECT 1 FROM leadership_contacts c WHERE c.person_id=d.person_id AND c.active=0)`)
+    .bind(termId).all();
+  const readers=["chief","deputy"].map(role=>{
+    const title=new RegExp("^"+role+"(?: of|,)? operations group (?:evaluations|evaluator)$","i");
+    const matches=results.filter(p=>p.role?.split(";").some(t=>title.test(t.trim())));
+    return matches.length===1 ? matches[0].id : null;
+  });
+  return {...env,OGV_PERSON_IDS:readers.every(Boolean) && new Set(readers).size===2 ? readers.join(",") : ""};
+}
+
 async function saveFolder(ctx,env,body,send) {
   const {db,term,actor,destination}=ctx;
-  if (!ctx.lead || term.termId!==env.OGV_TERM_ID) throw denied();
+  if (!ctx.lead) throw denied();
   if (body.version!==destination.version) throw changed();
   const link=typeof body.link==="string" && body.link.length<=2048 ? body.link.trim() : "";
   const folder=/^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([\w-]{10,180})\/?(?:[?#].*)?$/.exec(link)?.[1];
   if (!folder) throw invalid("Paste a Google Drive folder link.");
-  const verified=canArchive(env);
+  const archiveEnv=await archiveEnvironment(env,term.termId);
+  const verified=canArchive(archiveEnv);
   if (verified) {
-    try { await openArchive(env,folder,send); }
+    try { await openArchive(archiveEnv,folder,send); }
     catch { throw invalid("Check SHAMROCK ownership, limited access and the OGV readers."); }
   } else if (destination.verified) {
     throw invalid("Reconnect the SHAMROCK Drive account before changing folders.");
@@ -171,6 +193,7 @@ async function board({db,actor,me,lead,planner,commander,labs,term,guard,writabl
       if (keys[i]) drafts.set(lab.eventId,{scope:scopes[i],key:keys[i]});
     });
   }
+  const connected=(lead || evaluator) && canArchive(await archiveEnvironment(env,term.termId));
   return {
     me:me.personId,administrator,term:{termId:term.termId,label:term.label},lead,planner,writable,
     flight:commander ? {id:me.flightId,label:term.flight} : null,
@@ -182,8 +205,8 @@ async function board({db,actor,me,lead,planner,commander,labs,term,guard,writabl
       return {...visible,...(drafts.has(lab.eventId) ? {draft:drafts.get(lab.eventId)} : {}),
         ...(group ? {myGroup:{label:group.label,cadets:group.cadets.filter(id=>active.has(id))}} : {})};
     }),
-    people,scan:evaluator && canScan(env),archive:evaluator && !!destination.verified,
-    ...(lead ? {destination:{...destination,verified:!!destination.verified,connected:canArchive(env),
+    people,scan:evaluator && canScan(env),archive:evaluator && connected && !!destination.verified,
+    ...(lead ? {destination:{...destination,verified:!!destination.verified,connected,
       account:env.OGV_DRIVE_ACCOUNT || ""}} : {}),
     entries:results.at(-1).results.map(row=>({...row,objectives:JSON.parse(row.objectives)})),
   };
@@ -306,8 +329,8 @@ async function archive(ctx,lab,bytes,env,send) {
     FROM feedback_photos WHERE term_id=? AND event_id=? AND digest=?`).bind(...args).first();
   if (photo && photo.actor!==actor) throw invalid("This sheet was already uploaded for this LLAB.");
   if (photo?.archived) return {photoId:photo.photoId};
-  if (!ctx.destination.verified || term.termId!==env.OGV_TERM_ID) throw changed();
-  const drive=await openArchive(env,ctx.destination.folder,send);
+  if (!ctx.destination.verified) throw changed();
+  const drive=await openArchive(await archiveEnvironment(env,term.termId),ctx.destination.folder,send);
   if (!photo) {
     photo={photoId:crypto.randomUUID(),driveId:await drive.allocate()};
     await commit(ctx,lab,`(SELECT COUNT(*) FROM feedback_photos WHERE actor_id=? AND term_id=? AND event_id=?)<30`,

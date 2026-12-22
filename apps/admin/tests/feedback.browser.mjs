@@ -90,6 +90,8 @@ await page.route("**/*",async route=>{
   if (url.origin!==origin) return route.abort();
   if (!url.pathname.startsWith("/api/")) return route.continue();
   const json=value=>route.fulfill({json:value});
+  if (url.pathname==="/api/semester/current") return json({allowed:false});
+  if (url.pathname==="/api/navigation") return json({});
   if (url.pathname==="/api/session") return json({csrf:"fixture",schoolLogin:!administrator,hosted:true,guideProgress:{offered:true}});
   if (url.pathname==="/api/cadet") return json({...f.users[user],section:"profile",events:[],actions:[],requests:[],queue:[],roster:[]});
   if (administrator && url.pathname==="/api/state") return json({transport:"paged-v1",

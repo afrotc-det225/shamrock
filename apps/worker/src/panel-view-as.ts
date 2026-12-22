@@ -1,5 +1,5 @@
 import {flightSection} from "./cadet-workspace.js";
-import { canonicalPrincipal, cadetRoute, reportSection, eligibleSchoolSql, readCadetWorkspace } from "./cadet-workspace.js";
+import { canonicalPrincipal, cadetRoute, reportSection, eligibleSchoolSql, readCadetWorkspace, workspaceMemberSql } from "./cadet-workspace.js";
 import type {WingTableCache} from './panel-cache.js';
 import {browsePanel, profiles, type Profile} from "./panel-browse.js";
 import { PANEL_VIEW_AS_PAGE_MAX_BYTES, type PanelViewAsAuthorization, type PanelViewAsKind, type PanelViewAsPage, type PanelViewAsStatus } from '../../../packages/domain/src/panel-view-as.js';
@@ -71,7 +71,7 @@ function bindingQuery(env: Env, actor: string, person: string, entry: string | n
         FROM panel_view_as_audit a WHERE a.audit_id=? AND a.action='enter' AND a.environment=? AND a.generation=?)),
       (SELECT lower(d.email) FROM directory_profiles d WHERE d.person_id=? AND (${eligibleSchoolSql} OR lower(d.email) LIKE '%@gmail.com')
         AND d.flight_path_status NOT IN ('Inactive','Commissioned','Dropped')
-        AND EXISTS(SELECT 1 FROM memberships m WHERE m.person_id=d.person_id AND m.unit_id=d.flight_id AND m.active=1)
+        AND ${workspaceMemberSql}
         AND NOT EXISTS(SELECT 1 FROM principals p WHERE p.person_id=d.person_id AND p.active=0)
         AND NOT EXISTS(SELECT 1 FROM directory_profiles other WHERE lower(other.email)=lower(d.email) AND other.person_id<>d.person_id))) AS binding`;
   const values = [actor, person, env.ENVIRONMENT, Number(env.GENERATION), person, entry, env.ENVIRONMENT, Number(env.GENERATION),person];
@@ -166,8 +166,10 @@ export async function authorizePanelViewAs(env: Env, input: unknown): Promise<Pa
     catch (error) { if (error instanceof HttpError && error.code === 'NOT_AUTHORIZED') status = 'no-panel-access'; else throw error; }
   }
   const results = await env.DB.batch<Row>([
-    env.DB.prepare(`INSERT INTO panel_view_as_audit SELECT ?,?,'enter',?,?,?,?,?,?,?,? WHERE (${query.sql})=? ON CONFLICT(audit_id) DO NOTHING`)
-      .bind(req.auditId, req.auditId, env.ENVIRONMENT, Number(env.GENERATION), req.principalId, person, binding.targetPrincipalId, status, requestHash, now, ...query.values, binding.raw),
+    // Keep the binding calculation outside the comparison expression (D1 depth limit).
+    env.DB.prepare(`WITH captured(b) AS MATERIALIZED (${query.sql})
+      INSERT INTO panel_view_as_audit SELECT ?,?,'enter',?,?,?,?,?,?,?,? FROM captured WHERE b=? ON CONFLICT(audit_id) DO NOTHING`)
+      .bind(...query.values, req.auditId, req.auditId, env.ENVIRONMENT, Number(env.GENERATION), req.principalId, person, binding.targetPrincipalId, status, requestHash, now, binding.raw),
     env.DB.prepare(auditSelect).bind(req.auditId), ...(binding.directoryEmail ? [] : [query.statement()]),
   ]);
   // A successful conditional insert already validated the binding in this transaction.
@@ -318,7 +320,8 @@ function writeEnvironment<E extends Env>(env:E,query:ReturnType<typeof bindingQu
   // A failed precondition aborts the same D1 transaction that would save the edit.
   // SELECT only: read batches incur no writes to maintain the fence.
   const db = {prepare:(sql:string)=>env.DB.prepare(sql), async batch<T>(statements:D1PreparedStatement[]) {
-    const fence=env.DB.prepare(`SELECT CASE WHEN (${query.sql})=? THEN 1 ELSE json('view changed') END`).bind(...query.values,expected);
+    const fence=env.DB.prepare(`WITH captured(b) AS MATERIALIZED (${query.sql})
+      SELECT CASE WHEN b=? THEN 1 ELSE json('view changed') END FROM captured`).bind(...query.values,expected);
     return (await env.DB.batch<T>([fence,...statements])).slice(1);
   }} as D1Database;
   return {...env,DB:db};

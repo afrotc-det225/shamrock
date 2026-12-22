@@ -33,6 +33,10 @@ export function leadershipPages(full, preview, assistantAvailable = false, mailA
 
 export function personalPages(state) {
   if (!state || state.registration) return [];
+  if (state.awaitingFlight) return [
+    ["Overview", Home], ["Cadets", Users], ["Leadership", ChevronsUp],
+    ["My profile", UserRound], ["Signature Block", Signature], [personalHome, ClipboardList],
+  ];
   return [
     [personalHome, ClipboardList], ["My excusals", FileCheck2],
     ...(state.feedback ? [["My feedback", MessageSquareText]] : []), ["My profile", UserRound],

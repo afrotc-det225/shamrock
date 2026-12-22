@@ -384,6 +384,13 @@ test("Wing administrators manage current feedback without gaining photo links or
   await admin(plan);
   await admin({...session,...assignment,kind:"staffing",roles:{planner:"POCIC"},evaluators:["eval"],version:2});
   assert.equal((await admin()).labs[0].roles.planner,"POCIC");
+  env.OGV_TERM_ID="fall";
+  await execute("DELETE FROM feedback_archive_settings");
+  const folder={...session,kind:"folder",version:0,link:"https://drive.google.com/drive/folders/fictional-spring"};
+  assert.equal((await admin()).destination.connected,false);
+  assert.deepEqual(await admin(folder),{verified:false});
+  assert.equal((await admin()).destination.folder,"fictional-spring");
+  await assert.rejects(call("ogv",{...folder,personIdForSession:"ogv"}),{status:403});
   await execute("DELETE FROM admin_grants WHERE principal_id='other' AND capability='events.manage'");
   await assert.rejects(admin({...plan,version:3}),{status:403});
   await assert.rejects(admin(),{status:403});

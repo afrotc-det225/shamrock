@@ -48,6 +48,15 @@ unchanged. The hosted feature is off until the operator enables it.
    Revisions record the actor and time. At turnover, review existing readers,
    change the term and officer bindings and verify the destination for the new
    semester. Settings do not carry over. Existing photos stay in place.
+   While the previous term's private settings are still in place, a full
+   administrator can set the new destination. For verification, SHAMROCK
+   checks for exactly one chief and one deputy of Operations Group Evaluations
+   from the accepted semester whose active Directory roles still match.
+   Missing, excluded or ambiguous appointments leave a new destination
+   unverified. This check only identifies expected Drive readers. Update
+   the private personal grants separately as described in step 2.
+   The Spring 2027 LLAB matrix can display OGV suggestions before any
+   plan has been saved. Check the confirmed plan before using it.
 5. Photo selection starts transcription with GPT-5.4 (`gpt-5.4-2026-03-05`).
    Verify access to this model on the existing `ASSISTANT_KEY` project.
    Chat keeps its own model. Scans still use one three-slot reservation each.

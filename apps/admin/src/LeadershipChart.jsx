@@ -1,5 +1,5 @@
 import React, {createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
-import {buildWingOrganization, filterWingOrganization, wingJobs} from "./wing-organization";
+import {buildWingOrganization, chartOffices, filterWingOrganization, reportColumns, wingJobs} from "./wing-organization";
 import {api, name} from "./api";
 import {SearchBox, Table} from "./components";
 import {ArrowLeft, Settings2} from "lucide-react";
@@ -24,7 +24,8 @@ function Office({node,onFocus,focused=false}) {
   const deputy=node.deputy, review=useContext(ReviewPosition);
   const showContacts=useContext(SelectContact);
   const primaryEdit=review?.(node.id,node);
-  const deputyEdit=deputy && review?.(node.id+":deputy",deputy);
+  const deputyId=deputy?.id || node.id+":deputy";
+  const deputyEdit=deputy && review?.(deputyId,deputy);
   return <div className="command-office" data-tone={node.tone} data-office={node.id}>
     {primaryEdit || <div className="command-primary">
       {node.code && <small className="office-symbol">{node.code}</small>}
@@ -32,12 +33,13 @@ function Office({node,onFocus,focused=false}) {
         {node.title}
       </button> : <strong>{node.title}</strong>}
       <Occupants people={node.assigned} position={node.id}/>
-      {!node.assigned.length && !node.contextOnly && <span className="office-unassigned">No assignment recorded</span>}
+      {!node.assigned.length && !node.contextOnly && <span className="office-unassigned">Vacant</span>}
     </div>}
-    {deputyEdit || (deputy && (deputy.assigned.length>0 || (deputy.code && !node.filtered)) && <div className="command-deputy">
-      <b>Deputy</b> <Occupants people={deputy.assigned} position={node.id+":deputy"}/>
-      {!deputy.assigned.length && <span className="office-unassigned">No assignment recorded</span>}
-      {deputy.code && <small className="office-symbol">{deputy.code}</small>}
+    {deputyEdit || (deputy && (deputy.assigned.length>0 || ((deputy.id || deputy.code) && !node.filtered)) && <div className="command-deputy" title={deputy.title || deputy.roles[0]}>
+      <b>Deputy</b>
+      {deputy.code && deputy.code!==node.code && <small className="office-symbol">{deputy.code}</small>}
+      <Occupants people={deputy.assigned} position={deputyId}/>
+      {!deputy.assigned.length && <span className="office-unassigned">Vacant</span>}
     </div>)}
     {!showContacts || (focused && node.flight) ? null : node.flight && node.team.length>0 && !node.filtered && onFocus ?
       <button type="button" className="flight-members" aria-label={"View "+node.title+" roster"} onClick={onFocus}>
@@ -73,7 +75,7 @@ function reportBands(lanes, counts) {
 
 // A fork can use one column per office while each label has room. Larger
 // sibling sets share reporting rails, with the same order and parentage.
-function OfficeFork({depth, counts, priority, children}) {
+function OfficeFork({depth, counts, sizes, children}) {
   const ref=useRef(null);
   const [capacity,setCapacity]=useState(children.length);
   useLayoutEffect(()=>{
@@ -83,24 +85,27 @@ function OfficeFork({depth, counts, priority, children}) {
       // On phones CSS already draws a single vertical reporting rail.
       const stacked=getComputedStyle(list).display==="block";
       const laneWidth=parseFloat(getComputedStyle(list).getPropertyValue("--lane-rem"))*rem;
-      setCapacity(stacked ? Infinity : Math.max(1,Math.round(list.clientWidth/laneWidth)));
+      const available=list.clientWidth/laneWidth;
+      setCapacity(stacked ? Infinity : Math.max(1,depth===1 ? Math.round(available) : Math.floor(available+.15)));
     };
     measure();
     const observer=new ResizeObserver(measure);
     observer.observe(list);
     return ()=>observer.disconnect();
-  },[]);
+  },[depth]);
   const columns=Math.min(capacity,children.length);
   const grouped=columns<children.length;
-  // Give each branch a second lane before a large staff gets its third.
-  // This keeps sibling squadrons side by side whenever space permits.
+  const ends=grouped ? reportColumns(sizes,columns) : [];
+  // Spend additional lanes on the tallest remaining reporting branches.
   const weights=counts.map(count=>depth===1 ? Math.max(1,count) : 1);
   const lanes=weights.map(()=>1);
   let spare=capacity-columns;
-  for(let tier=2;spare>0 && tier<=Math.max(...weights);tier++) {
-    for(const i of priority) {
-      if(weights[i]>=tier && spare>0) { lanes[i]++; spare--; }
-    }
+  while(spare>0) {
+    const candidates=lanes.map((_,i)=>i).filter(i=>lanes[i]<weights[i]);
+    if(!candidates.length) break;
+    candidates.sort((a,b)=>sizes[b]/lanes[b]-sizes[a]/lanes[a]);
+    lanes[candidates[0]]++;
+    spare--;
   }
   const tracks=grouped ? `repeat(${columns},minmax(0,1fr))` :
     lanes.map(lane=>`minmax(0,${lane}fr)`).join(" ");
@@ -113,9 +118,8 @@ function OfficeFork({depth, counts, priority, children}) {
   return <ul ref={ref} className="org-fork" data-tier={depth} style={{"--branches":tracks,
     "--first-anchor":firstAnchor,"--last-anchor":lastAnchor,
     "--ideal-fork-width":weights.reduce((a,b)=>a+b,0)*19+"rem"}}>
-    {grouped ? Array.from({length:columns},(_,i)=>{
-      const start=Math.floor(i*children.length/columns);
-      const end=Math.floor((i+1)*children.length/columns);
+    {grouped ? ends.map((end,i)=>{
+      const start=i ? ends[i-1] : 0;
       return <li key={children[start].key} className="org-column">
         <ul className="org-rail sibling-rail">{children.slice(start,end)}</ul>
       </li>;
@@ -123,8 +127,9 @@ function OfficeFork({depth, counts, priority, children}) {
   </ul>;
 }
 
-function reportingDepth(node) {
-  return 1+Math.max(0,...(node.children || []).map(reportingDepth));
+function reportingSize(node) {
+  const rows=2+node.assigned.length+(node.deputy ? 1+node.deputy.assigned.length : 0);
+  return (node.children || []).reduce((sum,n)=>sum+reportingSize(n),rows);
 }
 
 function Branches({nodes=[],depth=1,onFocus,flightRoster=[]}) {
@@ -141,10 +146,9 @@ function Branches({nodes=[],depth=1,onFocus,flightRoster=[]}) {
   if(depth>2) return <ul className="org-rail" data-tier={depth}>{offices}</ul>;
   const counts=nodes.map(n=>n.children?.length || 0);
   if(flightRoster.length) counts.push(0);
-  // Break ties for a spare column in favor of branches with more levels below them.
-  const heights=depth===1 ? nodes.map(reportingDepth) : [];
-  const priority=counts.map((_,i)=>i).sort((a,b)=>(heights[b] || 0)-(heights[a] || 0));
-  return <OfficeFork depth={depth} counts={counts} priority={priority}>{offices}</OfficeFork>;
+  const sizes=nodes.map(reportingSize);
+  if(flightRoster.length) sizes.push(2+flightRoster.length);
+  return <OfficeFork depth={depth} counts={counts} sizes={sizes}>{offices}</OfficeFork>;
 }
 
 function CadreReports({node,onFocus}) {
@@ -242,7 +246,7 @@ export default function LeadershipChart({roster,onAssignmentsSaved,query="",onQu
   const selected=branches.get(branch)?.node;
   const parent=branches.get(branch)?.parent;
   const onFocus=node=>node.id!==selected?.id && node.id!==root.id && branches.has(node.id) ? ()=>focusBranch(node.id) : undefined;
-  const tree=filterWingOrganization(selected || root,needle);
+  const tree=needle ? filterWingOrganization(selected || root,needle) : chartOffices(selected || root);
   return <ReviewPosition.Provider value={reviewPosition}><SelectContact.Provider value={selectContact}><section className="wing-organization" aria-label="Cadet Wing organization">
     <header className="org-heading">
       <h2>Cadet Wing Organization</h2>

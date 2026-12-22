@@ -185,8 +185,8 @@ export default {
         try {
           if (include === "personal") {
             if (!user.schoolEmail && !preview) return secure(json({}));
-            const {registration, flightCommander, squadron} = await cadetWorkspace("profile");
-            return secure(json({personal:{registration, feedback:feedbackEnabled, flightCommander:!!flightCommander, squadron:!!squadron}}));
+            const {registration, awaitingFlight, flightCommander, squadron} = await cadetWorkspace("profile");
+            return secure(json({personal:{registration, awaitingFlight, feedback:feedbackEnabled, flightCommander:!!flightCommander, squadron:!!squadron}}));
           }
           if (include === "leadership") {
             if (user.principal_id.startsWith("school.") && !user.wingAccess) return secure(json({}));

@@ -585,9 +585,17 @@ Cadets may also select a non-command position in their assigned Flight. A Direct
 
 ### Web Leadership and semester planning
 
+In **Cadet directory**, full administrators can choose **Roster** to switch
+between **Current cadets**, **All cadets**, **Inactive**, **Dropped** and
+**Commissioned**. On smaller screens open **Filters** first. To correct a
+drop, open the existing profile, check the Flight and Flight Path status,
+and review the change before saving. This preserves the original record.
+
 In **Leadership**, select someone’s name to see the office symbol for that
 duty title. **Job roster** shows duty titles, office symbols, and current
-occupants, including vacant positions.
+occupants, including vacant positions. The chart groups matching deputies
+with their offices and distributes reporting lines by branch size. Cadets
+awaiting a Flight without a duty title appear in the Directory.
 
 Wing administrators can open **Edit organization** and select a position on
 the chart. **Positions** lists editable appointments and their supervisors.
@@ -723,8 +731,9 @@ placements intact. When everyone is placed, select a Flight in the size
 comparison to jump to its roster. **Undo** reverses the latest change.
 
 Check the unassigned list before choosing **Add assignments to plan**.
-Cadets without a Flight stay active in the Directory but need a Flight to
-use the cadet workspace, attendance and excusals. Assignments take effect
+Active cadets awaiting a Flight can use Wing overview, Cadet directory,
+Leadership, My profile and Signature Block. My attendance shows the
+assignment status. Attendance and excusals require a Flight. Assignments take effect
 at semester activation. See the
 [web organization workflow](../runbooks/D1_ORGANIZATIONAL_CATALOG.md#web-leadership-and-semester-planning)
 for catalog changes, file formats and Google permission review.

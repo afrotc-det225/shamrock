@@ -52,6 +52,18 @@ import {
 const schoolDomains = Object.keys(CADET_SCHOOLS);
 export const schoolDomain = (email: string) =>
   schoolDomains.includes(email.split("@")[1]);
+// A current, reviewed roster entry with no Flight is distinct from a revoked
+// membership. Use the same test for login, workspace access and View as.
+export const pendingFlightSql = `(d.flight_id IS NULL
+  AND NOT EXISTS(SELECT 1 FROM memberships m WHERE m.person_id=d.person_id AND m.active=1)
+  AND EXISTS(SELECT 1 FROM term_roster_snapshots r JOIN terms t USING(term_id)
+    JOIN term_transitions x ON x.target_term_id=t.term_id
+    WHERE t.is_current=1 AND x.kind='semester' AND x.state IN ('publishing','complete')
+      AND r.person_id=d.person_id AND r.flight_id IS NULL
+      AND r.flight_path_status NOT IN ('Inactive','Dropped','Commissioned')
+      AND NOT EXISTS(SELECT 1 FROM json_each(x.plan_json,'$.excludedPersonIds') WHERE value=d.person_id)))`;
+export const workspaceMemberSql = `(EXISTS(SELECT 1 FROM memberships m
+  WHERE m.person_id=d.person_id AND m.unit_id=d.flight_id AND m.active=1) OR ${pendingFlightSql})`;
 export const eligibleSchoolSql =
   "substr(lower(d.email),instr(d.email,'@')+1) IN (" +
   schoolDomains.map((x) => "'" + x + "'").join(",") +
@@ -109,7 +121,7 @@ export async function readCadetWorkspace(
   const lookup = db
     .prepare(
       `SELECT ${directoryCatalogQuery.select}, (SELECT email FROM directory_contact_emails c WHERE c.person_id=d.person_id) AS contactEmail,
-    EXISTS(SELECT 1 FROM memberships m WHERE m.person_id=d.person_id AND m.unit_id=d.flight_id AND m.active=1) AS enrolled
+    ${workspaceMemberSql} AS enrolled
     FROM directory_profiles d WHERE lower(d.email)=? LIMIT 2`,
     )
     .bind(email);
@@ -184,6 +196,13 @@ export async function readCadetWorkspace(
     enrolled: number;
   };
   if (!operationallyActive(profile) || !profile.enrolled) throw denied();
+  const awaitingFlight = profile.flightId === null;
+  if (awaitingFlight && (!personal || flightSection(section))) {
+    // A saved Flight link must still return enough to navigate away safely.
+    return {registration:false,profile,awaitingFlight:true,writable:false,linked:false,flights:[],
+      flightCommander:false,squadron:null,squadronId:null,section,attendance:[],actions:[],reportEvents:[],reportRoster:[],
+      ownFlightCount:null,roster:[],requests:[],events:[],queue:[]};
+  }
   const owner = leaders.find((l) => l.person_id === profile.personId);
   const role = (r: Row) =>
     directoryLeadershipRole(
@@ -238,16 +257,11 @@ export async function readCadetWorkspace(
     LEFT JOIN organizational_units u ON u.unit_id=d.flight_id
     LEFT JOIN flight_hierarchy h ON h.unit_id=u.unit_id LEFT JOIN squadrons s ON s.squadron_id=h.squadron_id
     WHERE d.flight_path_status NOT IN ('Inactive','Dropped','Commissioned')
-    AND (m.active=1 OR (d.flight_id IS NULL AND EXISTS(
-      SELECT 1 FROM transition_people_history h JOIN term_transitions t USING(transition_id)
-      WHERE h.person_id=d.person_id AND t.state IN ('publishing','complete') AND t.kind='semester'
-      AND json_extract(h.after_json,'$.flightId') IS NULL
-      AND t.target_term_id=(SELECT term_id FROM terms WHERE is_current=1))))`);
+    AND (m.active=1 OR ${pendingFlightSql})`);
       const queries=[peerQuery];
       if(section==="leadership") queries.push(db.prepare(`SELECT ${leadershipCatalogQuery.select} ${leadershipCatalogQuery.from}
         AND c.active=1 AND (c.person_id IS NULL OR EXISTS (SELECT 1 FROM directory_profiles d
-          JOIN memberships m ON m.person_id=d.person_id AND m.unit_id=d.flight_id AND m.active=1
-          WHERE d.person_id=c.person_id AND d.flight_path_status NOT IN ('Inactive','Dropped','Commissioned')))`));
+          WHERE d.person_id=c.person_id AND ${workspaceMemberSql} AND d.flight_path_status NOT IN ('Inactive','Dropped','Commissioned')))`));
       // Use the same saved chart and stable catalog identities as the Wing page.
       // Do not expose transition payloads, revisions or editor permissions.
       if(section==="leadership") queries.push(
@@ -288,7 +302,7 @@ export async function readCadetWorkspace(
       flightHome={flightEvent:event ?? null,members,eventsForFlight:read.results,refreshAt:selected ? null : automatic.refreshAt,asOf};
     }
     const personalData=section==="attendance" ? personalAttendance(profile.personId,capture.slice(fence.length).map(r=>r.results)) : {attendance:[],flags:[]};
-    return {registration:false,profile,flights:flightList,writable,linked:accounts.length===1 && accounts[0].principal_id===actor && accounts[0].email===email,
+    return {registration:false,profile,flights:flightList,awaitingFlight,writable:writable && !awaitingFlight,linked:accounts.length===1 && accounts[0].principal_id===actor && accounts[0].email===email,
       flightCommander:!!flightCommander,squadron:squadronCommander ? String(owner.squadron) : null,squadronId:squadronCommander ? owner.squadron_id : null,
       section,...(section==="signature" ? {positions:JSON.parse(String(capture[fence.length].results[0]?.positions ?? "[]"))} : {}),...overviewData,...rosterData,...flightHome,attendance:personalData.attendance,actions:personalData.flags.map(workspaceAction),reportEvents:[],reportRoster:[],ownFlightCount:null,roster:[],requests:[],events:[],queue};
   }
@@ -449,6 +463,7 @@ export async function cadetRoute(
   )
     throw denied();
   if (!a) return state;
+  if ("awaitingFlight" in state && state.awaitingFlight) throw new HttpError(403,"FLIGHT_REQUIRED","A Flight assignment is required for this action.");
   if (!state.writable)
     throw new HttpError(
       409,
@@ -825,7 +840,7 @@ export async function knownDirectoryEmail(env: CadetEnv, input: unknown) {
   const result = await env.DB.prepare(
     `SELECT d.person_id FROM directory_profiles d WHERE lower(d.email)=?
     AND d.flight_path_status NOT IN ('Inactive','Dropped','Commissioned')
-    AND EXISTS(SELECT 1 FROM memberships m WHERE m.person_id=d.person_id AND m.unit_id=d.flight_id AND m.active=1)
+    AND ${workspaceMemberSql}
     AND NOT EXISTS(SELECT 1 FROM principals p WHERE p.person_id=d.person_id AND p.active=0) LIMIT 2`,
   )
     .bind(input.email)
