@@ -15,6 +15,7 @@ function scoped(termId){const s=full();s.terms=s.terms.filter(t=>t.isCurrent||t.
 const date='2026-01-03';
 test('separately read native term summaries reproduce full historical Dashboard percentages using frozen years',()=>{
  const current=scoped('current');current.dashboardHistory={revision,currentTermId:'current',terms:['prior','oldest'].map(t=>summarizeNativeTerm(scoped(t),t))};
+ assert.deepEqual(current.dashboardHistory.terms[0].events,[{eventId:'event-prior',version:1}]);
  const expected=buildFrontendReporting(snapshotToFrontendReportingInput(full(),date)),actual=buildCoherentFrontendReporting(current,date);
  assert.deepEqual(actual.dashboard,expected.dashboard);assert.equal(actual.matrices.length,1);assert.equal(actual.matrices[0].termId,'current');assert.deepEqual(actual.diagnostics,expected.diagnostics);
  assert.equal(actual.dashboard.attendanceByYear.find(y=>y.asYear==='AS100').terms.find(t=>t.termId==='oldest').percentage,0);

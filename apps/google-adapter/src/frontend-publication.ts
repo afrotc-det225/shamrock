@@ -49,6 +49,8 @@ export interface FrontendPublicationTable {
   flightViews?: string[];
   /** Current-term catalog retirements, including events never published to this workbook. */
   inactiveEventVersions?: Record<string, number>;
+  /** Semester closure preserves catalog versions, unlike cancellation. */
+  priorEventVersions?: Record<string, number>;
 }
 export interface FrontendPublicationModel {
   generation: number;
@@ -248,8 +250,9 @@ function keyed(rows: readonly FrontendPublicationRow[], columns: readonly Fronte
  * are historical evidence. A later event can never take that column's place. */
 function retainInactiveEventColumns(input: FrontendPublicationInput): FrontendPublicationTable {
   const { table, current, baseline } = input;
-  if (table.kind !== 'attendance' || !table.inactiveEventVersions) return table;
-  const retained = current.headers.filter(h => Object.hasOwn(table.inactiveEventVersions!, h));
+  if (table.kind !== 'attendance') return table;
+  const inactiveEventVersions = { ...table.inactiveEventVersions, ...table.priorEventVersions };
+  const retained = current.headers.filter(h => Object.hasOwn(inactiveEventVersions, h));
   if (!retained.length) return table;
   if (!baseline.slots || !same(baseline.slots.headers, current.headers)) fail('Retiring an event requires verified physical column bindings.');
   const originals = new Map(baseline.rows.map(row => [row.key, row]));
@@ -258,9 +261,12 @@ function retainInactiveEventColumns(input: FrontendPublicationInput): FrontendPu
   const usedLabels = new Set(columns.map(c => normalizedLabel(c.label)));
   const rows = table.rows.map(row => ({ ...row, values: { ...row.values }, versions: { ...row.versions }, eventVersions: { ...row.eventVersions } }));
   for (const header of retained) {
-    const version = table.inactiveEventVersions[header], index = current.headers.indexOf(header);
+    const version = inactiveEventVersions[header], index = current.headers.indexOf(header);
+    const prior = Object.hasOwn(table.priorEventVersions ?? {}, header);
+    if (prior && Object.hasOwn(table.inactiveEventVersions ?? {}, header)) fail('Ambiguous semester event binding.');
     if (!header.startsWith('event:') || !integer(version, 1) || table.columns.some(c => c.header === header)) fail('Inactive event evidence conflicts with the current catalog.');
-    if (input.drafts.some(d => d.header === header)) fail('Resolve the pending attendance edit before retiring its event column.');
+    const drafts = new Map(input.drafts.filter(d => d.header === header).map(d => [d.key, d]));
+    if (!prior && drafts.size) fail('Resolve the pending attendance edit before retiring its event column.');
     let label = current.labels[index];
     if (usedLabels.has(normalizedLabel(label))) {
       const original = label.slice(0, 484);
@@ -273,8 +279,11 @@ function retainInactiveEventColumns(input: FrontendPublicationInput): FrontendPu
     for (let i = 0; i < current.rows.length; i++) {
       const key = baseline.slots.keys[i], original = key ? originals.get(key) : undefined;
       if (key && (!original || !integer(original.eventVersions?.[header], 1) || version < original.eventVersions![header]
-        || (!wasRetired && version === original.eventVersions![header]))) fail('Inactive event version does not follow its published binding.');
-      if (!equal(readValue(current.rows[i][index], column), original?.values[header] ?? null)) fail('Resolve the changed attendance cell before retiring its event column.');
+        || (!prior && !wasRetired && version === original.eventVersions![header]))) fail('Inactive event version does not follow its published binding.');
+      const draft = key ? drafts.get(key) : undefined;
+      if (draft && (draft.baseVersion !== original?.versions[header] || draft.expectedEventVersion !== version
+        || !draft.command || !same(draft.command, original?.commandBindings?.[header]))) fail('Prior semester draft has a different binding.');
+      if (!equal(readValue(current.rows[i][index], column), draft ? draft.value : original?.values[header] ?? null)) fail('Resolve the changed attendance cell before retiring its event column.');
     }
     columns.push(column);
     for (const row of rows) {
@@ -284,7 +293,7 @@ function retainInactiveEventColumns(input: FrontendPublicationInput): FrontendPu
       row.eventVersions[header] = version;
     }
   }
-  return { ...table, columns, rows };
+  return { ...table, columns, rows, inactiveEventVersions };
 }
 
 /** Plan only the explicitly bound existing native Table. Never creates/deletes sheets or sorts rows. */

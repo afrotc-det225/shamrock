@@ -88,6 +88,10 @@ export function deliverFrontendInputs(io:InputJournalPorts,limit=10):{attempted:
   for(const entry of Object.values(io.journal.entries)){
     if(entry.superseded)continue;
     if(entry.edit.status==='noop')continue;
+    // Keep the original journal and private draft for review. A rollover must
+    // never dispatch an old attendance command into the new semester.
+    if(entry.edit.surface==='attendance' && entry.edit.drafts.some(draft =>
+      io.state.baselines.attendance.retiredEventColumns?.some(column => column.header === draft.header))) continue;
     ensureHolds(io,entry);
     let visible:boolean|undefined;
     for(const delivery of entry.commands){
