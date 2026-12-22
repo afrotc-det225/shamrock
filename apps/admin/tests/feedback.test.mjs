@@ -388,3 +388,31 @@ test("Wing administrators manage current feedback without gaining photo links or
   await assert.rejects(admin({...plan,version:3}),{status:403});
   await assert.rejects(admin(),{status:403});
 });
+
+test("Worker accepts photo request options and neither provider follows redirects",async t=>{
+  const {build}=await import("esbuild");
+  const {Miniflare}=await import("miniflare");
+  const bundle=await build({stdin:{resolveDir:import.meta.dirname,contents:`
+    import {openArchive,transcribe} from "../hosted/feedback-photos.mjs";
+    export default {async fetch(){
+      const seen=[];
+      async function redirect(url,options) {
+        const request=new Request(url,options);
+        seen.push([request.method,request.redirect]);
+        return Response.redirect("https://example.invalid/");
+      }
+      const env={OGV_DRIVE_ACCOUNT:"owner@example.invalid",OGV_PERSON_IDS:"ogv",OGV_DRIVE_CLIENT_ID:"fixture",
+        OGV_DRIVE_CLIENT_SECRET:"fixture",OGV_DRIVE_REFRESH_TOKEN:"fixture",ASSISTANT_KEY:"fixture",
+        PANEL_DB:{reserveAssistant:async()=>true}};
+      const jpeg=new Uint8Array(20);
+      jpeg.set([255,216,255]);
+      const errors=await Promise.all([openArchive(env,"folder",redirect),transcribe(env,jpeg,["3.5"],redirect)]
+        .map(p=>p.catch(e=>e.code)));
+      return Response.json({seen,errors});
+    }}`},write:false,bundle:true,platform:"node",format:"esm",external:["node:*"]});
+  const worker=new Miniflare({modules:true,script:bundle.outputFiles[0].text,
+    compatibilityDate:"2026-07-01",compatibilityFlags:["nodejs_compat"]});
+  t.after(()=>worker.dispose());
+  const response=await worker.dispatchFetch("http://localhost/");
+  assert.deepEqual(await response.json(),{seen:[["POST","manual"],["POST","manual"]],errors:["ARCHIVE_FAILED","SCAN_FAILED"]});
+});

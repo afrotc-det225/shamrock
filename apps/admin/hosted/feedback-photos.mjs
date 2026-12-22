@@ -46,7 +46,7 @@ export async function transcribe(env, bytes, codes, send=fetch) {
   ].join(" ");
   try {
     const response=await send("https://api.openai.com/v1/responses",{
-      method:"POST",redirect:"error",signal:AbortSignal.timeout(45000),
+      method:"POST",redirect:"manual",signal:AbortSignal.timeout(45000),
       headers:{Authorization:"Bearer "+env.ASSISTANT_KEY,"Content-Type":"application/json"},
       body:JSON.stringify({model,store:false,reasoning:{effort:"none"},max_output_tokens:4800,
         instructions,text:{format},input:[{role:"user",content:[{type:"input_image",detail:"high",
@@ -82,7 +82,7 @@ export async function openArchive(env, parent, send=fetch) {
 
   const call=async (url,options={})=>{
     try {
-      const res=await send(url,{redirect:"error",signal:AbortSignal.timeout(30000),...options});
+      const res=await send(url,{redirect:"manual",signal:AbortSignal.timeout(30000),...options});
       if (!res.ok && res.status!==409) throw unavailable();
       return res;
     } catch {throw unavailable();}
