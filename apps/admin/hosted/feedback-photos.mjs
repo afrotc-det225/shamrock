@@ -30,6 +30,26 @@ export function canScan(env) {
   return !!(env.FEEDBACK_AI !== "0" && env.ASSISTANT_KEY && env.PANEL_DB?.reserveAssistant);
 }
 
+// Do not return provider bodies, prompts or exceptions. Their messages can
+// contain part of the input or credential. Only report fixed categories.
+async function scanFailure(response) {
+  const {status}=response;
+  if (status===401) return new PanelError("SCAN_AUTH","The transcription credential needs renewal.",503);
+  if (status===403) return new PanelError("SCAN_ACCESS","The AI provider denied transcription access.",503);
+  if (status===404) return new PanelError("SCAN_MODEL","The transcription model is unavailable.",503);
+  if (status===400 || status===429) {
+    const detail=(await response.json().catch(()=>null))?.error;
+    if (status===429) return detail?.code==="insufficient_quota"
+      ? new PanelError("SCAN_QUOTA","The OpenAI project has no remaining quota. Check billing before retrying.",503)
+      : new PanelError("SCAN_RATE","The AI provider is busy. Retry shortly.",429);
+    if (["invalid_image","invalid_image_format","invalid_base64_image","image_too_large","invalid_image_url"].includes(detail?.code))
+      return new PanelError("SCAN_IMAGE","The AI provider couldn’t open the photo. Try a different image.");
+    return new PanelError("SCAN_SETTINGS","The AI provider rejected the transcription settings.",502);
+  }
+  if (status>=500) return new PanelError("SCAN_PROVIDER","The transcription service is unavailable. Retry shortly.",503);
+  return new PanelError("SCAN_FAILED","The transcription service rejected the request.",502);
+}
+
 export async function transcribe(env, bytes, codes, send=fetch) {
   if (!canScan(env) || imageType(bytes)!=="jpeg" || bytes.length>3000000)
     throw new PanelError("SCAN_UNAVAILABLE","Enter the comments by hand or try a smaller photo.");
@@ -44,6 +64,7 @@ export async function transcribe(env, bytes, codes, send=fetch) {
     "Do not translate old SOB numbers to new TOs or infer TOs from wording. If unclear leave objectives empty.",
     "Mark uncertain handwriting or alignment with uncertain=true and use [?] for illegible words.",
   ].join(" ");
+  let received=false;
   try {
     const response=await send("https://api.openai.com/v1/responses",{
       method:"POST",redirect:"manual",signal:AbortSignal.timeout(45000),
@@ -52,9 +73,10 @@ export async function transcribe(env, bytes, codes, send=fetch) {
         instructions,text:{format},input:[{role:"user",content:[{type:"input_image",detail:"high",
           image_url:"data:image/jpeg;base64,"+Buffer.from(bytes).toString("base64")}]}]}),
     });
-    if (!response.ok) throw Error();
+    received=true;
+    if (!response.ok) throw await scanFailure(response);
     const data=await response.json();
-    if (data.status!=="completed") throw Error();
+    if (data.status!=="completed") throw new PanelError("SCAN_INCOMPLETE","The scan was incomplete. Try one sheet at a time.",502);
     const content=data.output.find(item=>item.type==="message")?.content.find(c=>c.type==="output_text");
     const {rows}=JSON.parse(content.text);
     if (!Array.isArray(rows) || rows.length>40) throw Error();
@@ -64,7 +86,9 @@ export async function transcribe(env, bytes, codes, send=fetch) {
       return {name:r.name.trim(),flight:r.flight.trim(),comment:r.comment.trim(),uncertain:r.uncertain!==false,
         objectives:[...new Set(r.objectives.filter(code=>Object.hasOwn(objectives,code) && codes.includes(code)))]};
     })};
-  } catch {
+  } catch(error) {
+    if (error instanceof PanelError) throw error;
+    if (!received) throw new PanelError("SCAN_CONNECTION","Couldn’t reach the transcription service. Try again.",502);
     throw new PanelError("SCAN_FAILED","SHAMROCK couldn’t read this photo. Retry or type the comments.",502);
   }
 }

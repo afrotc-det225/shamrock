@@ -105,6 +105,10 @@ connected Drive folder is required.
    plan has been saved. Check the confirmed plan before using it.
 5. Photo selection starts transcription with GPT-5.4 (`gpt-5.4-2026-03-05`).
    Verify access to this model on the existing `ASSISTANT_KEY` project.
+   Test **Scan sample** after rollout. For credential, model or project
+   quota errors, check the SHAMROCK OpenAI project before trying again.
+   For a temporary provider limit, wait before retrying. Never copy the
+   provider response or a cadet photo into a log.
    Chat keeps its own model. Scans still use one three-slot reservation each.
    The image includes handwritten or preprinted names and Flights. No separate
    roster, account list or chat history accompanies it. The request sets `store: false`. Set

@@ -508,6 +508,18 @@ test("Wing administrators manage current feedback without gaining photo links or
   await assert.rejects(admin(),{status:403});
 });
 
+test("scanner separates AI quota, access and photo errors without returning provider text",async()=>{
+  const {transcribe}=await import("../hosted/feedback-photos.mjs");
+  const env={ASSISTANT_KEY:"fixture",PANEL_DB:{reserveAssistant:async()=>true}};
+  for (const [status,code,expected] of [
+    [401,"invalid_api_key","SCAN_AUTH"],[403,"blocked","SCAN_ACCESS"],[404,"model_not_found","SCAN_MODEL"],
+    [429,"insufficient_quota","SCAN_QUOTA"],[429,"rate_limit_exceeded","SCAN_RATE"],
+    [400,"invalid_image","SCAN_IMAGE"],[400,"other","SCAN_SETTINGS"],[503,"other","SCAN_PROVIDER"],
+  ]) {
+    const send=async()=>Response.json({error:{code,message:"private provider response"}},{status});
+    await assert.rejects(transcribe(env,photo,["3.1"],send),error=>error.code===expected && !error.message.includes("private"));
+  }
+});
 test("Worker accepts photo request options and neither provider follows redirects",async t=>{
   const {build}=await import("esbuild");
   const {Miniflare}=await import("miniflare");
