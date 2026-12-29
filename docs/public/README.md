@@ -13,6 +13,10 @@ Internal architecture rules live in `docs/system/SYSTEM_SPEC.md`. Deployment and
 Choose **Sign in with Google** or **Sign in with Email**. Use your school email
 and password on the email screen, or select **Send email code**.
 Either method opens the same SHAMROCK account for the same verified address.
+Google sign-in keeps you signed in for up to 30 days. With email, select
+**Remember me** for the same duration or leave it unchecked for eight hours.
+Sign out when you finish using a shared computer.
+
 Opening a workspace bookmark shows the page layout while SHAMROCK checks your session.
 The navigation links appear once your access is confirmed. In **Submit attendance**,
 choose the event and check the cadets who attended. The submit and draft buttons

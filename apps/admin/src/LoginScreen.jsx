@@ -17,8 +17,14 @@ export function SignInSkeleton() {
 
 export default function LoginScreen({message}) {
   const [providerOptions,setProviders]=useState(null),[mode,setMode]=useState(()=>new URL(location.href).searchParams.has("join")?"join":"login");
+  const [remember,setRemember]=useState(false);
   const providers=providerOptions??{};
   const [error,setError]=useState(""),[busy,setBusy]=useState(false),[initialMessage,setInitialMessage]=useState(message);
+  const rememberControl=<label className="remember-login">
+    <input type="checkbox" name="remember" checked={remember} disabled={busy} onChange={event=>setRemember(event.target.checked)}/>
+    Remember me
+  </label>;
+  const emailLogin=remember ? "/auth/email/login?remember=1" : "/auth/email/login";
   useEffect(()=>{
     const controller=new AbortController();
     fetch("/auth/providers",{cache:"no-store",signal:controller.signal})
@@ -31,7 +37,7 @@ export default function LoginScreen({message}) {
     event.preventDefault();if(busy)return;setError("");setBusy(true);
     const form=new FormData(event.currentTarget);
     try {
-      const response=await fetch("/api/account/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email:form.get("email"),password:form.get("password")})});
+      const response=await fetch("/api/account/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email:form.get("email"),password:form.get("password"),remember})});
       const result=await response.json();
       if(!response.ok)throw new Error(result.error?.message||"Unable to sign in. Try again.");
       rememberSignInPage();location.replace("/");
@@ -43,6 +49,7 @@ export default function LoginScreen({message}) {
     {mode==="email"&&<button className="login-back" type="button" aria-label="Back to sign in" disabled={busy} onClick={()=>change("login")}><span aria-hidden="true">←</span> Back</button>}
     <h1>{creating?"Create account":mode==="reset"?"Reset password":mode==="email"?"Sign in with Email":"Sign in"}</h1>
     {(error||initialMessage)&&<div className="error" role="alert">{error||initialMessage}</div>}
+    {mode==="email" && !providers.password && providers.email && rememberControl}
     {(mode==="login"||creating)&&<a className="google-sign-in" onClick={rememberSignInPage} href="/auth/login">{creating?"Continue with Google":"Sign in with Google"}</a>}
     {mode==="login"&&providerOptions===null&&<>
       <span className="sign-in-loading-status" role="status">Checking email sign-in availability</span>
@@ -54,14 +61,15 @@ export default function LoginScreen({message}) {
       <form className="password-login" onSubmit={login}>
         <label>School email<input name="email" type="email" autoComplete="username" required maxLength={254} autoCapitalize="none" spellCheck={false}/></label>
         <label>Password<input name="password" type="password" autoComplete="current-password" required maxLength={128}/></label>
+        {rememberControl}
         <button className="google-sign-in" disabled={busy}>{busy?"Signing in…":"Sign in"}</button>
       </form>}
-    {mode==="email"&&!providers.password&&providers.email&&<a className="google-sign-in email-sign-in" onClick={rememberSignInPage} href="/auth/email/login">Send email code</a>}
+    {mode==="email"&&!providers.password&&providers.email&&<a className="google-sign-in email-sign-in" onClick={rememberSignInPage} href={emailLogin}>Send email code</a>}
     {mode==="email"&&providers.password&&<div className="login-account-links">
       <button type="button" disabled={busy} onClick={()=>change("create")}>Create account</button>
       <div className="login-recovery-links">
         <button type="button" disabled={busy} onClick={()=>change("reset")}>Forgot password?</button>
-        {providers.email&&<a onClick={rememberSignInPage} href="/auth/email/login">Send email code</a>}
+        {providers.email&&<a onClick={rememberSignInPage} href={emailLogin}>Send email code</a>}
       </div>
     </div>}
     {(creating||mode==="reset")&&<>

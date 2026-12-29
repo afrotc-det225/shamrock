@@ -892,6 +892,17 @@ button.email-sign-in {
 .google-sign-in:hover {
   background: #143865;
 }
+.remember-login {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  min-height: 32px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.login-form > .remember-login { margin: 10px 0; }
+.remember-login input { width: 16px; height: 16px; margin: 0; accent-color: var(--navy); cursor: pointer; }
 .login-form > small {
   display: block;
   color: #596b7f;
@@ -2068,8 +2079,8 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .flight-roll .flight-contact-name {white-space:normal;overflow-wrap:anywhere}
 /* Email/password sign-in and verified account settings. */
 .password-login {display:grid;gap:14px;margin-top:18px;}
-.password-login label {display:grid;gap:7px;font-weight:600;}
-.password-login input {width:100%;min-width:0;padding:12px;border:1px solid var(--border);border-radius:4px;background:#fff;color:#172333;}
+.password-login label:not(.remember-login) {display:grid;gap:7px;font-weight:600;}
+.password-login input:not([type="checkbox"]) {width:100%;min-width:0;padding:12px;border:1px solid var(--border);border-radius:4px;background:#fff;color:#172333;}
 .password-login button {width:100%;}
 .login-account-links,.login-recovery-links {display:flex;justify-content:center;gap:14px;white-space:nowrap;}
 .login-account-links {flex-wrap:wrap;row-gap:0;margin-top:6px;}

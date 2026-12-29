@@ -154,7 +154,7 @@ Configuration (project-owned Cloudflare account):
 The Worker verifies the Access assertion's RS256 signature, fixed issuer and app
 AUD, token type, subject, age/expiry and exact school domain. A separate ten-minute,
 provider-tagged state binds completion to the browser and is consumed atomically.
-The existing auth limits, eight-hour sessions and sealed email cookie apply.
+The existing auth limits, session lifetimes below and sealed email cookie apply.
 First login uses the existing active school/Google binding or creates one
 `school.<email-hash>` principal. Email/password sessions retain the same stored
 identity as the existing account, including its role and revocation checks.
@@ -438,7 +438,7 @@ Google Sheet/Form access.
 - `jose` verifies RS256 signatures from Google's fixed JWKS endpoint, issuer,
   client audience, authorized party, token age/expiry, nonce, verified-email claim
   and subject. Only the subject maps to the operational principal.
-- Eight-hour opaque sessions are hashed in the SQLite Durable Object; version 2 cookies are Secure, HttpOnly,
+- Opaque sessions (30 days for ordinary Google sign-in or email with Remember me, otherwise eight hours) are hashed in the SQLite Durable Object; version 2 cookies are Secure, HttpOnly,
   host-only and SameSite=Lax. Every request rechecks the active identity binding.
   The same indexed query reads the session's preview mode, avoiding a second storage
   round trip without caching authorization between requests.

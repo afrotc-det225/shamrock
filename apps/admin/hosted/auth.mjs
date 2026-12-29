@@ -111,10 +111,12 @@ async function issueSession(env, identity, now, destination="/") {
   const token = random(),
     csrf = random(),
     subject = identity.subject;
+  const seconds = identity.remember === true ? 30 * 24 * 3600 : 8 * 3600;
+  const expires = now + seconds * 1000;
   const savedSession = await env.PANEL_DB.prepare(
     "INSERT INTO sessions SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM sessions)<2000 AND (SELECT COUNT(*) FROM sessions WHERE google_sub=?)<20",
   )
-    .bind(await sha(token), subject, csrf, now + 8 * 3600000, subject)
+    .bind(await sha(token), subject, csrf, expires, subject)
     .run();
   if (!savedSession.meta.changes)
     throw new PanelError(
@@ -123,8 +125,8 @@ async function issueSession(env, identity, now, destination="/") {
       429,
     );
   return redirect(destination, [
-    setCookie("__Host-shamrock-v2", token, 8 * 3600),
-    setCookie("__Host-shamrock-school", identity.schoolEmail ? await sealSchoolEmail(identity.schoolEmail,env,await sha(token),identity) : "", identity.schoolEmail ? 8*3600 : 0),
+    setCookie("__Host-shamrock-v2", token, seconds),
+    setCookie("__Host-shamrock-school", identity.schoolEmail ? await sealSchoolEmail(identity.schoolEmail,env,await sha(token),identity,expires) : "", identity.schoolEmail ? seconds : 0),
     setCookie("__Host-shamrock-auth-v2", "", 0),
   ]);
 }
@@ -259,7 +261,7 @@ async function accountRoutes(request,env,now) {
     const email=typeof body.email==="string" ? body.email.trim().toLowerCase() : "";
     if(!schoolForEmail(email))throw new PanelError("INVALID_CREDENTIALS","Email or password is incorrect.",401);
     const verified=await env.PANEL_DB.account({op:"passwordLogin",email,password:body.password,ip:await sha(request.headers.get("cf-connecting-ip")||"unknown")});
-    const identity={schoolEmail:verified.canonicalEmail,signInEmail:email,passwordVersion:verified.version};
+    const identity={schoolEmail:verified.canonicalEmail,signInEmail:email,remember:body.remember===true,passwordVersion:verified.version};
     const response=await finishSchoolSignIn(request,env,identity,"password",now);
     return sessionJson(response);
   }
@@ -363,10 +365,14 @@ export async function authRoute(
       verifier = random(),
       nonce = ["create","reset","settings"].includes(url.searchParams.get("intent"))
         ? JSON.stringify({purpose:url.searchParams.get("intent")}) : random();
+    // Bind the choice to this one-time sign-in, never to callback query parameters.
+    const remember = !url.searchParams.has("intent") && !url.searchParams.has("reauth") &&
+      (url.pathname==="/auth/login" || (email && url.searchParams.get("remember")==="1"));
+    const providerVerifier = email ? "email:" + verifier : microsoft ? "microsoft:" + verifier : verifier;
     const inserted = await env.PANEL_DB.prepare(
       "INSERT INTO oauth_states SELECT ?,?,?,?,? WHERE (SELECT COUNT(*) FROM oauth_states)<2000",
     )
-      .bind(await sha(state), await sha(browser), email ? "email:" + verifier : microsoft ? "microsoft:" + verifier : verifier, nonce, now + 600000)
+      .bind(await sha(state), await sha(browser), remember ? "remember:" + providerVerifier : providerVerifier, nonce, now + 600000)
       .run();
     if (!inserted.meta.changes)
       throw new PanelError(
@@ -417,6 +423,8 @@ export async function authRoute(
     )
       .bind(await sha(state), await sha(browser), now)
       .first();
+    const remember = saved?.verifier.startsWith("remember:") === true;
+    if (remember) saved.verifier = saved.verifier.slice("remember:".length);
     if (!saved || saved.verifier.startsWith("microsoft:") !== microsoft ||
         saved.verifier.startsWith("email:") !== email || url.searchParams.getAll("state").length !== 1)
       throw new PanelError(
@@ -432,7 +440,7 @@ export async function authRoute(
       } catch {
         throw new PanelError("INVALID_IDENTITY", "Your school email could not be verified. Start sign-in again.", 401);
       }
-      return finishSchoolSignIn(request,env,identity,"email",now,saved.nonce);
+      return finishSchoolSignIn(request,env,{...identity,remember},"email",now,saved.nonce);
     }
 
     const code = url.searchParams.get("code");
@@ -483,6 +491,7 @@ export async function authRoute(
         401,
       );
     }
+    identity = {...identity, remember};
     if(identity.schoolEmail && schoolForEmail(identity.schoolEmail))
       return finishSchoolSignIn(request,env,identity,microsoft?"microsoft":"google",now,saved.nonce);
     let binding = await resolveLoginBinding(env, identity, Date.now());
@@ -578,12 +587,10 @@ export async function authRoute(
     await env.PANEL_DB.prepare("DELETE FROM sessions WHERE token_hash=?")
       .bind(current.token_hash)
       .run();
-    return new Response(JSON.stringify({ signedOut: true }), {
-      headers: {
-        "content-type": "application/json",
-        "Set-Cookie": setCookie("__Host-shamrock-v2", "", 0),
-      },
-    });
+    const response = json({ signedOut: true });
+    for (const name of ["__Host-shamrock-v2", "__Host-shamrock-school", adminCookie])
+      response.headers.append("Set-Cookie", setCookie(name, "", 0));
+    return response;
   }
   return null;
 }

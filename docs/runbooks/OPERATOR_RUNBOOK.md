@@ -1,5 +1,12 @@
 # SHAMROCK Operator Runbook (Internal)
 
+Verify that Google sign-in goes directly to the workspace with a 30-day session.
+On the email form, **Remember me** starts unchecked. Test both the eight-hour
+default and the 30-day option with a password and an email code. Check that the session record, both cookies and the
+sealed school identity expire together. Sign out and verify that the previous session
+fails. The administrator workspace selector still expires after eight hours and sensitive
+account changes still require recent verification.
+
 This runbook describes how operators and developers deploy, operate, repair, and troubleshoot the established SHAMROCK system.
 
 - Audience: operators and developers.

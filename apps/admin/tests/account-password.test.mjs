@@ -66,7 +66,8 @@ test("Verified school email, Google and password resume the same legacy account 
   const saved=await authRoute(request("/api/account/password",{password},verified.cookie,state.csrf),env);
   assert.deepEqual(await saved.json(),{ready:true});
   await assert.rejects(()=>session(request("/api/cadet",undefined,verified.cookie),env),{code:"SIGN_IN_REQUIRED"});
-  const login=await authRoute(request("/api/account/login",{email:email.toUpperCase(),password}),env);
+  const login=await authRoute(request("/api/account/login",{email:email.toUpperCase(),password,remember:true}),env);
+  assert.match(login.headers.get("set-cookie"),/Max-Age=2592000/);
   const current=await session(request("/api/cadet",undefined,cookieHeader(login)),env);
   assert.equal(current.google_sub,"existing-google-subject");assert.equal(current.schoolEmail,email);
   assert.equal(current.schoolIdentity.method,"password");
@@ -75,6 +76,7 @@ test("Verified school email, Google and password resume the same legacy account 
   const googleStart=await authRoute(new Request(origin+"/auth/login"),env),url=new URL(googleStart.headers.get("location"));
   const google=await authRoute(new Request(origin+"/auth/callback?state="+url.searchParams.get("state")+"&code=fixture",{headers:{cookie:cookieHeader(googleStart)}}),env,
     {fetcher:async()=>Response.json({id_token:"fixture"}),verify:async()=>({subject:"existing-google-subject",schoolEmail:email,emailHash:suffix})});
+  assert.match(google.headers.get("set-cookie"),/Max-Age=2592000/);
   assert.equal((await session(request("/api/cadet",undefined,cookieHeader(google)),env)).google_sub,current.google_sub);
 });
 
@@ -148,4 +150,34 @@ test("Ordinary account and session reads do not wait behind password hashing",as
  const hashing=accounts.run({op:"passwordLogin",email,password,ip:"fictional"});await started;
  const reads=await Promise.all(Array.from({length:25},(_,i)=>accounts.run({op:i%2?"status":"version",email})));
  assert.ok(reads.every(r=>r.ok));release();assert.equal((await hashing).code,"INVALID_CREDENTIALS");
+});
+
+test("Remembered sign-in expires with its school identity and remains revocable",async t=>{
+  const {env}=await fixture(t);
+  const now=Date.UTC(2026,0,1);
+  t.mock.timers.enable({apis:["Date"],now});
+  const regular=await mailbox(env);
+  const remembered=await mailbox(env,email,"?remember=1");
+  const read=login=>session(request("/api/cadet",undefined,login.cookie),env);
+  for(const [login,seconds] of [[regular,28800],[remembered,2592000]]){
+    const cookies=login.response.headers.getSetCookie().filter(c=>!c.includes("Max-Age=0"));
+    assert.equal(cookies.length,2);
+    for(const cookie of cookies)assert.ok(cookie.endsWith("Max-Age="+seconds));
+    const current=await read(login);
+    assert.equal(current.expires,now+seconds*1000);
+    assert.equal(current.schoolIdentity.exp,now/1000+seconds);
+  }
+  t.mock.timers.tick(28800000);
+  await assert.rejects(()=>read(regular),{code:"SIGN_IN_REQUIRED"});
+  assert.equal((await read(remembered)).schoolEmail,email);
+  const account=await authRoute(request("/api/account",undefined,remembered.cookie),env);
+  assert.equal((await account.json()).canSetPassword,false);
+  const another=await mailbox(env,email,"?remember=1");
+  const out=await authRoute(request("/auth/logout",{},another.cookie,(await read(another)).csrf),env);
+  assert.equal(out.headers.getSetCookie().filter(c=>c.endsWith("Max-Age=0")).length,3);
+  await assert.rejects(()=>read(another),{code:"SIGN_IN_REQUIRED"});
+  t.mock.timers.setTime(now+2592000000-1);
+  assert.equal((await read(remembered)).schoolEmail,email);
+  t.mock.timers.tick(1);
+  await assert.rejects(()=>read(remembered),{code:"SIGN_IN_REQUIRED"});
 });

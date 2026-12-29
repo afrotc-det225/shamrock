@@ -8,12 +8,12 @@ const key = (env) =>
     .update(env.GOOGLE_CLIENT_SECRET)
     .digest();
 
-export function sealSchoolEmail(email, env, tokenHash, identity = {}) {
+export function sealSchoolEmail(email, env, tokenHash, identity = {}, expires = Date.now() + 8 * 3600000) {
   return new EncryptJWT({ email, signInEmail:identity.signInEmail||email, method:identity.authMethod||null, verifiedAt:identity.verifiedAt||null, passwordVersion:identity.passwordVersion||null })
     .setProtectedHeader({ alg: "dir", enc: "A256GCM" })
     .setAudience(browserOrigin(env))
     .setSubject(tokenHash)
-    .setExpirationTime("8h")
+    .setExpirationTime(Math.floor(expires / 1000))
     .encrypt(key(env));
 }
 export async function readSchoolIdentity(value, env, tokenHash) {
