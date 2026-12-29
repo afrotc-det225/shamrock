@@ -60,8 +60,9 @@ OGV and LLAB planner access, Drive folder and transcription setup, LLAB staffing
 evaluation groups, paperless submission, local draft recovery, printing, debrief, correction,
 validation and rollback. Check **My feedback** in the personal workspace
 and **Feedback** in the Wing administrator sidebar. The OGV chief and deputy
-can test comments through **My feedback → Demo** without creating live
-records. Verify the private
+can test comments and real photo transcription through **My feedback → Demo**.
+Scans use the production AI budget. The demo skips Drive and live feedback
+writes. Verify the private
 semester folder in **OGV records → Drive folder** at each turnover. The
 POC drive may contain a link. Store original photos in SHAMROCK’s My Drive.
 

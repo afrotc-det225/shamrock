@@ -6,17 +6,28 @@ unchanged. The hosted feature is off until the operator enables it.
 
 ## Test a comment on the production site
 
-Use the OGV chief or deputy’s own **My feedback → Demo**. No active Flight,
-real group, staffed LLAB or upload connection is required. Use **Evaluator**
-to enter a comment, select a TO and review it. **Publish in demo** opens
-the recipient’s **Cadet** view. Switch cadets and Flights to check visibility.
-Practice corrections or withdrawal in **OGV records**. **Sample sheet** tests
-the review steps with fictional names and a prepared transcription.
+In the chief or deputy's personal **My feedback**, select **Demo**. The green
+bar controls the preview role, sample, reset and exit. The page below uses
+the same controls as the selected role. No active Flight, staffed LLAB or
+connected Drive folder is required.
 
-Verify **Reset** returns to empty assignments and **Exit demo** leaves live
-drafts, plans and published comments unchanged. Check that the demo button
-is absent for other personal roles, administrators and **View as**. Each
-session is local to the open page. Test the Drive connection separately.
+1. In **Evaluator**, start with **Practice LLAB** or select a current LLAB.
+   **Take photo** and **Upload photos** use the production scanner. **Scan
+   sample** creates a fictional image and sends it through the same scanner.
+   Each scan, including a retry or sample, uses the site's OpenAI budget.
+   Use approved sheets. Only the reduced image and the selected plan's TO
+   numbers go to the model. Name matching stays in the browser.
+2. Review the names, TOs and comments. **Publish in demo** opens the recipient's
+   view. Use **Flight Commander** to check the Flight view and **OGV** to test
+   corrections, withdrawal, planning, evaluation groups and staffing. All
+   changes apply to the open demo only. Current LLABs and the authorized
+   roster are copied at launch alongside a practice group. Unassigned cadets
+   can be matched in practice without gaining live submission rights.
+3. Verify interrupted scans require **Retry scan**. **Reset**, **Exit demo**
+   and reloading clear the practice session. Check that only the dedicated
+   demo scan route receives a photo and no archive, live command or persistent
+   draft is created. Check that administrators, **View as** and other personal
+   roles cannot use this route. Verify Drive separately with the live workflow.
 
 ## Set up a semester
 

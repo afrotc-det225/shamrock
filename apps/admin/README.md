@@ -16,8 +16,9 @@ Attendance and History share the Overall and LLAB color scale from coral at 80% 
 Personal **My feedback** and Wing administrator **Feedback** use the unified
 Worker and records D1. The separate administrator endpoint rechecks full Wing
 authority and excludes original file links. The personal OGV demo reuses
-the submission and record views with an in-memory practice session. The
-feedback browser test checks isolation, sample sheets and recipient views.
+the workspace and form with in-memory drafts and a copy of the roster and
+plans. Its only network action is a scan-only POST to `/api/feedback/demo/scan`.
+The browser test checks camera, upload, sample, retry and recipient isolation.
 See the [OGV runbook](../../docs/runbooks/TRAINING_FEEDBACK.md) for setup and
 validation. The browser loads the HEIC decoder only when native image decoding
 fails. The pinned [heic-to package](https://www.npmjs.com/package/heic-to)

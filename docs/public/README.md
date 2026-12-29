@@ -54,13 +54,17 @@ are still waiting for Flights. The approved OGV chief and deputy can open
 **OGV records** and **Original sheet** before getting a Flight. Drive also
 checks the signed-in Google account. Feedback submission requires a Flight.
 
-The OGV chief and deputy can open **My feedback → Demo** in their own
-workspace, even before Flight placement. Enter a comment beside a practice
-cadet, choose a TO, review it and select **Publish in demo**. The cadet’s
-view opens automatically. Switch to **Flight Commander** to check each
-Flight or **OGV records** to practice a correction. **Sample sheet** opens
-a pre-read example. Each person’s practice session is private. Resetting,
-exiting or reloading clears it.
+The OGV chief and deputy can open **My feedback → Demo** before Flight
+placement. The green bar switches roles above the usual feedback controls.
+Choose a current LLAB or start with **Practice LLAB**. Type a comment, take
+a photo, upload sheets or use **Scan sample**. All three photo options use
+real AI transcription and count toward SHAMROCK’s AI budget. Names are
+matched locally against the current roster and practice group.
+
+**Publish in demo** opens the cadet's view. Switch to **Flight Commander**
+to check each Flight or **OGV** to try corrections, planning and staffing.
+Nothing is published to cadets or saved to Drive. Resetting, exiting or
+reloading clears the practice session.
 
 Full Wing administrators can open **Feedback** in the Wing sidebar to manage
 LLAB plans, evaluation groups, staffing and OGV records. Administrators linked

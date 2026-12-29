@@ -5,8 +5,8 @@ import { POC } from "../../../.build/admin/domain.mjs";
 import { PanelError } from "../errors.mjs";
 import { archiveEnvironment, createFolder, evaluationOffice, withFolderLock } from "./ogv-folder.mjs";
 import { canArchive, canScan, imageType, openArchive, transcribe } from "./feedback-photos.mjs";
-import { entryFields, reviewedRows, uuid } from "../feedback-validation.mjs";
-import { levels, objectives, suggestedPlan } from "../training-objectives.mjs";
+import { entryFields, reviewedPlan, reviewedRows, uuid } from "../feedback-validation.mjs";
+import { objectives, suggestedPlan } from "../training-objectives.mjs";
 
 const denied=()=>new PanelError("FEEDBACK_ACCESS","This feedback action is unavailable for your account.",403);
 const changed=()=>new PanelError("FEEDBACK_CHANGED","The semester, assignment or feedback changed. Reload My feedback before continuing.",409);
@@ -27,15 +27,6 @@ const reviewedAppointment=`EXISTS(SELECT 1 FROM term_transitions x JOIN transiti
 const currentLab=`FROM event_details d JOIN events e USING(event_id)
   WHERE d.term_id=? AND d.event_type='llab' AND d.status='active' AND e.active=1`;
 const latestPlan=`SELECT COALESCE(MAX(version),0) FROM feedback_plans WHERE term_id=? AND event_id=?`;
-
-function validatePlan(plan) {
-  if (!plan || typeof plan!=="object" || Array.isArray(plan)) throw invalid("Review the LLAB objectives.");
-  for (const [code,cells] of Object.entries(plan)) {
-    if (!Object.hasOwn(objectives,code) || !cells || typeof cells!=="object" || Array.isArray(cells) ||
-        !Object.keys(cells).length || Object.entries(cells).some(([key,value])=>
-          !levels.includes(key) || !["planned","yes","no"].includes(value))) throw invalid("Review each TO and cadet classification.");
-  }
-}
 
 // Resolve the authenticated principal again inside the read batch or write guard.
 // An administrator without a cadet profile can manage records but cannot sign feedback.
@@ -88,6 +79,22 @@ async function personalContext(env,actor,workspace) {
   const guard={sql:sql+" AND d.version=? AND t.term_id=? AND d.role IS ? AND ("+reviewedAppointment+")=?",
     args:[...args,term.version,term.termId,term.role,term.reviewed]};
   return {me,term,guard,matrixWritable,evaluations,writable:!pending && workspace.writable,lead,planner,commander,poc,canSign:lead && !pending};
+}
+
+// This endpoint accepts only a reduced image and known TO codes. It has no
+// command dispatcher, archive credentials lookup, or feedback write path.
+export async function scanDemo(env,actor,workspace,body,bytes,send) {
+  if (workspace.administrator || body?.kind!=="demo-scan") throw denied();
+  const {lead,term,me,matrixWritable}=await personalContext(env,actor,workspace);
+  if (!lead) throw denied();
+  if (body.termId!==term.termId || body.personIdForSession!==me.personId) throw changed();
+  if (!matrixWritable) throw new PanelError("WRITES_PAUSED","Submissions are paused.",409);
+  const {codes}=body;
+  if (Object.keys(body).some(k=>!["kind","termId","personIdForSession","codes"].includes(k)) ||
+      !Array.isArray(codes) || !codes.length || new Set(codes).size!==codes.length ||
+      codes.some(c=>typeof c!=="string" || !Object.hasOwn(objectives,c)))
+    throw invalid("Check the LLAB objectives.");
+  return transcribe(env,bytes,codes,send);
 }
 
 async function context(env,actor,workspace) {
@@ -204,6 +211,7 @@ async function board({db,actor,me,lead,evaluations,matrixWritable,planner,comman
   if (view) await view.check();
   return {
     canDemo:lead && !administrator && !view,
+    demoScan:lead && !administrator && !view && matrixWritable && canScan(env),
     me:me.personId,administrator,term:{termId:term.termId,label:term.label},lead,evaluations,matrixWritable,planner,writable,
     flight:commander ? {id:me.flightId,label:term.flight} : null,
     labs:labs.map(plan=>{
@@ -270,28 +278,6 @@ async function commit(ctx, lab, test, args, statements) {
 const validRecipients=`(SELECT COUNT(*) ${activeRoster} AND d.person_id IN (SELECT value FROM json_each(?)))=?`;
 const recipients=ids=>[JSON.stringify([...ids]),ids.size];
 
-function groupMembers(groups) {
-  if (!Array.isArray(groups)) throw invalid("Check the list of evaluation groups.");
-  const names=new Set(), evaluators=new Set(), cadets=new Set();
-  for (const group of groups) {
-    if (!group || typeof group.label!=="string" || !group.label || group.label.length>48 ||
-        group.label.trim()!==group.label || /[\x00-\x1f\x7f]/.test(group.label) || names.has(group.label.toLowerCase()))
-      throw invalid("Give each group a different name of up to 48 characters.");
-    names.add(group.label.toLowerCase());
-    if (!Array.isArray(group.evaluators) || !Array.isArray(group.cadets) ||
-        Object.keys(group).some(key=>!["label","cadets","evaluators"].includes(key)))
-      throw invalid("Check the evaluators and cadets in each group.");
-    for (const [ids,members] of [[group.evaluators,evaluators],[group.cadets,cadets]]) {
-      for (const id of ids) {
-        if (typeof id!=="string" || !id || id.length>128) throw invalid("Select a current roster member.");
-        if (members.has(id)) throw invalid("Assign each person to only one group per LLAB.");
-        members.add(id);
-      }
-    }
-  }
-  return {evaluators,cadets};
-}
-
 async function plan(ctx,lab,body) {
   const {db,term,actor}=ctx;
   // Each editor owns only its fields. The shared revision protects against
@@ -306,32 +292,7 @@ async function plan(ctx,lab,body) {
         (!ctx.evaluations && "evaluators" in body) || "opportunities" in body) throw denied();
     if (!("roles" in body || "evaluators" in body)) throw invalid("Choose an assignment.");
   } else if (!ctx.evaluations || "roles" in body || "evaluators" in body) throw denied();
-  const opportunities=body.kind==="plan" ? body.opportunities : lab.opportunities;
-  validatePlan(opportunities);
-  const members=grouping ? groupMembers(body.groups) : null;
-  // A group may grant evaluator access. Only Staffing may revoke it.
-  const ids=grouping ? [...new Set([...lab.evaluators,...members.evaluators])] :
-    "evaluators" in body ? body.evaluators : lab.evaluators;
-  const roles="roles" in body ? body.roles : lab.roles;
-  if (!Array.isArray(ids) || ids.length>100 || ids.some(id=>typeof id!=="string" || !id) || new Set(ids).size!==ids.length)
-    throw invalid("Check the evaluator list.");
-  if (!roles || typeof roles!=="object" || Array.isArray(roles) || Object.keys(roles).length>200)
-    throw invalid("Check the LLAB roles.");
-  let pocic=false;
-  for (const [id,label] of Object.entries(roles)) {
-    if (!id || typeof label!=="string" || !label.trim() || label!==label.trim() || label.length>48 ||
-        /[\x00-\x1f\x7f]/.test(label) || /^(eval(?:uator)?s?)$/i.test(label) || (/^pocic$/i.test(label) && label!=="POCIC"))
-      throw invalid("Check the role name. Use the dedicated POCIC and Evaluator choices.");
-    if (ids.includes(id)) throw invalid("A POC cadet cannot evaluate and hold another role at the same LLAB.");
-    if (label==="POCIC" && pocic) throw invalid("Choose one POCIC per LLAB.");
-    if (label==="POCIC") pocic=true;
-  }
-  let groups=grouping ? body.groups : lab.groups;
-  if ("evaluators" in body)
-    groups=groups.map(g=>({...g,evaluators:g.evaluators.filter(id=>ids.includes(id))}));
-  if (groups.some(g=>g.cadets.some(id=>ids.includes(id))))
-    throw invalid("An evaluator cannot be a cadet in an evaluation group at the same LLAB.");
-
+  const {opportunities,members,evaluators:ids,roles,groups}=reviewedPlan(lab,body);
   // Revalidate everyone in the edited assignment, including retained group
   // members. Retired assignees on the other side cannot block a removal.
   const edited=grouping ? [...members.evaluators] :

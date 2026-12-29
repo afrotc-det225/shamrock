@@ -49,7 +49,7 @@ export function ReviewFeedback({demo,lab,people,rows,busy,error,publish,close}) 
       {rows.map(({personId,comment,objectives},i)=>{
         const person=roster.get(personId);
         return <article key={i}>
-          <b>{person.firstName} {person.lastName}</b> <span>{person.flight} Flight</span>
+          <b>{person.firstName} {person.lastName}</b> <span>{person.flight ? person.flight+" Flight" : "Unassigned"}</span>
           <p>{comment.trim()}</p>
           <small>{objectives.map(code=>"TO "+byCode(code)).join(", ")}</small>
         </article>;

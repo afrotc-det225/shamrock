@@ -127,11 +127,19 @@ Selection changes and revoked grants invalidate the transaction.
 
 The signed-in personal OGV board exposes **Demo** using the current OGV
 grant, independent of Flight placement and submission rights. Administrator
-and delegated views omit it. Demo uses the same submission editor, publication
-field checks and record components with fictional identifiers and in-memory
-drafts. The sample sheet supplies pre-read rows for the local name matcher.
-Demo has no submission endpoint, Drive destination, AI call or persistent
-storage. Closing the demo destroys the practice state.
+and delegated views omit it. The demo shares the production workspace,
+submission editor, plan validation and record components. A session uses
+the authorized Directory and LLAB plans plus fictional examples. Practice
+entries, corrections, changes to plans and drafts stay in page memory.
+The demo has no live save handler, Drive destination or persistent draft keys.
+
+Only **POST /api/feedback/demo/scan** leaves the demo for transcription.
+It requires the current personal OGV identity, term, CSRF, enabled intake
+and a bounded JPEG. It accepts known TO codes and refuses live commands.
+The regular GPT-5.4 path uses the existing AI spending limit and requests
+`store: false` for every scan, including the sample image. Names are
+matched locally. No photo or comment goes to Drive or the feedback tables.
+Closing the demo clears local state. Interrupted scans require a manual retry.
 
 Each visible entry includes the current Directory name of the original
 submitter, resolved from `feedback_submissions.actor_id`. A correction or

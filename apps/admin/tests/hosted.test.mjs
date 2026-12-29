@@ -1124,9 +1124,20 @@ test("feedback hosted route uses school identity, CSRF, operational D1 and exclu
   assert.equal((await (await read()).json()).labs[0].version,1);
   const binary={...headers,"content-type":"application/octet-stream","x-shamrock-sheet":encodeURIComponent(JSON.stringify({
     ...JSON.parse(body),version:1,kind:"archive"}))};
+  const demoUrl=url+"/demo/scan";
+  const demoHeaders={...binary,"x-shamrock-sheet":encodeURIComponent(JSON.stringify({
+    kind:"demo-scan",codes:["3.5"],termId:"spring",personIdForSession:"ogv"}))};
+  const sendDemo=headers=>f.mf.dispatchFetch(demoUrl,{headers,method:"POST",body:"not a photo"});
+  assert.equal((await f.mf.dispatchFetch(demoUrl)).status,401);
+  assert.equal((await sendDemo({...demoHeaders,"x-shamrock-csrf":"wrong"})).status,403);
+  assert.equal((await sendDemo(binary)).status,400);
+  assert.equal((await f.mf.dispatchFetch(demoUrl,{headers,method:"POST",body})).status,400);
+  assert.equal((await (await sendDemo(demoHeaders)).json()).error.code,"SCAN_UNAVAILABLE");
+  assert.equal((await f.mf.dispatchFetch(url,{headers:demoHeaders,method:"POST",body:"not a photo"})).status,400);
   const bad=await f.mf.dispatchFetch(url,{headers:binary,method:"POST",body:"not a photo"});
   assert.equal((await bad.json()).error.code,"INVALID_PHOTO");
   await f.run("INSERT INTO session_previews VALUES(?,?,?,'ready')",key,"other","entry");
+  assert.equal((await sendDemo({...demoHeaders,"x-shamrock-workspace":"entry"})).status,403);
   assert.equal((await read()).status,403);
   assert.equal((await admin()).status,403);
   assert.equal((await f.mf.dispatchFetch(url,{headers,method:"POST",body})).status,403);

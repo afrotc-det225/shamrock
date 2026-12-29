@@ -82,7 +82,20 @@ function pack(drafts,sheets) {
 
 async function unpack(bytes,images,lab,board) {
   const saved=JSON.parse(new TextDecoder().decode(bytes));
-  const current=new Set(board.people.map(p=>p.personId));
+  for (const sheet of saved.sheets) {
+    if (sheet.file) {
+      const {name,type,lastModified}=sheet.file;
+      sheet.file=new File([await images(sheet.key)],name,{type,lastModified});
+      try {sheet.preview=(await preparePhoto(sheet.file)).preview;}
+      catch {sheet.warning="Preview unavailable. Check the original sheet.";}
+    }
+  }
+  return restoreFeedback(saved.drafts,saved.sheets,lab,board.people);
+}
+
+// The live and demo editors must reconcile the same TO and roster changes.
+export function restoreFeedback(rows,photos,lab,people) {
+  const current=new Set(people.map(p=>p.personId));
   let changed=false;
   function restore(row,group=false) {
     const objectives=row.objectives.filter(code=>lab.codes.includes(code));
@@ -90,22 +103,9 @@ async function unpack(bytes,images,lab,board) {
     if (row.personId!==personId || row.objectives.length!==objectives.length) changed=true;
     return {...row,objectives,personId};
   }
-  const drafts=new Map(saved.drafts.map(row=>[row.personId,restore(row,true)]));
-  const sheets=[];
-  for (const sheet of saved.sheets) {
-    sheet.rows=sheet.rows.map(row=>restore(row));
-    if (sheet.file) {
-      const {name,type,lastModified}=sheet.file;
-      sheet.file=new File([await images(sheet.key)],name,{type,lastModified});
-      try {sheet.preview=(await preparePhoto(sheet.file)).preview;}
-      catch {sheet.warning="Preview unavailable. Check the original sheet.";}
-      if (sheet.loading) {
-        sheet.loading=false;
-        sheet.warning="Scan interrupted.";
-      }
-    }
-    sheets.push(sheet);
-  }
+  const drafts=new Map(rows.map(row=>[row.personId,restore(row,true)]));
+  const sheets=photos.map(sheet=>({...sheet,rows:sheet.rows.map(row=>restore(row)),
+    ...(sheet.loading ? {loading:false,warning:"Scan interrupted."} : {})}));
   return {drafts,sheets,changed};
 }
 

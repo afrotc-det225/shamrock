@@ -43,7 +43,7 @@ export function rosterCandidates(people, name) {
 }
 
 export function flightConflict(cadet, flight="") {
-  if (!cadet || !flight.trim()) return false;
+  if (!cadet?.flight || !flight.trim()) return false;
   const key=flightKey(flight);
   return !key || key!==flightKey(cadet.flight);
 }

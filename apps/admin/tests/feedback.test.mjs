@@ -1,7 +1,7 @@
 import {privateDrive} from "./ogv-drive-fixture.mjs";
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {feedback} from "../hosted/feedback.mjs";
+import {feedback,scanDemo} from "../hosted/feedback.mjs";
 import {fixture,assignment,row,opportunity,seedOgvSwitch} from "./feedback-fixture.mjs";
 import {runFolderJob,withFolderLock} from "../hosted/ogv-folder.mjs";
 import {semesterWork} from "../hosted/semester-work.mjs";
@@ -26,6 +26,12 @@ test("reviewed OGV officers can open records and sheets before Flight placement.
     const board=await call(id);
     assert.equal(board.lead,id==="ogv");
     assert.equal(board.canDemo,id==="ogv");
+    assert.equal(board.demoScan,id==="ogv");
+    if (id==="ogv") {
+      const result=await scanDemo(env,id,users[id],{kind:"demo-scan",termId:"spring",personIdForSession:id,codes:["3.5"]},photo,
+        async()=>Response.json({status:"completed",output:[{type:"message",content:[{type:"output_text",text:'{"rows":[]}'}]}]}));
+      assert.deepEqual(result.rows,[]);
+    }
     assert.equal(board.planner,id==="planner");
     assert.equal(board.writable,false);
     assert.equal(!!board.destination,id==="ogv");
@@ -145,6 +151,45 @@ test("comments from the same LLAB retain each submitter's name after staffing ch
     });
   }
 });
+test("OGV demo scans use the production parser and budget without a live plan, Drive or feedback writes",async t=>{
+  const {env,call,users,send,provider,dispose}=await fixture();t.after(dispose);
+  const demo={kind:"demo-scan",termId:"spring",personIdForSession:"ogv",codes:["3.1","3.5"]};
+  const scan=(id,fields={},image=photo)=>scanDemo(env,id,users[id],{...demo,personIdForSession:id,...fields},image,async(url,opts)=>{
+    assert.equal(url,"https://api.openai.com/v1/responses");
+    return send(url,opts);
+  });
+  const counts=async()=>Promise.all(["feedback_photos","feedback_entries","feedback_submissions","feedback_plans"]
+    .map(table=>env.DB.prepare("SELECT COUNT(*) AS n FROM "+table).first("n")));
+  const before=await counts();
+  for (const id of ["planner","eval","cadet","commander"]) await assert.rejects(scan(id),{status:403});
+  await assert.rejects(scanDemo(env,"ogv",{administrator:true},demo,photo,send),{status:403});
+  for (const kind of ["scan","publish","archive","withdraw","folder","plan"]) await assert.rejects(scan("ogv",{kind}),{status:403});
+  for (const fields of [{codes:[]},{codes:["3.1","3.1"]},{codes:["custom prompt"]},{rows:[row]},{eventId:"llab"}])
+    await assert.rejects(scan("ogv",fields),{status:400});
+  await assert.rejects(scan("ogv",{personIdForSession:"other"}),{status:409});
+  await assert.rejects(scan("ogv",{termId:"fall"}),{status:409});
+  await assert.rejects(scan("ogv",{},Buffer.from("bad")),{status:400});
+  await assert.rejects(scan("ogv",{},Buffer.concat([photo,Buffer.alloc(3000000)])),{status:400});
+  assert.equal(provider.scans,0);
+  let units=0;
+  env.PANEL_DB.reserveAssistant=async n=>{units+=n;return true;};
+  const {rows}=await scan("ogv");
+  assert.equal(units,3);
+  assert.equal(rows[0].comment,"Clear brief");
+  assert.deepEqual(rows[0].objectives,["3.5"]);
+  assert.equal(rows[1].uncertain,true);
+  env.PANEL_DB.reserveAssistant=async()=>false;
+  await assert.rejects(scan("ogv"),{status:429});
+  env.FEEDBACK_AI="0";
+  assert.equal((await call("ogv")).demoScan,false);
+  await assert.rejects(scan("ogv"),{status:400});
+  env.OGV_PERSON_IDS="";
+  await assert.rejects(scan("ogv"),{status:403});
+  assert.equal(provider.scans,1);
+  assert.equal(provider.uploads,0);
+  assert.deepEqual(await counts(),before);
+});
+
 test("transcription is a draft only. Restricted Drive archive precedes a reviewed submission and retries deduplicate",async t=>{
   const {assign,call,execute,env,provider,dispose}=await fixture();t.after(dispose);
   await assign(["eval","commander"]);

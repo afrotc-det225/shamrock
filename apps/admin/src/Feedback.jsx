@@ -198,18 +198,15 @@ export default function Feedback({personId,administrator=false}) {
   const records=useMemo(()=>board && {...board,people:board.people.filter(person=>person.flightId)},[board]);
   if (error) return <p role="alert">{error} <button onClick={()=>reload(r=>r+1)}>Retry</button></p>;
   if (!board) return <SkeletonStatus label="Loading feedback"><SkeletonTable rows={4} columns={2}/></SkeletonStatus>;
-  if (demo && board.canDemo) return <FeedbackDemo Records={Records} exit={()=>{
-    setDemo(false);
-    setBoard(null);
-    reload(r=>r+1);
-  }}/>;
-  const labs=board.labs.map(l=>({...l,codes:l.codes ? [...l.codes].sort() : Object.keys(l.opportunities).sort()}));
-  const assigned=labs.filter(l=>l.canSubmit);
-  const tabs=administrator ? ["LLAB plans","Staffing","OGV records",...(assigned.length ? ["Submit feedback"] : [])] :
-    ["Received",...(board.flight ? ["My Flight"] : []),...(assigned.length ? ["Submit feedback"] : []),
-    ...(board.evaluations || board.planner ? ["LLAB plans","Staffing"] : []),
-    ...(board.lead ? ["OGV records"] : [])];
-  const selected=tabs.includes(mode) ? mode : tabs[0];
+  if (demo && board.canDemo) return <FeedbackDemo Workspace={FeedbackWorkspace}
+    people={board.people} labs={board.labs} me={board.me} planner={board.planner} scan={board.demoScan ?
+      (codes,sheet,signal)=>api("/feedback/demo/scan",{kind:"demo-scan",termId:board.term.termId,
+        personIdForSession:board.me,codes},{sheet,signal}) : null}
+    exit={()=>{
+      setDemo(false);
+      setBoard(null);
+      reload(r=>r+1);
+    }}/>;
   const post=(body,sheet)=>api(endpoint,{...body,termId:board.term.termId,personIdForSession:board.me},{sheet});
   const save=async body=>{
     const receipt=await post(body);
@@ -239,23 +236,36 @@ export default function Feedback({personId,administrator=false}) {
     setMessage(({plan:"LLAB plan saved.",staffing:"Staffing saved.",correct:"Correction published.",withdraw:"Feedback withdrawn."})[body.kind]);
     reload(r=>r+1);
   };
+  return <FeedbackWorkspace {...{board,records,mode,message,save,post,saved,remember}}
+    startDemo={()=>{setMessage("");setDemo(true);window.scrollTo(0,0);}}
+    navigate={(tab,selected)=>{
+      // Refresh records after the editor has cleared the published draft.
+      if (published.current && tab!==selected) {
+        published.current=false;setBoard(null);reload(r=>r+1);
+      }
+      setMode(tab);setMessage("");
+    }}/>;
+}
+
+function FeedbackWorkspace({board,records,mode,message,save,post,saved,remember,startDemo,navigate,demo,children}) {
+  const {administrator}=board;
+  const labs=board.labs.map(l=>({...l,codes:l.codes ? [...l.codes].sort() : Object.keys(l.opportunities).sort()}));
+  const assigned=labs.filter(l=>l.canSubmit);
+  const tabs=administrator ? ["LLAB plans","Staffing","OGV records",...(assigned.length ? ["Submit feedback"] : [])] :
+    ["Received",...(board.flight ? ["My Flight"] : []),...(assigned.length ? ["Submit feedback"] : []),
+    ...(board.evaluations || board.planner ? ["LLAB plans","Staffing"] : []),
+    ...(board.lead ? ["OGV records"] : [])];
+  const selected=tabs.includes(mode) ? mode : tabs[0];
   const matrix=selected==="LLAB plans" || selected==="Staffing";
   return <section className={matrix ? "feedback fb-wide" : "feedback"}>
+    {children}
     {tabs.length>1 && <header className="fb-title">
       <nav aria-label="Feedback views">{tabs.map(tab=><button key={tab} aria-label={tab}
-        aria-pressed={selected===tab} onClick={()=>{
-          // Refresh records after the editor has cleared the published draft.
-          if (published.current && tab!==selected) {
-            published.current=false;setBoard(null);reload(r=>r+1);
-          }
-          setMode(tab);setMessage("");
-        }}><span>{tab}</span><span>{compactTab[tab] || tab}</span></button>)}</nav>
-      {board.canDemo && <button className="fb-demo-start" onClick={()=>{
-        setMessage("");setDemo(true);window.scrollTo(0,0);
-      }}><CirclePlay size={17}/>Demo</button>}
+        aria-pressed={selected===tab} onClick={()=>navigate(tab,selected)}><span>{tab}</span><span>{compactTab[tab] || tab}</span></button>)}</nav>
+      {board.canDemo && <button className="fb-demo-start" onClick={startDemo}><CirclePlay size={17}/>Demo</button>}
     </header>}
     {message && <p role="status" className="fb-success">{message}</p>}
-    {selected==="Submit feedback" ? <FeedbackSubmission board={records} labs={assigned} post={post} save={save} saved={saved} remember={remember}/>
+    {selected==="Submit feedback" ? <FeedbackSubmission demo={demo} board={records} labs={assigned} post={post} save={save} saved={saved} remember={remember}/>
       : selected==="Staffing" ? <FeedbackStaffing board={board} labs={labs} save={save}/>
       : selected==="LLAB plans" ? <FeedbackPlans board={board} labs={labs} save={save}/>
       : <Records key={selected} board={records} mode={selected} save={save}/>}

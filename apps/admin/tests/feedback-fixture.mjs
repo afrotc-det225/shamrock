@@ -99,7 +99,7 @@ async function service(mf,db,users,execute,environment) {
   };
   const call=(id,body,bytes)=>feedback(env,id,users[id],body && {termId:"spring",personIdForSession:id,...body},bytes,send);
   const assign=(evaluators=["eval"],version=0)=>call("ogv",{kind:"staffing",...assignment,version,evaluators});
-  return {call,assign,env,users,execute,provider,dispose:()=>mf.dispose()};
+  return {call,assign,env,users,execute,provider,send,dispose:()=>mf.dispose()};
 }
 
 // Exercise a semester wide enough to scroll on both desktop and phone.

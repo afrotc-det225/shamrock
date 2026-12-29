@@ -44,13 +44,13 @@ export async function api(path, body, options = {}) {
   const matchingProfile = previous?.browse ? (previous.browse.profile === profile || (profile === "events" && previous.browse.profile === "event-list")) : !wantsBrowse;
   const conditional = previous?.transport === "paged-v1" && matchingProfile &&
     (profile !== "events" || previous.eventsList || previous.snapshot);
-  const sheet = ["/feedback","/feedback/admin"].includes(path) && options.sheet;
+  const sheet = ["/feedback","/feedback/admin","/feedback/demo/scan"].includes(path) && options.sheet;
   const adminView=typeof location!=="undefined" && workspaceFromUrl()==="leadership" && sessionStorage.getItem(adminKey);
   const response = await fetch(`/api${path}${path === "/state" ? `?profile=${encodeURIComponent(profile)}` : ""}`, {
     method: body === undefined ? "GET" : "POST",
     headers: {
       ...(adminView ? {"x-shamrock-view":adminView} : {}),
-      ...(workspaceEntry && workspaceEntry!=="self" && ["/semester/current","/feedback"].includes(path.split("?")[0]) ? {"x-shamrock-workspace":workspaceEntry} : {}),
+      ...(workspaceEntry && workspaceEntry!=="self" && ["/semester/current","/feedback","/feedback/demo/scan"].includes(path.split("?")[0]) ? {"x-shamrock-workspace":workspaceEntry} : {}),
       ...(workspaceEntry && body===undefined && path.split("?")[0]==="/cadet" ? {"x-shamrock-workspace":workspaceEntry} : {}),
       ...(body === undefined ? {} : { "content-type": sheet ? "application/octet-stream" : "application/json", "x-shamrock-csrf": csrf || "" }),
       ...(conditional && previous.browse?.profile==="attendance" && !previous.viewAs ? {"x-shamrock-delta":"corrections-v1"} : {}),

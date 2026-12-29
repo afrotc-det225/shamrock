@@ -133,7 +133,7 @@ export default function EvaluationGroups({board,labs,lab,select,save}) {
     request.current=controller;
     try {
       // Resolve names and Flights at print time and fail closed on plan changes.
-      const latest=await api(board.administrator ? "/feedback/admin" : "/feedback",undefined,{signal:controller.signal});
+      const latest=board.demo ? board : await api(board.administrator ? "/feedback/admin" : "/feedback",undefined,{signal:controller.signal});
       const current=latest.labs.find(l=>l.eventId===lab.eventId);
       const people=directory(latest.people);
       if (!latest.lead || latest.me!==board.me || latest.term.termId!==board.term.termId ||

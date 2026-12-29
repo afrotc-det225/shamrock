@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from "react";
-import {flushSync} from "react-dom";
+import {createPortal, flushSync} from "react-dom";
 import {Camera, Check, ImagePlus, Maximize2, Plus, Trash2} from "lucide-react";
 import {maxEntries,maxPhotos,maxPhotoBytes,observationProblem} from "../training-objectives.mjs";
 import {Select} from "./components";
@@ -20,18 +20,19 @@ export default function FeedbackSubmission(props) {
   const {board,labs,saved,demo}=props;
   const [event,setEvent]=useState(()=>{
     const latest=labs.filter(l=>saved.has(l.eventId)).sort((a,b)=>saved.get(b.eventId)-saved.get(a.eventId))[0];
-    return latest?.eventId || (labs.length===1 ? labs[0].eventId : "");
+    return latest?.eventId || demo?.sampleId || (labs.length===1 ? labs[0].eventId : "");
   });
   const [loaded,setLoaded]=useState(null);
   const [attempt,reopen]=useState(0);
   const lab=labs.find(l=>l.eventId===event);
+  const draftBoard=demo ? null : board;
   useEffect(()=>{
     let active=true;
-    (demo ? demo.openDraft() : openDraft(lab,board)).catch(()=>({unavailable:true})).then(initial=>{
+    (demo ? demo.openDraft(lab) : openDraft(lab,draftBoard)).catch(()=>({unavailable:true})).then(initial=>{
       if (active) setLoaded({event,initial,demo});
     });
     return ()=>{active=false;};
-  },[event,board,attempt,demo]);
+  },[event,draftBoard,attempt,demo]);
   if (loaded?.event!==event || loaded.demo!==demo) return <p role="status">Opening feedback…</p>;
   function reloadDraft() {
     if (!window.confirm("Replace your edits with the saved draft?")) return;
@@ -48,6 +49,7 @@ function SubmissionEditor({demo,board,labs,lab,event,setEvent,post,save,saved,re
   const [adding,setAdding]=useState(false);
   const lastSheet=useRef(null);
   const camera=useRef(),files=useRef(),request=useRef(),alive=useRef(true);
+  const scanRequest=useRef();
   const assigned=new Set(lab?.myGroup?.cadets);
   const people=board.people.filter(p=>assigned.has(p.personId));
   // Only started rows participate in validation, navigation protection and publication.
@@ -73,7 +75,7 @@ function SubmissionEditor({demo,board,labs,lab,event,setEvent,post,save,saved,re
   const ready=!detached.length && !!all.length && all.length<=maxEntries && !missing.length && !empty && !parsing;
   useEffect(()=>{
     alive.current=true;
-    return ()=>{alive.current=false;};
+    return ()=>{alive.current=false;scanRequest.current?.abort();};
   },[]);
   useEffect(()=>{
     if (!unsafe && !busy) return;
@@ -122,9 +124,13 @@ function SubmissionEditor({demo,board,labs,lab,event,setEvent,post,save,saved,re
   function parsedRows(rows) {
     return rows.map(row=>({...blankRow(),...row,personId:row.uncertain ? "" : matchCadet(board.people,row.name,row.flight)}));
   }
-  function addSample() {
-    const {preview,rows}=demo.sample();
-    change(list=>[...list,{sample:true,key:crypto.randomUUID(),preview,rows:parsedRows(rows)}]);
+  async function addSample() {
+    setBusy("Preparing sheet…");
+    try {
+      const file=await demo.sample();
+      if (alive.current) addPhotos([file],true);
+    } catch(e) {setError(e.message);}
+    finally {setBusy("");}
   }
   async function read(sheet) {
     const {key,file}=sheet;
@@ -134,25 +140,37 @@ function SubmissionEditor({demo,board,labs,lab,event,setEvent,post,save,saved,re
       preview=photo.preview;
       if (!alive.current) return;
       patch(key,{preview});
-      const {rows}=board.scan ? await post({kind:"scan",...labKey(lab)},photo.jpeg) : {rows:[]};
+      let rows=[];
+      if (board.scan) {
+        if (demo) scanRequest.current=new AbortController();
+        const result=demo ? await demo.scan(lab.codes,photo.jpeg,scanRequest.current.signal)
+          : await post({kind:"scan",...labKey(lab)},photo.jpeg);
+        if (!alive.current) return;
+        rows=result.rows;
+      }
       const parsed=parsedRows(rows);
       patch(key,{loading:false,rows:parsed.length ? parsed : [blankRow()],
         warning:!rows.length && board.scan ? "No written comments found. Check the photo and type the feedback." : ""});
     } catch(e) {
+      if (!alive.current) return;
       patch(key,{loading:false,preview,warning:preview ? e.message : "Couldn’t open the photo. Try a JPEG or take another picture.",
         rows:[blankRow()]});
     }
   }
-  async function addPhotos(input) {
+  function selectPhotos(input) {
     const batch=Array.from(input.files);
     input.value="";
+    return addPhotos(batch);
+  }
+  async function addPhotos(batch,sample=false) {
     if (!batch.length) return;
     if (batch.length+sheets.filter(s=>s.file).length>maxPhotos || batch.some(file=>!file.size || file.size>maxPhotoBytes))
       return setError("Choose up to ten photos, each 12 MB or smaller.");
     const sources=[...sheets.filter(s=>s.file).map(s=>s.file),...batch];
     if (new Set(sources.map(f=>JSON.stringify([f.name,f.size,f.lastModified]))).size!==sources.length)
       return setError("The same sheet was selected twice. Choose it only once.");
-    const additions=batch.map(file=>({file,key:crypto.randomUUID(),loading:true,rows:[]}));
+    setError("");
+    const additions=batch.map(file=>({file,...(sample ? {sample:true} : {}),key:crypto.randomUUID(),loading:true,rows:[]}));
     change(list=>[...list,...additions]);
     // Keep one full-size decode in memory at a time. Each result can be edited
     // while the next sheet is being transcribed.
@@ -170,7 +188,7 @@ function SubmissionEditor({demo,board,labs,lab,event,setEvent,post,save,saved,re
       const rows=direct.map(row=>({...row,fromGroup:true})),archived=new Set();
       for (const [index,sheet] of sheets.entries()) {
         let photoId=null;
-        if (sheet.file && board.archive) {
+        if (sheet.file && !demo && board.archive) {
           setBusy("Archiving sheet "+(index+1)+" of "+sheets.length+"…");
           ({photoId}=await post({kind:"archive",...labKey(lab)},sheet.file));
           if (archived.has(photoId)) throw Error("Two photos are identical. Remove the duplicate sheet.");
@@ -190,16 +208,16 @@ function SubmissionEditor({demo,board,labs,lab,event,setEvent,post,save,saved,re
     finally {setBusy("");}
   }
   return <section className="fb-submit">
+    {demo?.tools.current && board.scan && !!lab?.codes.length && event===demo.sampleId && createPortal(
+      <button disabled={locked || parsing || sheets.some(s=>s.sample)} onClick={addSample}><ImagePlus size={16}/>Scan sample</button>,demo.tools.current)}
     <div className="fb-toolbar">
       {labs.length===1 ? <h3>{labLabel(labs[0])}</h3> : <Select label="LLAB" value={event} disabled={locked || unsafe || parsing} onChange={setEvent}
         options={[{value:"",label:"Choose an assigned LLAB"},...labOptions(labs).map(option=>
           saved.has(option.value) && option.value!==event ? {...option,label:option.label+" (Draft)"} : option)]}/>}
       {!!lab?.codes.length && <div className="toolbar-actions fb-tools">
-        {demo ? <button disabled={locked || sheets.some(s=>s.sample)} onClick={addSample}>
-          <ImagePlus size={17}/>Sample sheet
-        </button> : (board.archive || board.scan) && <>
-          <input hidden type="file" aria-label="Camera" accept={accept} capture="environment" ref={camera} onChange={e=>addPhotos(e.target)}/>
-          <input hidden type="file" aria-label="Evaluation sheets" accept={accept} multiple ref={files} onChange={e=>addPhotos(e.target)}/>
+        {(board.archive || board.scan) && <>
+          <input hidden type="file" aria-label="Camera" accept={accept} capture="environment" ref={camera} onChange={e=>selectPhotos(e.target)}/>
+          <input hidden type="file" aria-label="Evaluation sheets" accept={accept} multiple ref={files} onChange={e=>selectPhotos(e.target)}/>
           <button disabled={locked || parsing} onClick={()=>camera.current.click()}><Camera size={17}/>Take photo</button>
           <button aria-label="Upload photos" disabled={locked || parsing} onClick={()=>files.current.click()}>
             <ImagePlus size={17}/><span>Upload<span className="fb-full"> photos</span></span>
@@ -228,7 +246,7 @@ function SubmissionEditor({demo,board,labs,lab,event,setEvent,post,save,saved,re
         const changeRows=rows=>patch(sheet.key,{rows});
         return <fieldset className="fb-sheet" ref={i===sheets.length-1 ? lastSheet : null} data-empty={!sheet.rows.length && !sheet.loading} key={sheet.key} disabled={locked}>
           <div className="fb-actions">
-            <h3>{sheet.sample ? "Sample sheet" : sheet.file ? "Sheet" : "Typed feedback"}{sheets.length>1 && " "+(i+1)}</h3>
+            <h3>{sheet.file ? "Sheet" : "Typed feedback"}{sheets.length>1 && " "+(i+1)}</h3>
             <button disabled={sheet.loading} onClick={()=>change(list=>list.filter(s=>s!==sheet))}><Trash2 size={15}/>Remove</button>
           </div>
           <div className={sheet.preview ? "fb-review" : ""}>
@@ -267,7 +285,9 @@ function SubmissionEditor({demo,board,labs,lab,event,setEvent,post,save,saved,re
           all.length>maxEntries ? <span role="alert">Limit of {maxEntries} comments</span> :
           !ready ? <>
             <strong role="status">{missing.length ? missing.length+" incomplete" : empty+" empty "+(empty===1 ? "sheet" : "sheets")}</strong>
-            <button onClick={nextIncomplete}>{missing.length ? "Next incomplete comment" : "Check sheet"}</button>
+            <button onClick={nextIncomplete} aria-label={missing.length ? "Next incomplete comment" : "Check sheet"}>
+              {missing.length ? <>Next incomplete<span className="fb-long"> comment</span></> : "Check sheet"}
+            </button>
           </> : <button className="primary" disabled={locked || pending || status==="conflict"} onClick={()=>setReviewing(true)}>Review {commentCount(all.length)}</button>)}
     </div>}
     {reviewing && <ReviewFeedback demo={!!demo} lab={lab} people={board.people} rows={all} busy={busy} error={error} publish={publish}

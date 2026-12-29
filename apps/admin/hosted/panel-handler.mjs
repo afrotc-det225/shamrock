@@ -15,7 +15,7 @@ import { HostedBackend } from "./backend.mjs";
 import { ProposalStore } from "./store.mjs";
 import { AdminService } from "../service-core.mjs";
 import { PanelError } from "../errors.mjs";
-import { feedback } from "./feedback.mjs";
+import { feedback, scanDemo } from "./feedback.mjs";
 import { maxPhotoBytes } from "../training-objectives.mjs";
 import { json, boundedJson, boundedBytes, secure } from "./http.mjs";
 import { TRANSITION_POLICY } from "../../../packages/domain/src/transitions.ts";
@@ -114,18 +114,21 @@ export default {
         );
       // Only the personal handlers below may use a dual account outside
       // administrator view. Keep scoped attendance and excusal access intact.
-      const personalRoute=["/api/cadet","/api/navigation","/api/feedback","/api/semester/current"].includes(url.pathname) ||
+      const demoScan=url.pathname==="/api/feedback/demo/scan";
+      const personalRoute=demoScan || ["/api/cadet","/api/navigation","/api/feedback","/api/semester/current"].includes(url.pathname) ||
         (url.pathname==="/api/directory/photo" && (!url.searchParams.has("person") || url.searchParams.get("scope")==="member"));
       if (!preview && !personalRoute && !user.administratorView && await hasWingWorkspace(env,user))
         throw new PanelError("ADMINISTRATOR_VIEW_REQUIRED","Select View as administrator to open this page.",403);
       const feedbackSite = env.FEEDBACK_ENABLED==="1" && isUnifiedSite(env);
       const feedbackEnabled = feedbackSite && (preview ? env.VIEW_AS_ENABLED==="1" && preview.status==="ready" : !!user.schoolEmail);
       const feedbackAdmin = url.pathname === "/api/feedback/admin";
-      if ((feedbackAdmin || url.pathname === "/api/feedback") && ["GET","POST"].includes(request.method)) {
+      if ((demoScan || feedbackAdmin || url.pathname === "/api/feedback") && ["GET","POST"].includes(request.method)) {
         if (!(feedbackAdmin ? feedbackSite && !preview : feedbackEnabled) ||
             (request.headers.get("x-shamrock-workspace") || null)!==(preview?.entry_audit_id || null))
           throw new PanelError("FEEDBACK_ACCESS","Reopen feedback in the current workspace.",403);
         const saving=request.method==="POST";
+        if (demoScan && (!saving || preview || user.administratorView))
+          throw new PanelError("FEEDBACK_ACCESS","Open Demo in My feedback.",403);
         if (saving) await csrfCheck(request,env,user);
         const view=preview && await workspaceViewIdentity(env,user.principal_id,preview.person_id,preview.entry_audit_id);
         const principalId=view ? view.user.principal_id : !feedbackAdmin && user.principal_id.startsWith("school.") ? "google."+await sha(user.schoolEmail) : user.principal_id;
@@ -137,12 +140,13 @@ export default {
           const type=request.headers.get("content-type")?.split(";")[0];
           if (type==="application/octet-stream") {
             try {input=JSON.parse(decodeURIComponent(request.headers.get("x-shamrock-sheet")));} catch {}
-            if (!["scan","archive"].includes(input?.kind)) throw new PanelError("INVALID_REQUEST","Check the evaluation sheet.");
-            bytes=await boundedBytes(request,input.kind==="scan" ? 3000000 : maxPhotoBytes);
-          } else if (type==="application/json") input=await boundedJson(request,640000);
+            if (demoScan ? input?.kind!=="demo-scan" : !["scan","archive"].includes(input?.kind)) throw new PanelError("INVALID_REQUEST","Check the evaluation sheet.");
+            bytes=await boundedBytes(request,input.kind==="archive" ? maxPhotoBytes : 3000000);
+          } else if (!demoScan && type==="application/json") input=await boundedJson(request,640000);
           else throw new PanelError("INVALID_REQUEST","Use the feedback form.");
         }
-        const result=secure(json(await feedback(env,principalId,workspace,input,bytes,undefined,view)));
+        const result=secure(json(demoScan ? await scanDemo(env,principalId,workspace,input,bytes)
+          : await feedback(env,principalId,workspace,input,bytes,undefined,view)));
         result.headers.set("X-Shamrock-D1-Rows-Read","unknown");
         return result;
       }
