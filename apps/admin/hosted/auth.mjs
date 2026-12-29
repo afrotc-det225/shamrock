@@ -603,7 +603,7 @@ export async function authRoute(
     await csrfCheck(request, env, current);
     if (previewFromSession(current))
       throw new PanelError("FORBIDDEN", "Return to your own workspace to save guide progress.", 403);
-    const input = await boundedJson(request, 2048);
+    const input = await boundedJson(request, 8192);
     const account = await guideAccountFor(current);
     if (input?.account !== account)
       throw new PanelError("GUIDE_ACCOUNT_CHANGED", "Sign in again to save guide progress.", 409);

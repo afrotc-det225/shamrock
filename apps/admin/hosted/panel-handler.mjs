@@ -15,7 +15,7 @@ import { HostedBackend } from "./backend.mjs";
 import { ProposalStore } from "./store.mjs";
 import { AdminService } from "../service-core.mjs";
 import { PanelError } from "../errors.mjs";
-import { feedback, scanDemo } from "./feedback.mjs";
+import { feedback, scanDemo, feedbackGuideAccess } from "./feedback.mjs";
 import { maxPhotoBytes } from "../training-objectives.mjs";
 import { json, boundedJson, boundedBytes, secure } from "./http.mjs";
 import { TRANSITION_POLICY } from "../../../packages/domain/src/transitions.ts";
@@ -135,6 +135,8 @@ export default {
         const workspace=feedbackAdmin ? {administrator:true} : view
           ? await backend.send("/v1/cadet/preview",{...backend.identity(),targetPersonId:preview.person_id,entryAuditId:preview.entry_audit_id,section:"profile"})
           : await backend.post("/v1/cadet/workspace",{...backend.identity(),principalId,email:user.schoolEmail,section:"profile"});
+        if (!saving && !preview && url.searchParams.get("guides")==="1")
+          return secure(json(await feedbackGuideAccess(env,principalId,workspace)));
         let input, bytes;
         if (saving) {
           const type=request.headers.get("content-type")?.split(";")[0];

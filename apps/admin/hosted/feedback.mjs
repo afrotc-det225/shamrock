@@ -379,6 +379,14 @@ async function correct(ctx,body) {
   return {saved:true};
 }
 
+// Resolve the same permissions as the board without loading comments,
+// recipients, photos, draft keys or the archive for a guide lookup.
+export async function feedbackGuideAccess(env,actor,workspace) {
+  const {commander,lead,administrator,evaluations,planner,labs}=await context(env,actor,workspace);
+  return {flightFeedback:!!commander, evaluator:labs.some(lab=>lab.canSubmit),
+    planner,ogv:evaluations,records:lead,demo:lead && !administrator};
+}
+
 export async function feedback(env, actor, workspace, body, bytes, send, view) {
   const ctx=await context(env,actor,workspace);
   if (view) {

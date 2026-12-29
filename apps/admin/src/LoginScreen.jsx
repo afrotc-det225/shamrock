@@ -1,5 +1,6 @@
 import React,{useEffect,useState} from "react";
 import Brand from "./Brand";
+import {SignInHelp} from "./SignInHelp";
 import {rememberSignInPage} from "./page-url";
 
 export function SignInSkeleton() {
@@ -79,5 +80,6 @@ export default function LoginScreen({message}) {
     </>}
     {mode==="join"&&<button className="account-text-button" type="button" onClick={()=>change("login")}>Back to sign in</button>}
     {mode!=="email"&&<small>Sign in with the school email listed in SHAMROCK.</small>}
+    <SignInHelp/>
   </main></div>;
 }

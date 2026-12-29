@@ -1,5 +1,20 @@
 const isWelcomeFlag = id => id === "offered" || id === "deferred";
-const guideIds = ["cadet", "crosstown", "flight", "squadron", "administrator"];
+// Keep the old IDs for returning browsers without marking new lessons complete.
+// The catalog test checks this allowlist without shipping guide text in the Worker.
+const guideIds = [
+  "cadet", "crosstown", "flight", "squadron", "administrator",
+  "request-excusal","report-attendance","track-excusal","check-attendance","request-correction",
+  "account","profile","find-people","feedback-received","signature",
+  "overview",
+  "flight-roll","flight-correct","flight-flags","flight-excusals","squadron-excusals",
+  "squadron-corrections","flight-feedback","evaluator-print","evaluator-submit","evaluator-photo",
+  "llab-staffing","ogv-plan","ogv-staffing","ogv-groups","ogv-print",
+  "ogv-debrief","ogv-records","ogv-demo",
+  "review-records","past-records","correct-records","review-queue","decide-excusal",
+  "flight-assignments","add-event","change-schedule","edit-cadet","help-account",
+  "leadership-roles","plan-semester","start-semester","check-system","check-changes",
+  "find-mail","ask-assistant","check-access","view-cadet",
+];
 
 export function normalizeGuideProgress(value) {
   const progress = {};

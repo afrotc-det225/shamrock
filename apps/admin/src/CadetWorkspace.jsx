@@ -14,7 +14,7 @@ import { changeView, previewEnded, previewUnavailable, viewAsStatus } from "./Vi
 import { retryWorkspaceRequest } from "./workspace-retry";
 import {schoolForEmail} from "../../../packages/domain/src/school-account";
 import {pageLabel, personalHome, personalPages} from "./site-navigation";
-import {cadetTours} from "./onboarding";
+import {SignInHelp} from "./SignInHelp";
 import { ExternalLink, Plus, Settings, X } from "lucide-react";
 import { attendanceMeanings } from "./AttendanceMatrix";
 import {loadReportDraft, restoreSelections, rosterSignature} from "./report-draft";
@@ -781,10 +781,11 @@ export default function CadetWorkspace({ session, requireSignIn }) {
     requests: queue.map((r) => ({ ...r, canDecide: Boolean(state.squadron) })),
     access: { capabilities: { fullSnapshot: false } },
   };
-  const tours = preview || state?.awaitingFlight ? [] : cadetTours(state);
-  const guides = tours.length ? {
+  const guides = !preview && state?.profile?.personId && !state.registration ? {
     account:session.guideAccount, legacyAccount:"cadet." + state.profile.personId,
-    remoteProgress:session.guideProgress, tours,
+    remoteProgress:session.guideProgress, awaiting:state.awaitingFlight,
+    gates:{flight:!!state.flightCommander,squadron:!!state.squadron,received:!!state.feedback},
+    feedbackPath:state.feedback ? "/feedback" : null,
   } : null;
   return (
     <WorkspaceShell session={session} preview={session.viewAs} onExitView={exitView} exitingView={busy || exiting} onSignOut={!preview ? () => logout().catch(e => setError(e.message)) : undefined} workspace="cadet" pages={pages} navigationPending={!state && !sectionError}
@@ -807,6 +808,7 @@ export default function CadetWorkspace({ session, requireSignIn }) {
             <button onClick={()=>setReadAttempt(n=>n+1)}>{preview ? "Try again" : "Reload"}</button>}
         </p>
       ) : waiting || fallingBack ? <PageSkeleton page={fallingBack ? page : tab || page} member/> : <>
+      {state?.registration && !preview && <SignInHelp/>}
       {state?.registration && !preview && <p className="existing-profile">Already have a SHAMROCK profile? Verify your original school email. <button type="button" onClick={()=>window.dispatchEvent(new Event("shamrock-find-account"))}>Use my existing profile</button></p>}
       {!["Excusals", "Overview", "Cadets", "Leadership"].includes(page) && <Heading title={state?.registration ? "Create profile" : pageLabel(page) || "My workspace"} />}
       {page === "Excusals" && (

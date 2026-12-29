@@ -2,7 +2,7 @@ import {downloadJson} from "./download-json";
 import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {leadershipPages, pageLabel} from "./site-navigation";
-import {administratorTours} from "./onboarding";
+import {wingAccess} from "./onboarding";
 import { api, cachedWorkspaceState, startSession, label, logout } from "./api";
 import { Drawer, EditorError, EditorSuspended, Heading } from "./components";
 import Events from "./Events";
@@ -444,10 +444,12 @@ function App() {
   const visiblePages = blockedPreview || (sessionInfo?.hosted && !access) ? [] : leadershipPages(!scoped, preview, data?.meta.assistantAvailable, mailAvailable, feedbackAvailable);
   const navigationPage = destination?.page ?? page;
   const switchingPage = !!(destination && data && !blockedPreview);
-  const guideAccount = !preview && access?.capabilities.fullSnapshot && access.capabilities.canViewAs && sessionInfo?.guideAccount;
+  const guideAccount = !preview && access && sessionInfo?.guideAccount;
   const guides = guideAccount ? {
     account:guideAccount, legacyAccount:"administrator." + (sessionInfo.legacyGuideAccount || guideAccount),
-    remoteProgress:sessionInfo.guideProgress, tours:administratorTours,
+    remoteProgress:sessionInfo.guideProgress, wing:true,
+    gates:wingAccess(data,access.capabilities,mailAvailable),
+    feedbackPath:feedbackAvailable ? "/feedback/admin" : null,
   } : null;
   const common = { ...data, propose, busy, readOnly: !!preview && !data?.meta.delegatedEdits, notify: setNotice, refresh: reload, run };
   useEffect(() => {

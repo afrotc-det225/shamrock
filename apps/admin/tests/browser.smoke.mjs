@@ -208,7 +208,10 @@ try {
   assert.deepEqual(afterSchedule.requests, beforeSchedule.requests);
   assert.deepEqual(afterSchedule.observations, beforeSchedule.observations);
   await navigate("Cadet directory");
+  const directoryFilters = page.getByRole("button", {name:"Filters", exact:true});
+  await directoryFilters.click();
   await page.getByLabel("Sort by", {exact:true}).selectOption("flight");
+  await page.keyboard.press("Escape");
   const fieldTool = page.getByRole("button", {name:"Columns", exact:true});
   const tableTop = () => page.locator("main table:visible").first().evaluate(el=>el.getBoundingClientRect().top);
   const rosterTop = await tableTop();
@@ -284,7 +287,11 @@ try {
   await apply();
   await editCadet.waitFor({state:"detached"});
   assert.equal((await local.db.prepare("SELECT active FROM memberships WHERE person_id='cadet-1'").first()).active,0);
-  assert.equal(await page.getByLabel("Roster status").count(),0);
+  await directoryFilters.click();
+  const roster = page.getByLabel("Roster",{exact:true});
+  assert.equal(await roster.inputValue(),"Current");
+  await roster.selectOption("All");
+  await page.keyboard.press("Escape");
   await page.getByRole("button",{name:"Columns",exact:true}).click();
   await page.getByLabel("Filter column").selectOption("flightPathStatus");
   await page.getByLabel("Filter by Status").fill("Dropped");

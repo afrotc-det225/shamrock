@@ -186,7 +186,7 @@ export default function WorkspaceShell({ workspace="leadership", pages, navigati
           : children}
       </main></div>
       {drawer}
-      {guides && !suspended && shell && <GettingStarted key={guideIdentity} {...guides} page={page}
+      {guides && !suspended && shell && <GettingStarted key={guideIdentity} {...guides} page={page} navigate={navigate} assign={!!flightAccess}
         root={shell} menuHost={mobile && open ? menu.current : null} mobile={mobile}
         open={guideOpenFor === guideIdentity}
         onOpen={() => setGuideOpenFor(guideIdentity)}

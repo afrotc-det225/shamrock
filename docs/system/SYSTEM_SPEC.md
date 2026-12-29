@@ -8,6 +8,8 @@ D1 became authoritative on December 2, 2026. Production web and Google edits pas
 
 If a feature document conflicts with this spec, this spec wins.
 
+Personal guides remain readable regardless of assignment. Only the current workspace’s capabilities can expose additional tasks. Help uses existing access checks and cannot grant authority or submit records. Feedback guide discovery returns only task availability flags. Account progress stores welcome state and bounded task bookmarks independently of cadet records. View as must never update another person’s guide progress.
+
 The production System tools monitor reads bounded queue and notification aggregates under current Wing administrator authority. The production workbook publisher reports a timestamp, outcome and allowlisted failure category through its signed bridge. The installation’s private control store retains the newest report, the most recent confirmed publication and the latest reported failure. A monitoring delivery failure preserves the underlying publication result. Optional Cloudflare analytics supplies aggregate daily reads and writes for one configured D1 database. Operators use their personal web change history to confirm a save and the Google publication evidence to confirm its downstream delivery.
 
 The [shared semester draft](../runbooks/D1_TRANSITIONS.md#shared-draft-storage)

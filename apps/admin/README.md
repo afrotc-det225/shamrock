@@ -447,24 +447,11 @@ Attendance records, and the Excusal queue ahead of planning and system tools.
 The labels describe what the page is for. Existing route identifiers and slugs
 remain stable.
 
-Getting started assigns the base cadet guide and the applicable school or command
-guides from the existing personal workspace permissions. The administration
-guide uses full Wing administrator authority. Registration and View as omit
-guide controls. The hosted account store saves welcome dismissal, the furthest
-step reached in each guide, and completion against a stable account identifier.
-The welcome prompt is offered once per account. Starting or dismissing it closes the welcome prompt.
-The browser keeps recent progress for retries and imports existing browser
-progress when that account returns. Guide tips point to the real navigation links and
-controls. Users select the highlighted Menu and destination on a phone. An open
-editor temporarily hides the tip so its own controls and Escape behavior take
-priority. Guide progress never submits records.
+**Getting started** offers searchable tasks and highlights controls on the current page. Personal help is readable in both workspaces. Cadets can learn to report attendance regardless of school or duty title. People awaiting Flight assignment see a short availability note for locked actions. The sign-in and registration pages include **Help with your account**. View as suppresses guides.
 
-After building the web panel, run `node apps/admin/tests/onboarding.browser.mjs`
-for desktop and phone coverage of default and bookmarked pages, guide assignment,
-dismissal across browser contexts, resuming, completion, replay, and account isolation. The test also
-compares the position of attendance controls before, during, and after the tour. Use
-`node apps/admin/tests/cadet-shell.browser.mjs` for the personal and combined
-navigation and underlying attendance workflows.
+The personal, duty and Wing catalogs are in `src/guides/`. The navigation and page permissions determine which additional guides appear. Opening the library requests only the account's feedback task flags through the existing feedback route with `?guides=1`. A failed lookup leaves other guides available. Editing records and saving guide progress are separate operations. Keep `guide-progress.mjs` in sync with task IDs. Returning accounts retain dismissal and earlier progress without inheriting completion for a different task.
+
+After building the panel, run `node apps/admin/tests/onboarding.browser.mjs` and repeat with `SHAMROCK_WEBKIT=1` for WebKit. Both runs exercise every guide at desktop and touch phone sizes with fictional users. They check highlighted controls, search, account progress after a reload, minimized guides, editor priority, and permissions. Set `SHAMROCK_CHROMIUM_PATH` to the local Chrome executable if needed. Use `node apps/admin/tests/cadet-shell.browser.mjs` and `node apps/admin/tests/feedback.browser.mjs` to check the underlying workflows.
 
 History opens with the semester selector and roster filters already in place. The hosted archive returns its semester list and latest published report together. Choosing another semester loads that report on demand.
 

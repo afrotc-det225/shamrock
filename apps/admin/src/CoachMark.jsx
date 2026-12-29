@@ -49,7 +49,7 @@ function visible(element) {
   return element.getClientRects().length && !element.closest("[hidden], [inert]");
 }
 
-export default function CoachMark({root, host, selector, stepKey, scrollTarget, children}) {
+export default function CoachMark({root, host, selector, stepKey, scrollTarget, library, minimized, children}) {
   const layer = useRef(null);
   const card = useRef(null);
   const spotlight = useRef(null);
@@ -60,6 +60,7 @@ export default function CoachMark({root, host, selector, stepKey, scrollTarget, 
 
   useLayoutEffect(() => {
     const overlay = layer.current;
+    card.current.scrollTop = 0;
     const bubble = card.current;
     const ring = spotlight.current;
     let frame;
@@ -81,7 +82,8 @@ export default function CoachMark({root, host, selector, stepKey, scrollTarget, 
         target = null;
         return;
       }
-      const field = selector && [...(host ?? root).querySelectorAll(selector)].find(visible);
+      const field = selector && selector.split(" || ").reduce((found, query) =>
+        found || [...(host ?? root).querySelectorAll(query)].find(visible), null);
       if (field !== target) {
         releaseTarget();
         target = field;
@@ -101,7 +103,7 @@ export default function CoachMark({root, host, selector, stepKey, scrollTarget, 
       const topEdge = host ? menuHeader : target?.closest("main") ? phoneHeader : 0;
       if (rect && scrollTarget && broughtIntoView !== target) {
         broughtIntoView = target;
-        if (rect.top < topEdge + inset || rect.bottom > height - inset)
+        if (rect.top < topEdge + inset || rect.bottom > height - inset || rect.left < 0 || rect.right > width)
           target.scrollIntoView({block:"center", inline:"nearest", behavior:"instant"});
         rect = target.getBoundingClientRect();
       }
@@ -136,7 +138,7 @@ export default function CoachMark({root, host, selector, stepKey, scrollTarget, 
 
   const overlay = <div className="coach-layer" ref={layer} popover="manual">
     <div className="coach-spotlight" ref={spotlight} hidden aria-hidden="true"/>
-    <section className="getting-started guide-panel" ref={card} aria-labelledby="getting-started-title">{children}</section>
+    <section className={"getting-started guide-panel"+(library ? " guide-library" : minimized ? " guide-minimized" : "")} ref={card} aria-labelledby={minimized ? undefined : "getting-started-title"}>{children}</section>
   </div>;
   return host ? createPortal(overlay, host) : overlay;
 }

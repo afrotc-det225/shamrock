@@ -1,5 +1,7 @@
 # SHAMROCK Operator Runbook (Internal)
 
+For a website guide release, run the [panel browser checks](../../apps/admin/README.md) against the production candidate before promotion. Use fictional accounts on desktop and phone. Verify sign-in help, common tasks with no assigned duties, a cadet awaiting a Flight, and both sides of each restricted action. Confirm that closing filters or editors leaves the guide usable. Verify that finishing a guide changes only progress. After promotion, check signed-out help on both website addresses and confirm that protected guides endpoints still require sign-in. Never submit test attendance, excusals or feedback on the live site.
+
 Verify that Google sign-in goes directly to the workspace with a 30-day inactivity limit.
 On the email form, **Remember me** starts unchecked. Test both the eight-hour
 default and the 30-day inactivity option with a password and an email code.

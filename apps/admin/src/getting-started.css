@@ -133,3 +133,64 @@
 .sidebar .nav-group .workspace-page-link { display: flex; margin: 0; }
 aside.sidebar { overflow-y: auto; }
 aside.sidebar > :is(.brand, nav, .sidebar-bottom) { flex-shrink: 0; }
+
+.getting-started.guide-library {
+  display: flex;
+  flex-direction: column;
+  width: min(24rem, calc(100vw - 24px));
+  max-height: min(38rem, calc(100dvh - 24px));
+  padding-bottom: .3rem;
+}
+.guide-library :is(.guide-search,.guide-header) { flex-shrink: 0; }
+.guide-search {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  padding: 0 .55rem;
+  margin: .25rem 0 .45rem;
+  color: #385777;
+  border: 1px solid #9ab4d1;
+  border-radius: 7px;
+}
+.guide-search:focus-within { outline: 2px solid #2e78d7; }
+.guide-search input[type="search"] {
+  min-width: 0;
+  width: 100%;
+  min-height: var(--guide-button-height);
+  padding: 0;
+  font-size: 1rem;
+  border: 0;
+  outline: 0;
+  background: transparent;
+}
+.guide-results { overflow-y: auto; overscroll-behavior: contain; }
+.guide-results h3 {
+  margin: .75rem .45rem .3rem;
+  color: #385777;
+  font: 700 .72rem/1.4 "Libre Franklin", sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .055em;
+}
+.guide-results p { padding: .7rem .4rem; }
+.guide-list li { padding: 0; }
+.coach-layer .getting-started.guide-panel .guide-list button {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  gap: .6rem;
+  padding: .65rem .45rem;
+  border: none;
+  border-radius: 4px;
+  line-height: 1.4;
+}
+.guide-list button:focus-visible { outline-offset: -2px; }
+.guide-list button svg { color: #255d9b; flex-shrink: 0; }
+.getting-started .guide-note { font-weight: 600; margin-bottom: .45rem; }
+.sign-in-help { margin-top: 1rem; max-width: 38rem; font-size: .9rem; }
+.sign-in-help summary { color: #24568b; font-weight: 600; cursor: pointer; padding-block: .5rem; }
+.sign-in-help h2 { font-size: 1rem; margin: .85rem 0 .25rem; }
+.sign-in-help p { line-height: 1.5; margin: 0; }
+.coach-layer .getting-started.guide-panel .guide-actions .guide-all { margin-right: 0; }
+.coach-layer .getting-started.guide-panel .guide-actions .guide-minimize { margin-right: auto; }
+.getting-started.guide-minimized { width: auto; padding: 0; }
+.coach-layer .getting-started.guide-minimized button { gap: .45rem; border: 0; }

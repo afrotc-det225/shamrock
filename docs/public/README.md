@@ -507,15 +507,21 @@ In **Events → Edit event → Attendance roster & schedule details**, Expected 
 
 After profile registration, the personal workspace opens to **My attendance**. The first menu section, **My records**, keeps attendance, excusals, and profile together. **Attendance operations** contains Submit attendance and any authorized Flight or Squadron work. **Wing resources** leads to Wing overview, Cadet directory, Leadership, and Signature Block. An unbookmarked visit to the administrator workspace opens **Wing overview**. The SHAMROCK logo returns to the home page for the current workspace. Old administrator Signature Block bookmarks open the administrator workspace home page.
 
-The welcome prompt offers **Start guide** and **Dismiss**. To return, select **Getting started** in the account section at the bottom of the sidebar. On a phone, open **Menu** first. Each lesson floats beside the control it describes. When a lesson moves to a different page, follow the highlighted menu links. Open an editor as usual to practice. The guide returns when you close the editor. The lesson title and step count appear in the same row. Select **×** beside the count or press Escape to close the guide. Choose **Finish guide** to mark the guide complete. SHAMROCK offers the welcome prompt once per account. Select **Dismiss** to close it immediately. **Getting started** stays available whenever you want help. An unfinished guide resumes at the furthest step you reached, and you can replay a completed guide from the beginning. SHAMROCK saves progress to your account so it follows you across browsers and devices. New cadets can see the welcome prompt after they create a profile.
+Before signing in or creating a profile, expand **Help with your account** for help with a school email, an invitation, password recovery, an existing profile or a pending Flight assignment.
 
-| Assigned guide | Who sees it | Tasks covered |
-| --- | --- | --- |
-| Cadet essentials | Cadets with an active profile | Read attendance, request a correction or excusal, edit your profile, and submit attendance. |
-| Crosstown attendance | Cadets at Saint Mary’s, Holy Cross, Trine, and Valparaiso | Verify your school and choose the applicable PT roster. |
-| Flight Commander and Deputy Flight Commander | Flight Commanders and Deputy Flight Commanders | Follow the Flight roster, review flags routed to the Flight, and check excusal status. |
-| Squadron Commander | Squadron Commanders | Decide attendance corrections and excusal requests for the Squadron. |
-| SHAMROCK administration | Full Wing administrators in their administrator workspace | Check Wing activity, manage events and cadet records, find pending excusals, and locate system and semester tools. |
+Open **Getting started** near the bottom of the sidebar. On a phone, open **Menu** first. The first time you open your cadet workspace, you can go straight to **Request an excusal** or **Submit attendance**. **All guides** lets you search by task or see guides for the current page. **Dismiss** closes the welcome prompt for your account.
+
+| What you need to do | Where to start |
+| --- | --- |
+| Miss an event or check a decision | **Request an excusal** covers the event, code, reason and confirmation. **Check an excusal request** explains the status and how to follow up. |
+| Submit attendance | **Submit attendance** covers choosing the right roster, marking names, checking totals and confirming your report. Anyone can read it, including someone covering for another cadet. |
+| Resolve a missing mark | **Check my attendance** explains the codes and percentages. **Request an attendance correction** covers an incorrect mark and how to follow up. |
+| Look after your information | Personal guides cover your account, profile, feedback, Wing overview, contacts and signature block. |
+| Carry out assigned work | Guides appear for the Flight, Squadron, LLAB, evaluation and Wing actions available to your account. Looking up a request and deciding it have separate guides. |
+
+If you’re waiting for a Flight assignment, you can read the guides now. Contact your chain of command if you need an excusal before you’re assigned. Check the current OPLAN and your Flight’s instructions for deadlines.
+
+A guide opens the relevant page and points out the controls you need. **Next** and **Finish guide** only advance the guide. Use the page’s own controls when you’re ready to submit or save. Minimize the guide for more room, then select **Resume guide**. Opening an editor pauses the guide until you close it. Close a guide with **×** or Escape. Return to **Getting started** on any device to resume an unfinished guide or replay a completed one.
 
 On phones, the **Excusal queue** keeps each cadet, event, code, reason, submission time and decision status together. **My excusals** shows the cadet's request and any decision reason in the same entry.
 
