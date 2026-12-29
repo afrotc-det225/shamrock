@@ -5,13 +5,13 @@ import { POC } from "../../../.build/admin/domain.mjs";
 import { PanelError } from "../errors.mjs";
 import { archiveEnvironment, createFolder, evaluationOffice, withFolderLock } from "./ogv-folder.mjs";
 import { canArchive, canScan, imageType, openArchive, transcribe } from "./feedback-photos.mjs";
-import { levels, maxEntries, maxPhotos, objectives, suggestedPlan, observationProblem } from "../training-objectives.mjs";
+import { entryFields, reviewedRows, uuid } from "../feedback-validation.mjs";
+import { levels, objectives, suggestedPlan } from "../training-objectives.mjs";
 
 const denied=()=>new PanelError("FEEDBACK_ACCESS","This feedback action is unavailable for your account.",403);
 const changed=()=>new PanelError("FEEDBACK_CHANGED","The semester, assignment or feedback changed. Reload My feedback before continuing.",409);
 const invalid=message=>new PanelError("INVALID_FEEDBACK",message);
 const hash=value=>createHash("sha256").update(value).digest("hex");
-const uuid=value=>typeof value==="string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(value);
 const activeRoster=`FROM directory_profiles d JOIN memberships m ON m.person_id=d.person_id
   AND m.unit_id=d.flight_id AND m.active=1 JOIN organizational_units u ON u.unit_id=d.flight_id
   WHERE d.flight_path_status NOT IN ('Inactive','Dropped','Commissioned')`;
@@ -35,20 +35,6 @@ function validatePlan(plan) {
         !Object.keys(cells).length || Object.entries(cells).some(([key,value])=>
           !levels.includes(key) || !["planned","yes","no"].includes(value))) throw invalid("Review each TO and cadet classification.");
   }
-}
-
-function entryFields(row, planned) {
-  if (typeof row?.personId!=="string" || !row.personId || row.personId.length>128) throw invalid("Choose a current cadet for each comment.");
-  const codes=row.objectives;
-  if (!Array.isArray(codes) || !codes.length || new Set(codes).size!==codes.length ||
-      codes.some(code=>typeof code!=="string" || !Object.hasOwn(objectives,code) || (planned && !Object.hasOwn(planned,code))))
-    throw invalid("Choose the LLAB objectives for each comment.");
-  const comment=typeof row.comment==="string" && row.comment.trim();
-  if (!comment || comment.length>1200 || /[\x00-\x08\x0b-\x1f\x7f]/.test(comment))
-    throw invalid("Each cadet needs a written observation of up to 1,200 characters.");
-  const issue=observationProblem(comment);
-  if (issue) throw invalid(issue);
-  return {personId:row.personId,objectives:codes,comment};
 }
 
 // Resolve the authenticated principal again inside the read batch or write guard.
@@ -217,6 +203,7 @@ async function board({db,actor,me,lead,evaluations,matrixWritable,planner,comman
   const job=lead && !destination.version && await env.PANEL_DB?.semesterWork?.({op:"folderJob"});
   if (view) await view.check();
   return {
+    canDemo:lead && !administrator && !view,
     me:me.personId,administrator,term:{termId:term.termId,label:term.label},lead,evaluations,matrixWritable,planner,writable,
     flight:commander ? {id:me.flightId,label:term.flight} : null,
     labs:labs.map(plan=>{
@@ -386,16 +373,7 @@ async function archive(ctx,lab,bytes,env,send) {
 
 async function publish(ctx,lab,body) {
   const {db,term,actor}=ctx;
-  if (body.reviewed!==true || !uuid(body.id) || !Array.isArray(body.rows) || !body.rows.length || body.rows.length>maxEntries)
-    throw invalid("Review each recipient and comment before publishing.");
-  const rows=body.rows.map(r=>{
-    const entry=entryFields(r,lab.opportunities);
-    if (r.photoId!=null && !uuid(r.photoId)) throw invalid("Check the attached sheets.");
-    if (r.fromGroup!==undefined && (r.fromGroup!==true || r.photoId!=null)) throw invalid("Check the group feedback.");
-    return {...entry,photoId:r.photoId ?? null,...(r.fromGroup ? {fromGroup:true} : {})};
-  });
-  const photos=new Set(rows.map(r=>r.photoId).filter(Boolean));
-  if (photos.size>maxPhotos) throw invalid("Use up to ten sheets per submission.");
+  const {rows,photos}=reviewedRows(body,lab);
   const digest=hash(JSON.stringify([actor,term.termId,lab.eventId,rows]));
   const receipt=await db.prepare("SELECT digest FROM feedback_submissions WHERE submission_id=?").bind(body.id).first();
   if (receipt && receipt.digest!==digest) throw changed();

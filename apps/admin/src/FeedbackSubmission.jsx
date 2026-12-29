@@ -17,7 +17,7 @@ const valid=row=>row.personId && row.comment.trim() && row.objectives.length && 
 const accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif";
 
 export default function FeedbackSubmission(props) {
-  const {board,labs,saved}=props;
+  const {board,labs,saved,demo}=props;
   const [event,setEvent]=useState(()=>{
     const latest=labs.filter(l=>saved.has(l.eventId)).sort((a,b)=>saved.get(b.eventId)-saved.get(a.eventId))[0];
     return latest?.eventId || (labs.length===1 ? labs[0].eventId : "");
@@ -27,12 +27,12 @@ export default function FeedbackSubmission(props) {
   const lab=labs.find(l=>l.eventId===event);
   useEffect(()=>{
     let active=true;
-    openDraft(lab,board).catch(()=>({unavailable:true})).then(initial=>{
-      if (active) setLoaded({event,initial});
+    (demo ? demo.openDraft() : openDraft(lab,board)).catch(()=>({unavailable:true})).then(initial=>{
+      if (active) setLoaded({event,initial,demo});
     });
     return ()=>{active=false;};
-  },[event,board,attempt]);
-  if (loaded?.event!==event) return <p role="status">Opening feedback…</p>;
+  },[event,board,attempt,demo]);
+  if (loaded?.event!==event || loaded.demo!==demo) return <p role="status">Opening feedback…</p>;
   function reloadDraft() {
     if (!window.confirm("Replace your edits with the saved draft?")) return;
     setLoaded(null);reopen(n=>n+1);
@@ -41,7 +41,7 @@ export default function FeedbackSubmission(props) {
     initial={loaded.initial} reloadDraft={reloadDraft}/>;
 }
 
-function SubmissionEditor({board,labs,lab,event,setEvent,post,save,saved,remember,initial,reloadDraft}) {
+function SubmissionEditor({demo,board,labs,lab,event,setEvent,post,save,saved,remember,initial,reloadDraft}) {
   const [sheets,setSheets]=useState(initial.sheets || []),[busy,setBusy]=useState(""),[error,setError]=useState("");
   const [reviewing,setReviewing]=useState(false),[zoom,setZoom]=useState(null);
   const [drafts,setDrafts]=useState(()=>initial.drafts || new Map());
@@ -79,7 +79,7 @@ function SubmissionEditor({board,labs,lab,event,setEvent,post,save,saved,remembe
     if (!unsafe && !busy) return;
     const warn=e=>{e.preventDefault();e.returnValue="";};
     const preventLoss=e=>{
-      if (!e.target.closest(".workspace-page-link, .feedback nav button[aria-pressed=false]") || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      if (!e.target.closest(".workspace-page-link, .feedback nav button[aria-pressed=false], .fb-demo-start") || e.metaKey || e.ctrlKey || e.shiftKey) return;
       if (busy || !window.confirm("Leave before these changes are saved?")) {
         e.preventDefault();
         e.stopPropagation();
@@ -119,6 +119,13 @@ function SubmissionEditor({board,labs,lab,event,setEvent,post,save,saved,remembe
   function patch(key,fields) {
     change(list=>list.map(s=>s.key===key ? {...s,...fields} : s));
   }
+  function parsedRows(rows) {
+    return rows.map(row=>({...blankRow(),...row,personId:row.uncertain ? "" : matchCadet(board.people,row.name,row.flight)}));
+  }
+  function addSample() {
+    const {preview,rows}=demo.sample();
+    change(list=>[...list,{sample:true,key:crypto.randomUUID(),preview,rows:parsedRows(rows)}]);
+  }
   async function read(sheet) {
     const {key,file}=sheet;
     let preview=sheet.preview;
@@ -128,7 +135,7 @@ function SubmissionEditor({board,labs,lab,event,setEvent,post,save,saved,remembe
       if (!alive.current) return;
       patch(key,{preview});
       const {rows}=board.scan ? await post({kind:"scan",...labKey(lab)},photo.jpeg) : {rows:[]};
-      const parsed=rows.map(row=>({...blankRow(),...row,personId:row.uncertain ? "" : matchCadet(board.people,row.name,row.flight)}));
+      const parsed=parsedRows(rows);
       patch(key,{loading:false,rows:parsed.length ? parsed : [blankRow()],
         warning:!rows.length && board.scan ? "No written comments found. Check the photo and type the feedback." : ""});
     } catch(e) {
@@ -188,7 +195,9 @@ function SubmissionEditor({board,labs,lab,event,setEvent,post,save,saved,remembe
         options={[{value:"",label:"Choose an assigned LLAB"},...labOptions(labs).map(option=>
           saved.has(option.value) && option.value!==event ? {...option,label:option.label+" (Draft)"} : option)]}/>}
       {!!lab?.codes.length && <div className="toolbar-actions fb-tools">
-        {(board.archive || board.scan) && <>
+        {demo ? <button disabled={locked || sheets.some(s=>s.sample)} onClick={addSample}>
+          <ImagePlus size={17}/>Sample sheet
+        </button> : (board.archive || board.scan) && <>
           <input hidden type="file" aria-label="Camera" accept={accept} capture="environment" ref={camera} onChange={e=>addPhotos(e.target)}/>
           <input hidden type="file" aria-label="Evaluation sheets" accept={accept} multiple ref={files} onChange={e=>addPhotos(e.target)}/>
           <button disabled={locked || parsing} onClick={()=>camera.current.click()}><Camera size={17}/>Take photo</button>
@@ -202,7 +211,7 @@ function SubmissionEditor({board,labs,lab,event,setEvent,post,save,saved,remembe
         <Worksheet key={lab.eventId} lab={lab} people={board.people}/>
       </div>}
     </div>
-    {lab && (initial.unavailable || !lab.draft) && <p role="alert" className="fb-check">Autosave unavailable. Reopen My feedback to retry.</p>}
+    {lab && !demo && (initial.unavailable || !lab.draft) && <p role="alert" className="fb-check">Autosave unavailable. Reopen My feedback to retry.</p>}
     {initial.changed && dirty && <p className="fb-check">Assignments changed. Check recipients and TOs.</p>}
     {detached.map(row=><div className="fb-check" key={row.personId}>
       <b>Cadet no longer in your group</b><p>{row.comment}</p>
@@ -219,7 +228,7 @@ function SubmissionEditor({board,labs,lab,event,setEvent,post,save,saved,remembe
         const changeRows=rows=>patch(sheet.key,{rows});
         return <fieldset className="fb-sheet" ref={i===sheets.length-1 ? lastSheet : null} data-empty={!sheet.rows.length && !sheet.loading} key={sheet.key} disabled={locked}>
           <div className="fb-actions">
-            <h3>{sheet.file ? "Sheet" : "Typed feedback"}{sheets.length>1 && " "+(i+1)}</h3>
+            <h3>{sheet.sample ? "Sample sheet" : sheet.file ? "Sheet" : "Typed feedback"}{sheets.length>1 && " "+(i+1)}</h3>
             <button disabled={sheet.loading} onClick={()=>change(list=>list.filter(s=>s!==sheet))}><Trash2 size={15}/>Remove</button>
           </div>
           <div className={sheet.preview ? "fb-review" : ""}>
@@ -249,7 +258,7 @@ function SubmissionEditor({board,labs,lab,event,setEvent,post,save,saved,remembe
         <div className="fb-draft-state" data-error={status==="conflict" || status==="failed"}>
           <span role="status">{status==="conflict" ? "Newer draft in another tab" :
             status==="failed" ? "Changes not saved" : pending ? "Saving…" :
-            <><Check size={16}/>{status==="restored" ? "Draft restored" : "Saved on this device"}</>}</span>
+            <><Check size={16}/>{demo ? "Saved in demo" : status==="restored" ? "Draft restored" : "Saved on this device"}</>}</span>
           {status==="failed" && storage && <button onClick={retry}>Retry</button>}
           {status==="conflict" ? <button onClick={reloadDraft}>Reload draft</button> :
             dirty && <button disabled={locked || pending || parsing} onClick={discard} aria-label="Discard draft" title="Discard draft"><Trash2 size={15}/></button>}
@@ -261,7 +270,7 @@ function SubmissionEditor({board,labs,lab,event,setEvent,post,save,saved,remembe
             <button onClick={nextIncomplete}>{missing.length ? "Next incomplete comment" : "Check sheet"}</button>
           </> : <button className="primary" disabled={locked || pending || status==="conflict"} onClick={()=>setReviewing(true)}>Review {commentCount(all.length)}</button>)}
     </div>}
-    {reviewing && <ReviewFeedback lab={lab} people={board.people} rows={all} busy={busy} error={error} publish={publish}
+    {reviewing && <ReviewFeedback demo={!!demo} lab={lab} people={board.people} rows={all} busy={busy} error={error} publish={publish}
         close={()=>{if (!busy) {setReviewing(false);setError("");}}}/>}
     {zoom && <PhotoViewer {...zoom} close={()=>setZoom(null)}/>}
   </section>;

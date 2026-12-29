@@ -206,3 +206,29 @@
 @media(max-height:480px) {
   .fb-progress {position:static}
 }
+
+.fb-title .fb-demo-start {margin:0 0 5px auto}
+.fb-demo-bar,.fb-demo-bar strong {display:flex; align-items:center; gap:8px}
+.fb-demo-bar {padding:10px 14px; background:#e8f5ef; color:#15553e; border-radius:7px; margin-bottom:14px; flex-wrap:wrap}
+.fb-demo-bar strong {font-size:1.05rem}
+.fb-demo-bar span {font-size:.91rem; margin-left:5px}
+.fb-demo-bar button:first-of-type {margin-left:auto}
+.fb-demo-roles {display:inline-flex; gap:3px; background:#edf2f6; padding:4px; border-radius:8px; margin-bottom:20px}
+.fb-demo-roles button {background:transparent; border:0; color:#475c71; padding:8px 14px}
+.fb-demo-roles button[aria-pressed=true] {color:var(--navy); background:white; box-shadow:0 1px 4px #183a5625}
+.fb-demo-roles button:hover {color:var(--navy)}
+.fb-demo-person {max-width:390px; margin-bottom:16px}
+.fb-demo-person .field {margin:0}
+@container feedback (max-width:760px) {
+  .fb-title .fb-demo-start {min-height:44px}
+  .fb-demo-roles {display:grid; grid-template-columns:1fr 1fr}
+  .fb-demo-roles button,.fb-demo-bar button {min-height:44px; padding:7px; white-space:normal}
+}
+@container feedback (max-width:500px) {
+  .fb-demo-bar {padding:8px; gap:6px}
+  .fb-demo-bar span {order:1; flex-basis:100%; margin:0}
+  .fb-demo-bar button,.fb-demo-roles button {font-size:.9rem}
+}
+@media print {
+  .fb-demo-bar,.fb-demo-roles,.fb-demo-start {display:none}
+}

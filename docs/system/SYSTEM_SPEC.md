@@ -125,6 +125,14 @@ binds reads and writes to the selected cadet and open audit entry, and records
 the operator on delegated changes. Draft keys are scoped to that visit.
 Selection changes and revoked grants invalidate the transaction.
 
+The signed-in personal OGV board exposes **Demo** using the current OGV
+grant, independent of Flight placement and submission rights. Administrator
+and delegated views omit it. Demo uses the same submission editor, publication
+field checks and record components with fictional identifiers and in-memory
+drafts. The sample sheet supplies pre-read rows for the local name matcher.
+Demo has no submission endpoint, Drive destination, AI call or persistent
+storage. Closing the demo destroys the practice state.
+
 Each visible entry includes the current Directory name of the original
 submitter, resolved from `feedback_submissions.actor_id`. A correction or
 staffing change preserves that attribution. The name is available even

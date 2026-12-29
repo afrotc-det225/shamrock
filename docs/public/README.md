@@ -49,6 +49,14 @@ are still waiting for Flights. The approved OGV chief and deputy can open
 **OGV records** and **Original sheet** before getting a Flight. Drive also
 checks the signed-in Google account. Feedback submission requires a Flight.
 
+The OGV chief and deputy can open **My feedback → Demo** in their own
+workspace, even before Flight placement. Enter a comment beside a practice
+cadet, choose a TO, review it and select **Publish in demo**. The cadet’s
+view opens automatically. Switch to **Flight Commander** to check each
+Flight or **OGV records** to practice a correction. **Sample sheet** opens
+a pre-read example. Each person’s practice session is private. Resetting,
+exiting or reloading clears it.
+
 Full Wing administrators can open **Feedback** in the Wing sidebar to manage
 LLAB plans, evaluation groups, staffing and OGV records. Administrators linked
 to an active cadet can also submit under their own name. In **View as**,

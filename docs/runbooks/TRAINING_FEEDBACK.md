@@ -4,6 +4,20 @@ Use **My feedback** in the personal workspace. This is a website feature. The
 Google Forms, workbooks, attendance credits, roster history and mail flow stay
 unchanged. The hosted feature is off until the operator enables it.
 
+## Test a comment on the production site
+
+Use the OGV chief or deputy’s own **My feedback → Demo**. No active Flight,
+real group, staffed LLAB or upload connection is required. Use **Evaluator**
+to enter a comment, select a TO and review it. **Publish in demo** opens
+the recipient’s **Cadet** view. Switch cadets and Flights to check visibility.
+Practice corrections or withdrawal in **OGV records**. **Sample sheet** tests
+the review steps with fictional names and a prepared transcription.
+
+Verify **Reset** returns to empty assignments and **Exit demo** leaves live
+drafts, plans and published comments unchanged. Check that the demo button
+is absent for other personal roles, administrators and **View as**. Each
+session is local to the open page. Test the Drive connection separately.
+
 ## Set up a semester
 
 1. Apply `productionSchemaUpgrade` for versions 23 through 26 to the

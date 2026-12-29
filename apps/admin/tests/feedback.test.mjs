@@ -25,6 +25,7 @@ test("reviewed OGV officers can open records and sheets before Flight placement.
     await execute("INSERT INTO term_roster_snapshots SELECT 'spring',person_id,last_name,first_name,as_year,NULL,flight_path_status,NULL,'binding' FROM directory_profiles WHERE person_id='"+id+"'");
     const board=await call(id);
     assert.equal(board.lead,id==="ogv");
+    assert.equal(board.canDemo,id==="ogv");
     assert.equal(board.planner,id==="planner");
     assert.equal(board.writable,false);
     assert.equal(!!board.destination,id==="ogv");
@@ -38,9 +39,11 @@ test("reviewed OGV officers can open records and sheets before Flight placement.
   await execute("UPDATE directory_profiles SET role='Deputy of Operations Group Evaluations' WHERE person_id='ogv'");
   await execute("UPDATE directory_profiles SET role='LLAB Operations Advising Team' WHERE person_id='planner'");
   assert.equal((await call("ogv")).evaluations,false);
+  assert.equal((await call("ogv")).canDemo,false);
   await execute("INSERT INTO transition_people_history SELECT 'review',person_id,0,1,'{}',json_object('role',role) FROM directory_profiles");
   const ogv=await call("ogv");
   assert.equal(ogv.lead,true);
+  assert.equal(ogv.canDemo,true);
   assert.ok(ogv.matrixWritable && ogv.evaluations && !ogv.planner);
   assert.ok(ogv.people.some(p=>p.personId==="planner" && !p.flight && p.eligible));
   assert.equal(ogv.destination.folder,"fictional-folder");
@@ -437,6 +440,7 @@ test("Wing administrators manage current feedback without gaining photo links or
   assert.ok(view.lead && view.planner && view.administrator && view.labs[0].canSubmit);
   assert.equal(view.entries[0].comment,row.comment);
   assert.equal(view.entries[0].driveId,undefined);
+  assert.equal(view.canDemo,false);
   assert.equal((await call("other")).lead,false);
   await execute("UPDATE principals SET person_id=NULL WHERE principal_id='other'");
   const unlinked=await admin();
@@ -553,6 +557,8 @@ test("private setup resumes a partial share, rejects public access and verifies 
   assert.equal(folders.length,2);
   assert.deepEqual(readers.map(p=>p.emailAddress).sort(),[users.deputy.profile.email,users.ogv.profile.email].sort());
   assert.equal((await call("deputy")).destination.folder,"folder-1");
+  assert.equal((await call("deputy")).canDemo,true);
+  assert.equal((await call("ogv")).canDemo,true);
   await assert.rejects(setup(),{status:409});
 });
 
@@ -574,6 +580,7 @@ test("View as follows the selected officer's feedback permissions and audits the
   };
   const ogv=await view("ogv"),cadet=await view("cadet");
   assert.equal((await ogv()).lead,true);
+  assert.equal((await ogv()).canDemo,false);
   assert.equal((await cadet()).lead,false);
   const plan={kind:"plan",...assignment,version:0,opportunities:opportunity};
   await assert.rejects(cadet(plan),{status:403});

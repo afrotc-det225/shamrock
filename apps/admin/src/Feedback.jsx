@@ -1,10 +1,11 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from "react";
-import {ExternalLink, FolderOpen, Pencil} from "lucide-react";
+import {CirclePlay, ExternalLink, FolderOpen, Pencil} from "lucide-react";
 import {api} from "./api";
 import {Drawer, Empty, Select} from "./components";
 import {SkeletonStatus,SkeletonTable} from "./LoadingSkeleton";
 import {objectives,objectiveDetails} from "../training-objectives.mjs";
 import {CadetField} from "./FeedbackPicker";
+import FeedbackDemo from "./FeedbackDemo";
 import FeedbackSubmission from "./FeedbackSubmission";
 import {savedLabs} from "./feedback-storage";
 import FeedbackPlans from "./FeedbackPlans";
@@ -26,12 +27,12 @@ function Correction({entry,board,close,save}) {
       close();
     } catch(e) {setError(e.message); setBusy(false);}
   }
-  return <Drawer title="Correct feedback" modal onClose={()=>!busy && close()}>
+  return <Drawer title={board.demo ? "Correct demo feedback" : "Correct feedback"} modal onClose={()=>!busy && close()}>
     <div className="fields fb-editor">
       <p><b>{entry.recipient}</b><br/>{labLabel(entry)}</p>
       {entry.driveId && <a href={"https://drive.google.com/open?id="+encodeURIComponent(entry.driveId)}
         target="_blank" rel="noopener noreferrer">Open original in Drive <ExternalLink size={14}/></a>}
-      {removing ? <p>Withdraw this comment from the cadet and Flight Commander? OGV retains the change history.</p>
+      {removing ? <p>{board.demo ? "Withdraw this demo comment?" : "Withdraw this comment from the cadet and Flight Commander? OGV retains the change history."}</p>
         : <EntryEditor row={row} people={board.people} codes={Object.keys(objectives)}
           update={patch=>setRow({...row,...patch})}/>}
       {error && <p className="error" role="alert">{error}</p>}
@@ -148,6 +149,7 @@ export default function Feedback({personId,administrator=false}) {
   const [mode,setMode]=useState(""),[message,setMessage]=useState("");
   const [saved,setSaved]=useState(()=>new Map());
   const published=useRef(false);
+  const [demo,setDemo]=useState(false);
   // On phones an on-screen keyboard can shrink the visible area without
   // changing 100dvh. The picker and editor dialogs are portaled under body.
   useEffect(()=>{
@@ -196,6 +198,11 @@ export default function Feedback({personId,administrator=false}) {
   const records=useMemo(()=>board && {...board,people:board.people.filter(person=>person.flightId)},[board]);
   if (error) return <p role="alert">{error} <button onClick={()=>reload(r=>r+1)}>Retry</button></p>;
   if (!board) return <SkeletonStatus label="Loading feedback"><SkeletonTable rows={4} columns={2}/></SkeletonStatus>;
+  if (demo && board.canDemo) return <FeedbackDemo Records={Records} exit={()=>{
+    setDemo(false);
+    setBoard(null);
+    reload(r=>r+1);
+  }}/>;
   const labs=board.labs.map(l=>({...l,codes:l.codes ? [...l.codes].sort() : Object.keys(l.opportunities).sort()}));
   const assigned=labs.filter(l=>l.canSubmit);
   const tabs=administrator ? ["LLAB plans","Staffing","OGV records",...(assigned.length ? ["Submit feedback"] : [])] :
@@ -243,6 +250,9 @@ export default function Feedback({personId,administrator=false}) {
           }
           setMode(tab);setMessage("");
         }}><span>{tab}</span><span>{compactTab[tab] || tab}</span></button>)}</nav>
+      {board.canDemo && <button className="fb-demo-start" onClick={()=>{
+        setMessage("");setDemo(true);window.scrollTo(0,0);
+      }}><CirclePlay size={17}/>Demo</button>}
     </header>}
     {message && <p role="status" className="fb-success">{message}</p>}
     {selected==="Submit feedback" ? <FeedbackSubmission board={records} labs={assigned} post={post} save={save} saved={saved} remember={remember}/>
