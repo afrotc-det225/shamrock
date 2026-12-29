@@ -149,6 +149,13 @@ test("SQLite control storage authenticates, retains revocation and signs out wit
   assert.equal(session.status,200);
   const body = await session.json();
   assert.equal(body.authenticated,true);
+  assert.equal(body.idleSession,true);
+  const activity=await f.mf.dispatchFetch(origin+"/api/session/activity",{
+    method:"POST",headers:{origin,cookie,"x-shamrock-csrf":body.csrf}
+  });
+  assert.equal(activity.status,200);
+  assert.equal((await activity.json()).renewed,true);
+  assert.equal(activity.headers.getSetCookie()[0].split(";")[0],cookie);
   assert.equal(body.hosted,true);
   assert.equal(body.viewAs,null);
   assert.match(body.csrf,/^[A-Za-z0-9_-]{43}$/);

@@ -438,7 +438,7 @@ Google Sheet/Form access.
 - `jose` verifies RS256 signatures from Google's fixed JWKS endpoint, issuer,
   client audience, authorized party, token age/expiry, nonce, verified-email claim
   and subject. Only the subject maps to the operational principal.
-- Opaque sessions (30 days for ordinary Google sign-in or email with Remember me, otherwise eight hours) are hashed in the SQLite Durable Object; version 2 cookies are Secure, HttpOnly,
+- Opaque sessions (30 days of inactivity for ordinary Google sign-in or email with Remember me, otherwise eight fixed hours) are hashed in the SQLite Durable Object; version 2 cookies are Secure, HttpOnly,
   host-only and SameSite=Lax. Every request rechecks the active identity binding.
   The same indexed query reads the session's preview mode, avoiding a second storage
   round trip without caching authorization between requests.
@@ -706,3 +706,13 @@ The Cadets table and View as selector use the same seniority, last-name,
 first-name ordering as the spreadsheet Directory. Leadership keeps its separate
 cadre, operational-role and rank ordering. Sorting is local to the displayed
 list and never changes stable record IDs, snapshot paging or authorization.
+
+
+### Session activity
+
+Foreground visits and trusted interactions send a same-origin, CSRF-checked
+POST to `/api/session/activity` at most once per minute per tab during normal
+use. The handler extends the active session and reissues the cookies with the
+original verification time and password version. Background reads, automatic
+refreshes and idle tabs never send a periodic heartbeat. Sign-out and password
+reset still revoke the server record. The administrator selector remains separate.

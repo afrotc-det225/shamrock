@@ -181,3 +181,73 @@ test("Remembered sign-in expires with its school identity and remains revocable"
   t.mock.timers.tick(1);
   await assert.rejects(()=>read(remembered),{code:"SIGN_IN_REQUIRED"});
 });
+
+test("Foreground activity extends only remembered sessions, preserving the original verification",async t=>{
+  const {env}=await fixture(t);
+  const now=Date.UTC(2026,0,1),day=86400000;
+  t.mock.timers.enable({apis:["Date"],now});
+  const regular=await mailbox(env),long=await mailbox(env,email,"?remember=1");
+  const read=cookie=>session(request("/api/cadet",undefined,cookie),env);
+  const renew=(cookie,csrf)=>authRoute(request("/api/session/activity",{},cookie,csrf),env);
+  const initial=await read(long.cookie);
+  assert.equal(initial.idleSession,true);
+  t.mock.timers.tick(3600000);
+  const fixed=await read(regular.cookie);
+  assert.equal(fixed.idleSession,false);
+  assert.equal((await renew(regular.cookie,fixed.csrf)).headers.getSetCookie().length,0);
+  assert.equal((await read(regular.cookie)).expires,now+8*3600000);
+  t.mock.timers.setTime(now+29*day);
+  await authRoute(request("/api/session",{},long.cookie),env);
+  await assert.rejects(()=>renew(long.cookie,random()),{code:"INVALID_SESSION"});
+  assert.equal((await read(long.cookie)).expires,now+30*day);
+  const first=await renew(long.cookie,initial.csrf);
+  assert.equal(first.headers.getSetCookie().length,2);
+  const cookie=cookieHeader(first);
+  t.mock.timers.setTime(now+31*day);
+  const resumed=await read(cookie);
+  assert.equal(resumed.expires,now+59*day);
+  assert.equal(resumed.schoolIdentity.exp,resumed.expires/1000);
+  assert.equal(resumed.schoolIdentity.method,"email");
+  assert.equal(resumed.schoolIdentity.verifiedAt,now);
+  assert.equal((await (await authRoute(request("/api/account",undefined,cookie),env)).json()).canSetPassword,false);
+  const second=cookieHeader(await renew(cookie,initial.csrf));
+  t.mock.timers.setTime(now+61*day-1);
+  assert.equal((await read(second)).schoolEmail,email);
+  t.mock.timers.tick(1);
+  await assert.rejects(()=>renew(second,initial.csrf),{code:"SIGN_IN_REQUIRED"});
+});
+
+test("A renewed password session still checks the password version and logout",async t=>{
+  const {env}=await fixture(t,{derive:fastDerive});
+  const now=Date.UTC(2026,0,1);
+  t.mock.timers.enable({apis:["Date"],now});
+  const verified=await mailbox(env);
+  const read=cookie=>session(request("/api/cadet",undefined,cookie),env);
+  await authRoute(request("/api/account/password",{password},verified.cookie,(await read(verified.cookie)).csrf),env);
+  const login=await authRoute(request("/api/account/login",{email,password,remember:true}),env);
+  const original=await read(cookieHeader(login));
+  t.mock.timers.tick(86400000);
+  const renew=cookie=>authRoute(request("/api/session/activity",{},cookie,original.csrf),env);
+  const cookie=cookieHeader(await renew(cookieHeader(login)));
+  const current=await read(cookie);
+  assert.equal(current.schoolIdentity.method,"password");
+  assert.equal(current.schoolIdentity.passwordVersion,original.schoolIdentity.passwordVersion);
+  await authRoute(request("/auth/logout",{},cookie,current.csrf),env);
+  await assert.rejects(()=>renew(cookie),{code:"SIGN_IN_REQUIRED"});
+});
+
+test("Existing 30-day school sign-ins can renew even in their last hour",async t=>{
+  const {env,run}=await fixture(t);
+  const {sealSchoolEmail}=await import("../hosted/school-account.mjs");
+  const now=Date.UTC(2026,0,1),expires=now+30*86400000;
+  t.mock.timers.enable({apis:["Date"],now});
+  const token=random(),hash=await sha(token),csrf=random();
+  await run("INSERT INTO identity_bindings VALUES(?,?,1)","previous-login","school."+await sha(email));
+  await run("INSERT INTO sessions VALUES(?,?,?,?)",hash,"previous-login",csrf,expires);
+  const sealed=await sealSchoolEmail(email,env,hash,{authMethod:"google",verifiedAt:now},expires);
+  const cookie="__Host-shamrock-v2="+token+"; __Host-shamrock-school="+sealed;
+  t.mock.timers.setTime(expires-3600000);
+  const renewed=await authRoute(request("/api/session/activity",{},cookie,csrf),env);
+  t.mock.timers.tick(7200000);
+  assert.equal((await session(request("/api/cadet",undefined,cookieHeader(renewed)),env)).schoolEmail,email);
+});

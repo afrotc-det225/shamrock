@@ -107,11 +107,16 @@ async function resolveLoginBinding(env, identity, now) {
   ]);
   return results[2].results[0] || null;
 }
+const idleSeconds = 30 * 24 * 3600;
+const fixedSeconds = 8 * 3600;
+const sessionToken = /^(?:r\.)?[A-Za-z0-9_-]{43}$/;
+
+// The whole value, including the renewal marker, is covered by the stored hash.
 async function issueSession(env, identity, now, destination="/") {
-  const token = random(),
+  const token = (identity.remember === true ? "r." : "") + random(),
     csrf = random(),
     subject = identity.subject;
-  const seconds = identity.remember === true ? 30 * 24 * 3600 : 8 * 3600;
+  const seconds = identity.remember === true ? idleSeconds : fixedSeconds;
   const expires = now + seconds * 1000;
   const savedSession = await env.PANEL_DB.prepare(
     "INSERT INTO sessions SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM sessions)<2000 AND (SELECT COUNT(*) FROM sessions WHERE google_sub=?)<20",
@@ -146,7 +151,7 @@ export async function hasWingWorkspace(env,current) {
 
 export async function session(request, env) {
   const token = cookie(request, "__Host-shamrock-v2");
-  if (!/^[A-Za-z0-9_-]{43}$/.test(token))
+  if (!sessionToken.test(token))
     throw new PanelError("SIGN_IN_REQUIRED", "Sign in to SHAMROCK.", 401);
   const row = await env.PANEL_DB.prepare(
     "SELECT s.token_hash,s.google_sub,s.csrf,s.expires,b.principal_id,COALESCE(p.person_id,i.person_id) AS preview_person_id,COALESCE(p.entry_audit_id,i.entry_audit_id) AS preview_entry_audit_id,CASE WHEN p.person_id IS NOT NULL THEN p.status WHEN i.person_id IS NOT NULL THEN 'starting' ELSE NULL END AS preview_status FROM sessions s JOIN identity_bindings b ON b.google_sub=s.google_sub LEFT JOIN session_previews p ON p.token_hash=s.token_hash LEFT JOIN session_preview_intents i ON i.token_hash=s.token_hash AND i.exit_audit_id IS NULL WHERE s.token_hash=? AND s.expires>? AND b.active=1",
@@ -172,7 +177,7 @@ export async function session(request, env) {
   if(row.schoolEmail && isUnifiedSite(env) && /^(school|google)\./.test(row.principal_id)){
     const path=new URL(request.url).pathname;
     // A delegated cadet request must use the same verified administrator as its entry audit.
-    if(path!=="/auth/logout" && (path!=="/api/cadet" || row.preview_entry_audit_id)){
+    if(path!=="/auth/logout" && path!=="/api/session/activity" && (path!=="/api/cadet" || row.preview_entry_audit_id)){
       const suffix=await sha(row.schoolEmail);
       const school="school."+suffix;
       const google=row.principal_id==="google."+suffix ? row.principal_id : null;
@@ -192,7 +197,33 @@ export async function session(request, env) {
     row.administratorView=!!id && (portrait || request.headers.get("x-shamrock-view")===id)
       && stamp===await viewBinding(row,id);
   }
+  // Existing 30-day sessions predate the marker. Only accept evidence from
+  // the stored deadline and the original, sealed school verification time.
+  const verifiedAt = row.schoolIdentity?.verifiedAt;
+  row.idleSession = token.startsWith("r.") ||
+    row.expires - (Number.isSafeInteger(verifiedAt) ? verifiedAt : Date.now()) > fixedSeconds * 1000;
   return row;
+}
+
+async function recordActivity(request, env) {
+  const current = await session(request, env);
+  await csrfCheck(request, env, current);
+  if (!current.idleSession) return json({ renewed: false });
+
+  const now = Date.now();
+  const expires = now + idleSeconds * 1000;
+  const identity = current.schoolIdentity;
+  const school = identity && await sealSchoolEmail(identity.email, env, current.token_hash,
+    { ...identity, authMethod: identity.method }, expires);
+  // Never resurrect a signed-out session or move another tab's deadline back.
+  const updated = await env.PANEL_DB.prepare(
+    "UPDATE sessions SET expires=? WHERE token_hash=? AND expires>? AND expires<? AND EXISTS (SELECT 1 FROM identity_bindings b WHERE b.google_sub=sessions.google_sub AND b.active=1)",
+  ).bind(expires, current.token_hash, now, expires).run();
+  if (!updated.meta.changes) return json({ renewed: false });
+  const response = json({ renewed: true });
+  response.headers.append("Set-Cookie", setCookie("__Host-shamrock-v2", cookie(request,"__Host-shamrock-v2"), idleSeconds));
+  if (school) response.headers.append("Set-Cookie", setCookie("__Host-shamrock-school", school, idleSeconds));
+  return response;
 }
 const guideAccountFor = current => sha("shamrock-onboarding:" + current.bindingPrincipal);
 
@@ -335,7 +366,7 @@ export async function authRoute(
   const providerLabel = microsoft ? "Microsoft" : "Google";
   if (["/auth/login", "/auth/microsoft/login", "/auth/email/login"].includes(url.pathname) && request.method === "GET") {
     const previous = cookie(request, "__Host-shamrock-v2");
-    if (/^[A-Za-z0-9_-]{43}$/.test(previous)) {
+    if (sessionToken.test(previous)) {
       try {
         await session(request, env);
         if(!url.searchParams.has("intent") && url.searchParams.get("reauth")!=="1") return redirect(browserOrigin(env) + "/");
@@ -553,6 +584,8 @@ export async function authRoute(
       "Set-Cookie":setCookie(adminCookie,active ? id+"."+await viewBinding(current,id) : "",active ? 8*3600 : 0),
     }});
   }
+  if (url.pathname === "/api/session/activity" && request.method === "POST")
+    return recordActivity(request, env);
   if (url.pathname === "/api/session" && request.method === "POST") {
     originCheck(request, browserOrigin(env));
     const current = await session(request, env);
@@ -563,7 +596,7 @@ export async function authRoute(
       ? await env.PANEL_DB.guideProgress(guideAccount).catch(() => null) : null;
     const legacyGuideAccount = current.principal_id === current.bindingPrincipal ? guideAccount
       : await sha("shamrock-onboarding:" + current.principal_id);
-    return json({ authenticated: true, hosted: true, administratorView, cadetWorkspace:!!current.schoolEmail, schoolWingAccess:current.wingAccess===true, schoolLogin:current.principal_id.startsWith("school.") && !current.wingAccess, csrf: current.csrf, guideAccount, legacyGuideAccount, guideProgress, viewAs: previewResponse(preview) });
+    return json({ authenticated: true, hosted: true, idleSession: current.idleSession, administratorView, cadetWorkspace:!!current.schoolEmail, schoolWingAccess:current.wingAccess===true, schoolLogin:current.principal_id.startsWith("school.") && !current.wingAccess, csrf: current.csrf, guideAccount, legacyGuideAccount, guideProgress, viewAs: previewResponse(preview) });
   }
   if (url.pathname === "/api/guide-progress" && request.method === "POST") {
     const current = await session(request, env);

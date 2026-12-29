@@ -13,8 +13,9 @@ Internal architecture rules live in `docs/system/SYSTEM_SPEC.md`. Deployment and
 Choose **Sign in with Google** or **Sign in with Email**. Use your school email
 and password on the email screen, or select **Send email code**.
 Either method opens the same SHAMROCK account for the same verified address.
-Google sign-in keeps you signed in for up to 30 days. With email, select
-**Remember me** for the same duration or leave it unchecked for eight hours.
+Google sign-in and email with **Remember me** stay signed in until 30 days
+of inactivity. Opening or using SHAMROCK resets the clock. Background updates
+alone do not. Email without **Remember me** still expires after eight hours.
 Sign out when you finish using a shared computer.
 
 Opening a workspace bookmark shows the page layout while SHAMROCK checks your session.

@@ -1,8 +1,10 @@
 # SHAMROCK Operator Runbook (Internal)
 
-Verify that Google sign-in goes directly to the workspace with a 30-day session.
+Verify that Google sign-in goes directly to the workspace with a 30-day inactivity limit.
 On the email form, **Remember me** starts unchecked. Test both the eight-hour
-default and the 30-day option with a password and an email code. Check that the session record, both cookies and the
+default and the 30-day inactivity option with a password and an email code.
+Confirm that a foreground visit extends only the latter and that passive refreshes
+do not. Check expiration after a full idle window. Check that the session record, both cookies and the
 sealed school identity expire together. Sign out and verify that the previous session
 fails. The administrator workspace selector still expires after eight hours and sensitive
 account changes still require recent verification.

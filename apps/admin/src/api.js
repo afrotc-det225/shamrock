@@ -147,11 +147,38 @@ export async function api(path, body, options = {}) {
   if (path === "/wing-charts") retainedWingCharts = data;
   return data;
 }
+let activityListeners;
+function trackSessionActivity(result) {
+  activityListeners?.abort();
+  if (!result.idleSession) return;
+  const controller = new AbortController();
+  activityListeners = controller;
+  let next = 0;
+  // Only foreground visits and real interactions count. No heartbeat or polling.
+  function record(event) {
+    if (document.visibilityState !== "visible" || (event && !event.isTrusted)) return;
+    const now = Date.now();
+    if (now < next) return;
+    next = now + 60000;
+    fetch("/api/session/activity", {
+      method: "POST", headers: { "x-shamrock-csrf": result.csrf },
+      keepalive: true, signal: controller.signal,
+    }).then(response => {
+      if (response.status === 401 || response.status === 403) controller.abort();
+      else if (!response.ok) next = Date.now() + 10000;
+    }).catch(() => { next = Date.now() + 10000; });
+  }
+  for (const type of ["pointerdown", "keydown", "wheel", "touchmove", "visibilitychange", "pageshow"])
+    window.addEventListener(type, record, { capture: true, passive: true, signal: controller.signal });
+  record();
+}
+
 export async function startSession() {
   clearWorkspaceReads();
   const result = await api("/session", {});
   if (!result.viewAs && result.administratorView===false) sessionStorage.removeItem(adminKey);
   csrf = result.csrf;
+  trackSessionActivity(result);
   return result;
 }
 export const name = (p) =>
@@ -252,5 +279,6 @@ export async function logout() {
     throw new Error(failure?.error?.message || "Sign-out did not complete. Please reload.");
   }
   clearWorkspaceReads();
+  activityListeners?.abort();
   location.assign("/");
 }
