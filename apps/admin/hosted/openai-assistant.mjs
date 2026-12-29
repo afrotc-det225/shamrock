@@ -35,8 +35,22 @@ export async function reserve(storage, now, weight = 1, detailed = false) {
     const entries = previous.map(entry => typeof entry === "number" ? {at:entry,weight:1} : entry);
     if (entries.some(e => !e || !Number.isSafeInteger(e.at) || e.at > now || e.at < 0 || ![1,3].includes(e.weight))) return false;
     const active = entries.filter(e => e.at > now - 32 * day);
-    if (active.reduce((sum,e)=>sum+e.weight,weight) > slots) return detailed ? "monthly" : false;
-    if (active.filter(e=>e.at > now-day && !e.continuation).length >= dailyMessages) return detailed ? "daily" : false;
+    const over=active.reduce((sum,e)=>sum+e.weight,weight)-slots;
+    const daily=active.filter(e=>e.at > now-day && !e.continuation);
+    if (over>0 || daily.length>=dailyMessages) {
+      const reason=over>0 ? "monthly" : "daily";
+      if (detailed!=="scan") return detailed ? reason : false;
+      // First time this scan could fit if no one else uses the allowance.
+      let needed=over, retryAt=now;
+      for (const entry of [...active].sort((a,b)=>a.at-b.at)) {
+        if (needed<=0) break;
+        needed-=entry.weight;
+        retryAt=entry.at+32*day;
+      }
+      if (daily.length>=dailyMessages)
+        retryAt=Math.max(retryAt,daily.sort((a,b)=>a.at-b.at)[daily.length-dailyMessages].at+day);
+      return {reason,retryAt};
+    }
     // Keep the previous release able to read the same ledger after rollback.
     // A coding round is one daily reservation, charged atomically as 3 + 1.
     const additions=weight===4 ? [{at:now,weight:3},{at:now,weight:1,continuation:true}] : [{at:now,weight}];

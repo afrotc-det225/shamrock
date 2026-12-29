@@ -12,6 +12,10 @@ function ledger(times) {
 }
 test("shared budget serializes dispatches and rolls over only expired reservations", async () => {
   const fresh=ledger([]);assert.equal(await reserve(fresh,now),true);assert.equal(await reserve(fresh,now+1),true);
+  const full=ledger([...Array(197).fill(now-day),now-4*day,now-3*day,now-2*day]);
+  assert.deepEqual(await reserve(full,now,3,"scan"),{reason:"monthly",retryAt:now+30*day});
+  assert.equal(await reserve(full,now+30*day,3,"scan"),true);
+  assert.deepEqual(await reserve(ledger(Array(96).fill(now-1)),now,3,"scan"),{reason:"daily",retryAt:now+day-1});
   const coding=ledger(Array(196).fill(now-2*day));
   assert.equal(await reserve(coding,now,4),true);
   assert.equal(await reserve(coding,now,1,true),"monthly");

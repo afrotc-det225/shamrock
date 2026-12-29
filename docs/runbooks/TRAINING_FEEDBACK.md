@@ -109,7 +109,10 @@ connected Drive folder is required.
    quota errors, check the SHAMROCK OpenAI project before trying again.
    For a temporary provider limit, wait before retrying. Never copy the
    provider response or a cadet photo into a log.
-   Chat keeps its own model. Scans still use one three-slot reservation each.
+   Chat keeps its own model. Each scan reserves three shared slots, even
+   after an interrupted or failed provider call. When the daily or rolling
+   32-day allowance is full, the form shows the earliest estimated retry
+   time in detachment local time. Other usage can move that time later.
    The image includes handwritten or preprinted names and Flights. No separate
    roster, account list or chat history accompanies it. The request sets `store: false`. Set
    `FEEDBACK_AI=0` to disable transcription. Before verification, photo

@@ -193,7 +193,7 @@ export class StagingPanelStore extends DurableObject {
 
   repositoryJob(input) { return repositoryJob(this.ctx.storage,input,Date.now()); }
   assistantTool(input) { return this.ctx.storage.transactionSync(()=>toolStore(this.ctx.storage.kv,input)); }
-  reserveAssistant(weight) { return reserve(this.ctx.storage, Date.now(), weight, true); }
+  reserveAssistant(weight,detail) { return reserve(this.ctx.storage, Date.now(), weight, detail==="scan" ? "scan" : true); }
 
   status() { return this.ready; }
 

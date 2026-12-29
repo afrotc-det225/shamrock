@@ -176,6 +176,8 @@ test("OGV demo scans use the production parser and budget without a live plan, D
   const {rows}=await scan("ogv");
   assert.equal(units,3);
   assert.equal(rows[0].comment,"Clear brief");
+  env.PANEL_DB.reserveAssistant=async()=>({reason:"monthly",retryAt:Date.UTC(2027,1,8,14,18,45)});
+  await assert.rejects(scan("ogv"),/32-day AI budget.*Feb 8.*9:19/);
   assert.deepEqual(rows[0].objectives,["3.5"]);
   assert.equal(rows[1].uncertain,true);
   env.PANEL_DB.reserveAssistant=async()=>false;
