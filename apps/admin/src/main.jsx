@@ -640,7 +640,7 @@ function App() {
                 {!preview && !scoped && page === "Feedback" && <>
                   <h1 className="page-title">Feedback</h1>
                   {feedbackAvailable
-                    ? <Suspense fallback={<PageSkeleton page="Feedback"/>}><Feedback administrator /></Suspense>
+                    ? <Suspense fallback={<PageSkeleton page="Feedback"/>}><Feedback administrator notify={setNotice}/></Suspense>
                     : <p>Feedback management is unavailable for this account.</p>}
                 </>}
                 {!preview && !scoped && page === "Semester planning" && <Semester {...common} snapshot={data.snapshot || data.list} />}{" "}

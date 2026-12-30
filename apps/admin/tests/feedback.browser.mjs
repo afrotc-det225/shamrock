@@ -29,7 +29,7 @@ const paper=async name=>{
   await page.emulateMedia({media:"screen"});
 };
 const errors=[];
-let feedbackRequests=0,demoScans=0,pausedScan;
+let feedbackRequests=0,demoScans=0,pausedScan,grouped=false;
 page.on("pageerror",e=>errors.push(e.message));
 page.on("console",m=>{if (["warning","error"].includes(m.type())) errors.push(m.text().slice(0,160));});
 const saved=()=>page.getByText("Saved on this device",{exact:true}).waitFor();
@@ -49,6 +49,16 @@ const records=()=>page.evaluate(async()=>{
     sealed:[...drafts.result.map(d=>d.payload),...photos.result].every(p=>p.iv.length===12 && p.data instanceof ArrayBuffer)};
 });
 const button=name=>page.getByRole("button",{name,exact:true});
+async function checkConfirmation(message,content) {
+  const toast=page.locator(".workspace-toast[data-tone]");
+  await toast.getByText(message,{exact:true}).waitFor();
+  assert.equal(await toast.evaluate(el=>getComputedStyle(el).position),"fixed");
+  const before=await content.boundingBox();
+  assert.ok(before);
+  await toast.getByRole("button",{name:"Dismiss notification"}).click();
+  await toast.waitFor({state:"detached"});
+  assert.deepEqual(await content.boundingBox(),before);
+}
 const shot=async name=>{
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
@@ -131,6 +141,17 @@ await page.route("**/*",async route=>{
     if (user==="eval" && !body) for (let i=0;i<3;i++) data.people.push({
       ...data.people[0],personId:"paper-"+i,firstName:["June","Lee","Alexandra"][i],lastName:"Winter-Springfield",
     });
+    if(grouped && !body && user==="ogv") {
+      data.people.find(p=>p.personId==="eval").lastName="Harper";
+      const lab=data.labs.find(l=>l.eventId==="llab");
+      lab.groups=[
+        {label:"Falcon",evaluators:["eval"],cadets:["cadet"]},
+        {label:"Eagle",evaluators:["planner"],cadets:["other"]},
+      ];
+      lab.evaluators=["eval","planner"];
+      lab.confirmed=true;
+      data.labs.find(l=>l.week===23).evaluators=["eval"];
+    }
     if(viewAs)data.canDemo=false;
     if(awaitingFlight)return json({...data,writable:false,labs:data.labs.map(l=>({...l,canSubmit:false,draft:undefined}))});
     return json(data);
@@ -180,20 +201,56 @@ try {
     ctx.fillText("Lake   3.1   Ask for input",30,160);
     return canvas.toDataURL("image/jpeg").split(",")[1];
   });
+  await button("LLAB plans").click();
+  await button("Semester coverage").click();
+  await button("Demo").click();
+  await page.locator(".fb-assigned h3").filter({hasText:"Practice group"}).waitFor();
+  await page.locator(".fb-assigned textarea").first().waitFor();
+  assert.match(await page.locator(".fb-assigned").innerText(),/Riley Lake|Jamie Reed/);
+  assert.equal(await page.getByLabel("Feedback for Quinn Brooks").count(),0);
+  await shot("demo-unplanned");
+  await page.getByRole("combobox",{name:"LLAB",exact:true}).selectOption("lab-31");
+  await button("Use practice TOs").click();
+  await button("Take photo").waitFor();
+  await button("Exit demo").click();
+  assert.equal(await button("Semester coverage").getAttribute("aria-pressed"),"true");
+  grouped=true;
+  await open("ogv",390);
   const beforeDemo=feedbackRequests;
   await button("Demo").click();
   const preview=page.getByRole("combobox",{name:"Demo role"});
   const role=label=>preview.selectOption({label});
-  const note=page.getByLabel("Feedback for Quinn Brooks");
+  const note=page.getByLabel("Feedback for Jamie Reed");
   await note.waitFor();
+  const currentLab=page.getByRole("combobox",{name:"LLAB",exact:true});
+  assert.equal(await currentLab.inputValue(),"llab");
+  assert.match(await button("Evaluator").textContent(),/Harper, Sam/);
   await shot("demo-evaluator");
+  await page.setViewportSize({width:1280,height:880});
+  await shot("demo-desktop");
+  await button("Print sheets").click();
+  await picker.waitFor();
+  assert.match(await printed.locator("h2").first().textContent(),/Demo \/ TW-22/);
+  await picker.getByRole("button",{name:"Close editor"}).click();
+  await page.setViewportSize({width:390,height:880});
   await note.fill("Draft that should be cleared.");
   await page.getByText("Saved in demo").waitFor();
+  await button("Evaluator").click();
+  const evaluatorPicker=page.getByRole("dialog",{name:"Choose evaluator"});
+  await evaluatorPicker.getByRole("searchbox").fill("Dana");
+  await evaluatorPicker.getByRole("searchbox").press("Enter");
+  await page.getByLabel("Feedback for Riley Lake").waitFor();
+  assert.equal(await note.count(),0);
+  assert.equal(await page.getByLabel("Feedback for Riley Lake").inputValue(),"");
+  await button("Evaluator").click();
+  await evaluatorPicker.getByRole("button",{name:/Harper, Sam/}).click();
+  await note.waitFor();
+  assert.equal(await note.inputValue(),"Draft that should be cleared.");
   await button("Reset demo").click();
   await note.waitFor();
   assert.equal(await note.inputValue(),"");
   await note.fill("Checked that every team had a clear task.");
-  await page.getByRole("group",{name:"Training objectives for Quinn Brooks"}).getByLabel(/TO 3.1/).check();
+  await page.getByRole("group",{name:"Training objectives for Jamie Reed"}).getByLabel(/TO 3.1/).check();
   await page.getByText("Saved in demo").waitFor();
   await role("Cadet");
   assert.equal(await page.locator(".fb-log article").count(),0);
@@ -207,10 +264,11 @@ try {
   await button("Publish in demo").click();
   await page.getByText("Checked that every team had a clear task.").waitFor();
   assert.equal(await preview.inputValue(),"Cadet");
-  assert.match(await page.locator(".fb-log").innerText(),/Evaluated by Sam Sample/);
+  assert.match(await page.locator(".fb-log").innerText(),/Evaluated by Sam Harper/);
+  await checkConfirmation("Published 1 comment in demo.",page.locator(".fb-log article"));
   await shot("demo-cadet");
   await button("Cadet").click();
-  await page.getByRole("dialog",{name:"Find a cadet"}).getByRole("button",{name:/Chen, Logan/}).click();
+  await page.getByRole("dialog",{name:"Find a cadet"}).getByRole("button",{name:/Lake, Riley/}).click();
   assert.equal(await page.locator(".fb-log article").count(),0);
   await role("Flight Commander");
   assert.equal(await page.locator(".fb-log article").count(),0);
@@ -255,6 +313,7 @@ try {
   assert.equal(demoScans,1);
   await button("Review 2 comments").click();
   await button("Publish in demo").click();
+  await checkConfirmation("Published 2 comments in demo.",page.locator(".fb-log article"));
   await role("OGV");
   assert.equal(await page.locator(".fb-log article").count(),2);
   await role("Flight Commander");
@@ -263,12 +322,13 @@ try {
   await shot("demo-small");
   await role("OGV");
   await button("LLAB plans").click();
-  await button("Edit Practice LLAB").click();
+  await button("Edit TW-22").click();
   await page.getByLabel("TO 3.5 BC",{exact:true}).selectOption("yes");
   await button("Save LLAB plan").click();
-  await page.getByRole("button",{name:/Practice LLAB.*TO 3.5, BC Yes/}).waitFor();
+  await page.getByRole("dialog",{name:"Training opportunities"}).waitFor({state:"hidden"});
+  await page.getByRole("button",{name:/TW-22 Air Operations Center.*TO 3.5, BC Yes/}).waitFor();
   await button("Staffing").click();
-  await button("Staff Practice LLAB").waitFor();
+  await button("Staff TW-22 Air Operations Center").waitFor();
   await role("Evaluator");
   await page.getByRole("combobox",{name:"LLAB",exact:true}).selectOption("llab");
   await button("Upload photos").waitFor();
@@ -302,6 +362,7 @@ try {
   await button("Demo").click();
   await role("Cadet");
   assert.equal(await page.locator(".fb-log article").count(),0);
+  grouped=false;
   await open("planner",390);
   assert.equal(await button("Demo").count(),0);
   await button("Staffing").click();
@@ -662,6 +723,7 @@ try {
   await button("Publish 2 comments").click();
   await page.getByText("Published 2 comments.").waitFor();
   await cleared();
+  await checkConfirmation("Published 2 comments.",page.locator(".fb-submit"));
   assert.equal(f.provider.uploads,pending ? 0 : 1);
   assert.deepEqual(await records(),{drafts:0,photos:0,sealed:true});
   await open("commander",1280);

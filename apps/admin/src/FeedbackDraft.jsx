@@ -8,6 +8,7 @@ export const started=row=>!!row.comment.trim() || !!row.objectives.length;
 export const commentCount=n=>n+(n===1 ? " comment" : " comments");
 
 export function AssignedCadets({lab,people,drafts,update,locked}) {
+  const prefix=React.useId();
   return <section className="fb-assigned" aria-label="Assigned group">
     <header>
       <h3>{lab.myGroup.label} <span>{people.length} {people.length===1 ? "cadet" : "cadets"}</span></h3>
@@ -22,9 +23,9 @@ export function AssignedCadets({lab,people,drafts,update,locked}) {
         observationProblem(row.comment) || (!row.objectives.length ? "Choose a TO" : "");
       const edit=fields=>update({...row,...fields});
       return <fieldset key={personId} className="fb-assignment" aria-label={name} disabled={locked} data-incomplete={!!issue}>
-        <label htmlFor={"feedback-"+personId}><b>{name}</b><span>{flight} Flight</span></label>
+        <label htmlFor={prefix+personId}><b>{name}</b><span>{flight ? flight+" Flight" : "Unassigned"}</span></label>
         <div>
-          <textarea id={"feedback-"+personId} aria-label={"Feedback for "+name} value={row.comment} maxLength={1200}
+          <textarea id={prefix+personId} aria-label={"Feedback for "+name} value={row.comment} maxLength={1200}
             rows={2} placeholder="Feedback" onChange={e=>edit({comment:e.target.value})}/>
           <div className="fb-targets" role="group" aria-label={"Training objectives for "+name}>
             <span>TOs</span>

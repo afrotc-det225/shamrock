@@ -8,6 +8,7 @@ import {eventZone} from "./time";
 import {objectiveDetails} from "../training-objectives.mjs";
 import "./FeedbackWorksheet.css";
 
+export const FeedbackPrintMode=React.createContext("live");
 const perSheet=9;
 const objectivesPerPage=7;
 export const sheetCount=(codes,cadets)=>Math.ceil(cadets.length/perSheet)*Math.ceil(codes.length/objectivesPerPage);
@@ -23,9 +24,11 @@ export function printPages(codes,cadets,label,evaluator) {
 }
 
 export function Printable({lab,pages}) {
+  const mode=React.useContext(FeedbackPrintMode);
+  if(mode==="off") return null;
   return createPortal(<div className="fb-print">{pages.map(({group,people,label,evaluator,number,total},index)=>
     <section key={index}>
-      <h2>{total>1 && <small>Page {number} of {total}</small>}{labLabel(lab)}</h2>
+      <h2>{total>1 && <small>Page {number} of {total}</small>}{mode==="demo" && "Demo / "}{labLabel(lab)}</h2>
       <p>{label && <span>{/^group\b/i.test(label) ? <b>{label}</b> : <><b>Group</b> {label}</>}</span>}
         <span><b>Evaluator</b> {evaluator || "________________________________"}</span>
         <span><b>Date</b> {label && lab.startAt ? printDate.format(new Date(lab.startAt)) : "_______________"}</span>
@@ -86,7 +89,7 @@ export function RosterPicker({people,ids,onChange,label,blocked,disabled=false,e
           <input type="checkbox" checked={checked} disabled={disabled || (!!reason && !checked)}
             onChange={e=>choose([p],e.target.checked)}/>
           <span>{p.lastName}, {p.firstName}<small>{reason || p.asYear}</small></span>
-          <span>{p.flight} Flight</span>
+          <span>{p.flight ? p.flight+" Flight" : "Unassigned"}</span>
         </label>;
       })}
     </div>

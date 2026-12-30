@@ -73,15 +73,18 @@ checks the signed-in Google account. Feedback submission requires a Flight.
 
 The OGV chief and deputy can open **My feedback → Demo** before Flight
 placement. The green bar switches roles above the usual feedback controls.
-Choose a current LLAB or start with **Practice LLAB**. Type a comment, take
-a photo, upload sheets or use **Scan sample**. All three photo options use
-real AI transcription and count toward SHAMROCK’s AI budget. Names are
-matched locally against the current roster and practice group.
+The demo opens a current LLAB with an assigned group when available. Before
+assignments, it builds practice groups from the current roster. Choose an
+evaluator to try their group. Type a comment, take a photo, upload sheets
+or use **Scan sample**. All three photo options use real AI transcription
+and count toward SHAMROCK’s AI budget. Photos are matched locally against
+the roster. The sample image uses fictional names.
 
 **Publish in demo** opens the cadet's view. Switch to **Flight Commander**
 to check each Flight or **OGV** to try corrections, planning and staffing.
-Nothing is published to cadets or saved to Drive. Resetting, exiting or
-reloading clears the practice session.
+Practice drafts stay with each evaluator and LLAB. Nothing is published to
+cadets or saved to Drive. Resetting, exiting or reloading clears the practice
+session. **Exit demo** returns you to your previous feedback view.
 
 Full Wing administrators can open **Feedback** in the Wing sidebar to manage
 LLAB plans, evaluation groups, staffing and OGV records. Administrators linked

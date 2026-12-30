@@ -6,6 +6,7 @@ import {SkeletonStatus,SkeletonTable} from "./LoadingSkeleton";
 import {objectives,objectiveDetails} from "../training-objectives.mjs";
 import {CadetField} from "./FeedbackPicker";
 import FeedbackDemo from "./FeedbackDemo";
+import {FeedbackPrintMode} from "./FeedbackWorksheet";
 import FeedbackSubmission from "./FeedbackSubmission";
 import {savedLabs} from "./feedback-storage";
 import FeedbackPlans from "./FeedbackPlans";
@@ -112,7 +113,7 @@ function Records({board,mode,save}) {
   return <>
     {!mine && <div className="fb-filters">
       <CadetField people={people} counts={counts} value={cadet} onChange={setCadet}
-        placeholder={ogv ? "All cadets" : "All of "+board.flight.label+" Flight"}/>
+        placeholder={ogv ? "All cadets" : board.flight.id ? "All of "+board.flight.label+" Flight" : "Unassigned cadets"}/>
       {events.size>1 && <Select label="LLAB" value={event} onChange={setEvent}
         options={[{value:"",label:"All LLABs"},...Array.from(events,([value,label])=>({value,label}))]}/>}
       {(event || cadet) && <button onClick={()=>{setCadet("");setEvent("");}}>Clear filters</button>}
@@ -143,13 +144,14 @@ function Records({board,mode,save}) {
   </>;
 }
 
-export default function Feedback({personId,administrator=false}) {
+export default function Feedback({personId,administrator=false,notify}) {
   const endpoint=administrator ? "/feedback/admin" : "/feedback";
   const [board,setBoard]=useState(null),[error,setError]=useState(""),[revision,reload]=useState(0);
-  const [mode,setMode]=useState(""),[message,setMessage]=useState("");
+  const [mode,setMode]=useState("");
   const [saved,setSaved]=useState(()=>new Map());
   const published=useRef(false);
   const [demo,setDemo]=useState(false);
+  const trigger=useRef(null);
   // On phones an on-screen keyboard can shrink the visible area without
   // changing 100dvh. The picker and editor dialogs are portaled under body.
   useEffect(()=>{
@@ -198,21 +200,13 @@ export default function Feedback({personId,administrator=false}) {
   const records=useMemo(()=>board && {...board,people:board.people.filter(person=>person.flightId)},[board]);
   if (error) return <p role="alert">{error} <button onClick={()=>reload(r=>r+1)}>Retry</button></p>;
   if (!board) return <SkeletonStatus label="Loading feedback"><SkeletonTable rows={4} columns={2}/></SkeletonStatus>;
-  if (demo && board.canDemo) return <FeedbackDemo Workspace={FeedbackWorkspace}
-    people={board.people} labs={board.labs} me={board.me} planner={board.planner} scan={board.demoScan ?
-      (codes,sheet,signal)=>api("/feedback/demo/scan",{kind:"demo-scan",termId:board.term.termId,
-        personIdForSession:board.me,codes},{sheet,signal}) : null}
-    exit={()=>{
-      setDemo(false);
-      setBoard(null);
-      reload(r=>r+1);
-    }}/>;
+  const practicing=demo && board.canDemo;
   const post=(body,sheet)=>api(endpoint,{...body,termId:board.term.termId,personIdForSession:board.me},{sheet});
   const save=async body=>{
     const receipt=await post(body);
     if (body.kind==="publish") {
       published.current=true;
-      setMessage("Published "+receipt.published+(receipt.published===1 ? " comment." : " comments."));
+      notify("Published "+receipt.published+(receipt.published===1 ? " comment." : " comments."));
       return;
     }
     if (body.kind==="groups") {
@@ -221,7 +215,7 @@ export default function Feedback({personId,administrator=false}) {
         const latest=await api(endpoint);
         if (!latest.lead || latest.me!==board.me || latest.term.termId!==board.term.termId) throw Error();
         setBoard(latest);
-        setMessage("Groups saved.");
+        notify("Groups saved.");
       } catch {
         setBoard(null);
         setError("Groups saved. Reload to check the latest assignments.");
@@ -229,25 +223,41 @@ export default function Feedback({personId,administrator=false}) {
       return;
     }
     if (body.kind==="folder") {
-      setMessage(receipt.verified ? "Drive folder verified." : "Folder saved. Photos will be saved once Google Drive connects.");
+      notify(receipt.verified ? "Drive folder verified." : "Folder saved. Photos will be saved once Google Drive connects.");
       reload(r=>r+1);
       return;
     }
-    setMessage(({plan:"LLAB plan saved.",staffing:"Staffing saved.",correct:"Correction published.",withdraw:"Feedback withdrawn."})[body.kind]);
+    notify(({plan:"LLAB plan saved.",staffing:"Staffing saved.",correct:"Correction published.",withdraw:"Feedback withdrawn."})[body.kind]);
     reload(r=>r+1);
   };
-  return <FeedbackWorkspace {...{board,records,mode,message,save,post,saved,remember}}
-    startDemo={()=>{setMessage("");setDemo(true);window.scrollTo(0,0);}}
-    navigate={(tab,selected)=>{
-      // Refresh records after the editor has cleared the published draft.
-      if (published.current && tab!==selected) {
-        published.current=false;setBoard(null);reload(r=>r+1);
-      }
-      setMode(tab);setMessage("");
-    }}/>;
+  // Keep the live selection, filters and editor mounted but inert. The second
+  // workspace receives no write callback, archive connection or live draft keys.
+  return <>
+    <FeedbackPrintMode.Provider value={practicing ? "off" : "live"}>
+      <FeedbackWorkspace {...{board,records,mode,save,post,saved,remember}} suspended={practicing}
+        startDemo={e=>{trigger.current=e.currentTarget;notify("");setDemo(true);window.scrollTo(0,0);}}
+        navigate={(tab,selected)=>{
+          // Refresh records after the editor has cleared the published draft.
+          if (published.current && tab!==selected) {
+            published.current=false;setBoard(null);reload(r=>r+1);
+          }
+          setMode(tab);notify("");
+        }}/>
+    </FeedbackPrintMode.Provider>
+    {practicing && <FeedbackPrintMode.Provider value="demo">
+      <FeedbackDemo Workspace={FeedbackWorkspace} notify={notify} people={board.people} labs={board.labs}
+        me={board.me} planner={board.planner} scan={board.demoScan ?
+          (codes,sheet,signal)=>api("/feedback/demo/scan",{kind:"demo-scan",termId:board.term.termId,
+            personIdForSession:board.me,codes},{sheet,signal}) : null}
+        exit={()=>{
+          notify("");setDemo(false);
+          requestAnimationFrame(()=>trigger.current?.focus());
+        }}/>
+    </FeedbackPrintMode.Provider>}
+  </>;
 }
 
-function FeedbackWorkspace({board,records,mode,message,save,post,saved,remember,startDemo,navigate,demo,children}) {
+function FeedbackWorkspace({board,records,mode,save,post,saved,remember,startDemo,navigate,demo,suspended}) {
   const {administrator}=board;
   const labs=board.labs.map(l=>({...l,codes:l.codes ? [...l.codes].sort() : Object.keys(l.opportunities).sort()}));
   const assigned=labs.filter(l=>l.canSubmit);
@@ -257,14 +267,12 @@ function FeedbackWorkspace({board,records,mode,message,save,post,saved,remember,
     ...(board.lead ? ["OGV records"] : [])];
   const selected=tabs.includes(mode) ? mode : tabs[0];
   const matrix=selected==="LLAB plans" || selected==="Staffing";
-  return <section className={matrix ? "feedback fb-wide" : "feedback"}>
-    {children}
+  return <section hidden={suspended} inert={suspended} className={matrix ? "feedback fb-wide" : "feedback"}>
     {tabs.length>1 && <header className="fb-title">
       <nav aria-label="Feedback views">{tabs.map(tab=><button key={tab} aria-label={tab}
         aria-pressed={selected===tab} onClick={()=>navigate(tab,selected)}><span>{tab}</span><span>{compactTab[tab] || tab}</span></button>)}</nav>
       {board.canDemo && <button className="fb-demo-start" onClick={startDemo}><CirclePlay size={17}/>Demo</button>}
     </header>}
-    {message && <p role="status" className="fb-success">{message}</p>}
     {selected==="Submit feedback" ? <FeedbackSubmission demo={demo} board={records} labs={assigned} post={post} save={save} saved={saved} remember={remember}/>
       : selected==="Staffing" ? <FeedbackStaffing board={board} labs={labs} save={save}/>
       : selected==="LLAB plans" ? <FeedbackPlans board={board} labs={labs} save={save}/>

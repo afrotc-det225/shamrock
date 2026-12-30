@@ -178,17 +178,24 @@ Selection changes and revoked grants invalidate the transaction.
 The signed-in personal OGV board exposes **Demo** using the current OGV
 grant, independent of Flight placement and submission rights. Administrator
 and delegated views omit it. The demo shares the production workspace,
-submission editor, plan validation and record components. A session uses
-the authorized Directory and LLAB plans plus fictional examples. Practice
-entries, corrections, changes to plans and drafts stay in page memory.
-The demo has no live save handler, Drive destination or persistent draft keys.
+submission editor, plan validation, printing and record components. The live
+workspace stays mounted and inert with printing disabled while the demo runs.
+The demo copies planning fields from the authorized roster, LLABs, staffing
+and groups. It excludes live entries, draft keys, grants and Drive settings.
+It prefers a nearby assigned group with TOs, then fills missing assignments
+or objectives in memory. A fictional LLAB is a fallback when there is no
+usable week. Each evaluator has separate in-memory drafts by LLAB. Printed
+practice sheets carry a demo label. The demo has no live save handler.
+Live and demo confirmations share the fixed workspace notification, so
+showing or dismissing one leaves the form, tables and comments in place.
 
 Only **POST /api/feedback/demo/scan** leaves the demo for transcription.
 It requires the current personal OGV identity, term, CSRF, enabled intake
 and a bounded JPEG. It accepts known TO codes and refuses live commands.
 The regular GPT-5.4 path uses the existing AI spending limit and requests
 `store: false` for every scan, including the sample image. Names are
-matched locally. No photo or comment goes to Drive or the feedback tables.
+matched locally. Sample identities are excluded from uploaded photo matching
+when the real roster is available. No photo or comment goes to Drive or the feedback tables.
 Closing the demo clears local state. Interrupted scans require a manual retry.
 
 Each visible entry includes the current Directory name of the original
