@@ -89,8 +89,14 @@ test("Password creation requires verified mailbox proof; reset invalidates old s
   const made=await authRoute(request("/api/account/password",{password},first.cookie,state.csrf),env),oldCookie=cookieHeader(made);
   const passwordSession=await(await authRoute(request("/api/account",undefined,oldCookie),env)).json();
   assert.equal(passwordSession.canSetPassword,false);
+  const returning=await mailbox(env,email,"?intent=create");
+  assert.equal(returning.response.headers.get("location"),"/");
+  const resumed=await session(request("/api/cadet",undefined,returning.cookie),env);
+  assert.equal(resumed.google_sub,(await session(request("/api/cadet",undefined,oldCookie),env)).google_sub);
+  assert.equal((await authRoute(request("/api/account/login",{email,password}),env)).status,200);
   await assert.rejects(()=>authRoute(request("/api/account/password",{password:password+" new"},oldCookie,passwordSession.csrf),env),{code:"REVERIFY_EMAIL"});
   const recovered=await mailbox(env,email,"?intent=reset"),fresh=await(await authRoute(request("/api/account",undefined,recovered.cookie),env)).json();
+  assert.equal(recovered.response.headers.get("location"),"/?password=setup");
   await authRoute(request("/api/account/password",{password:password+" new"},recovered.cookie,fresh.csrf),env);
   await assert.rejects(()=>session(request("/api/cadet",undefined,oldCookie),env),{code:"SIGN_IN_REQUIRED"});
   await assert.rejects(()=>authRoute(request("/api/account/login",{email,password}),env),{code:"INVALID_CREDENTIALS"});

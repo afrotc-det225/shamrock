@@ -115,6 +115,9 @@ peppered scrypt credentials and verified alternate addresses stay in the private
 SQLite authentication Durable Object's KV storage without changing its pinned SQL
 schema. Session credential versions preserve password-reset revocation. Existing
 school/Google sessions do not depend on operational D1 for identity lookup.
+After mailbox verification, account creation skips password setup if the
+canonical account already has a password. Explicit reset requests still open
+password setup. Public sign-in failures never disclose account existence.
 
 First access to an existing Directory profile completes the existing audited
 self-enrollment behind the scenes when writes are enabled. It preserves the

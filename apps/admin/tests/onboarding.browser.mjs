@@ -54,7 +54,7 @@ async function scenario(width,persona) {
   const activate=control=>mobile ? control.tap() : control.click();
   const account="fictional-"+width+"-"+persona,errors=[];
   // WebKit injects an inline stylesheet when capturing a screenshot. Keep CSP checks enabled.
-  const shot=name=>evidence && !safari && page.screenshot({path:evidence+"/"+width+"-"+name+".png",caret:"initial"});
+  const shot=name=>evidence && !safari && page.screenshot({path:evidence+"/"+width+"-"+name+".png",caret:"initial",animations:"disabled"});
   page.setDefaultTimeout(6000);
   page.on("pageerror",e=>errors.push(e.message));
   page.on("console",m=>{if(["error","warning"].includes(m.type()))errors.push(m.text().slice(0,155));});
@@ -126,18 +126,59 @@ async function scenario(width,persona) {
     if(persona==="login") {
       await page.route("**/api/session",r=>r.fulfill({status:401,json:{error:{code:"SIGN_IN_REQUIRED",message:"Sign in to SHAMROCK."}}}));
       await page.route("**/auth/providers",r=>r.fulfill({json:{email:true,password:true}}));
+      await page.route("**/api/account/login",r=>r.fulfill({status:401,json:{error:{code:"INVALID_CREDENTIALS",message:"Email or password is incorrect."}}}));
       await page.goto(origin);
-      await activate(page.locator(".sign-in-help summary"));
-      await page.locator(".sign-in-help h2").last().waitFor();
-      assert.equal(await page.locator(".sign-in-help h2").count(),6);
-      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+      const checkScreen=async name=>{
+        await page.getByRole("heading",{name,exact:true}).waitFor();
+        assert.equal(await page.locator(".sign-in-help").count(),0);
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+      };
+      const emailSignIn=page.getByRole("button",{name:"Sign in with Email"});
+      await emailSignIn.waitFor();
+      await checkScreen("Sign in");
       await shot("login");
+      await activate(emailSignIn);
+      await checkScreen("Sign in with Email");
+      const email=page.getByLabel("School email"),alert=page.getByRole("alert");
+      const forgot=page.getByRole("button",{name:"Forgot password?"});
+      const attempt=async(expectReset=false)=>{
+        const response=page.waitForResponse("**/api/account/login");
+        await activate(page.locator(".password-login button"));
+        await response;
+        await alert.waitFor();
+        assert.equal(await forgot.count(),1);
+        assert.equal(await alert.locator("button").count(),expectReset ? 1 : 0);
+      };
+      await email.fill("first@example.invalid");
+      await page.getByLabel("Password",{exact:true}).fill("incorrect");
+      await attempt();
+      await page.route("**/api/account/login",r=>r.fulfill({status:503,body:"Unavailable"}),{times:1});
+      await attempt();
+      await attempt();
+      await email.fill("second@example.invalid");
+      await attempt();
+      await attempt(true);
+      await checkScreen("Sign in with Email");
+      await shot("recovery");
+      await activate(forgot);
+      await checkScreen("Reset password");
+      assert.equal(await page.getByRole("link",{name:"Verify school email"}).getAttribute("href"),"/auth/email/login?intent=reset");
+      await activate(page.getByRole("button",{name:"Back to email sign in"}));
+      await activate(page.getByRole("button",{name:"Create account"}));
+      await checkScreen("Create account");
+      assert.equal(await page.getByRole("link",{name:"Verify school email"}).getAttribute("href"),"/auth/email/login?intent=create");
+      assert.deepEqual(errors.filter(error=>!error.includes("Failed to load resource")),[]);
       return;
     }
     await page.goto(origin+(preview ? "/me/attendance" : ""));
     await page.locator("main h1").first().waitFor();
     assert.ok((await page.title()).includes("SHAMROCK"));
     if(preview||persona==="register"){
+      if(persona==="register"){
+        await activate(page.locator(".sign-in-help summary"));
+        await page.locator(".sign-in-help h2").last().waitFor();
+        assert.equal(await page.locator(".sign-in-help h2").count(),6);
+      }
       await openNavigation(page);
       assert.equal(await page.getByRole("button",{name:"Getting started",exact:true}).count(),0);
       return;

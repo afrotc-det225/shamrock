@@ -57,7 +57,11 @@ Google remains at `/auth/login` and `/auth/callback`. Microsoft work/school
 accounts use `/auth/microsoft/login` and `/auth/microsoft/callback`.
 `GET /auth/providers` reports availability without returning client IDs or secrets.
 The login page offers Google and email/password, with email codes as a fallback
-and one school-email instruction.
+and one school-email instruction. After two consecutive credential failures for
+the same address, the reset link moves to the error. Changing the email or
+leaving the form clears the count. Only after mailbox verification does
+**Create account** check whether the account already has a password. If so,
+it signs the user in. Explicit password resets still open password setup.
 Microsoft SSO endpoints remain configured for direct use, but are not shown on the
 login screen because university consent can block them. Use email codes instead.
 

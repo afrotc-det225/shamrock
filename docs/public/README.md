@@ -18,6 +18,10 @@ You can update **My profile** later. **Save changes** becomes available when you
 If you already have an account, choose **Sign in with Google** or **Sign in with Email**. Use your school email
 and password on the email screen, or select **Send email code**.
 Either method opens the same SHAMROCK account for the same verified address.
+After two consecutive incorrect attempts with the same email, **Forgot password?**
+appears beside the error. If you choose **Create account** and verify an email
+that already has a password, SHAMROCK opens your existing account.
+
 Google sign-in and email with **Remember me** stay signed in until 30 days
 of inactivity. Opening or using SHAMROCK resets the clock. Background updates
 alone do not. Email without **Remember me** still expires after eight hours.
@@ -195,7 +199,7 @@ In **Events**, open **Edit event** and expand **Attendance roster & schedule det
 
 After profile registration, the personal workspace opens to **My attendance**. The first menu section, **My records**, keeps attendance, excusals, and profile together. **Attendance operations** contains Submit attendance and any authorized Flight or Squadron work. **Wing resources** leads to Wing overview, Cadet directory, Leadership, and Signature Block. An unbookmarked visit to the administrator workspace opens **Wing overview**. The SHAMROCK logo returns to the home page for the current workspace. Old administrator Signature Block bookmarks open the administrator workspace home page.
 
-Before signing in or creating a profile, expand **Help with your account** for help with a school email, an invitation, password recovery, an existing profile or a pending Flight assignment.
+**Help with your account** is available after sign-in while you create a profile.
 
 Open **Getting started** near the bottom of the sidebar. On a phone, open **Menu** first. The first time you open your cadet workspace, you can go straight to **Request an excusal** or **Submit attendance**. **All guides** lets you search by task or see guides for the current page. **Dismiss** closes the welcome prompt for your account.
 
