@@ -119,12 +119,26 @@ test("wake and Google keys have separate capabilities and fixed workflow argumen
   const key="c".repeat(64),site="https://shamrock.det225.workers.dev";
   const env={ENVIRONMENT:"production",APP_ORIGIN:site,BACKEND_ORIGIN:site,BACKEND_SERVICE_NAME:"shamrock",
     ASSISTANT_WAKE_KEY:key,ASSISTANT_GOOGLE_KEY:"b".repeat(64),WEBSITE_PUBLISHER_KEY:"d".repeat(64),
-    maintenanceSource:{commit:base},PANEL_DB:{repositoryJob:async({operation})=>operation}};
+    maintenanceSource:{commit:base},PANEL_DB:{repositoryJob:async({operation})=>({repository:operation==="pending",website:true,google:true})}};
   const req=new Request(site,{headers:{authorization:"Bearer "+key}});
-  assert.equal(await publisherRequest(req,env,"pending"),"pending");
+  assert.deepEqual(await publisherRequest(req,env,"pending"),{repository:true,website:false,google:false});
   for(const action of ["claim","googleClaim","finish"])await assert.rejects(publisherRequest(req,env,action));
   const calls=[];
   await dispatch({repository:true,website:"true",google:false,ref:"other"},{},500,args=>calls.push(args));
   await dispatch({repository:true,website:true},{repository:500},510,args=>calls.push(args));
   assert.deepEqual(calls.map(args=>args.slice(2,5)),[["assistant.yml","--ref","main"],["publish.yml","--ref","main"]]);
+});
+
+test("production review branches stop before website or Google publication",async()=>{
+  for(const path of [server,google]){
+    const send=queue();
+    await send("create",{pullRequest:true,patch:{commit:base,edits:[edit(path)]}});
+    await send("claim");
+    assert.equal((await send("finish",{passed:true})).state,"approved");
+    assert.equal((await send("claim")).operation,"publish");
+    assert.equal((await send("finish",{passed:true,revision})).state,"published");
+    assert.equal(await send("deploy"),null);
+    assert.equal(await send("deployClaim"),null);
+    assert.equal(await send("googleClaim"),null);
+  }
 });

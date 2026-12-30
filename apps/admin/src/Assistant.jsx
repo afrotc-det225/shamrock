@@ -155,9 +155,9 @@ function AssistantWorkspace({ meta }) {
     <div className="assistant-toolbar">
       <button className="icon" ref={historyToggle} aria-label="Recent chats" title="Recent chats" aria-expanded={showChats} aria-controls="assistant-history" onClick={()=>{if(hosted)refreshStaleHistory();setShowChats(true);}}><PanelLeft size={20}/></button>
       <Heading title="Assistant"/>
-      {delivery && <label className="assistant-delivery" title="Publish requested software changes to GitHub and production after they pass checks">
+      {delivery && <label className="assistant-delivery" title="Publish requested software changes to a GitHub review branch after checks pass">
         <input type="checkbox" checked={delivery==="automatic"} disabled={busy}
-          onChange={event=>setDelivery(event.target.checked?"automatic":"review")}/>Auto-deploy
+          onChange={event=>setDelivery(event.target.checked?"automatic":"review")}/>Auto-publish branch
       </label>}
     </div>
     <dialog ref={historyMenu} id="assistant-history" aria-label="Recent chats" className="history-drawer" onCancel={()=>setShowChats(false)} onClick={e=>{if(e.target===e.currentTarget){const r=e.currentTarget.getBoundingClientRect();if(e.clientX>r.right || e.clientX<r.left)setShowChats(false);}}}>

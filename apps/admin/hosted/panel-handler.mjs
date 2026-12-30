@@ -535,7 +535,7 @@ export default {
           const production=isProductionSite(env);
           const automatic=publisherEnabled(env) && autoRequest(body);
           reply.proposal.jobId=await env.PANEL_DB.repositoryJob({operation:"create",id:crypto.randomUUID(),owner,chat:id,
-            production,primary:production,automatic,patch:{area,path,commit,before,after,edits}});
+            production,primary:production,pullRequest:production,automatic,patch:{area,path,commit,before,after,edits}});
           if(reply.proposal.jobId && !production)reply.proposal.dispatch=await wakeRunner(env);
         }
         let saved=false;

@@ -313,10 +313,10 @@ In the Assistant, the sidebar button beside the title opens recent conversations
 
 Open **Assistant** in your own Wing administrator view. Describe the page, what happens now and what you want instead. For example, “Add a Flight filter to the Overview attendance chart and test the empty result.” Use fictional examples and leave personal details out of the request. Ask for suggestions first if you want to compare options.
 
-1. The configured owner sees **Auto-deploy** on the production site. When checked, a direct implementation request authorizes SHAMROCK to publish the resulting code publicly to GitHub and update production after checks pass. Turn it off before sending to review first. Other administrators receive drafts.
-2. Expand **Review files** to see the proposed edits. SHAMROCK can update pages, server reports and application logic together. Request Google adapter layout changes separately. Updating an adapter changes the software used during normal refreshes. It does not run a bulk refresh or modify records during deployment.
-3. Reopen the conversation to follow tests, branch publication and deployment. **View GitHub changes** opens the commit. In review mode, inspect every file for correctness and privacy before choosing **Publish review branch**, then confirm **Update production website** separately. Staging uses **Update staging**.
-4. **Cancel queued work** stops a pending release, including while repository checks run. An installation already underway may finish. If checks fail, choose **Revise change** and send a follow-up. Prior edits and the last reported check are available for seven days on the same revision. If the site has changed, request a fresh proposal.
+1. The configured owner can enable **Auto-publish branch**. A direct request for a software change then publishes the tested proposal to a public GitHub branch. Turn it off for manual review before publication.
+2. Expand **Review files** to inspect the proposed edits. Check correctness and privacy. Choose **Publish review branch** if automatic publication is off.
+3. Choose **Open pull request** to compare the branch with main on GitHub and create the PR. A maintainer merges it once checks pass. The website publisher verifies the merged code before switching traffic. Google installation is separate.
+4. **Cancel queued work** stops a pending job. If checks fail, choose **Revise change** and send a follow-up.
 5. After publication, open the affected page and repeat the original task. Report any unexpected behavior to the maintainer for [recovery](../runbooks/OPERATOR_RUNBOOK.md#website-changes-from-assistant).
 
 Cadet view uses your own duties, including while you wait for a Flight. Choose

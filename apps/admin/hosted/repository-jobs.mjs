@@ -109,6 +109,7 @@ export async function repositoryJob(storage,input,now){
       const job={id,at:now,state:"queued",patch:input.patch,chat:input.chat,owner:input.owner,production:input.production===true};
       if(job.production && input.primary===true){
         job.primary=true;
+        job.pullRequest=input.pullRequest===true;
         job.target=deploymentTarget(job.patch.edits);
         job.safe=publicationSafe(job.patch.edits);
         job.automatic=!!(job.target && job.safe && input.automatic===true && input.owner);
@@ -146,7 +147,7 @@ export async function repositoryJob(storage,input,now){
       return {id:job.id,run,patch:job.patch,...(job.primary && {primary:true,revision:job.revision,target:job.target})};
     }
     const job=jobs.find(j=>j.id===id);
-    if(!job)return null;
+    if(!job || (operation==="deploy" && job.pullRequest))return null;
     if(["release","approve","deploy","cancel"].includes(operation)){
       if(job.owner && job.owner!==input.owner)return null;
       if(operation==="cancel" && (waiting.includes(job.state) || (job.primary && job.state==="running")) && !job.googleInstalled){
@@ -184,7 +185,7 @@ export async function repositoryJob(storage,input,now){
         if(!input.passed || !sha.test(input.revision) || input.revision===job.patch.commit)job.state="publish_failed";
         else{
           job.revision=input.revision;
-          job.state=!matching(job,currentCommit)?"outdated":job.automatic?deployState(job):"published";
+          job.state=!matching(job,currentCommit)?"outdated":job.automatic && !job.pullRequest?deployState(job):"published";
           job.approvedAt=now;
         }
       }else job.state=input.passed?(job.websiteRelease?"live":"published"):(job.websiteRelease?"release_failed":"passed");

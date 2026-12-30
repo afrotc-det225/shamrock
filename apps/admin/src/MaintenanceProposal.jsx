@@ -89,8 +89,7 @@ export function MaintenanceProposal({proposal:p,autoTest=false,onRevise}) {
   const approval=testState==="passed" ? (job.production ?
     ["publishBranch","I reviewed the diff for private data and approve making this code public on GitHub.","Publish review branch"] :
     ["publishWebsite","I approve publishing this code publicly and updating the staging website.","Update staging"]) :
-    testState==="published" && job.canDeploy ?
-      ["deployProduction","I approve deploying this tested branch to the production SHAMROCK website.","Update production website"] : null;
+    null;
   return <section className="code-change" aria-label="Website change">
     <details>
       <summary>Review {files.size} {files.size===1?"file":"files"} <small>Based on {p.commit?.slice(0,10)}</small></summary>
@@ -101,7 +100,7 @@ export function MaintenanceProposal({proposal:p,autoTest=false,onRevise}) {
       </div>)}
     </details>
     {job.automatic && ["queued","running","approved","publishing"].includes(testState) &&
-      <p className="hint">After checks pass, SHAMROCK will publish the code to GitHub and deploy it to production.</p>}
+      <p className="hint">Checks will publish a review branch on GitHub.</p>}
     {p.jobId && <p role="status">{labels[testState] ?? "Checking update status"}</p>}
     {p.jobId===undefined && <p>This is a draft. Only the site owner can start these checks.</p>}
     {testState==="unavailable" && <button onClick={()=>setRefreshKey(k=>k+1)}>Check again</button>}
@@ -109,7 +108,8 @@ export function MaintenanceProposal({proposal:p,autoTest=false,onRevise}) {
     {testState==="live" && <a href={where[p.area] ?? "/overview"}>Open updated page</a>}
     {job.primary && job.revision && <a href={"https://github.com/afrotc-det225/shamrock/commit/"+job.revision} target="_blank" rel="noreferrer">View GitHub changes</a>}
     {!job.primary && ["published","review"].includes(testState) && <a href={"https://github.com/afrotc-det225/shamrock-staging-runner/tree/proposals/"+p.jobId} target="_blank" rel="noreferrer">Open tested branch</a>}
-    {testState==="published" && !job.canDeploy && <p>The production publisher is disabled. The website is unchanged.</p>}
+    {testState==="published" && job.primary && job.revision &&
+      <a href={"https://github.com/afrotc-det225/shamrock/compare/main...proposals/"+p.jobId+"?expand=1"} target="_blank" rel="noreferrer">Open pull request</a>}
     {approval && <div className="change-approval">
       <label><input type="checkbox" checked={confirmed===approval[0]} onChange={e=>setConfirmed(e.target.checked?approval[0]:null)}/>{approval[1]}</label>
       <button disabled={posting || confirmed!==approval[0]} onClick={()=>submit(approval[0])}>{approval[2]}</button>

@@ -2,6 +2,17 @@
 
 The public site at `shamrock.afrotc.org` uses the `shamrock` application Worker and the `shamrock-hostname-proxy` Worker. They can ship independently. The application also serves `shamrock.det225.workers.dev`. Google Apps Script deployments have their own release process.
 
+## Routine website releases
+
+1. Push the topic branch and open a PR into main. The protected branch requires an up-to-date **Build and test** result and resolved conversations, including for administrators. A second reviewer is optional. Keep a PR in draft until it is ready for production.
+2. Merge the PR. [SHAMROCK checks](https://github.com/afrotc-det225/shamrock/actions/workflows/checks.yml) build and test the merged commit again. The independent [production publisher](https://github.com/afrotc-det225/shamrock-staging-runner/actions/workflows/main.yml) polls for the newest passing main commit every ten minutes. GitHub can delay scheduled runs. For immediate pickup after checks pass, run `gh workflow run main.yml --repo afrotc-det225/shamrock-staging-runner --ref main`. No branch or revision input is accepted.
+3. Check that **publish** and **Verified** ran. A skipped job means no release. The publisher checks the merged PR, source ancestry, production database and bindings. It builds without credentials on a separate runner. A pinned publisher verifies the artifact digests, checks a zero-traffic candidate, then verifies both addresses at 100%. Failed smoke tests trigger restoration of the prior split when this rollout still controls traffic.
+4. [Record verified website releases](https://github.com/afrotc-det225/shamrock/actions/workflows/record.yml) reads successful publisher receipts hourly. Run it manually for immediate tagging. Confirm the annotated tag and GitHub Release. If an existing Cloudflare challenge prevented a runner check, verify that route independently before announcing the release.
+
+The publisher uses the existing main-only environment in the separate runner repository. The application and forks receive no Cloudflare deploy secret. Changes to the publisher itself require review and a new pinned commit in that repository. Keep new database requirements compatible with the live schema. Schema migrations, Google installations, grant changes and proxy uploads have separate procedures.
+
+For an unhealthy release, restore the last verified Worker version at 100% in Cloudflare, check both addresses and compare its tag. The scheduled publisher stops on a split, a rollback, an unpromoted upload or divergent history. Inspect the active and newest versions before recovery. Use a reviewed revert or fix PR and the controlled manual procedure below to reestablish a verified tip. Never bypass a failure by force-pushing main.
+
 ## Find a deployed version
 
 ```sh
