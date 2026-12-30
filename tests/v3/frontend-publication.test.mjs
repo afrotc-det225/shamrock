@@ -138,6 +138,35 @@ function attendanceInput(rows = 2, events = 1) {
   return { generation: 1, revision: { operations: 1, administration: 1 }, table: { kind: 'attendance', keyHeader: 'person_id', columns: cols, rows: structuredClone(records) }, current: read(records, cols), baseline: { generation: 1, revision: { operations: 1, administration: 1 }, rows: records }, drafts: [], seeds: [seed], editFenceVerified: true };
 }
 
+test('semester rollover freezes the prior slot with its exact draft and appends a separate event', () => {
+  const input = attendanceInput(2, 2), header = 'event:event-0';
+  input.table.columns.splice(1,1);
+  const command = {operation:'attendance.correct', entityId:'event-0', field:'code', expectedVersion:1};
+  for (const row of input.table.rows) {
+    delete row.values[header]; delete row.versions[header]; delete row.eventVersions[header];
+  }
+  const old = attendanceInput();
+  old.baseline.rows[0].commandBindings = { [header]: command };
+  input.current = old.current;
+  input.baseline = old.baseline;
+  input.baseline.slots = {headers:[...old.current.headers],keys:old.baseline.rows.map(r => r.key)};
+  input.table.priorEventVersions = {[header]:1};
+  input.drafts = [{key:'cadet-0',header,value:'P',baseVersion:1,expectedEventVersion:1,command}];
+  input.current.rows[0][1] = frontendLiteralCell('P');
+  const plan = planFrontendPublication(input);
+  const after = apply(input.current,plan.requests);
+  assert.ok(verifyFrontendPublicationReadback(plan,after));
+  assert.ok(after.hiddenColumns.includes(1));
+  assert.equal(entered(after.rows[0][1]),'P');
+  assert.equal(plan.nextBaseline.rows[0].values[header],'A');
+  assert.deepEqual(plan.retainedDrafts,input.drafts);
+  assert.equal(after.headers.at(-1),'event:event-1');
+  assert.equal(planFrontendPublication({...input,current:after,baseline:plan.nextBaseline}).requests.length,0);
+  assert.throws(()=>planFrontendPublication({...input,drafts:[]}),/changed attendance/);
+  input.drafts[0].expectedEventVersion++;
+  assert.throws(()=>planFrontendPublication(input),/different binding/);
+});
+
 test('catalog cancellation hides only its verified clean slot, and reactivation restores its original visibility', () => {
   const input = attendanceInput(2, 3);
   const header = 'event:event-1', index = input.current.headers.indexOf(header);

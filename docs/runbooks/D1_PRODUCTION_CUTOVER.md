@@ -24,6 +24,8 @@ Claim and acknowledgement added 175 reads in that rehearsal. These counts cover
 the native current-semester capture only. Historical Dashboard comparisons, Forms
 catalogs, reconciliation and other activity use additional capacity.
 
+The production Dashboard stores its shamrock as an embedded image over L1. The first successful scheduled publication installs it and records the original workbook ID. To restore it manually, run `installProductionDashboardMark` from the custodian adapter. The installer uses the packaged PNG and checks the image before clearing the earlier external formula. Regular workbook refreshes preserve the image.
+
 ## Prepare privately
 
 Use the same coherent source capture and reviewed operational adoption model as the final D1 import. See [import parity](D1_IMPORT_PARITY.md) and [operational adoption](D1_OPERATIONAL_ADOPTION.md). Build with `npm run build:v3` first. All paths below denote restricted local files. Outputs contain private data, use owner-only permissions and require a new filename.
@@ -199,6 +201,11 @@ The checkpoint contains the project, environment, generation, and a `delivery`
 object initially empty. Schedule `runProductionNotices` only on that project.
 Today's event summaries take priority over older queued notices. Verify the
 delivery ledger before attempting a manual resend.
+
+The production scheduler verifies every mail checkpoint write through the
+Drive API. If the private file is empty, inspect D1 for unresolved delivery
+attempts before restoring it. Preserve any claim whose provider result is
+unknown. A scheduler run can process up to six notices.
 The boundary applies to the original action time. Imported history, actions
 during the quiet test, and already-suppressed notices cannot be bulk released.
 MailApp's current allowance also applies. An interrupted provider call with an
@@ -326,7 +333,11 @@ handlers and verify their receipt effects after enabling writes.
 
 After the pilot receipts are verified and its temporary identity retired, record those receipts and the private mail checkpoint in the custodian binding under `operationalRelease`. Run `finishProductionPilot` to release normal Form submissions and bind mail. Enable the existing D1 delivery budget for new notices only. A retained Form error is reported after independent scheduled workbook publication has completed.
 
-For a timed-out normal publication lease, issue a recovery against the current private checkpoint and the original claim. The production Worker checks the generation, current publisher authority and retained claim before renewal.
+The publication clock attempts original Form intake and queued deliveries independently of workbook publication. The clock consumes a reviewed, checkpoint-bound permission control before trying to publish current spreadsheet permissions. If a recovered permission job has been superseded, the clock attempts the current policy in the same tick when time remains. A failed stage is reported by name after other eligible stages run. A two-minute soft budget stops the clock from starting another provider stage, and the next tick prioritizes a deferred Form refresh. A provider call already in flight is still subject to Apps Script's six-minute execution limit.
+
+When a partial Attendance Form response selects cadets, it creates a report only for Flights with at least one selection. Saved submissions retain their original commands and receipts.
+
+For a timed-out normal publication lease, issue a recovery against the current private checkpoint and the original claim. The production Worker checks the generation, current publisher authority and retained claim before renewal. The receipt from the previous completed publication can coexist with a newer pending plan. Recovery verifies the newer plan against the live workbooks before deciding which writes, if any, remain.
 
 
 ### Original Sheet decision confirmations

@@ -11,6 +11,8 @@ export interface NativeTermSummary {
   attendanceByYear: { asYear: string; percentage: number | null }[];
   diagnostics: ReportingDiagnostic[];
   retainedSource?: RetainedHistorySummary;
+  /** Only a revision-checked native semester can identify prior Attendance slots. */
+  events?: { eventId: string; version: number }[];
 }
 export type FrontendDashboardSnapshot = FrontendSnapshot & {
   dashboardHistory?: { revision: SnapshotRevision; currentTermId: string; terms: NativeTermSummary[] };
@@ -26,6 +28,7 @@ export function summarizeNativeTerm(snapshot: FrontendSnapshot, termId: string):
   const trend = report.dashboard.termTrend.find(t => t.termId === termId);
   if (!trend) fail();
   return { ...trend, sortOrder: term.sortOrder,
+    events: snapshot.events.filter(e => e.termId === termId).map(({eventId, version}) => ({eventId, version})),
     attendanceByYear: report.dashboard.attendanceByYear.map(row => {
       const value = row.terms.find(t => t.termId === termId); if (!value) fail();
       return { asYear: row.asYear, percentage: value.percentage };

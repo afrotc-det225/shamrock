@@ -19,7 +19,7 @@ import { planFrontendPublication, assertFrontendPublicationPreconditions, verify
   type FrontendTableRead, type FrontendValidationSeed, type FrontendDraft,
   type FrontendValidationExpectation, type FrontendValidationRead } from './frontend-publication.js';
 import type { FrontendSnapshot } from '../../../packages/domain/src/admin.js';
-import { buildCoherentFrontendReporting } from './frontend-history-summary.js';
+import { buildCoherentFrontendReporting, type FrontendDashboardSnapshot } from './frontend-history-summary.js';
 import { excusalRowFormats, buildExcusalPublicationTables, planExcusalPublication, planDashboardPublication, verifyDashboardPublicationReadback, dashboardReadFingerprint,
   type DashboardPublicationPlan, type DashboardPublicationRead } from './frontend-supplemental.js';
 import type { DashboardAction } from './frontend-dashboard.js';
@@ -181,7 +181,7 @@ export function buildSignedFrontendRequest(action: 'claim' | 'project' | 'ack', 
 /** The API explicitly defines absent person/event version entries as zero. Values
  * present in the snapshot remain authoritative; audit sequence is not recomputed here.
  */
-export function buildCoherentFrontendModel(snapshot: FrontendSnapshot, asOfDate: string): FrontendPublicationModel {
+export function buildCoherentFrontendModel(snapshot: FrontendDashboardSnapshot, asOfDate: string): FrontendPublicationModel {
   if (!Array.isArray(snapshot.attendanceVersions) || !Array.isArray(snapshot.corrections)
     || !Array.isArray(snapshot.diagnostics) || snapshot.diagnostics.some(d => d.count > 0)) fail('frontend_snapshot_incomplete', 'Complete the explicit roster, event and profile records before publishing the frontend.');
   const result = buildCoherentFrontendReporting(snapshot, asOfDate);
@@ -194,7 +194,19 @@ export function buildCoherentFrontendModel(snapshot: FrontendSnapshot, asOfDate:
   const current = result.matrices.find(m => m.termId === result.currentTermId)!;
   const attendanceVersions = current.rows.flatMap(row => current.eventColumns.map(event => ({ personId: row.personId, eventId: event.eventId,
     version: versions.get(JSON.stringify([row.personId, event.eventId])) ?? 0 })));
-  return buildFrontendPublicationModel({ snapshot, reporting: { revision: snapshot.revision, result }, attendanceVersions });
+  const model = buildFrontendPublicationModel({ snapshot, reporting: { revision: snapshot.revision, result }, attendanceVersions });
+  const prior: Record<string, number> = {};
+  const seen = new Set(snapshot.events.map(e => e.eventId));
+  for (const term of snapshot.dashboardHistory?.terms ?? []) {
+    for (const event of term.events ?? []) {
+      if (term.retainedSource || term.rosterSource !== 'snapshot' || !id(event.eventId) || seen.has(event.eventId)
+        || !natural(event.version) || !event.version) fail('frontend_contract', 'Invalid prior semester event binding.');
+      seen.add(event.eventId);
+      prior['event:' + event.eventId] = event.version;
+    }
+  }
+  if (seen.size > snapshot.events.length) model.tables.find(t => t.kind === 'attendance')!.priorEventVersions = prior;
+  return model;
 }
 
 /** Map field locks only through the protected key and verified private baseline.

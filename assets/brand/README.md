@@ -4,7 +4,7 @@ The editable SVG is the canonical mark. It contains one flat green path and a tr
 
 Reference: https://onmessage.nd.edu/athletics-branding/logos/shamrock/
 
-The PNG is a transparent raster rendering of that SVG for Google Sheets, whose IMAGE function needs a raster image. It is not the reference bitmap. To regenerate it with librsvg:
+The PNG is a transparent raster rendering of that SVG embedded in the production Google Sheet. It is not the reference bitmap. To regenerate it with librsvg:
 
 ```sh
 rsvg-convert -h 512 -o assets/brand/shamrock.png assets/brand/shamrock.svg
