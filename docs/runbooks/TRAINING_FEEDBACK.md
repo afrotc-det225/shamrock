@@ -107,6 +107,14 @@ connected Drive folder is required.
    Verify access to this model on the existing `ASSISTANT_KEY` project.
    Test **Scan sample** after rollout. For credential, model or project
    quota errors, check the SHAMROCK OpenAI project before trying again.
+   A credential renewal warning means OpenAI returned HTTP 401. Check the
+   project key's expiration and status first. Check credit grant expiration
+   separately before each semester. Raising the SHAMROCK allowance won't
+   resolve either issue. When renewing, preserve the reviewed Responses
+   and Decisions permissions and update the production Worker secret through
+   the release workflow. Confirm **Scan sample** returns both comments and
+   their TOs with no new Drive originals or feedback records. A rollback to
+   a release with an expired credential restores that failure too.
    For a temporary provider limit, wait before retrying. Never copy the
    provider response or a cadet photo into a log.
    Chat keeps its own model. The shared production allowance is $20 per
