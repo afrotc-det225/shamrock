@@ -13,7 +13,8 @@ export async function databaseUsage(env, now = Date.now(), fetcher = fetch) {
   try {
     const response = await fetcher("https://api.cloudflare.com/client/v4/graphql", {
       method: "POST",
-      redirect: "error",
+      // Workers supports manual redirects. Reject 3xx below before forwarding a credential.
+      redirect: "manual",
       headers: { authorization: "Bearer " + env.CF_ANALYTICS_TOKEN, "content-type": "application/json" },
       body: JSON.stringify({
         query,

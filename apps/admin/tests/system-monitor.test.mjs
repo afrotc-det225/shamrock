@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { Miniflare } from "miniflare";
 import { createLocalBackend } from "../backend.mjs";
 import { databaseUsage } from "../hosted/database-usage.mjs";
 
@@ -66,4 +68,40 @@ test("analytics use only the selected database and distinguish missing days, zer
     (await databaseUsage(env, now, async () => Response.json({ errors: [{}] }))).state,
     "unavailable",
   );
+});
+
+test("the Workers runtime reads D1 analytics and never follows a provider redirect", async (t) => {
+  const calls = [];
+  const mf = new Miniflare({
+    compatibilityDate: "2026-07-01",
+    modules: true,
+    script: readFileSync(new URL("../hosted/database-usage.mjs", import.meta.url), "utf8") + `
+      export default {
+        async fetch(request, env) {
+          return Response.json(await databaseUsage(env, Date.UTC(2026, 11, 9, 12)));
+        },
+      };
+    `,
+    bindings: {
+      CF_ANALYTICS_TOKEN: "fixture",
+      CF_ANALYTICS_ACCOUNT_ID: "account",
+      CF_ANALYTICS_DATABASE_ID: "database",
+    },
+    outboundService(request) {
+      calls.push(request.url);
+      if (calls.length === 2) return Response.redirect("https://redirect.invalid/", 307);
+      return Response.json({
+        data: { viewer: { accounts: [{ days: [
+          { dimensions: { date: "2026-12-08" }, sum: { rowsRead: 42, rowsWritten: 2 } },
+        ] }] } },
+      });
+    },
+  });
+  t.after(() => mf.dispose());
+  const read = async () => (await mf.dispatchFetch("https://monitor.test/")).json();
+  const usage = await read();
+  assert.equal(usage.state, "ready");
+  assert.deepEqual(usage.days[5], { date: "2026-12-08", rowsRead: 42, rowsWritten: 2 });
+  assert.deepEqual(await read(), { state: "unavailable" });
+  assert.deepEqual(calls, Array(2).fill("https://api.cloudflare.com/client/v4/graphql"));
 });
