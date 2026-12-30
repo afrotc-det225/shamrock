@@ -19,6 +19,7 @@ import { createLocalBackend } from "../backend.mjs";
 import { installPanelSchema, digest } from "../hosted/setup.mjs";
 import {sealSchoolEmail} from "../hosted/school-account.mjs";
 import { splitMigrationSql } from "../../../scripts/lib/v3-migrations.mjs";
+import { publicOrigin } from "../../hostname-proxy/protocol.mjs";
 const root = resolve(import.meta.dirname, "../../..");
 await build({
   absWorkingDir: root,
@@ -321,6 +322,28 @@ test('concurrent invitation claims admit one subject and transaction failure ret
   assert.equal((await f.run('SELECT consumed_subject FROM login_invitations WHERE email_sha256=?',hash)).results[0].consumed_subject,null);
 });
 
+test("the public hostname issues a fresh CSP nonce only for HTML documents", async t => {
+  const f = await fixture(t, undefined, false, { PUBLIC_REQUEST_ORIGIN: publicOrigin });
+  const seen = new Set();
+  for (const path of ["/", "/", "/?join=1", "/me/feedback", "/leadership"]) {
+    const page = await f.mf.dispatchFetch(publicOrigin + path);
+    assert.equal(page.status, 200);
+    assert.equal(page.headers.get("cache-control"), "no-store");
+    const policy = page.headers.get("content-security-policy");
+    const nonce = policy.match(/script-src 'self' 'nonce-([a-f0-9]{32})';/)?.[1];
+    assert.ok(nonce && !seen.has(nonce));
+    seen.add(nonce);
+    assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval|cloudflareinsights/);
+    assert.match(policy, /connect-src 'self';/);
+    await page.body.cancel();
+  }
+  for (const path of ["/shamrock.svg", "/api/state"]) {
+    const response = await f.mf.dispatchFetch(publicOrigin + path);
+    assert.match(response.headers.get("content-security-policy"), /script-src 'self';/);
+    await response.body.cancel();
+  }
+});
+
 test("hosted runtime refuses anonymous sessions, spoofed identity, cross-origin writes and wrong host", async (t) => {
   const f = await fixture(t),
     send = (path, init = {}) => f.mf.dispatchFetch(origin + path, init);
@@ -333,6 +356,7 @@ test("hosted runtime refuses anonymous sessions, spoofed identity, cross-origin 
   ]) {
     const response = await send(path,cookie ? {headers:{cookie}} : {});
     assert.equal(await response.text(),asset);
+    assert.match(response.headers.get("content-security-policy"), /script-src 'self';/);
     assert.match(response.headers.get("content-type"), /^text\/html/);
     assert.equal(response.headers.get("cache-control"), "no-store");
   }

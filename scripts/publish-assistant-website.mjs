@@ -39,8 +39,9 @@ export async function uploadAssets(api,assets){
 }
 
 // Cloudflare can append JavaScript Detections immediately before </body>
-// on the custom domain. The canonical page and every asset stay byte-exact.
-function matchesHome(actual,expected,origin){
+// on the custom domain. Match its nonce to the response policy, never to
+// an arbitrary value from the markup. All other bytes must match the build.
+function matchesHome(actual,expected,origin,policy){
   if(hash(actual)===hash(expected))return true;
   if(origin!==publicOrigin)return false;
   const end=expected.lastIndexOf("</body>");
@@ -49,7 +50,11 @@ function matchesHome(actual,expected,origin){
   if(!actual.subarray(0,end).equals(expected.subarray(0,end)) ||
      !actual.subarray(insertionEnd).equals(expected.subarray(end)))return false;
   const added=actual.subarray(end,insertionEnd).toString();
-  return added.startsWith("<script>(function(){") && added.endsWith("})();</script>") &&
+  const nonce=policy?.match(/(?:^|;\s*)script-src 'self' 'nonce-([a-f0-9]{32})'(?=;|$)/)?.[1];
+  if(!nonce && policy?.includes("'nonce-"))return false;
+  // Older releases have no nonce. Keep their rollback checks working.
+  const tags=nonce ? [`<script nonce="${nonce}">`,`<script nonce='${nonce}'>`] : ["<script>"];
+  return tags.some(tag=>added.startsWith(tag+"(function(){")) && added.endsWith("})();</script>") &&
     !added.slice(8,-9).includes("<") && added.includes("window.__CF$cv$params=") &&
     added.includes("/cdn-cgi/challenge-platform/scripts/jsd/main.js") && !added.includes("://");
 }
@@ -93,7 +98,7 @@ export async function verifyWebsite(assets,send=fetch,canary,{challenges=new Set
       if(path==="/" && challenged(path,result))continue;
       assert.equal(result.status,200);
       const actual=Buffer.from(await result.arrayBuffer());
-      if(path==="/")assert.ok(matchesHome(actual,assets.get("/index.html"),origin),"Unexpected home page");
+      if(path==="/")assert.ok(matchesHome(actual,assets.get("/index.html"),origin,result.headers.get("content-security-policy")),"Unexpected home page");
       else assert.equal(hash(actual),hash(assets.get(path)));
     }
     const health=await read("/health");

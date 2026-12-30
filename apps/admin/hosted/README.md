@@ -18,6 +18,14 @@ its sign-in methods and its signed `/v1/` API online for current bookmarks,
 Apps Script and Forms. Leave the app, backend, auth-store and receipt origins
 in the canonical Worker config at their existing values.
 
+Keep Bot Fight Mode enabled. For each public HTML response, the application
+Worker supplies a fresh script nonce in the Content Security Policy header.
+Cloudflare copies it onto [JavaScript Detections](https://developers.cloudflare.com/bots/get-started/bot-fight-mode/).
+Keep the zone [configuration rule](https://developers.cloudflare.com/rules/configuration-rules/settings/)
+`shamrock_disable_rum` scoped to `http.host eq "shamrock.afrotc.org"` with
+`disable_rum` set to true. It prevents the external analytics beacon from
+being added to SHAMROCK pages. Leave analytics settings for other hosts alone.
+
 1. Identify the deployed SHAMROCK version and bindings before releasing the
    application Worker. Install the same generated 32-byte hex secret as
    `HOSTNAME_PROXY_SECRET` in both Workers through private Worker secret

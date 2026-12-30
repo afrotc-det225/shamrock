@@ -107,6 +107,10 @@ Production checks require a verified maintainer in their own full Wing view. The
 
 ## Identity and access
 
+The public hostname serves uncached HTML with a fresh script nonce so Cloudflare
+can run JavaScript Detections. Scripts otherwise stay restricted to the same
+origin. SHAMROCK excludes its hostname from Cloudflare Web Analytics injection.
+
 The hosted web application resolves a verified school email to one existing
 account across Google, Microsoft, email codes and passwords. Microsoft still
 requires its signed tenant identity and domain-owner-verified email. Password
