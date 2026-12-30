@@ -393,6 +393,8 @@ Open **System tools** in your own Wing administrator workspace to see when SHAMR
 
 **AI spending** shows how much of SHAMROCK’s rolling 32-day budget remains. The breakdown lists model calls and spending by feature. A question can use more than one call. **On hold** covers calls whose final cost is unknown. **Opening balance** covers earlier spending without feature labels. The daily turn limit uses the last 24 hours.
 
+**Cloudflare limits** compares Workers Free daily limits with Workers Paid monthly allowances. Both plans are visible even when database monitoring is disconnected. Read the storage and CPU limits separately. For example, D1 includes storage across the account and also limits the size of each database.
+
 **Usage over the last 7 days** shows daily Google sync requests and outgoing notices created. When Cloudflare analytics is connected, it also shows database rows read and written across the installation. Each graph uses UTC days and includes today’s partial total. A dash indicates a missing measurement.
 
 **Your change history** lists up to 100 recent changes you prepared for review in the web panel, newest first. Use it after editing a record to confirm the result. **Preview only** means you prepared the change. **Saved** means SHAMROCK applied it. If a save was interrupted, select **Retry save** to retry the original change. **Continue preparation** resumes a partially prepared semester. Select **Needs follow-up only** to find interrupted saves and changes that require a fresh review. If you see **Needs review**, reopen the affected record and prepare a fresh change.

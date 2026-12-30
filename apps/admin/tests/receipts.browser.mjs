@@ -80,6 +80,19 @@ try {
   await page.getByText("Spreadsheet sync failed",{exact:true}).waitFor();
   await page.getByText("Database rows read",{exact:true}).waitFor();
   assert.equal(statusReads,1,"status loads automatically");
+  const limits=page.getByRole("region",{name:"Cloudflare limits"});
+  const usageTable=limits.getByRole("table",{name:"Account usage"});
+  const resources=limits.getByRole("table",{name:"Storage and CPU"});
+  const values=(table,label)=>table.getByRole("row").filter({hasText:label}).getByRole("cell").allTextContents();
+  await usageTable.getByText("Daily limit").waitFor();
+  await usageTable.getByText("Included monthly").waitFor();
+  assert.deepEqual(await values(usageTable,"Worker requests"),["100,000","10 million"]);
+  assert.deepEqual(await values(usageTable,"D1 rows read"),["5 million","25 billion"]);
+  assert.deepEqual(await values(usageTable,"D1 rows written"),["100,000","50 million"]);
+  assert.deepEqual(await values(usageTable,"KV keys written"),["1,000","1 million"]);
+  assert.deepEqual(await values(usageTable,"Durable Object requests"),["100,000","1 million"]);
+  assert.deepEqual(await values(resources,"D1 maximum per database"),["500 MB","10 GB"]);
+  assert.deepEqual(await values(resources,"D1 storage included"),["5 GB","5 GB"]);
   const ai=page.getByRole("region",{name:"AI spending"});
   const spendTable=ai.getByRole("table",{name:"AI spending by feature"});
   await ai.getByText("$16.43",{exact:true}).waitFor();
@@ -91,6 +104,8 @@ try {
   assert.equal(await page.locator("vite-error-overlay").count(),0);
   for(const width of [1366,390,320]){
     await page.setViewportSize({width,height:844});
+    assert(await limits.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"Cloudflare limits fit at "+width);
+    if(process.env.SHAMROCK_QA_DIR)await limits.screenshot({path:process.env.SHAMROCK_QA_DIR+"/cf-limits-"+width+".png"});
     assert(await ai.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"budget fits at "+width);
     if(process.env.SHAMROCK_QA_DIR)await ai.screenshot({path:process.env.SHAMROCK_QA_DIR+"/ai-budget-"+width+".png"});
   }
@@ -132,6 +147,7 @@ try {
   await refresh.click();
   await overall.getByText("Publisher status unconfirmed",{exact:true}).waitFor();
   await page.getByText("Database usage monitoring is not connected.").waitFor();
+  assert(await limits.isVisible(),"limits remain available without analytics");
   await ai.getByText("No AI usage in this period.").waitFor();
   await ai.getByText("$20.00",{exact:true}).first().waitFor();
   aiBudget=budget;

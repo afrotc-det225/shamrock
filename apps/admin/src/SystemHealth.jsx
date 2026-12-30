@@ -4,6 +4,7 @@ import { api, displayDate } from "./api";
 import { PageLink } from "./WorkspaceShell";
 import { SkeletonStatus, SkeletonTable } from "./LoadingSkeleton";
 import AiBudget from "./AiBudget";
+import CloudflareLimits from "./CloudflareLimits";
 import { handoffStatus } from "./handoff-status.mjs";
 
 const minute = 60_000;
@@ -302,6 +303,7 @@ export default function SystemHealth({ navigate }) {
         )
       )}
       <AiBudget usage={usage}/>
+      <CloudflareLimits />
       <section className="system-usage" aria-labelledby="system-usage-title">
         <h3 id="system-usage-title">Usage over the last 7 days</h3>
         <p>Daily totals in UTC. Today is still in progress.</p>
