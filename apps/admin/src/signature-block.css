@@ -1,3 +1,4 @@
+.signature-back {display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; color: #174f83; text-underline-offset: .16em;}
 .signature-workspace, .page-skeleton[data-page="Signature Block"] {max-width:72rem;}
 .signature-workspace .form-section {margin: 0; padding-bottom: .45rem; min-width: 0;}
 .signature-workspace h2 {margin: 0; font-size: 1.1rem;}

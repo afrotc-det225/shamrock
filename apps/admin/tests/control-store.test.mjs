@@ -75,6 +75,7 @@ async function fixture(t, {bootstrap = seed(), persist, bindings = {}, namespace
       scriptPath:resolve(root,".build/admin/control-store-test.mjs"),
       compatibilityDate:"2026-07-01", compatibilityFlags:["nodejs_compat"],
       durableObjects:namespace ? {AUTH_STORE:{className:"StagingPanelStore",useSQLite:true}} : {},
+      kvNamespaces:["HISTORY_FILES"],
       serviceBindings:{BACKEND:"backend",ASSETS:"assets"},
       bindings:{
         TEST_SECRET:"fictional-local-secret", APP_ORIGIN:origin, ENVIRONMENT:"staging",
@@ -686,6 +687,21 @@ test("only full Wing administrators can publish resources and cadets receive jus
   for (const bad of [{title:" ",url:"",note:"Test"},{...item,note:"a".repeat(2001)},{...item,note:"",url:""},{...item,html:"x"}])
     assert.equal((await request(owner,{...add,item:bad})).status,400);
   assert.deepEqual(await (await request(owner)).json(),{revision:null,items:[]});
+  const storage=await f.mf.getKVNamespace("HISTORY_FILES","panel");
+  const entry={id:crypto.randomUUID(),title:"Practice plan",url:"https://docs.google.com/document/d/fictional-plan/edit",note:"Draft"};
+  const initial={revision:crypto.randomUUID(),items:[entry]};
+  const key="resources/wing/v1";
+  await storage.put(key,JSON.stringify({...initial,items:[{...entry,url:"https://drive.google.com.example.invalid/"}]}));
+  assert.equal((await request(owner)).status,503);
+  await storage.put(key,JSON.stringify(initial));
+  assert.deepEqual(await (await request(owner)).json(),initial);
+  assert.deepEqual((await (await request(cadet,undefined,personal)).json()).resources,
+    [{title:entry.title,url:entry.url,note:entry.note}]);
+  assert.equal((await request(owner,add)).status,409,"an old empty view cannot overwrite the starting list");
+  const clear={id:crypto.randomUUID(),target:entry.id,revision:initial.revision,item:null};
+  assert.equal((await request(owner,clear)).status,200);
+  assert.deepEqual((await (await request(owner)).json()).items,[],"removed defaults stay removed");
+  add.revision=clear.id;
   const first=await (await request(owner,add)).json();
   assert.deepEqual(first,{revision:add.id,items:[{id:add.id,...item}],receipt:add.id});
   assert.deepEqual(await (await request(owner,add)).json(),first);

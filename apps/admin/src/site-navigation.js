@@ -53,7 +53,7 @@ export function personalPages(state) {
 const personalGroups = [
   ["My records", [personalHome, "My excusals", "My feedback", "My profile"]],
   ["Attendance operations", ["My Flight", "Attendance reviews", "Excusals", "Submit attendance", "Attendance"]],
-  ["Wing resources", ["Overview", "Cadets", "Leadership", "Signature Block", "Resources"]],
+  ["Wing resources", ["Overview", "Cadets", "Leadership", "Resources"]],
 ];
 
 export function navigationGroups(workspace, fullWing, leadership, personal, flights=false) {

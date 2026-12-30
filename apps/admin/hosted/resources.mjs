@@ -1,5 +1,6 @@
 import {PanelError} from "../errors.mjs";
 
+export const resourceKey="resources:v1";
 const uuid = value => typeof value==="string" && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
 const fields = (value,keys) => value && typeof value==="object" && !Array.isArray(value) &&
   Object.keys(value).length===keys.length && keys.every(key=>Object.hasOwn(value,key));
@@ -11,6 +12,10 @@ function resourceCommand(body,actor) {
     invalid("Reopen Resources and try again.");
   const {id,target,revision,item} = body;
   if (item===null && target) return {id,actor,revision,target,item:null};
+  return {id,actor,revision,target,item:resourceItem(item)};
+}
+
+function resourceItem(item) {
   if (!fields(item,["note","title","url"]) || !Object.values(item).every(value=>typeof value==="string"))
     invalid("Enter a title and a link or note.");
   const title=item.title.trim(), note=item.note.trim();
@@ -24,17 +29,37 @@ function resourceCommand(body,actor) {
       invalid("Use a full https:// link without a username or password.");
     url=address.href;
   }
-  return {id,actor,revision,target,item:{title,url,note}};
+  return {title,url,note};
+}
+
+function full(catalog) {
+  return catalog.items.length>100 || new TextEncoder().encode(JSON.stringify(catalog)).length>96000;
+}
+
+// The optional, installation-specific starting list contains private Drive URLs.
+// Once an administrator saves, even an empty saved list wins over this file.
+export function initialResources(value) {
+  if (value==null) return {revision:null,items:[]};
+  if (!fields(value,["revision","items"]) || !uuid(value.revision) || !Array.isArray(value.items) || full(value))
+    invalid("Invalid starting resource list.");
+  const ids=new Set();
+  const items=value.items.map(({id,...entry})=>{
+    const item=resourceItem(entry);
+    if (!uuid(id) || ids.has(id) || !/^https:\/\/(drive|docs)\.google\.com\//.test(item.url))
+      invalid("Invalid starting resource.");
+    ids.add(id);
+    return {id,...item};
+  });
+  return {revision:value.revision,items};
 }
 
 // The catalog and private audit receipt commit together in the installation's
 // synchronous storage transaction. A retry returns the latest list, never an old one.
-export function resourceStore(kv,command) {
-  const key="resources:v1";
-  const current=kv.get(key) ?? {revision:null,items:[]};
+export function resourceStore(kv,command,initial) {
+  const current=kv.get(resourceKey) ?? initialResources(initial);
   if (!command) return current;
   const {id,revision,target,item}=command;
-  const receiptKey=key+":"+id;
+  const receiptKey=resourceKey+":"+id;
   const receipt=kv.get(receiptKey);
   if (receipt) return JSON.stringify(receipt.command)===JSON.stringify(command)
     ? {...current,receipt:id} : {conflict:true};
@@ -44,8 +69,8 @@ export function resourceStore(kv,command) {
     ? current.items.map(row=>row.id===target ? {id:target,...item} : row)
     : current.items.filter(row=>row.id!==target);
   const next={revision:id,items};
-  if (items.length>100 || new TextEncoder().encode(JSON.stringify(next)).length>96000) return {full:true};
-  kv.put(key,next);
+  if (full(next)) return {full:true};
+  kv.put(resourceKey,next);
   kv.put(receiptKey,{at:Date.now(),command,before:before ?? null});
   return {...next,receipt:id};
 }

@@ -11,13 +11,13 @@ import {eventZone} from "./time";
 import {pageFromUrl, workspaceFromUrl, writePageUrl} from "./page-url";
 import { ProfileField } from "./ProfileField";
 import { DirectoryPhoto } from "./DirectoryPhoto";
-import WorkspaceShell from "./WorkspaceShell";
+import WorkspaceShell, {PageLink} from "./WorkspaceShell";
 import { changeView, previewEnded, previewUnavailable, viewAsStatus } from "./ViewAs";
 import { retryWorkspaceRequest } from "./workspace-retry";
 import {schoolForEmail} from "../../../packages/domain/src/school-account";
 import {pageLabel, personalHome, personalPages} from "./site-navigation";
 import {SignInHelp} from "./SignInHelp";
-import { ExternalLink, Plus, Settings, X } from "lucide-react";
+import { ArrowLeft, ExternalLink, Plus, Settings, X } from "lucide-react";
 import { attendanceMeanings } from "./AttendanceMatrix";
 import {loadReportDraft, restoreSelections, rosterSignature} from "./report-draft";
 import {Overview} from "./Secondary";
@@ -990,14 +990,19 @@ export default function CadetWorkspace({ session, requireSignIn }) {
       {page==="Leadership" && <CadetDirectory rows={state.directory} contacts={state.leadership} organization={state.organization}/>}
       {page==="Cadets" && <CadetDirectory rows={state.directory}/>}
       {page==="Resources" && <React.Suspense fallback={<PageSkeleton page={page} member/>}>
-        <Resources items={state.resources}/>
+        <Resources items={state.resources} navigate={navigate}/>
       </React.Suspense>}
-      {page==="Signature Block" && <SignatureBlock key={state.profile.personId} workspace={state} notify={setNotice}
-        onMiddleNameSaved={middleName=>setSections(previous=>{
-          const signature=previous.get("signature");
-          if(signature?.profile?.personId!==state.profile.personId)return previous;
-          return new Map(previous).set("signature",{...signature,signatureMiddleName:middleName});
-        })}/>}
+      {page==="Signature Block" && <>
+        <PageLink workspace="cadet" title="Resources" navigate={navigate} className="signature-back">
+          <ArrowLeft size={16} aria-hidden="true"/>Back to Resources
+        </PageLink>
+        <SignatureBlock key={state.profile.personId} workspace={state} notify={setNotice}
+          onMiddleNameSaved={middleName=>setSections(previous=>{
+            const signature=previous.get("signature");
+            if(signature?.profile?.personId!==state.profile.personId)return previous;
+            return new Map(previous).set("signature",{...signature,signatureMiddleName:middleName});
+          })}/>
+      </>}
       {page==="Attendance reviews" && <AttendanceReviews state={state} save={save} disabled={disabled}/>}
       {page==="My feedback" && <React.Suspense fallback={<PageSkeleton page={page} member/>}>
         <Feedback key={state.profile.personId} personId={state.profile.personId}/>

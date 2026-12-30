@@ -15,7 +15,11 @@ const backend={panelAuthority:async()=>({access}),identity:()=>({principalId:"fi
 try {
   for (const width of [1440,390,320]) {
     const storage=new Map();
-    const store=command=>resourceStore({get:key=>storage.get(key),put:(key,value)=>storage.set(key,value)},command);
+    const initial={revision:crypto.randomUUID(),items:[
+      {id:crypto.randomUUID(),title:"Cadet Drive",url:"https://drive.google.com/drive/folders/fictional-folder",note:"Shared files"},
+      {id:crypto.randomUUID(),title:"SP2027 OPLAN",url:"https://docs.google.com/document/d/fictional-plan/edit",note:"Draft"},
+    ]};
+    const store=command=>resourceStore({get:key=>storage.get(key),put:(key,value)=>storage.set(key,value)},command,initial);
     const page=await browser.newPage({viewport:{width,height:width===1440 ? 940 : 844},hasTouch:width<640});
     page.setDefaultTimeout(6000);
     page.on("pageerror",e=>errors.push(e.message));
@@ -45,17 +49,19 @@ try {
     });
     const button=name=>page.getByRole("button",{name,exact:true});
     const ready=async()=>{
-      await page.getByRole("heading",{name:"Set up a CAC reader"}).waitFor();
+      await page.getByRole("button",{name:/Set up a CAC reader/}).waitFor();
+      await page.getByRole("link",{name:/Cadet Drive/}).waitFor();
+      assert.equal(await page.getByRole("heading",{name:"Useful links"}).count(),0);
+      for (const title of ["SP2027 OPLAN","WINGS","Air Force e-Publishing","DAFI 36-2903","DAFPAM 34-1203","Fitness scoring charts"])
+        assert.equal(await page.getByRole("link",{name:new RegExp(title)}).count(),1);
       assert.equal(await page.title(),"Resources | SHAMROCK");
       assert.equal(await page.locator("vite-error-overlay").count(),0);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     };
     await page.goto(origin+"/resources");
     await ready();
-    if (width<640) {
-      await page.getByRole("link",{name:"Jump to links and notes"}).click();
-      assert(await page.locator("#wing-links").evaluate(el=>el.getBoundingClientRect().top<innerHeight));
-    }
+    assert.equal(await page.getByRole("link",{name:"Signature Block"}).count(),0);
+    await button("Edit Cadet Drive").waitFor();
     await button("Add resource").click();
     await page.getByLabel("Title",{exact:true}).fill("Wing handbook");
     await page.getByLabel("Link",{exact:true}).fill("http://example.invalid/guide");
@@ -79,14 +85,25 @@ try {
     assert.equal(await button("Add resource").count(),0);
     await page.getByText("Read <chapter two> first.").waitFor();
     assert.equal(await page.getByRole("link",{name:/Wing handbook/}).getAttribute("href"),"https://example.invalid/guide");
+    await page.getByRole("link",{name:"Signature Block",exact:true}).click();
+    await page.getByRole("heading",{name:"Signature details"}).waitFor();
+    assert.equal(page.url(),origin+"/me/signature-block");
+    await page.getByRole("link",{name:"Back to Resources"}).click();
+    await ready();
+    const guide=page.getByRole("button",{name:/Set up a CAC reader/});
+    assert.equal(await guide.getAttribute("aria-expanded"),"false");
+    await guide.click();
     for (const [device,content] of [["Windows","InstallRoot"],["Mac","Keychain Access"],["iPhone or iPad","iPadOS"]]) {
       await button(device).press("Enter");
       assert.equal(await button(device).getAttribute("aria-pressed"),"true");
       await page.getByRole("list",{name:device+" setup"}).getByText(content,{exact:false}).first().waitFor();
-      assert.equal(await page.locator("main a:not([href^='#'])").evaluateAll(links=>links.every(link=>
+      assert.equal(await page.locator("main a:not(.workspace-page-link)").evaluateAll(links=>links.every(link=>
         link.protocol==="https:" && link.target==="_blank" && link.relList.contains("noreferrer") && link.relList.contains("noopener"))),true);
       await ready();
     }
+    assert.equal(await page.getByRole("link",{name:/Twocanoes/}).getAttribute("href"),"https://twocanoes.com/dod-profile");
+    assert.match(await page.getByRole("link",{name:"Smart Card Utility"}).getAttribute("href"),/^https:\/\/apps\.apple\.com\//);
+    await page.getByText(/Certificate Trust Settings/).first().waitFor();
     await page.locator("summary").last().press("Space");
     await page.getByText(/in-person PIN reset/).waitFor();
     assert.equal(await page.locator("main input").count(),0);
@@ -99,7 +116,7 @@ try {
     await button("Remove resource").click();
     await button("Confirm removal").click();
     await page.getByText("Resource removed.").waitFor();
-    assert.deepEqual(store().items,[]);
+    assert.deepEqual(store().items,initial.items);
     await page.close();
   }
   assert.deepEqual(errors,[]);

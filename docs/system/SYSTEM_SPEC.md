@@ -20,8 +20,11 @@ titles, HTTPS links and plain text notes. Only full Wing administrators in their
 own administrator workspace can manage entries. Each change requires current
 authority, CSRF verification and the expected list revision. The installation’s
 private control store commits the list, actor, prior entry and retry receipt
-together. Entries persist across semester changes. Website releases maintain
-the built-in guides and links. SHAMROCK never reads a CAC or collects a PIN.
+together. Entries persist across semester changes. An optional private starting
+list supplies editable Drive links until the first administrator save. A saved
+empty list stays empty. Drive controls file access. Website releases maintain
+the CAC guide and Air Force links. Resources opens the existing personal
+Signature Block route. SHAMROCK never reads a CAC or collects a PIN.
 
 The production System tools monitor reads bounded queue and notification aggregates under current Wing administrator authority. The production workbook publisher reports a timestamp, outcome and allowlisted failure category through its signed bridge. The installation’s private control store retains the newest report, the most recent confirmed publication and the latest reported failure. A monitoring delivery failure preserves the underlying publication result. Optional Cloudflare analytics supplies aggregate daily reads and writes for one configured D1 database. Operators use their personal web change history to confirm a save and the Google publication evidence to confirm its downstream delivery.
 

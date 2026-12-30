@@ -10,7 +10,7 @@ const browser = await chromium.launch(process.env.SHAMROCK_CHROMIUM_PATH
   ? { executablePath: process.env.SHAMROCK_CHROMIUM_PATH } : {});
 const origin = `http://127.0.0.1:${server.address().port}`;
 const selfService = ["My attendance","My excusals","My profile"];
-const wingResources = ["Wing overview","Cadet directory","Leadership","Signature Block","Resources"];
+const wingResources = ["Wing overview","Cadet directory","Leadership","Resources"];
 const requests = [...selfService,"Submit attendance",...wingResources];
 const squadronTabs = [...selfService,"Attendance corrections","Excusal queue","Submit attendance",...wingResources];
 const scenarios = [
@@ -140,7 +140,8 @@ try {
         await page.context().grantPermissions(["clipboard-read","clipboard-write"]);
         await page.clock.setFixedTime(new Date("2026-09-18T03:30:00Z"));
         await openNavigation(page);
-        await nav.getByRole("link",{name:"Signature Block",exact:true}).click();
+        await nav.getByRole("link",{name:"Resources",exact:true}).click();
+        await page.getByRole("link",{name:"Signature Block",exact:true}).click();
         await heading("Signature Block").waitFor();
         assert.equal(new URL(page.url()).pathname,"/me/signature-block");
         assert.equal(await page.getByLabel("First name",{exact:true}).inputValue(),"Sample");
@@ -810,7 +811,7 @@ try {
       assert.deepEqual(errors, []);
       const expectedCalls = ["POST /api/session", "GET /api/cadet?section=attendance"];
       if (preview) expectedCalls.push("GET /api/cadet?section=attendance");
-      if (role === "Cadet") expectedCalls.push("GET /api/cadet?section=signature");
+      if (role === "Cadet") expectedCalls.push("GET /api/cadet?section=resources","GET /api/cadet?section=signature");
       if (registered) expectedCalls.push("POST /api/cadet","GET /api/cadet?section=attendance");
       if (role === "Flight") expectedCalls.push(
         "GET /api/cadet", "GET /api/cadet?section=flight", "GET /api/cadet?section=flight",
@@ -897,19 +898,19 @@ try {
     });
     await page.goto(origin+"/me/requests");
     const nav=page.getByRole("navigation",{name:"Main navigation"});
-    const checkMenu=async(cadetView)=>{
+    const checkMenu=async()=>{
       await openNavigation(page);
       await nav.getByRole("link",{name:"My profile",exact:true}).waitFor();
       await nav.getByRole("link",{name:"Attendance records",exact:true}).waitFor();
-      assert.deepEqual(await nav.getByRole("link").allTextContents(),[...selfService,"My Flight","Excusal queue","Submit attendance","Attendance records",...(cadetView ? wingResources : wingResources.filter(page => page !== "Signature Block"))]);
+      assert.deepEqual(await nav.getByRole("link").allTextContents(),[...selfService,"My Flight","Excusal queue","Submit attendance","Attendance records",...wingResources]);
     };
     await page.getByRole("heading",{name:"My excusals",level:1,exact:true}).waitFor();
     await page.getByRole("button",{name:"Dismiss",exact:true}).click();
-    await checkMenu(true);
+    await checkMenu();
     await nav.getByRole("link",{name:"Attendance records",exact:true}).click();
     await page.getByRole("heading",{name:"Attendance records",level:1}).waitFor();
     assert.equal(new URL(page.url()).pathname,"/attendance");
-    await checkMenu(false);
+    await checkMenu();
     await nav.getByRole("link",{name:"My excusals",exact:true}).click();
     await page.getByRole("heading",{name:"My excusals",level:1,exact:true}).waitFor();
     await page.goBack();

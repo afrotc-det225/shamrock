@@ -69,6 +69,10 @@ try {
   });
 
   const tab = async (page, name) => {
+    if (name==="Signature Block") {
+      await tab(page,"Resources");
+      return page.getByRole("link",{name,exact:true}).click();
+    }
     await openNavigation(page);
     await page.getByRole("navigation").getByRole("link",{name,exact:true}).click();
   };
