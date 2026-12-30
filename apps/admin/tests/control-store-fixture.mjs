@@ -15,7 +15,12 @@ export default {
       if (input.semester) return Response.json(await db.semesterWork(input.semester) ?? null);
       if (input.tick) return Response.json(await db.semesterTick(input.tick));
       if (input.draftScopes) return Response.json(await db.feedbackDraftKeys(input.draftScopes));
-      if (input.reserve) return Response.json(await db.reserveAssistant());
+      if (input.reserve) {
+        const id=crypto.randomUUID();
+        const allowed=await db.reserveAssistant("mini",{id,turn:id});
+        if(!Number.isSafeInteger(allowed.at))return Response.json(allowed);
+        return Response.json(await db.settleAssistant(id,allowed.at,1234));
+      }
       if (input.publisherReport) {
         await db.recordPublisherReport(input.publisherReport);
         return Response.json(await db.publisherStatus());

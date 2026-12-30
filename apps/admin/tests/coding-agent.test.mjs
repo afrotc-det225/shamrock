@@ -30,15 +30,15 @@ function provider(steps){
   };
 }
 test("agent locates code without an initial area, reads, repairs and builds a four-file change",async()=>{
-  const weights=[];
-  const env={maintenanceSource:{files,commit},PANEL_DB:{reserveAssistant:async w=>{weights.push(w);return true;}}};
+  const kinds=[];
+  const env={maintenanceSource:{files,commit},PANEL_DB:{reserveAssistant:async kind=>{kinds.push(kind);return {at:1,prior:0};}}};
   const result=await answer(env,{messages,tools:["shell"],previous:{secret:"not included"}},"guide",provider([
     input=>{assert.ok(input.editable.includes(page));assert.equal(input.previous,undefined);return {search:["<h1>Wing"]};},
     input=>{assert.equal(input.excerpts[0].matches[0].path,page);return {read:[{path:page,line:2},{path:css,line:1}]};},
     input=>{assert.equal(input.excerpts[0].source,files["Wing overview"]);return {edits:[action(css,"purple","green")]};},
     input=>{assert.match(input.correction.reason,/exactly one/);return {edits};},
   ]));
-  assert.deepEqual(weights,[3,4,4,4,4]);
+  assert.deepEqual(kinds,["decisions","coding","coding","coding","coding"]);
   assert.deepEqual(result.proposal.edits,patch.edits);
   assert.deepEqual(result.proposal.inspected,[page,css]);
   const outputs=applyEdits(result.proposal.edits,files);
@@ -47,7 +47,7 @@ test("agent locates code without an initial area, reads, repairs and builds a fo
 });
 test("a denied reservation halts the next inspection and previous changes are loaded by the server",async()=>{
   let calls=0;
-  const env={maintenanceSource:{files,commit},PANEL_DB:{reserveAssistant:async()=>++calls<3}};
+  const env={maintenanceSource:{files,commit},PANEL_DB:{reserveAssistant:async()=>++calls<3 && {at:1,prior:0}}};
   await assert.rejects(answer(env,{messages},"guide",provider([
     input=>{assert.equal(input.previous.status,"failed");assert.deepEqual(input.previous.edits,patch.edits);return {search:["Wing"]};},
   ]),async()=>({state:"failed",patch})),{code:"ASSISTANT_LIMIT"});

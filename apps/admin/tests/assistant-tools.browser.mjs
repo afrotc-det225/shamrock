@@ -16,7 +16,7 @@ try{
     page.on("pageerror",error=>errors.push(error.message));
     page.on("console",msg=>{if(["error","warning"].includes(msg.type()))errors.push(msg.text());});
     const user={principal_id:"test",google_sub:"test",token_hash:"fictional"};
-    const db={assistantTool:input=>toolStore({get:key=>kv.get(key),put:(key,value)=>kv.set(key,value)},input),reserveAssistant:async()=>true};
+    const db={assistantTool:input=>toolStore({get:key=>kv.get(key),put:(key,value)=>kv.set(key,value)},input),reserveAssistant:async()=>({at:1,prior:0})};
     let reads=0,modelCalls=0,prepared=0,saves=0;
     const context={env:{PANEL_DB:db},checkAccess:async()=>{},
       readAccessDirectory:async()=>{
@@ -45,6 +45,7 @@ try{
       const req=route.request(),url=new URL(req.url()),path=url.pathname;
       const respond=json=>route.fulfill({json});
       if(path==="/api/session")return respond({csrf:"fixture",hosted:true,schoolLogin:false,cadetWorkspace:true,schoolWingAccess:true});
+      if(path==="/api/semester/current")return respond({allowed:false});
       if(path==="/api/navigation")return respond({personal:{registration:false}});
       if(path==="/api/state")return respond({meta:{hosted:true,assistantAvailable:true},transport:"paged-v1",manifest:{access:{capabilities:{fullSnapshot:true}}},history:[]});
       if(path==="/api/chat/history"){

@@ -171,10 +171,10 @@ test("OGV demo scans use the production parser and budget without a live plan, D
   await assert.rejects(scan("ogv",{},Buffer.from("bad")),{status:400});
   await assert.rejects(scan("ogv",{},Buffer.concat([photo,Buffer.alloc(3000000)])),{status:400});
   assert.equal(provider.scans,0);
-  let units=0;
-  env.PANEL_DB.reserveAssistant=async n=>{units+=n;return true;};
+  const reserved=[];
+  env.PANEL_DB.reserveAssistant=async kind=>{reserved.push(kind);return {at:1,prior:0};};
   const {rows}=await scan("ogv");
-  assert.equal(units,3);
+  assert.deepEqual(reserved,["scan"]);
   assert.equal(rows[0].comment,"Clear brief");
   env.PANEL_DB.reserveAssistant=async()=>({reason:"monthly",retryAt:Date.UTC(2027,1,8,14,18,45)});
   await assert.rejects(scan("ogv"),/32-day AI budget.*Feb 8.*9:19/);
@@ -510,17 +510,17 @@ test("Wing administrators manage current feedback without gaining photo links or
   await assert.rejects(admin(),{status:403});
 });
 
-test("scan metering uses only completed, priced provider usage and preserves results on store failure", async()=>{
+test("scan metering counts even incomplete, priced provider usage and preserves results on store failure", async()=>{
   const {transcribe}=await import("../hosted/feedback-photos.mjs");
   const calls=[];
   let id;
   const env={ASSISTANT_KEY:"fixture",PANEL_DB:{
-    reserveAssistant:async(weight,detail,scanId)=>{
-      assert.deepEqual([weight,detail],[3,"scan"]);
-      id=scanId;
-      return {scanId,single:1,triple:2,rounds:3};
+    reserveAssistant:async(kind,receipt)=>{
+      assert.equal(kind,"scan");
+      id=receipt.id;
+      return {at:1,prior:0};
     },
-    settleScan:async(...args)=>{calls.push(args);throw Error("store offline");},
+    settleAssistant:async(...args)=>{calls.push(args);throw Error("store offline");},
   }};
   const run=fields=>transcribe(env,photo,["3.1"],async(_,options)=>{
     const {model,service_tier}=JSON.parse(options.body);
@@ -530,15 +530,16 @@ test("scan metering uses only completed, priced provider usage and preserves res
   });
   for (const fields of [{usage:null},{model:"other"},{service_tier:"priority"},{usage:{input_tokens:0,output_tokens:8}}])
     assert.deepEqual(await run(fields),{rows:[]});
-  await assert.rejects(run({status:"incomplete"}),{code:"SCAN_INCOMPLETE"});
   assert.equal(calls.length,0);
+  await assert.rejects(run({status:"incomplete"}),{code:"SCAN_INCOMPLETE"});
+  assert.deepEqual(calls.shift(),[id,1,6_300_000]);
   assert.deepEqual(await run({}),{rows:[]});
-  assert.deepEqual(calls,[[id,1800,120]]);
+  assert.deepEqual(calls,[[id,1,6_300_000]]);
 });
 
 test("scanner separates AI quota, access and photo errors without returning provider text",async()=>{
   const {transcribe}=await import("../hosted/feedback-photos.mjs");
-  const env={ASSISTANT_KEY:"fixture",PANEL_DB:{reserveAssistant:async()=>true}};
+  const env={ASSISTANT_KEY:"fixture",PANEL_DB:{reserveAssistant:async()=>({at:1,prior:0})}};
   for (const [status,code,expected] of [
     [401,"invalid_api_key","SCAN_AUTH"],[403,"blocked","SCAN_ACCESS"],[404,"model_not_found","SCAN_MODEL"],
     [429,"insufficient_quota","SCAN_QUOTA"],[429,"rate_limit_exceeded","SCAN_RATE"],
@@ -562,7 +563,7 @@ test("Worker accepts photo request options and neither provider follows redirect
       }
       const env={OGV_DRIVE_ACCOUNT:"owner@example.invalid",OGV_PERSON_IDS:"ogv",OGV_DRIVE_CLIENT_ID:"fixture",
         OGV_DRIVE_CLIENT_SECRET:"fixture",OGV_DRIVE_REFRESH_TOKEN:"fixture",ASSISTANT_KEY:"fixture",
-        PANEL_DB:{reserveAssistant:async()=>true}};
+        PANEL_DB:{reserveAssistant:async()=>({at:1,prior:0})}};
       const jpeg=new Uint8Array(20);
       jpeg.set([255,216,255]);
       const errors=await Promise.all([openArchive(env,"folder",redirect),transcribe(env,jpeg,["3.5"],redirect)]

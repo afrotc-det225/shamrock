@@ -1,3 +1,4 @@
+import {fullModel} from "./ai-budget.mjs";
 import {validChartImage,maxChartBytes} from "../chart-image.mjs";
 import {dispatch} from "./openai-assistant.mjs";
 import {PanelError} from "../errors.mjs";
@@ -23,14 +24,12 @@ export async function readChart(env, body, send=fetch) {
   if ((body?.flight!==undefined && body.flight!==true) || !validChartImage(image) ||
       Object.keys(body).length!==(body.flight ? 2 : 1))
     throw new PanelError("INVALID_REQUEST","Choose a smaller PNG or JPEG chart.");
-  if(await env.PANEL_DB.reserveAssistant(3)!==true)
-    throw new PanelError("ASSISTANT_LIMIT","The shared Assistant allowance is unavailable. Use the positions table or try again later.",429);
   const result=await dispatch(env,{
-    model:"gpt-5.4-2026-03-05", instructions:body.flight ? instructions+" This separate Flight organization diagram has one branch per Flight. Prefix every role with the spelled out Flight name. Include all Flight commanders, standards evaluators, and officers. Preserve the short DO codes exactly." : instructions,
+    model:fullModel, instructions:body.flight ? instructions+" This separate Flight organization diagram has one branch per Flight. Prefix every role with the spelled out Flight name. Include all Flight commanders, standards evaluators, and officers. Preserve the short DO codes exactly." : instructions,
     reasoning:{effort:"low"}, max_output_tokens:8500,
     input:[{role:"user",content:[{type:"input_image",image_url:image,detail:"original"}]}],
     text:{format:{type:"json_schema",name:"wing_chart",strict:true,schema}},
-  },send,maxChartBytes+20000,175000);
+  },send,maxChartBytes+20000,175000,"chart");
   const clean=(v,n)=>typeof v==="string" && v.length<=n && !/[\x00-\x1f\x7f;]/.test(v);
   try {
     const {positions}=JSON.parse(result);

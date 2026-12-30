@@ -1,68 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { available, reserve, settleScan, answer, runReport, model } from "../hosted/openai-assistant.mjs";
+import { available, answer, runReport, model } from "../hosted/openai-assistant.mjs";
 
-const now = 4e9, day = 86400000;
-function ledger(times) {
-  let queue = Promise.resolve();
-  return {transaction(f) {
-    queue = queue.then(() => f({get: async () => times, put: async (_, values) => { times = values; }}));
-    return queue;
-  }};
-}
-test("shared budget serializes dispatches and rolls over only expired reservations", async () => {
-  const fresh=ledger([]);assert.equal(await reserve(fresh,now),true);assert.equal(await reserve(fresh,now+1),true);
-  const full=ledger([...Array(197).fill(now-day),now-4*day,now-3*day,now-2*day]);
-  assert.deepEqual(await reserve(full,now,3,"scan"),{reason:"monthly",retryAt:now+30*day});
-  assert.equal(await reserve(full,now+30*day,3,"scan"),true);
-  assert.deepEqual(await reserve(ledger(Array(96).fill(now-1)),now,3,"scan"),{reason:"daily",retryAt:now+day-1});
-  const coding=ledger(Array(196).fill(now-2*day));
-  assert.equal(await reserve(coding,now,4),true);
-  assert.equal(await reserve(coding,now,1,true),"monthly");
-  const dayLimit=ledger(Array(94).fill(now-1));
-  assert.equal(await reserve(dayLimit,now,4),true);
-  assert.equal(await reserve(dayLimit,now,1),true);
-  assert.equal(await reserve(dayLimit,now,1,true),"daily");
-  const last = ledger(Array(199).fill(now - 2 * day));
-  assert.deepEqual(await Promise.all([reserve(last, now), reserve(last, now)]), [true, false]);
-  assert.equal(await reserve(last, now + day), false);
-  assert.equal(await reserve(last, now + 32 * day), true);
-  assert.equal(await reserve(ledger(Array(32).fill(now - 31_000)), now), true);
-  assert.equal(await reserve(ledger(Array(96).fill(now - 31_000)), now), false);
-  assert.equal(await reserve(ledger([now + 1]), now), false);
-});
-test("production expands the existing $10 ledger to $20, staging stays at $10", async () => {
-  const previous = Array(200).fill(now - 2 * day);
-  const book = ledger(previous);
-  assert.equal(await reserve(book,now,3,true,"staging"),"monthly");
-  const charge = (weight,detail=true) => reserve(book,now,weight,detail,"production");
-  for (let i=0;i<49;i++) assert.equal(await charge(4),true);
-  assert.equal(await charge(3),true);
-  assert.deepEqual(await charge(3,"scan"),{reason:"monthly",retryAt:now+30*day});
-  assert.deepEqual(await Promise.all([charge(1),charge(1)]),[true,"monthly"]);
-  assert.equal(await reserve(book,now+30*day,3,true,"production"),true);
-  assert.equal(await reserve(ledger(Array(96).fill(now)),now,3,true,"production"),"daily");
-});
-
-test("only a matching scan can release two slots and it still counts against the daily cap", async () => {
-  const book=ledger(Array(392).fill(now-2*day));
-  const charge=(weight,id)=>reserve(book,now,weight,id?"scan":true,"production",id);
-  assert.equal(await charge(4),true);
-  assert.deepEqual(await charge(3,"sheet"),{scanId:"sheet",single:392,triple:0,rounds:1});
-  assert.equal(await charge(3,"next").then(r=>r.reason),"monthly");
-  assert.equal(await settleScan(book,"unknown",2000,300),false);
-  for(const n of [2001,null,NaN,-1,0,1.5]) assert.equal(await settleScan(book,"sheet",n,3000),false);
-  assert.equal(await charge(3,"next").then(r=>r.reason),"monthly");
-  assert.deepEqual(await Promise.all([settleScan(book,"sheet",2000,3000),settleScan(book,"sheet",2000,3000)]),[true,false]);
-  assert.deepEqual(await charge(3,"next"),{scanId:"next",single:393,triple:0,rounds:1});
-  assert.equal(await charge(1),"monthly");
-  const daily=ledger(Array(95).fill(now));
-  await reserve(daily,now,3,"scan","production","test");
-  assert.equal(await settleScan(daily,"test",1800,120),true);
-  assert.equal(await reserve(daily,now,1,true,"production"),"daily");
-});
 const env = {ENVIRONMENT:"staging", STAGING_DATASET:"real", GENERATION:"1", BACKEND_SERVICE_NAME:"shamrock-real-parity",
-  ASSISTANT_OWNER_SUB:"owner", ASSISTANT_KEY:"fixture", PANEL_DB:{reserveAssistant:async()=>true}};
+  ASSISTANT_OWNER_SUB:"owner", ASSISTANT_KEY:"fixture", PANEL_DB:{reserveAssistant:async()=>({at:1,prior:0})}};
 test("Assistant requires owner or administrator tools in the signed-in workspace", () => {
   assert.equal(available(env,{google_sub:"owner"},null), true);
   assert.equal(available(env,{google_sub:"administrator"},null,{fullSnapshot:true,canViewAs:true}),true);
@@ -101,14 +42,10 @@ test("bounded text-only call ignores client settings and fails closed before dis
   assert.equal(sent,1);
 });
 test("coding reserves each model round and binds the unique edit to release code", async () => {
-  assert.equal(await reserve(ledger(Array(198).fill(now-2*day)),now,3),false);
-  const book=ledger(Array(197).fill(now-2*day));
-  assert.equal(await reserve(book,now,3),true);
-  assert.equal(await reserve(book,now+day,1),false);
   const area="Excusal queue", source="export function currentExcusalRequests(s){return s.requests;}";
-  const weights=[];
+  const kinds=[];
   const config={...env,maintenanceSource:{commit:"a".repeat(40),files:{[area]:source}},
-    PANEL_DB:{reserveAssistant:async weight=>{weights.push(weight);return true;}}};
+    PANEL_DB:{reserveAssistant:async kind=>{kinds.push(kind);return {at:1,prior:0};}}};
   const messages=[{role:"user",content:"We are working on the excusal queue"},{role:"user",content:"Handle missing requests"}];
   const send=async (_,opts)=>{
     const q=JSON.parse(opts.body);
@@ -120,7 +57,7 @@ test("coding reserves each model round and binds the unique edit to release code
       summary:"Handle missing requests.",edits:[{path:"apps/admin/src/attendance-events.mjs",before:"s.requests;",after:"s.requests ?? [];"}],args:["{}"],expected:"[]"})}]}]});
   };
   const r=await answer(config,{mode:"maintenance",area,messages},"Guide",send);
-  assert.deepEqual(weights,[3,4]);
+  assert.deepEqual(kinds,["decisions","coding"]);
   assert.deepEqual(r.proposal.example,{args:[{}],expected:[]});
   assert.equal(r.proposal.source,source);
   assert.equal(r.proposal.routing,"Decisions");

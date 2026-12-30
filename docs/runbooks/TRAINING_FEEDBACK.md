@@ -117,20 +117,13 @@ connected Drive folder is required.
    a release with an expired credential restores that failure too.
    For a temporary provider limit, wait before retrying. Never copy the
    provider response or a cadet photo into a log.
-   Chat keeps its own model. The shared production allowance is $20 per
-   rolling 32 days and 96 reservations per rolling day. Every scan starts
-   with a 15-cent reservation. A completed standard GPT-5.4 scan costing
-   at most five cents releases ten cents. Interrupted calls, missing usage
-   and settlement failures retain the full reservation. This safeguard
-   does not change the provider's credit balance or recharge settings.
-   When the daily or rolling allowance is full, the form shows the earliest estimated retry
-   time in detachment local time. Other usage can move that time later.
-   To check metering during a controlled sample scan, filter the private
-   Worker log stream for `SHAMROCK_AI`. The `prior` values count one-slot
-   requests, three-slot requests and four-slot coding rounds before the
-   scan. The `scan` values report input tokens, output tokens and retained
-   slots. Keep only these numeric totals. Older three-slot reservations
-   do not distinguish between routing, charts and scans.
+   The shared production budget is $20 per rolling 32 days with a separate
+   limit of 96 turns per rolling day. Each photo temporarily holds 15 cents.
+   On receiving valid usage, SHAMROCK replaces the entire hold with the
+   token cost of that scan. A definite authentication rejection costs zero.
+   The form shows an estimated retry time if the budget is full. Other
+   usage can move that time later. See [AI metering](OPERATOR_RUNBOOK.md#ai-metering)
+   for the verification steps.
    The image includes handwritten or preprinted names and Flights. No separate
    roster, account list or chat history accompanies it. The request sets `store: false`. Set
    `FEEDBACK_AI=0` to disable transcription. Before verification, photo

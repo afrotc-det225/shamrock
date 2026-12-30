@@ -8,7 +8,7 @@ import {createLocalBackend} from "../backend.mjs";
 
 const user=content=>({role:"user",content}),assistant=content=>({role:"assistant",content});
 const forbidden=()=>assert.fail("Unexpected access");
-const env={PANEL_DB:{reserveAssistant:async()=>true}};
+const env={PANEL_DB:{reserveAssistant:async()=>({at:1,prior:0})}};
 const result=text=>Response.json({output:[{type:"message",content:[{type:"output_text",text}]}]});
 function fixture(){
   const storage=new Map(),kv={get:k=>storage.get(k),put:(k,v)=>storage.set(k,v)};

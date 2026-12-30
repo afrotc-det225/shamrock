@@ -41,6 +41,38 @@ The coding workflow depends on the exact, committed hosted release. Build with N
 4. Pin the reviewed publisher revision in the [website workflow](https://github.com/afrotc-det225/shamrock-staging-runner/actions/workflows/publish.yml). Its main-only environment holds the production account and database identifiers, a scoped Worker deployment token and `WEBSITE_PUBLISHER_KEY`. The latter is a randomly generated 32-byte secret encoded as lowercase hex shared with the Worker. This key enables publication. Keep the deployment token out of the Worker. Rehearse with the verification-only workflow option. Update both workflow pins after reviewing changes to the controller, path policy or publisher.
 5. With **Auto-deploy** off, verify the two approvals and cancel a pending job. With it on, ask for a small, observable software improvement without personal data. Follow checks in chat, verify the commit on GitHub, check the active version and both website addresses, then verify the tag and release. Stale source, cancelled checks, failed tests and suspected private information must stop publication. Authentication, migrations, secret changes and infrastructure require a separate engineering release.
 
+### AI metering
+
+Use the private Worker log stream filtered to `SHAMROCK_AI cost` during a
+controlled test. Each settlement reports the call category, that call's
+cost and the rolling amount immediately before its hold, in billionths of
+a dollar. Never save raw requests, credentials, images or model replies.
+Verify **My feedback → Demo → Scan sample** and a general Assistant question.
+A routed answer can show separate Decisions and Responses costs. Local
+lookups have no provider costs. The OpenAI dashboard can lag and may also
+include other clients. Grant renewals and provider billing are independent.
+
+When changing model, service tier, cache policy or request bounds, update
+`apps/admin/hosted/ai-budget.mjs` and its tests together. Verify standard
+[GPT-5.4](https://developers.openai.com/api/docs/models/gpt-5.4),
+[mini](https://developers.openai.com/api/docs/models/gpt-5.4-mini) and
+[Decisions](https://developers.openai.com/api/docs/guides/decisions#pricing-and-availability)
+pricing. Ensure each hold covers the bounded input and maximum output.
+If metering is unavailable, new calls must stop. Investigate missing usage
+before retrying. A retry can incur another charge.
+
+For the one-time transition from weighted reservations, the optional private
+production Worker variable `AI_SPEND_OPENING` accepts JSON with integer
+`through` (UTC epoch milliseconds) and `cents`. Use a verified project total
+covering the entire prior rolling window through that instant, rounded up
+to cover dashboard precision. It caps only old holds through the cutoff.
+The store assigns the balance to the latest old entries first, preserving
+daily counts. Later holds and new token charges are always separate. Without
+this value old holds expire at their original amounts. Preserve the variable
+until 32 days after the cutoff, then it has no effect. Never reset the ledger.
+For rollback, prefer a release with this meter. Older releases cannot count
+new settlements and need AI access disabled before rollback.
+
 ### Automatic pickup and native Google presentation changes
 
 The primary and website workflows each check for work every ten minutes on GitHub's schedule. Scheduled runs may be delayed. A user LaunchAgent polls every 30 seconds to start either fixed workflow promptly. No GitHub credential is copied to SHAMROCK. The native adapter publisher requires this host to be awake and signed in. It runs separately from the website publisher.

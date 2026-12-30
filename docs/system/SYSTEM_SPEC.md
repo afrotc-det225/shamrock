@@ -54,6 +54,29 @@ are excluded from event membership and attendance choices. Existing Flight
 access requirements still apply. Uploads and AI output
 are draft evidence only. See [semester import](../runbooks/D1_ORGANIZATIONAL_CATALOG.md#import-a-semester).
 
+### Shared AI budget
+
+All Decisions and Responses calls use one private Durable Object ledger
+per installation. This includes the router, fallback, tool planning and
+analysis, reports, coding rounds, OPLAN images and feedback photos.
+Production permits $20 per rolling 32 days and staging permits $10.
+The separate 96-turn rolling day limit counts a routed conversation turn
+once, including its approved continuation. Each coding round, standalone
+analysis and scan starts a new turn. Local-only actions use neither limit.
+
+The Worker sets the operation, model, request bounds and unique receipt.
+Before each call, the store atomically checks settled costs plus outstanding
+holds. It records timestamps, operation categories, random request and
+turn identifiers, metering state and amounts in integer billionths of a
+dollar. Daily partitions are pruned on use with exact rolling timestamps.
+No prompts, photos, user identities or generated content enter the ledger.
+A verified usage report settles its own receipt once, even when later output
+validation fails. Count reasoning within output and cache hits and writes
+within input. A definite pre-inference rejection settles at zero. Missing
+or inconsistent usage, transport errors and failed settlements retain the
+hold. The meter measures SHAMROCK model usage at standard rates before
+credits. It does not track other clients sharing an OpenAI project.
+
 ### Hosted Assistant record access
 
 The hosted Assistant uses the signed-in account's full Wing access and existing Assistant gate. View as is excluded. Chat routing can propose a tool using text and a fixed field catalog. The server validates each plan and supplies the review text. Record access requires an explicit decision on POST /api/chat/tool. The private control store retains up to 16 pending request digests per account, bound to the session, chat and exact plan. Requests expire in 15 minutes. Approval and denial both consume a request atomically. A new lookup rechecks current access. An approval cannot expand a role or execute arbitrary code.
@@ -142,17 +165,6 @@ The regular GPT-5.4 path uses the existing AI spending limit and requests
 `store: false` for every scan, including the sample image. Names are
 matched locally. No photo or comment goes to Drive or the feedback tables.
 Closing the demo clears local state. Interrupted scans require a manual retry.
-
-The production AI ledger shares $20 across each rolling 32 days and
-permits 96 reservations per rolling day. Staging retains its own $10 cap.
-Scans reserve three five-cent slots atomically before dispatch. Only the
-private control store can reduce a matching reservation to one slot,
-once, without changing the timestamp or daily count. The pinned standard
-GPT-5.4 tariff counts one output token as six input tokens and charges all
-input at the uncached price for this check. Review the threshold of 20,000
-input-equivalent tokens before changing model or pricing. Missing usage or
-an unavailable store preserves the reservation. No photo, identity, comment
-or provider response body is stored in the ledger or metering diagnostics.
 
 Each visible entry includes the current Directory name of the original
 submitter, resolved from `feedback_submissions.actor_id`. A correction or

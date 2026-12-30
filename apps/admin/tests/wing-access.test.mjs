@@ -14,7 +14,7 @@ test("a chat request, owner approval and verified school account resolve the sam
     batch(statements){conn.exec("BEGIN");try{statements.forEach(s=>s.run());conn.exec("COMMIT");}catch(e){conn.exec("ROLLBACK");throw e;}}};
   const host="https://shamrock.det225.workers.dev",store=new Map();
   const env={DB:db,GENERATION:"1",ENVIRONMENT:"staging",STAGING_DATASET:"real",APP_ORIGIN:host,BACKEND_ORIGIN:host,BACKEND_SERVICE_NAME:"shamrock",
-    HISTORY_FILES:{put:(k,v)=>store.set(k,v),get:k=>JSON.parse(store.get(k)??"null")},PANEL_DB:{reserveAssistant:async()=>true}};
+    HISTORY_FILES:{put:(k,v)=>store.set(k,v),get:k=>JSON.parse(store.get(k)??"null")},PANEL_DB:{reserveAssistant:async()=>({at:1,prior:0})}};
   conn.exec(`INSERT INTO system_control VALUES(1,'staging',1,1);
     INSERT INTO principals VALUES('owner',null,1);INSERT INTO permission_managers VALUES('owner',1);
     INSERT INTO people VALUES('cadet','Fixture Cadet');

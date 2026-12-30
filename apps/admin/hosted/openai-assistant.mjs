@@ -1,3 +1,4 @@
+import {requestAI,miniModel as model,fullModel as deepModel,routerModel} from "./ai-budget.mjs";
 import {directRecord,recordPlan,recordRequest} from "./assistant-records.mjs";
 import {rosterQuestion} from "./roster-questions.mjs";
 import {cancellationTarget} from "./event-action.mjs";
@@ -10,78 +11,13 @@ import { areas, patchSourceArea } from "./maintenance.mjs";
 import {codeChange} from "./coding-agent.mjs";
 import { PanelError } from "../errors.mjs";
 
-export const model = "gpt-5.4-mini-2026-03-17";
+export {model};
 export function available(env, user, preview, capabilities) {
   const staging = env.ENVIRONMENT === "staging" && env.STAGING_DATASET === "real" &&
     String(env.GENERATION) === "1" && (isUnifiedSite(env) || env.BACKEND_SERVICE_NAME === "shamrock-real-parity");
   const owner = Boolean(env.ASSISTANT_OWNER_SUB && env.ASSISTANT_OWNER_SUB === user.google_sub);
   return !preview && (isProductionSite(env) || staging) && Boolean(env.ASSISTANT_KEY && env.PANEL_DB?.reserveAssistant) &&
     (owner || capabilities?.canViewAs === true);
-}
-
-// One shared ledger across both panel hostnames and all sessions. The reservation
-// survives failed responses and disconnects because their cost can be unknown.
-const day = 86_400_000;
-const dailyMessages = 96;
-const slotCents = 5;
-const key = "assistant-reservations-v1";
-export async function reserve(storage, now, weight = 1, detailed = false, environment, scanId) {
-  const slots = (environment === "production" ? 2000 : 1000) / slotCents;
-  if (![1,3,4].includes(weight)) return false;
-  if (scanId && (detailed !== "scan" || weight !== 3 || typeof scanId !== "string")) return false;
-  return storage.transaction(async tx => {
-    const previous = (await tx.get(key)) ?? [];
-    if (!Array.isArray(previous) || previous.length > slots) return false;
-    const entries = previous.map(entry => typeof entry === "number" ? {at:entry,weight:1} : entry);
-    if (entries.some(e => !e || !Number.isSafeInteger(e.at) || e.at > now || e.at < 0 || ![1,3].includes(e.weight))) return false;
-    const active = entries.filter(e => e.at > now - 32 * day);
-    const over=active.reduce((sum,e)=>sum+e.weight,weight)-slots;
-    const daily=active.filter(e=>e.at > now-day && !e.continuation);
-    if (over>0 || daily.length>=dailyMessages) {
-      const reason=over>0 ? "monthly" : "daily";
-      if (detailed!=="scan") return detailed ? reason : false;
-      // First time this scan could fit if no one else uses the allowance.
-      let needed=over, retryAt=now;
-      for (const entry of [...active].sort((a,b)=>a.at-b.at)) {
-        if (needed<=0) break;
-        needed-=entry.weight;
-        retryAt=entry.at+32*day;
-      }
-      if (daily.length>=dailyMessages)
-        retryAt=Math.max(retryAt,daily.sort((a,b)=>a.at-b.at)[daily.length-dailyMessages].at+day);
-      return {reason,retryAt};
-    }
-    // Keep the previous release able to read the same ledger after rollback.
-    // A coding round is one daily reservation, charged atomically as 3 + 1.
-    const additions=weight===4 ? [{at:now,weight:3},{at:now,weight:1,continuation:true}] : [{at:now,weight}];
-    if (scanId) additions[0].scanId = scanId;
-    await tx.put(key, [...active, ...additions]);
-    if (!scanId) return true;
-    // Older entries distinguish coding rounds by their 3 + 1 pair only.
-    const rounds = active.filter(e => e.continuation).length;
-    const single = active.filter(e => e.weight === 1).length - rounds;
-    const triple = active.length - single - 2 * rounds;
-    return {scanId, single, triple, rounds};
-  });
-}
-
-// The private Worker RPC receives counts from a completed GPT-5.4 request.
-// At $2.50/M input and $15/M output, 20,000 input-equivalent tokens cost
-// five cents. Count cached input at full price. Keep all three slots on
-// unknown usage. A reduced entry still counts once against the daily limit.
-export async function settleScan(storage, scanId, input, output) {
-  if (!scanId || typeof scanId !== "string" || !Number.isSafeInteger(input) || input <= 0 ||
-      !Number.isSafeInteger(output) || output <= 0 || input + 6 * output > 20000) return false;
-  return storage.transaction(async tx => {
-    const entries = await tx.get(key);
-    if (!Array.isArray(entries)) return false;
-    const entry = entries.find(e => e?.scanId === scanId && e.weight === 3);
-    if (!entry) return false;
-    entry.weight = 1;
-    delete entry.scanId;
-    await tx.put(key, entries);
-    return true;
-  });
 }
 
 const bytes = text => new TextEncoder().encode(text).length;
@@ -95,7 +31,6 @@ function cohortCounts(rows){
   }
   return counts;
 }
-const deepModel = "gpt-5.4-2026-03-05";
 function boundedChat(messages,limit){
   const chat=messages.slice(-5).map(({role,content})=>({role,content}));
   while(chat.length>1 && bytes(JSON.stringify(chat))>limit)chat.shift();
@@ -119,7 +54,7 @@ async function classify(env,history,send){
     design: "User explicitly wants a technical design, architecture analysis, or detailed engineering plan."
   };
   const names = Object.keys(areas);
-  const request = {model:"gpt-6-luna",input:JSON.stringify(history),questions:[
+  const request = {model:routerModel,input:JSON.stringify(history),questions:[
     {type:"choice",name:"route",instructions:"Determine the latest request's intent in conversation context.",
       choices:Object.entries(types).map(([value,description])=>({value,description}))},
     {type:"choice",name:"source",instructions:"Identify the most relevant code area, or none.",
@@ -130,13 +65,12 @@ async function classify(env,history,send){
   if(bytes(body)>9000)throw new PanelError("INVALID_REQUEST","Please shorten your question.");
   let response;
   try{
-    response=await send("https://api.openai.com/v1/decisions",{method:"POST",redirect:"manual",
-      headers:{Authorization:"Bearer "+env.ASSISTANT_KEY,"Content-Type":"application/json"},
-      signal:AbortSignal.timeout(20000),body});
-  }catch{
+    response=await requestAI(env,"decisions",request.model,body,send,20000);
+  }catch(error){
+    if(error instanceof PanelError)throw error;
     throw new PanelError("ASSISTANT_ROUTE","I couldn’t identify the right tool. Retry or ask for a specific record or report.",503);
   }
-  const payload=await response.json().catch(()=>null);
+  const payload=response.data;
   const answers=payload?.answers;
   const choice=name=>Array.isArray(answers) && answers.find(a=>a.type==="choice" && a.name===name)?.choice;
   const type=choice("route"), source=choice("source");
@@ -186,12 +120,9 @@ export async function answer(env, body, guide, send = fetch, readPreviousChange)
   if(messages.length===1 && /^(?:about )?how many (?:cadets |officers )?(?:will|do|are|can|did|have)\b[^?!]*\bcommission(?:ed|ing)?\b/i.test(question))route={type:"report"};
   // Resolve unambiguous access commands before either paid router can propose code.
   if(/^(?:(?:please|can you|could you)\s+)*(?:make|grant|give|revoke|remove|promote|demote)\b[^?!]{1,180}\b(?:admin(?:istrator)?s?(?:svg)?|admin access|permission manager)(?:\s+(?:access|permissions?))?[.!? ]*$/i.test(question))route={type:"operation",dataset:"administrators"};
-  async function charge(weight){
-    const allowance=await env.PANEL_DB.reserveAssistant(weight);
-    if(allowance!==true)throw new PanelError("ASSISTANT_LIMIT",allowance==="daily" ? `The daily Assistant allowance is used. Capacity returns as earlier requests expire.` :
-      allowance==="monthly" ? "The shared 32-day Assistant budget is used. Capacity returns as earlier reservations expire." : "The Assistant could not verify its spending allowance.",429);
-  }
-  await charge(route && route.type!=="operation" ? 1 : 3);
+  // A turn joins the router, fallback and reply for the daily limit only.
+  // The approval ticket binds this value to the exact server-issued plan.
+  env={...env,aiTurn:crypto.randomUUID()};
   route ??= await classify(env,history,send);
   if(route.type==="report" && route.dataset==="administrators")return administratorList();
 
@@ -211,7 +142,7 @@ export async function answer(env, body, guide, send = fetch, readPreviousChange)
     const narrowed=Array.isArray(body.previousCohort) && /\b(?:those|of them|their names|list them|which ones)\b/i.test(question);
     const kind=accessOperation?"grant":route.dataset==="administratorDetails"?"account":
       narrowed||["careers","cadets","rosterExcusals"].includes(route.dataset)?"directory":"summary";
-    return {toolPlan:{kind,history,dataset:route.dataset,prior:kind==="directory"?body.previousCohort:undefined}};
+    return {toolPlan:{kind,history,aiTurn:env.aiTurn,dataset:route.dataset,prior:kind==="directory"?body.previousCohort:undefined}};
   }
   if(route.type==="suggest"){
     request.max_output_tokens=360;
@@ -221,11 +152,7 @@ export async function answer(env, body, guide, send = fetch, readPreviousChange)
   }else if(route.type==="patch" && catalog?.commit && catalog.files){
     const previous=await readPreviousChange?.();
     return codeChange({catalog,history,area,router:route.router,previous,model:deepModel,
-      generate:async(request,limit)=>{
-        // Each additional round needs its own atomic reservation before dispatch.
-        await charge(4);
-        return dispatch(env,request,send,limit,75000);
-      }});
+      generate:(request,limit)=>dispatch({...env,aiTurn:undefined},request,send,limit,75000,"coding")});
   }else if(route.type==="patch"){
     return {content:"The release source is unavailable. No code was changed."};
   }else{
@@ -248,8 +175,9 @@ export async function answer(env, body, guide, send = fetch, readPreviousChange)
     ...(route.router ? {routing:route.router} : {}),...(route.diagnostic ? {routingDetail:route.diagnostic} : {})};
 }
 // Called only after consuming the server-issued approval for this exact request.
-export async function runReport(env,{kind,history,dataset,prior},{readCharts,readOperational,readRoster,readAccessDirectory,prepareGrant},send=fetch){
+export async function runReport(env,{kind,history,dataset,prior,aiTurn},{readCharts,readOperational,readRoster,readAccessDirectory,prepareGrant},send=fetch){
   const request={model,reasoning:{effort:"none"},max_output_tokens:700,input:JSON.stringify(history)};
+  env={...env,aiTurn:aiTurn ?? crypto.randomUUID()};
   if(kind==="grant" || kind==="account"){
     const evidence=kind==="account" ? accessEvidence(await readAccessDirectory(),history) : null;
     let directoryMatches;
@@ -294,18 +222,14 @@ export async function runReport(env,{kind,history,dataset,prior},{readCharts,rea
   }
   throw new PanelError("INVALID_TOOL","Request a new lookup.");
 }
-export async function dispatch(env,request,send,maxBytes,timeout){
+export async function dispatch(env,request,send,maxBytes,timeout,kind=request.model===model?"mini":"design"){
   // Product labels stay consistent across deployments, including follow-ups to older chats.
   if(!request.text?.format && typeof request.instructions==="string")
     request={...request,instructions:request.instructions+" Call the service SHAMROCK and refer to Wing access, the panel, and the workbook by name. Mention a deployment environment only when the question concerns testing or deployment. Preserve exact account identifiers."};
   const payload=JSON.stringify({...request,service_tier:"default",store:false});
   if(bytes(payload)>maxBytes)throw new PanelError("INVALID_REQUEST","Please shorten your question or start a new conversation.");
   try {
-    const r = await send("https://api.openai.com/v1/responses", {
-      method: "POST", redirect: "manual", signal: AbortSignal.timeout(timeout),
-      headers: {Authorization: "Bearer " + env.ASSISTANT_KEY, "Content-Type": "application/json"},
-      body: payload,
-    });
+    const r=await requestAI(env,kind,request.model,payload,send,timeout);
     if (!r.ok) {
       const explanations = {
         400: "The model rejected the request settings.",
@@ -315,14 +239,14 @@ export async function dispatch(env,request,send,maxBytes,timeout){
         429: "The provider has reached a usage or rate limit.",
       };
       if(r.status===429){
-        const detail=await r.json().catch(()=>null);
+        const detail=r.data;
         throw new PanelError("ASSISTANT_PROVIDER",detail?.error?.code==="insufficient_quota" ?
           "OpenAI reports that the API project has no available quota. Check its credits and billing." :
           "OpenAI is rate-limiting requests. Try again shortly.",503);
       }
       throw new PanelError("ASSISTANT_PROVIDER", explanations[r.status] || "The model provider is temporarily unavailable.", 503);
     }
-    const data = await r.json();
+    const data = r.data;
     const content = (data.output ?? []).filter(m => m.type === "message")
       .flatMap(m => m.content).filter(c => c.type === "output_text").map(c => c.text).join("\n");
     if (!content.trim()) throw new PanelError("ASSISTANT_UNAVAILABLE","The model returned no answer. Try a shorter request or retry your message.",503);

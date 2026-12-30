@@ -105,7 +105,7 @@ test("separate Flight diagram suggests a correction for a repeated officer symbo
 });
 test("chart route bounds input, reserves the shared allowance, and rejects malformed model output",async()=>{
   const image="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABAAAAAIA";
-  const env={ASSISTANT_KEY:"fixture",PANEL_DB:{reserveAssistant:async n=>n===3}};
+  const env={ASSISTANT_KEY:"fixture",PANEL_DB:{reserveAssistant:async kind=>kind==="chart" && {at:1,prior:0}}};
   let sent=0;
   const send=async(url,options)=>{
     sent++;

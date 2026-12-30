@@ -65,7 +65,7 @@ export async function seedOgvSwitch(db,execute) {
 async function service(mf,db,users,execute,environment) {
   const env={DB:db,ENVIRONMENT:environment,GENERATION:"1",OGV_PERSON_IDS:"ogv",LLAB_PLANNER_PERSON_IDS:"planner",OGV_TERM_ID:"spring",
     OGV_DRIVE_ACCOUNT:"archive@example.invalid",OGV_DRIVE_CLIENT_ID:"fixture",OGV_DRIVE_CLIENT_SECRET:"fixture",
-    OGV_DRIVE_REFRESH_TOKEN:"fixture",ASSISTANT_KEY:"fixture",PANEL_DB:{reserveAssistant:async()=>true,
+    OGV_DRIVE_REFRESH_TOKEN:"fixture",ASSISTANT_KEY:"fixture",PANEL_DB:{reserveAssistant:async()=>({at:1,prior:0}),
       feedbackDraftKeys:async scopes=>scopes.map(scope=>createHash("sha256").update("fictional-"+scope).digest("base64"))}};
   await execute("INSERT INTO feedback_archive_settings VALUES('spring',1,'ogv','2027-01-01','fictional-folder',1)");
   const provider={restricted:true,scans:0,uploads:0};
