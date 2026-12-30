@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   assistant:
-    if: github.ref == 'refs/heads/main'
+    if: github.repository == 'afrotc-det225/shamrock' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 33
     steps:

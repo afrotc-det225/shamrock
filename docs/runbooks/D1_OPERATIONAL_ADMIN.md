@@ -181,7 +181,7 @@ paid limit increase is requested.
 ## Canonical Data Legend changes
 
 `export-legend --private-dir ...` reads the actual supported literal arrays from
-`src/utils/arrays.ts` through the TypeScript parser. `plan-legend --csv ... --spec
+`config/legend.ts` through the TypeScript parser. `plan-legend --csv ... --spec
 ... --private-dir ...` creates an exact proposed source file, a hash-bound change
 plan and the complete legend values. Optional `--forms-config ...` additionally
 creates a proposed private managed-Forms config, checking every affected bound

@@ -66,7 +66,7 @@ Seed copying preserves opaque native properties where needed, including option c
 
 ## Programmatic dropdown maintenance
 
-Use the existing [frontend-formatting implementation](../../src/services/frontend-formatting.ts): `applyDirectoryValidations` and `applyAttendanceValidations` copy known-good native validation from an archived sheet with `PASTE_DATA_VALIDATION`. Where a field needs opaque native styling, the new presentation keeps its known-good seed cells in the existing hidden Data Legend instead. This adds no visible tab, external template catalog, Drive-version manifest or mandatory workbook-cloning step.
+Use the existing [frontend-formatting implementation](https://github.com/afrotc-det225/shamrock/blob/web-2026.12.30-034443/src/services/frontend-formatting.ts): `applyDirectoryValidations` and `applyAttendanceValidations` copy known-good native validation from an archived sheet with `PASTE_DATA_VALIDATION`. Where a field needs opaque native styling, the new presentation keeps its known-good seed cells in the existing hidden Data Legend instead. This adds no visible tab, external template catalog, Drive-version manifest or mandatory workbook-cloning step.
 
 Routine validation, value publication and formatting are programmatic. For any control whose native properties need preservation, configure and visually check its seed once; subsequent refresh, repair and row/event growth are API-only:
 

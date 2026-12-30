@@ -88,7 +88,7 @@ import path from 'node:path';
 import {exportCanonicalLegend,planCanonicalLegend} from '../../scripts/lib/operational-legend.mjs';
 import {readPrivateOperationalFile,privateOperationalDirectory} from '../../scripts/operational-admin.mjs';
 test('canonical legend CSV retains existing choices, rejects operational-code changes and produces exact source/private-config patches',async()=>{
- const source=await readFile(new URL('../../src/utils/arrays.ts',import.meta.url),'utf8'),csv=exportCanonicalLegend(source),rows=readOperationalCsv(csv,'data_legend');
+ const source=await readFile(new URL('../../config/legend.ts',import.meta.url),'utf8'),csv=exportCanonicalLegend(source),rows=readOperationalCsv(csv,'data_legend');
  const dorms=rows.filter(r=>r.list==='dorm_options').map(r=>r.value),index=rows.findIndex(r=>r.list==='dorm_options')+dorms.length;rows.splice(index,0,{list:'dorm_options',position:String(dorms.length),value:'Fictional New Hall'});
  const result=planCanonicalLegend(writeOperationalCsv('data_legend',rows),source,{reason:'Reviewed new residence option.',formsConfig:{forms:[{choices:[{source:{kind:'directory',field:'dorm',values:dorms}}]}]}});
  assert.equal(result.plan.changes.length,1);assert.equal(result.plan.privateConfigChanges.length,1);assert(result.proposedSource.includes('Fictional New Hall'));assert.equal(result.proposedFormsConfig.forms[0].choices[0].source.values.at(-1),'Fictional New Hall');

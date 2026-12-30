@@ -1,17 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import vm from 'node:vm';
 import { AS_YEAR_DISPLAY_ORDER, compareAsYearsForDisplay, compareCadetsForDisplay, compareLeadershipForDisplay } from '../../.build/v3/packages/domain/src/cadet-display-order.js';
 
 const cadet = (personId, asYear, lastName = 'Sample', firstName = 'Cadet') => ({ personId, asYear, lastName, firstName });
 
-test('all AS display comparisons agree with the supported Apps Script comparator', () => {
-  const context = vm.createContext({});
-  vm.runInContext(fs.readFileSync(new URL('../../dist/utils/arrays.js', import.meta.url), 'utf8'), context);
-  const years = [...AS_YEAR_DISPLAY_ORDER, ' as 400 ', 'af civ', 'AS600', 'AS050', '', 'Unassigned'];
-  for (const a of years) for (const b of years) assert.equal(Math.sign(compareAsYearsForDisplay(a, b)), Math.sign(context.Arrays.compareAsYearsForDisplay(a, b)));
-  assert.deepEqual([...AS_YEAR_DISPLAY_ORDER].reverse().sort(compareAsYearsForDisplay), [...AS_YEAR_DISPLAY_ORDER]);
+test('Directory seniority, normalized aliases and unknown years stay in display order', () => {
+  const order = ['AS900', 'AS800', 'AS700', 'AS400', 'AS300', 'AS500', 'AS250', 'AS200', 'AS150', 'AS100', 'AF Civ'];
+  assert.deepEqual(AS_YEAR_DISPLAY_ORDER, order);
+  const groups = order.map(year => [year]);
+  groups[3].push(' as 400 ');
+  groups.at(-1).push('af civ');
+  groups.push(['Unassigned'], ['AS600'], ['AS050'], ['']);
+  for (const [i, left] of groups.entries()) for (const [j, right] of groups.entries()) {
+    for (const a of left) for (const b of right) {
+      assert.equal(Math.sign(compareAsYearsForDisplay(a, b)), Math.sign(i - j));
+    }
+  }
 });
 
 test('seniority precedes names, base-insensitive last names precede first names, then stable ID', () => {

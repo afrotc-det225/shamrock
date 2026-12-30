@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import vm from 'node:vm';
-import ts from 'typescript';
+import { readCanonicalLegend, LEGEND_SOURCES } from '../../scripts/lib/operational-legend.mjs';
 import { buildFrontendPreview } from '../../scripts/lib/frontend-preview.mjs';
 
 const fixtureRows = (book, sheetId) => book.requests.find(r => r.updateCells?.start.sheetId === sheetId)?.updateCells.rows.map(row => row.values.map(cell => cell.userEnteredValue.stringValue ?? cell.userEnteredValue.numberValue));
@@ -72,10 +71,8 @@ test('preview contracts preserve the production distinction between chip, arrow,
 });
 
 test('preview validation options match canonical configuration and every nonempty fictional field is valid', () => {
-  const context = vm.createContext({});
-  const source = readFileSync(new URL('../../src/utils/arrays.ts', import.meta.url), 'utf8');
-  vm.runInContext(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2019, module: ts.ModuleKind.None } }).outputText, context);
-  const canonical = JSON.parse(JSON.stringify(context.Arrays));
+  const { values } = readCanonicalLegend(readFileSync(new URL('../../config/legend.ts', import.meta.url), 'utf8'));
+  const canonical = Object.fromEntries(Object.entries(LEGEND_SOURCES).map(([key, name]) => [name, values[key]]));
   const { main } = buildFrontendPreview(), legend = fixtureRows(main, 105), rows = fixtureRows(main, 103);
   const names = { attendance_code_options: 'ATTENDANCE_CODES',
     cadet_rank_options: 'CADET_RANKS', rank_options: 'RANKS', honorific_options: 'HONORIFICS', university_options: 'UNIVERSITIES',

@@ -39,3 +39,19 @@ data/*
 
 # Clasp
 .clasp.json
+
+# Provider state and operator-only inputs
+.wrangler/
+.dev.vars
+.dev.vars.*
+.clasprc*
+*.private.*
+*.pem
+*.key
+*.p12
+*.sqlite*
+*.db
+*.db-*
+*.code-workspace
+playwright-report/
+test-results/

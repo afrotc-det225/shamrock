@@ -1,16 +1,6 @@
-# D1 prototype: development and handoff
+# D1 development and rehearsal
 
-For a production transition that retains the existing Google bookmarks, use the [in-place adoption rehearsal and cutover order](D1_PRODUCTION_CUTOVER.md).
-
-Status: isolated local, Cloudflare and Google staging implementation, not a production replacement. The current source includes native Forms and spreadsheet workflows, real-data import/reconciliation tools, bounded current/historical reporting, reviewed operational administration, and independently gated maintenance consumers. Production remains on the supported `src/` Apps Script system. No D1 cutover is authorized by these capabilities or the staging results below.
-
-Use the private operations record and live readback to establish each deployment's source, schema, bindings, gates and completed rehearsals. The dated milestones in this document retain their original evidence; their release pins, test counts and pause observations are not assertions about the current deployment. Authorized real-data staging uses a separate private dataset and suppresses operational recipients; fictional smoke fixtures remain separate.
-
-The organization's private [SHAMROCK operations repository](https://github.com/afrotc-det225/shamrock-ops) holds the handoff guide and release evidence. The shared project GitHub account has verified organization-owner and repository-admin access; the production Google account handoff is complete. Successor access to the password vault still needs a custodian rehearsal. Actual staging bindings live in provider settings, outside either repository; no GitHub deployment workflow has been added.
-
-Read the [redesign plan](../plans/D1_REDESIGN_AND_MIGRATION.md), [current-system audit](../plans/D1_CURRENT_SYSTEM_AUDIT.md) and [feature-parity matrix](../plans/D1_FEATURE_PARITY_MATRIX.md) for the full migration scope. The matrix describes proposed acceptance evidence; it is not a list of implemented tests.
-
-**Full release acceptance remains unfinished.** The native frontend now covers Directory, Leadership, Attendance, Dashboard and Blue/Gold Excusals with production-style Tables, filters, compact sizing, validation, native file chips, charts and cell protections. The early [projection presentation layer](D1_PRESENTATION_RUNBOOK.md) is a retained technical rehearsal surface, not the current Main interface. The [presentation release gate](../plans/D1_REDESIGN_AND_MIGRATION.md#presentation-quality-is-a-release-gate) still requires current rendered and interaction evidence. Legacy dynamic slots preserve complete-row sort identity; the newer [native input runtime](D1_NATIVE_INPUT.md) uses protected physical bindings and verified confirmation when edit evidence is insufficient. Non-owner FilterView coordinates, denied physical moves and direct native trigger delivery require provider rehearsals before direct edit parity can be claimed.
+Use this guide for local checks and the historical staging evidence. The [production runbook](D1_PRODUCTION_CUTOVER.md) covers the D1 cutover and the Google integration. Start with the [repository guide](../../README.md) for a new installation. The dated milestones below describe the capabilities and remaining work at each rehearsal.
 
 ## Current implementation and evidence boundary
 
@@ -50,12 +40,13 @@ Use Node.js 26 and npm 11, matching the initial validated environment. No Google
 
 ```sh
 npm ci
+npm ci --prefix apps/admin
 npm run check
 npm run demo:v3
 npm run capacity:v3
 ```
 
-`check` builds and tests the current Apps Script source, then builds and tests the isolated v3 packages. `demo:v3` creates a temporary local D1 database, runs a fictional attendance/excusal scenario through the actual bundled Worker and Google adapter contracts, prints the results and disposes the database. It does not contact Google or a Cloudflare deployment. npm installation requires network access; the scenario itself does not.
+`check` builds and tests the current domain, Worker, Google adapter and website. `demo:v3` creates a temporary local D1 database, runs a fictional attendance/excusal scenario through the actual bundled Worker and Google adapter contracts, prints the results and disposes the database. It does not contact Google or a Cloudflare deployment. npm installation requires network access; the scenario itself does not.
 
 The demonstration verifies:
 
@@ -99,7 +90,7 @@ Comparison limits were checked on 2026-11-05: [Workers Free](https://developers.
 
 | Location | Responsibility |
 |---|---|
-| `src/` | Current Apps Script production code; existing namespace build |
+| `apps/admin/` | Website and hosted Worker |
 | `packages/domain/src/index.ts` | Pure versioned command validation and attendance/excusal rules |
 | `apps/worker/src/index.ts` | Signed HTTP operations, authorization, D1 persistence and projection jobs |
 | `database/migrations/` | Ordered isolated SQL schema and additive migrations; no environment credentials or real records |
@@ -111,7 +102,7 @@ Comparison limits were checked on 2026-11-05: [Workers Free](https://developers.
 | `tests/v3/` | Domain, adapter, actual local D1 and cross-component regression tests |
 | `scripts/lib/v3-local-scenario.mjs` | Reusable fictional integration scenario |
 
-`npm run build:v3` uses TypeScript and esbuild. It writes ignored `.build/v3/` modules and `.build/v3-artifacts/worker.mjs`, `GoogleAdapter.js`, `appsscript.json`, and a checksum manifest marked `productionReady: false`. The Google artifact exposes versioned top-level staging entry points. Loading it performs no Google IO; explicit setup validates bindings and installs only the configured staging triggers, paused by default. It is separate from `dist/`; `npm run push` remains the existing production Apps Script deployment command and must not be used to install this prototype.
+`npm run build:v3` uses TypeScript and esbuild. It writes ignored `.build/v3/` modules and `.build/v3-artifacts/worker.mjs`, `GoogleAdapter.js`, `appsscript.json`, and a checksum manifest marked `productionReady: false`. The Google artifact exposes versioned top-level staging entry points. Loading it performs no Google IO; explicit setup validates bindings and installs only the configured staging triggers, paused by default. Build the production adapter separately from the staging entry points. See the [production runbook](D1_PRODUCTION_CUTOVER.md).
 
 The local emulator uses its own pinned workerd release and a supported compatibility date. Local success does not establish production CPU time, real Google quotas, actual D1 daily usage or account entitlements. The [staging runbook](D1_STAGING_RUNBOOK.md) describes committed release preparation, an atomic initial migration, API provisioning, the fictional cloud smoke and the separate live Google rehearsal. The Google consumer is configured only for the isolated staging resources; no production replacement has been deployed.
 

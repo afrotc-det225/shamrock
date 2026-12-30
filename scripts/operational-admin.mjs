@@ -76,7 +76,7 @@ async function main(){
   await fs.unlink(file);console.log(JSON.stringify({status:'stale-local-lock-removed',planHash:plan.planHash,journalChanged:false}));return;
  }
  if(['export-legend','plan-legend'].includes(opts.command)){
-  const source=await fs.readFile(path.join(root,'src/utils/arrays.ts'),'utf8');
+  const source=await fs.readFile(path.join(root,'config/legend.ts'),'utf8');
   if(opts.command==='export-legend'){await writeNew(dir,'export.csv',exportCanonicalLegend(source),false);console.log(JSON.stringify({status:'exported',category:'data_legend',providerWrites:0}));return;}
   const spec=await readPrivateOperationalFile(opts.spec),result=planCanonicalLegend(await readPrivateOperationalFile(opts.csv,{json:false}),source,{reason:spec.reason,formsConfig:opts['forms-config']?await readPrivateOperationalFile(opts['forms-config']):undefined});
   await writeNew(dir,'legend-plan.json',result.plan);await writeNew(dir,'arrays.proposed.ts',result.proposedSource,false);await writeNew(dir,'legend-values.json',result.legendValues);if(result.proposedFormsConfig)await writeNew(dir,'forms-config.proposed.json',result.proposedFormsConfig);
