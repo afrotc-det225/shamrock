@@ -71,6 +71,18 @@ export function withoutCommand(role,flights) {
   return retained.length===parts.length ? role : retained.join("; ");
 }
 
+// A semester nickname must not change the command title used for access.
+// Only translate exact appointments in this cadet's Flight, in either direction.
+export function flightDutyTitle(role,flight,toCatalog=false) {
+  if(!role || !flight?.displayLabel || flight.displayLabel===flight.label) return role;
+  const from=toCatalog ? flight.displayLabel : flight.label;
+  const to=toCatalog ? flight.label : flight.displayLabel;
+  return role.split(";").map(title=>title.replace(
+    /^(\s*(?:Cadet\s+)?)(.+?)(\s+(?:Deputy\s+Flight|Flight(?:\s+Deputy)?)\s+Commander\s*)$/i,
+    (original,prefix,label,suffix)=>normalized(label)===normalized(from) ? prefix+to+suffix : original
+  )).join(";");
+}
+
 export function commandTitleFor(flight,slot) {
   return flight.label+(slot==="deputy"?" Deputy Flight Commander":" Flight Commander");
 }
@@ -145,7 +157,7 @@ export function flightCommands(roster,flights) {
       const key=id+(command.slot==="deputy"?":deputy":"");
       if(leaders.has(p.personId)) problem="Check duplicate command duties for "+p.firstName+" "+p.lastName+".";
       leaders.add(p.personId);
-      if(seats.has(key)) problem="Check duplicate assignments for "+commandTitleFor(flight,command.slot)+".";
+      if(seats.has(key)) problem="Check duplicate assignments for "+flightDutyTitle(commandTitleFor(flight,command.slot),flight)+".";
       const occupants=seats.get(key)||[];
       if(!occupants.includes(p)) seats.set(key,[...occupants,p]);
     }

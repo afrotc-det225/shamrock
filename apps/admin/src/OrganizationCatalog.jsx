@@ -63,7 +63,7 @@ export default function OrganizationCatalog({onClose,onSaved}) {
   const squadLabel=id=>catalog?.squadrons.find(s=>s.squadronId===id)?.label;
   const lockedName=!flight && ["blue","gold"].includes(old?.label.toLowerCase());
   return <Drawer modal title="Permanent Flight and Squadron catalog" onClose={close}>
-    {review && <p className="catalog-warning">This changes the active catalog immediately.</p>}
+    {review && <p className="catalog-warning">Saving will update Flights and Squadrons for the current semester immediately.</p>}
     <fieldset className="organization-editor permanent-catalog" disabled={busy || !catalog}>
       <div className="organization-map" aria-label="Squadrons and their Flights">
         {catalog?.squadrons.map(s=><React.Fragment key={s.squadronId}>
@@ -98,8 +98,8 @@ export default function OrganizationCatalog({onClose,onSaved}) {
           </dl>
           <button type="button" onClick={()=>setReview(false)}>Back to edit</button>
           {providerReview ? <>
-            <p>Google edit protections must be updated before this change can be applied. Give the downloaded command to the SHAMROCK permission manager for the native permission workflow.</p>
-            <button type="button" onClick={()=>downloadJson("shamrock-catalog-command.json",providerReview)}>Download reviewed command</button>
+            <p>A SHAMROCK permission manager needs to update who can edit the Google Sheets. Download the file below and give it to them to finish this change.</p>
+            <button type="button" onClick={()=>downloadJson("shamrock-catalog-command.json",providerReview)}>Download change for permission manager</button>
           </> : <button type="button" className="primary" onClick={apply}>{busy ? "Applying…" : "Apply catalog change"}</button>}
         </div>}
         {!catalog && !error && <SkeletonStatus label="Loading Flights and Squadrons"><SkeletonTable columns={3} rows={4}/></SkeletonStatus>}

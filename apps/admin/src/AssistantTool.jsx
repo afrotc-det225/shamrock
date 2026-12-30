@@ -9,14 +9,14 @@ function ChangeReview({review}){
     setStatus("working");
     try{
       const receipt=await api("/proposals/"+review.id+"/"+action,action==="apply"?{approved:true}:{});
-      if(action==="apply" && receipt.state!=="complete")throw Error("Check the change receipt in the panel before trying again.");
+      if(action==="apply" && receipt.state!=="complete")throw Error("Check Your change history before trying again.");
       setStatus(action==="apply"?"Change saved.":"Change cancelled.");
     }catch(e){setStatus("");setError(e.message);}
   }
   if(status && status!=="working")return <p role="status">{status}</p>;
   return <div>
-    <strong>Review change · {review.target}</strong>
-    <p>{review.field} · {review.before || "Blank"} → <b>{review.after}</b></p>
+    <strong>Review the change for {review.target}</strong>
+    <p>Change {review.field} from {review.before || "blank"} to <b>{review.after || "blank"}</b>.</p>
     {review.reason && <p>{review.reason}</p>}
     <div className="tool-actions">
       <button disabled={!!status} className="primary" onClick={()=>finish("apply")}>Apply change</button>
@@ -71,7 +71,7 @@ function ResultTable({table}){
     </div>)}</dl>
   </div>;
   return <div className="tool-table">
-    <strong>{title} · {total}</strong>
+    <strong>{title} ({total} {total===1 ? "result" : "results"})</strong>
     {!rows.length?<p>No matching records.</p>:<div className="answer-table" tabIndex={0}>
       <table aria-label={title}>
         <thead><tr>{columns.map(label=><th key={label}>{label}</th>)}</tr></thead>
@@ -112,11 +112,11 @@ export function AssistantTool({tool,chatId,onCohort,onRepeat,Reply}){
   </div>;
   return <section className="tool-request" aria-label="Tool approval">
     <strong><ShieldCheck size={18} aria-hidden="true"/>Allow SHAMROCK to use these records?</strong>
-    <div>{tool.scope.join(" · ")}</div>
-    <div className="tool-fields">{tool.fields.join(" · ")}</div>
-    {tool.change && <p>Proposed edit · {tool.change}</p>}
+    <div>{new Intl.ListFormat("en").format(tool.scope)}</div>
+    <div className="tool-fields">{new Intl.ListFormat("en").format(tool.fields)}</div>
+    {tool.change && <p>Proposed change to {tool.change}</p>}
     {tool.reason && <p>{tool.reason}</p>}
-    <p>{tool.provider || "Results stay in this panel unless you choose to share them with OpenAI."} Changes require separate approval.</p>
+    <p>{tool.provider || "SHAMROCK won’t send these results to OpenAI unless you choose to share them."} Changes require separate approval.</p>
     <div className="tool-actions">
       <button className="primary" disabled={busy} onClick={()=>decide(true)}>{busy?"Working…":"Allow once"}</button>
       <button disabled={busy} onClick={()=>decide(false)}>Deny</button>

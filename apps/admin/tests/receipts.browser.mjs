@@ -165,7 +165,9 @@ try {
   await refresh.click();
   await overall.getByText("No current alerts",{exact:true}).waitFor();
   await page.getByText("Semester activated and published",{exact:false}).first().waitFor();
-  await page.getByText("Published ·",{exact:false}).first().waitFor();
+  const publication=page.locator(".system-facts > div").filter({hasText:"Workbook publisher"}).locator("dd");
+  await publication.locator("small").waitFor();
+  assert.match(await publication.innerText(),/^Published\s+\S/);
   assert.equal(await overall.getByText("Spreadsheet sync failed",{exact:true}).count(),0);
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);

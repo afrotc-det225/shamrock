@@ -150,7 +150,7 @@ function SubmissionEditor({demo,board,labs,lab,event,setEvent,post,save,saved,re
       }
       const parsed=parsedRows(rows);
       patch(key,{loading:false,rows:parsed.length ? parsed : [blankRow()],
-        warning:!rows.length && board.scan ? "No written comments found. Check the photo and type the feedback." : ""});
+        warning:!rows.length && board.scan ? "SHAMROCK couldn’t read any comments. Check the photo and type in anything that’s missing." : ""});
     } catch(e) {
       if (!alive.current) return;
       patch(key,{loading:false,preview,warning:preview ? e.message : "Couldn’t open the photo. Try a JPEG or take another picture.",
@@ -165,10 +165,10 @@ function SubmissionEditor({demo,board,labs,lab,event,setEvent,post,save,saved,re
   async function addPhotos(batch,sample=false) {
     if (!batch.length) return;
     if (batch.length+sheets.filter(s=>s.file).length>maxPhotos || batch.some(file=>!file.size || file.size>maxPhotoBytes))
-      return setError("Choose up to ten photos, each 12 MB or smaller.");
+      return setError("You can attach up to ten photos to each LLAB. Each photo must be 12 MB or smaller.");
     const sources=[...sheets.filter(s=>s.file).map(s=>s.file),...batch];
     if (new Set(sources.map(f=>JSON.stringify([f.name,f.size,f.lastModified]))).size!==sources.length)
-      return setError("The same sheet was selected twice. Choose it only once.");
+      return setError("You chose the same photo twice. Add each photo once.");
     setError("");
     const additions=batch.map(file=>({file,...(sample ? {sample:true} : {}),key:crypto.randomUUID(),loading:true,rows:[]}));
     change(list=>[...list,...additions]);
@@ -189,7 +189,7 @@ function SubmissionEditor({demo,board,labs,lab,event,setEvent,post,save,saved,re
       for (const [index,sheet] of sheets.entries()) {
         let photoId=null;
         if (sheet.file && !demo && board.archive) {
-          setBusy("Archiving sheet "+(index+1)+" of "+sheets.length+"…");
+          setBusy("Saving sheet "+(index+1)+" of "+sheets.length+"…");
           ({photoId}=await post({kind:"archive",...labKey(lab)},sheet.file));
           if (archived.has(photoId)) throw Error("Two photos are identical. Remove the duplicate sheet.");
           archived.add(photoId);
@@ -229,8 +229,8 @@ function SubmissionEditor({demo,board,labs,lab,event,setEvent,post,save,saved,re
         <Worksheet key={lab.eventId} lab={lab} people={board.people}/>
       </div>}
     </div>
-    {lab && !demo && (initial.unavailable || !lab.draft) && <p role="alert" className="fb-check">Autosave unavailable. Reopen My feedback to retry.</p>}
-    {initial.changed && dirty && <p className="fb-check">Assignments changed. Check recipients and TOs.</p>}
+    {lab && !demo && (initial.unavailable || !lab.draft) && <p role="alert" className="fb-check">Autosave unavailable. Copy your comments before you leave this page, then reopen My feedback and try again.</p>}
+    {initial.changed && dirty && <p className="fb-check">The LLAB assignments changed. Check each cadet’s name and training objectives before you publish.</p>}
     {detached.map(row=><div className="fb-check" key={row.personId}>
       <b>Cadet no longer in your group</b><p>{row.comment}</p>
       <button disabled={locked} onClick={()=>{
@@ -238,7 +238,7 @@ function SubmissionEditor({demo,board,labs,lab,event,setEvent,post,save,saved,re
         const next=new Map(drafts);next.delete(row.personId);setDrafts(next);
       }}>Remove comment</button>
     </div>)}
-    {lab && !lab.codes.length && <p>Waiting for OGV to add training objectives.</p>}
+    {lab && !lab.codes.length && <p>Ask OGV to add training objectives for this LLAB before you submit feedback.</p>}
     {lab && (!!lab.codes.length || dirty) && <>
       {adding && <CadetSearch people={board.people} close={()=>setAdding(false)} select={addCadet}/>}
       {!reviewing && error && <p className="error" role="alert">{error}</p>}
@@ -274,7 +274,7 @@ function SubmissionEditor({demo,board,labs,lab,event,setEvent,post,save,saved,re
     </>}
     {(dirty || unsafe) && <div className="fb-actions fb-progress">
         <div className="fb-draft-state" data-error={status==="conflict" || status==="failed"}>
-          <span role="status">{status==="conflict" ? "Newer draft in another tab" :
+          <span role="status">{status==="conflict" ? "Another tab has a newer draft" :
             status==="failed" ? "Changes not saved" : pending ? "Saving…" :
             <><Check size={16}/>{demo ? "Saved in demo" : status==="restored" ? "Draft restored" : "Saved on this device"}</>}</span>
           {status==="failed" && storage && <button onClick={retry}>Retry</button>}

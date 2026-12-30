@@ -28,7 +28,7 @@ try {
       const preview = role.startsWith("View as");
       const squadron = role === "Squadron" ? "Blue" : role === "View as Squadron" ? "Gold" : null;
       const flight = squadron === "Gold" ? "Delta" : "Alpha";
-      let decision, correction, interrupted=false;
+      let decision, correction, interrupted=false, registered=false;
       const schoolEmail="fixture@example.invalid", phone="202-555-0110";
       let accountState={email:schoolEmail,emails:[schoolEmail],hasPassword:false,canSetPassword:false};
       const page = await browser.newPage({ viewport: { width, height: 850 }, hasTouch:width===390 });
@@ -53,6 +53,7 @@ try {
           } else if(action.kind==="report") submissions.push(action.fields);
           else if (action.kind === "excusal") excusals.push(action.fields);
           else if(action.kind==="correctAttendance") correction=action.fields;
+          else if(action.kind==="register") registered=true;
           else flags.push(action.fields.eventId);
           return route.fulfill({json:{ok:true}});
         }
@@ -86,16 +87,16 @@ try {
           flightId:"bravo",asYear:"AS100",version:1,automatic:0}];
         return route.fulfill({ json: {
           section,leadership:[{contactId:"linked-peer",personId:"peer",firstName:"Stale",lastName:"Contact",cellPhone:"obsolete"}],eventsForFlight:[{eventId:"other",label:"Earlier Mando"}],directory:[{personId:"peer",rank:"C/AB",phone:"202-555-0199",role:"Alpha Flight Commander",photoLink:"https://example.org/fictional-photo",firstName:"Directory",lastName:"Peer",asYear:"AS100",flight:"Alpha",squadron:"Blue",flightPathStatus:"Active 3/4",afsc:"13N",university:"Notre Dame"},
-            {personId:"senior",rank:"C/Capt",firstName:"Senior",lastName:"Sample",asYear:"AS400",flight:"Delta",squadron:"Gold",afsc:"17S",flightPathStatus:"Ready 4/4"}],attendance:section==="attendance"?[{eventId:"llab",label:"TW-1 LLAB",eventType:"llab",version:1,baseVersion:0,code:"A"},{eventId:"lab2",label:"TW-2 LLAB",eventType:"llab",version:2,baseVersion:0,code:"A"}]:[],
-          linked: true, writable: role!=="View as pending", awaitingFlight:role==="View as pending", readOnly:false, registration: role === "Registration",
-          profile: role === "Registration" ? null : {personId:"one", email:role==="Cadet"?"cadet@example.invalid":"cadet@"+"nd.edu", firstName:"Sample", lastName:"Cadet", flightId:"alpha",afsc:"13N – Nuclear and Missile Operations ".repeat(6).trim(),photoLink:"https://drive.google.com/file/d/fictional-photo/view"},
+            {personId:"senior",rank:"C/Capt",firstName:"Senior",lastName:"Sample",asYear:"AS400",flight:"Delta",squadron:"Gold",afsc:"17S",flightPathStatus:"Ready 4/4"}],attendance:section==="attendance"?[{eventId:"llab",label:"TW-1 LLAB",eventType:"llab",version:1,baseVersion:0,code:"A"},{eventId:"lab2",label:"TW-2 LLAB",eventType:"llab",version:2,baseVersion:0,code:"A"},{eventId:"lab3",label:"TW-3 LLAB",eventType:"llab",version:3,baseVersion:0,code:"P"}]:[],
+          linked: true, writable: role!=="View as pending", awaitingFlight:role==="View as pending", readOnly:false, registration: role === "Registration" && !registered,
+          profile: role === "Registration" && !registered ? null : {personId:"one", email:role==="Cadet"?"cadet@example.invalid":"cadet@"+"nd.edu", firstName:"Sample", lastName:"Cadet", flightId:"alpha",afsc:"13N – Nuclear and Missile Operations ".repeat(6).trim(),photoLink:"https://drive.google.com/file/d/fictional-photo/view"},
           flights: [{ flightId:"alpha", label:"Alpha" },...(section==="report-all:lab16" ? [{flightId:"bravo",label:"Bravo"}] : [])], events: [
             {eventId:"lab", eventType:"llab", label:"TW-1 LLAB", version:2},
             {eventId:"pt", eventType:"secondary", label:"TW-1 Secondary PT", version:3},
             {eventId:"lab-next", eventType:"llab", label:"TW-2 LLAB", version:4},
           ], actions: role==="Flight" && !section ? [
             {actionId:"flag-example",kind:"flag",personId:"member",person:"Test Cadet",flightId:"alpha",event:"Fictional event",detail:"Check attendance"},
-            {actionId:"cell-example",kind:"flag",personId:"member",person:"Test Cadet",flightId:"alpha",event:"Fixture roll call",detail:"I attended roll call",change:{code:"P",squadronId:"blue"}},
+            {actionId:"cell-example",kind:"flag",personId:"member",person:"Test Cadet",flightId:"alpha",event:"Fixture roll call",currentCode:"A",detail:"I attended roll call",change:{code:"P",squadronId:"blue"}},
           ] : [], queue: (squadron || role==="Flight") ? [{requestId:"example",version:3,personId:"cadet",eventId:"llab",event:"TW-2 LLAB",eventStartAt:"2026-10-14T14:00:00Z",
             personDisplayName:"Test Requester",requestedOutcome:"E",status:decision?.decision || "Submitted",
             submittedAt:"2026-10-10T13:20:00Z",reason:"Fixture scheduling conflict",flightId:"test-flight",capturedFlightLabel:flight,capturedSquadronLabel:squadron},
@@ -204,6 +205,15 @@ try {
         await nav.getByRole("link",{name:"My Flight"}).click();
         await page.getByRole("button",{name:"Approve correction",exact:true}).waitFor();
         assert.equal(await page.getByRole("button",{name:"Deny request",exact:true}).count(),1);
+        await page.getByRole("button",{name:"Approve correction",exact:true}).click();
+        const review=page.getByRole("dialog",{name:"Approve this correction?"});
+        await review.getByText("Test Cadet",{exact:true}).waitFor();
+        assert.match(await review.innerText(),/Fixture roll call for Alpha Flight/);
+        assert.match(await review.innerText(),/Current mark: A Absent/);
+        assert.match(await review.innerText(),/Requested mark: P Present/);
+        assert(await review.getByRole("button",{name:"Confirm approval"}).isVisible());
+        assert.equal(calls.includes("POST /api/cadet"),false,"opening the confirmation does not approve the request");
+        await review.getByRole("button",{name:"Cancel"}).click();
         await page.getByRole("cell",{name:"E Excused",exact:true}).waitFor();
         await page.getByRole("cell",{name:"P Present",exact:true}).waitFor();
         await page.getByText("No scheduled Flight events remain this semester.").waitFor();
@@ -258,19 +268,19 @@ try {
         const sort=page.getByLabel("Sort by",{exact:true});
         assert.equal(await sort.inputValue(),"submission");
         assert.deepEqual(await sort.locator("option").allTextContents(),[
-          "Oldest submission time","Newest submission time","Earliest event date","Latest event date",
+          "Oldest request","Newest request","Earliest event","Latest event",
         ]);
         assert.equal(await page.locator(".excusal-submitted-label").first().isVisible(), width===390);
         const beforeSort=calls.length;
         await page.getByLabel("Decision status").selectOption("");
         const names=page.locator(".excusal-cadet button");
         assert.deepEqual(await names.allTextContents(),["Test Requester","earlier","undated"]);
-        await sort.selectOption({label:"Newest submission time"});
+        await sort.selectOption({label:"Newest request"});
         assert.deepEqual(await names.allTextContents(),["earlier","Test Requester","undated"]);
-        assert.equal(await page.locator(".excusal-event time").count(),0);
-        await sort.selectOption({label:"Earliest event date"});
+        assert.equal(await page.locator(".excusal-event time").count(),2);
+        await sort.selectOption({label:"Earliest event"});
         assert.deepEqual(await names.allTextContents(),["earlier","Test Requester","undated"]);
-        await sort.selectOption({label:"Latest event date"});
+        await sort.selectOption({label:"Latest event"});
         assert.deepEqual(await names.allTextContents(),["Test Requester","earlier","undated"]);
         await sort.selectOption("submission");
         await page.getByLabel("Decision status").selectOption("Submitted");
@@ -295,7 +305,8 @@ try {
         const row = page.locator(".excusal-queue tbody tr");
         await row.getByTitle(flight,{exact:true}).waitFor();
         assert.equal(await row.locator("td").nth(1).innerText(),"E");
-        assert.match(await row.locator("time").innerText(),/09:20 EDT/);
+        assert.match(await row.locator(".excusal-submitted time").innerText(),/09:20 EDT/);
+        assert.match(await row.locator(".excusal-event time").innerText(),/Oct 14, 2026/);
         const bounds=await row.locator(".excusal-status").evaluate(cell=>{
           const pill=cell.firstElementChild.getBoundingClientRect(),box=cell.closest("tr").getBoundingClientRect();
           return {right:box.right-pill.right,left:pill.left-box.left};
@@ -315,6 +326,7 @@ try {
           else await actions.filter({hasText:new RegExp("^"+verb+"$")}).click();
           const confirm = page.getByRole("dialog",{name:verb+" excusal?"});
           await confirm.getByText("Test Requester",{exact:true}).waitFor();
+          assert.match(await confirm.locator(".excusal-event-date").innerText(),/Oct 14, 2026/);
           assert.equal(decision,undefined);
           await confirm.getByRole("button",{name:"Cancel"}).click();
         }
@@ -439,7 +451,14 @@ try {
             assert.equal(await profileFields.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),columns);
           }
         }
-        assert(await page.getByText("Shown in the cadet Directory. Manage sign-in emails in Account settings.").isVisible());
+        assert(await page.getByText("Other cadets see this address in the directory. To change how you sign in, open Account settings.").isVisible());
+        const saveProfile=page.getByRole("button",{name:"Save changes",exact:true});
+        assert(await saveProfile.isDisabled());
+        const firstName=page.getByLabel("First name",{exact:true});
+        await firstName.fill("Fixture");
+        assert(await saveProfile.isEnabled());
+        await firstName.fill("Sample");
+        assert(await saveProfile.isDisabled());
         assert.equal(await page.getByText(/Have your school email/).count(),0,"Sign-in email management no longer uses a profile banner");
         if(role==="Cadet"){
           const settings=page.getByRole("dialog",{name:"Account settings"});
@@ -506,12 +525,29 @@ try {
         const after=await matrix.boundingBox();
         assert.equal(after.y,before.y);
         await page.getByRole("dialog",{name:"Request correction"}).waitFor();
-        await page.getByRole("button",{name:/TW-2 LLAB.*A, Absent/}).click({modifiers:["Shift"]});
-        assert.equal(await page.getByRole("group",{name:"Attendance selection"}).count(),0);
         await page.getByLabel("Requested code").selectOption("P");
         await page.getByLabel("Reason",{exact:true}).fill("Fixture review");
+        if(width===390){
+          const firstMark=page.getByRole("button",{name:/TW-1 LLAB.*A, Absent/});
+          const presentMark=page.getByRole("button",{name:/TW-3 LLAB.*P, Present/});
+          await presentMark.tap();
+          await firstMark.tap();
+          const requested=page.getByLabel("Requested code");
+          assert.equal(await requested.inputValue(),"");
+          assert.equal(await requested.evaluate(node=>node.validity.valueMissing),true);
+          assert.equal(await page.getByLabel("Reason",{exact:true}).inputValue(),"Fixture review");
+          await firstMark.tap();
+          await presentMark.tap();
+          await requested.selectOption("P");
+        }
+        const secondMark=page.getByRole("button",{name:/TW-2 LLAB.*A, Absent/});
+        if(width===390) await secondMark.tap();
+        else await secondMark.click({modifiers:["Shift"]});
+        assert.equal(await page.getByRole("group",{name:"Attendance selection"}).count(),0);
+        assert.equal(await page.getByLabel("Requested code").inputValue(),"P");
+        assert.equal(await page.getByLabel("Reason",{exact:true}).inputValue(),"Fixture review");
         await page.getByRole("button",{name:"Send for Flight review"}).click();
-        const saved = page.getByRole("status").filter({hasText:/^Saved\.$/});
+        const saved = page.getByRole("status").filter({hasText:"You sent 2 correction requests for Flight review."});
         await saved.waitFor();
         assert.deepEqual(await matrix.boundingBox(), before, "the save confirmation keeps the attendance table in place");
         const toast = page.locator(".workspace-toast[data-tone]");
@@ -672,7 +708,12 @@ try {
         await banner.getByRole("button",{name:"Resume draft"}).click();
         await page.getByRole("button",{name:"Draft saved",exact:true}).waitFor();
         assert.equal(await page.locator(".report-checklist input:checked").count(),4);
-        await page.getByLabel("Find a cadet").fill("Tom");
+        const rosterSearch=page.getByLabel("Find a cadet");
+        await rosterSearch.fill("No matching cadet");
+        await rosterSearch.press("Enter");
+        assert.equal(submissions.length,0);
+        assert.equal(await rosterSearch.inputValue(),"No matching cadet");
+        await rosterSearch.fill("Tom");
         await page.getByRole("button",{name:"Submit attendance",exact:true}).click();
         await page.waitForFunction(()=>!document.querySelector('[name="event"]')?.value);
         await page.getByText("You submitted attendance for 4 cadets at TW-16 LLAB.",{exact:true}).waitFor();
@@ -684,7 +725,24 @@ try {
         assert.equal(await picker.inputValue(),"");
         assert.equal(await page.getByRole("checkbox").count(),0);
       } else {
-        await page.getByRole("button", {name:"Continue"}).waitFor();
+        await page.getByRole("heading",{name:"Step 1 of 2"}).waitFor();
+        for(const [name,value] of [["University","Notre Dame"],["First name","Sample"],["Last name","Cadet"],
+          ["Graduation year","2029"],["Phone",phone],["Date of birth","2006-03-12"]]) await page.getByLabel(name,{exact:true}).fill(value);
+        await page.getByLabel("AS year",{exact:true}).selectOption("AS100");
+        await page.getByLabel("Flight",{exact:true}).selectOption("alpha");
+        await page.getByRole("button", {name:"Continue"}).click();
+        await page.getByRole("heading",{name:"Step 2 of 2"}).waitFor();
+        await page.getByLabel("Hometown",{exact:true}).fill("Example");
+        await page.getByLabel("Home state",{exact:true}).fill("Indiana");
+        await page.getByRole("button",{name:"Create profile",exact:true}).click();
+        const receipt=page.getByText("Your SHAMROCK profile is ready.");
+        await receipt.waitFor();
+        await page.getByRole("button",{name:"Dismiss",exact:true}).waitFor();
+        assert(await receipt.evaluate(el=>{
+          const r=el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        }),"the welcome guide must leave the registration result visible");
+        await page.getByRole("button",{name:"Dismiss",exact:true}).click();
       }
       await openNavigation(page);
       await page.getByRole("button", {name:preview ? "Exit view" : "Sign out"}).waitFor();
@@ -700,6 +758,7 @@ try {
       const expectedCalls = ["POST /api/session", "GET /api/cadet?section=attendance"];
       if (preview) expectedCalls.push("GET /api/cadet?section=attendance");
       if (role === "Cadet") expectedCalls.push("GET /api/cadet?section=signature");
+      if (registered) expectedCalls.push("POST /api/cadet","GET /api/cadet?section=attendance");
       if (role === "Flight") expectedCalls.push(
         "GET /api/cadet", "GET /api/cadet?section=flight", "GET /api/cadet?section=flight",
         "GET /api/cadet?section=flight:other", "POST /api/cadet", "GET /api/cadet",

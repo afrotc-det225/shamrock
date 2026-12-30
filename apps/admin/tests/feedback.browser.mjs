@@ -238,6 +238,10 @@ try {
   assert.equal(demoScans,1);
   assert.match(await page.locator(".fb-row").first().innerText(),/Reed, Jamie/);
   await page.getByRole("button",{name:/Lake, Riley/}).click();
+  assert.ok(await button("Enlarge sheet 1").evaluate(button=>{
+    const box=button.getBoundingClientRect(),label=button.querySelector("span").getBoundingClientRect();
+    return label.left>=box.left && label.top>=box.top && label.right<=box.right && label.bottom<=box.bottom;
+  }));
   await button("Enlarge sheet 1").click();
   await button("Zoom in").waitFor();
   await page.keyboard.press("Escape");
@@ -329,6 +333,20 @@ try {
   await button("Save staffing").click();
   await page.getByText("Staffing saved.").waitFor();
   await page.getByRole("button",{name:/Dana Planner, TW-22.*POCIC/}).waitFor();
+  await page.setViewportSize({width:402,height:874});
+  const weekRange=page.locator(".fb-week-navigation span");
+  await page.getByText(/LLABs \d+ to \d+ of 13/).waitFor();
+  const walkthrough=page.locator('.staff-table td[data-duty="Walkthrough"] button');
+  assert.ok(await walkthrough.evaluate(button=>{
+    const label=document.createRange();
+    label.selectNodeContents(button);
+    return label.getClientRects().length===1 && button.scrollWidth<=button.clientWidth;
+  }));
+  const firstRange=await weekRange.innerText();
+  await button("Next LLABs").click();
+  await page.waitForFunction(first=>document.querySelector(".fb-week-navigation span").innerText!==first,firstRange);
+  await button("Previous LLABs").click();
+  await page.getByText(firstRange,{exact:true}).waitFor();
   await shot("planner-mobile");
   await page.setViewportSize({width:320,height:320});
   await checkGrid(".staff-table","staffing-end");
@@ -597,6 +615,10 @@ try {
   assert.equal(f.provider.scans,demoScans+1);
   assert.equal(f.provider.uploads,0);
   assert.deepEqual(await records(),{drafts:1,photos:1,sealed:true});
+  assert.ok(await button("Enlarge sheet 1").evaluate(button=>{
+    const box=button.getBoundingClientRect(),label=button.querySelector("span").getBoundingClientRect();
+    return label.left>=box.left && label.top>=box.top && label.right<=box.right && label.bottom<=box.bottom;
+  }));
   await button("Enlarge sheet 1").click();
   await button("Zoom in").click();
   await page.locator('.fb-photo-area[data-zoomed="true"]').waitFor();
@@ -662,7 +684,7 @@ try {
   const folder=page.getByRole("dialog",{name:"Evaluation sheets"});
   await folder.getByLabel("Drive folder link").fill("https://drive.google.com/drive/folders/fictional-folder");
   await button(pending ? "Save folder" : "Verify and save").click();
-  await page.getByText(pending ? "Folder saved. Drive connection pending." : "Drive folder verified.").waitFor();
+  await page.getByText(pending ? "Folder saved. Photos will be saved once Google Drive connects." : "Drive folder verified.").waitFor();
   assert.equal((await f.call("ogv")).destination.version,pending ? 1 : 2);
   await page.locator(".fb-log article").filter({hasText:"You explained"}).getByRole("button",{name:/Correct feedback for/}).click();
   await shot("correction-mobile");

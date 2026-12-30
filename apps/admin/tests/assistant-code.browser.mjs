@@ -20,6 +20,7 @@ try{
       const req=route.request(),path=new URL(req.url()).pathname;
       const respond=json=>route.fulfill({json});
       if(path==="/api/session")return respond({csrf:"fixture",hosted:true,schoolLogin:false,cadetWorkspace:true,schoolWingAccess:true});
+      if(path==="/api/semester/current")return respond({allowed:false});
       if(path==="/api/navigation")return respond({personal:{registration:false}});
       if(path==="/api/state")return respond({meta:{hosted:true,assistantAvailable:true},transport:"paged-v1",manifest:{access:{capabilities:{fullSnapshot:true}}},history:[]});
       if(path==="/api/chat/history")return respond({chats:[],automaticDelivery:true});
@@ -54,7 +55,7 @@ try{
     assert.equal(page.url(),origin+"/assistant");assert.equal(await page.title(),"Assistant | SHAMROCK");
     assert.equal(await page.locator("vite-error-overlay").count(),0);
     await change.getByText(/Review 2 files/).click();
-    await change.getByText(/New file/).waitFor();
+    await change.getByText(/new file/i).waitFor();
     const approve=change.getByRole("checkbox"),branch=change.getByRole("button",{name:"Publish review branch"});
     assert.ok(await branch.isDisabled());
     assert.equal(await change.locator("ins").count(),2);
@@ -75,7 +76,7 @@ try{
     await page.reload();
     await automatic.waitFor();
     await field.fill("Fix the filter.");await field.press("Enter");
-    await change.getByText(/proposed change · browser checks/).waitFor();
+    await change.getByText(/browser checks for the proposed change/).waitFor();
     assert.equal(delivery,"automatic");
     await change.getByRole("button",{name:"Revise change"}).click();
     assert.match(await field.inputValue(),/failing checks/);

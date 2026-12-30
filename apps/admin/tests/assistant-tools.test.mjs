@@ -47,7 +47,7 @@ test("read plans show filters, enforce exact approval and keep other fields out 
     return result(JSON.stringify(read));
   });
   const {tool}=await requestTool(session(),toolPlan);
-  assert.deepEqual(tool.fields,["Name","AS year"]);assert.deepEqual(tool.scope,["Flight = Alpha"]);
+  assert.deepEqual(tool.fields,["Name","AS year"]);assert.deepEqual(tool.scope,["Flight is Alpha"]);
   const context={checkAccess:async()=>{},load:async()=>view,send:forbidden};
   const approval={ticket:tool.ticket,approved:true};
   for(const other of [session("other"),session("actor","other"),session("actor","chat","other")])

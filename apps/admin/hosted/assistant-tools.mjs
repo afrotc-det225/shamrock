@@ -70,7 +70,7 @@ async function run(plan,context){
     const {administrators,workbook}=await context.readAccessDirectory();
     const tables=[{title:"Wing administrator accounts",columns:["Name","Access"],rows:administrators.map(r=>[
       r.name || "Name unavailable",r.managesAccess?"Manages permissions":"Wing administrator"])}];
-    if(workbook)tables.push({title:"Workbook access · checked "+new Date(workbook.checkedAt).toLocaleString("en-US",{
+    if(workbook)tables.push({title:"Workbook access checked on "+new Date(workbook.checkedAt).toLocaleString("en-US",{
       timeZone:"America/Indiana/Indianapolis",dateStyle:"medium",timeStyle:"short"})+" ET",columns:["Name","Access"],
       rows:workbook.admins.map(a=>[a.label && a.label!==a.account?a.label:"Name unavailable",a.role])});
     return {tables,...(!workbook?{note:"Workbook access has not been verified."}:{})};

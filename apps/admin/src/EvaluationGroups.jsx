@@ -14,7 +14,7 @@ const count=(n,what)=>n+" "+what+(n===1 ? "" : "s");
 function groupIssue(group,roster) {
   if (group.evaluators.some(id=>!roster.get(id)?.eligible) || group.cadets.some(id=>!roster.has(id)))
     return "Check roster";
-  if (!group.evaluators.length) return "Needs evaluator";
+  if (!group.evaluators.length) return "Needs an evaluator";
   if (!group.cadets.length) return "Needs cadets";
   return "";
 }
@@ -80,7 +80,7 @@ function GroupEditor({lab,index,people,save,close}) {
         <button aria-pressed={!staff} onClick={()=>setStaff(false)}>Cadets ({cadets.size})</button>
         <button aria-pressed={staff} onClick={()=>setStaff(true)}>Evaluators ({evaluators.size})</button>
       </div>
-      {staff && [...evaluators].some(id=>!lab.evaluators.includes(id)) && <p role="status">Saving grants submission access for this LLAB.</p>}
+      {staff && [...evaluators].some(id=>!lab.evaluators.includes(id)) && <p role="status">Once you save, these evaluators can submit feedback for this LLAB.</p>}
       <RosterPicker key={String(staff)} people={choices} label={staff ? "Group evaluators" : "Group cadets"}
         ids={staff ? evaluators : cadets} onChange={staff ? setEvaluators : setCadets}
         disabled={busy} evaluators={staff} blocked={blocked}/>

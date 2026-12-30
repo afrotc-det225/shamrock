@@ -122,11 +122,12 @@ try {
     await page.getByRole("heading", { name: title, exact: true }).waitFor();
     assert.equal(await page.title(),title+" | SHAMROCK");
   };
-  const apply = async () => {
+  const apply = async (target) => {
     await page
       .getByRole("button", { name: "Review change", exact: true })
       .click();
     await page.locator("dialog:modal").getByRole("heading",{name:"Review change"}).waitFor();
+    if(target)assert.match(await page.locator("dialog:modal").innerText(),target);
     await page
       .getByRole("button", { name: "Apply change", exact: true })
       .click();
@@ -372,17 +373,20 @@ try {
   await page
     .getByLabel("Reason for this change")
     .fill("Verified fictional presence");
-  await apply();
+  await apply(/Alexis Morgan for Veterans Day[\s\S]+P for present/);
   assert.equal((await service.snapshot()).corrections[0].code, "P");
   const present = matrix.locator('[data-mark="P"]').first();
   assert.deepEqual(await colors(present), ["rgb(193, 225, 205)", "rgb(22, 74, 50)"]);
   const pair=marks.filter({hasText:"Alexis Morgan"}).locator('button[data-event]').filter({hasNotText:"—"});
   const targetEvents=await pair.evaluateAll(buttons=>buttons.slice(0,2).map(b=>b.dataset.event));
   await pair.nth(0).click();
-  await pair.nth(1).click({modifiers:["Meta"]});
   await page.getByLabel("Attendance code",{exact:true}).selectOption("T");
   await page.getByLabel("Reason for this change").fill("Fixture bulk correction");
+  await pair.nth(1).click({modifiers:["Meta"]});
+  assert.equal(await page.getByLabel("Reason for this change").inputValue(),"Fixture bulk correction");
+  assert.equal(await page.getByLabel("Attendance code",{exact:true}).inputValue(),"T");
   await page.getByRole("button",{name:"Review change",exact:true}).click();
+  await page.getByText("T for tardy",{exact:true}).waitFor();
   await page.getByRole("button",{name:"Apply corrections",exact:true}).click();
   await page.getByText("Attendance corrections saved.",{exact:true}).waitFor();
   const corrected=(await service.snapshot()).corrections.filter(c=>c.code==="T");
@@ -408,7 +412,7 @@ try {
   const firstSunday = page.getByLabel("First training-week Sunday");
   await firstSunday.fill("2027-01-10");
   assert.equal(await firstSunday.inputValue(),"2027-01-10");
-  assert(await firstSunday.evaluate(el=>el.offsetWidth<=160 && el.scrollWidth<=el.clientWidth));
+  assert(await firstSunday.evaluate(el=>el.getBoundingClientRect().right<=innerWidth && el.scrollWidth<=el.clientWidth));
   await page.setViewportSize({width:1488,height:1056});
   await page.getByLabel("Training weeks", { exact: true }).fill("2");
   await page.getByRole("button", { name: "Review semester plan" }).click();
@@ -447,6 +451,7 @@ try {
   assert(Math.abs((await page.locator(".overview-roster").boundingBox()).y-toolbarInset)<1);
   for(const width of [1440,1024,800,641,640,390]){
     await page.setViewportSize({width,height:850});
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
     const cards = page.locator(".insights-grid > .insight");
     const first = await cards.first().boundingBox(), second = await cards.nth(1).boundingBox();
     if (width === 1440) assert.equal(second.y,first.y);

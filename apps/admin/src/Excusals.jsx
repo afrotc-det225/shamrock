@@ -16,7 +16,7 @@ import { cellStyle, flightColors } from "./roster-colors";
 import { compareFlightLabels } from "./RosterViews";
 import { eventZone } from "./time";
 import { name } from "./api";
-import { currentExcusalRequests } from "./attendance-events.mjs";
+import { currentExcusalRequests, hasDecisionNote } from "./attendance-events.mjs";
 
 const decisions = { Approved: "Approve", Denied: "Deny", Withdrawn: "Withdraw", Superseded: "Supersede" };
 
@@ -31,6 +31,12 @@ function SubmittedAt({value, showLabel = false}) {
     {showLabel && <span className="excusal-submitted-label" aria-hidden="true">Submitted</span>}
     <time dateTime={value} aria-label={"Submitted " + label} title={"Submitted " + label}>{label}</time>
   </>;
+}
+
+function EventDate({start}) {
+  return Number.isFinite(start)
+    ? <time dateTime={new Date(start).toISOString()}>{submissionTime.format(start)}</time>
+    : "Date to be determined";
 }
 
 function DecisionButtons({request, busy, onPick}) {
@@ -72,10 +78,12 @@ export default function Excusals({
   const squadrons = [...new Set(queue.map(r => r.capturedSquadronLabel).filter(Boolean))].sort();
   const flights = new Map(s.flights.map(f => [f.flightId, f.label]));
   const flightName = r => r.capturedFlightLabel || flights.get(r.flightId) || "—";
-  const bySquadron = queue.filter(r => !squadron || squadron === r.capturedSquadronLabel);
+  const selectedSquadron = squadrons.includes(squadron) ? squadron : "";
+  const bySquadron = queue.filter(r => !selectedSquadron || selectedSquadron === r.capturedSquadronLabel);
+  const selectedFlight = bySquadron.some(r=>r.flightId===flight) ? flight : "";
   const visible = bySquadron.filter(
     (r) =>
-      (!flight || r.flightId === flight) &&
+      (!selectedFlight || r.flightId === selectedFlight) &&
       (!status || r.status === status) &&
       (who(r) + " " + events.get(r.eventId))
         .toLowerCase()
@@ -116,15 +124,15 @@ export default function Excusals({
     <>
       <section className="page-controls">
         <Heading title={pageLabel("Excusals")} />
-        <div className="toolbar">
+        <div className="toolbar excusal-toolbar">
           <SearchBox
             guideTarget="excusal-search"
             placeholder="Find cadet or event"
             value={query}
             onChange={setQuery}
           />
-          <ToolbarFilters active={Boolean(squadron || flight || status !== "Submitted" || sort !== "submission")}>
-            {squadrons.length > 1 && <Select label="Squadron" value={squadron}
+          <ToolbarFilters active={Boolean(selectedSquadron || selectedFlight || status !== "Submitted" || sort !== "submission")}>
+            {(squadrons.length > 1 || selectedSquadron) && <Select label="Squadron" value={selectedSquadron}
               onChange={value => {setSquadron(value);setFlight("");}}
               options={[{value:"",label:"Entire wing"},...squadrons]}/>}
             <Select
@@ -134,12 +142,12 @@ export default function Excusals({
               options={[
                 { value: "", label: "All decisions" },
                 {value:"Submitted",label:"Needs a decision"},
-                ...new Set(queue.filter(r=>r.status !== "Submitted").map(r=>r.status)),
+                ...Object.keys(decisions),
               ]}
             />
             <Select
               label="Flight"
-              value={flight}
+              value={selectedFlight}
               onChange={setFlight}
               options={[
                 { value: "", label: "All Flights" },
@@ -147,10 +155,10 @@ export default function Excusals({
               ]}
             />
             <Select label="Sort by" value={sort} onChange={setSort} options={[
-              {value:"submission",label:"Oldest submission time"},
-              {value:"submission-desc",label:"Newest submission time"},
-              {value:"event-asc",label:"Earliest event date"},
-              {value:"event-desc",label:"Latest event date"},
+              {value:"submission",label:"Oldest request"},
+              {value:"submission-desc",label:"Newest request"},
+              {value:"event-asc",label:"Earliest event"},
+              {value:"event-desc",label:"Latest event"},
             ]}/>
           </ToolbarFilters>
         </div>
@@ -172,8 +180,7 @@ export default function Excusals({
           </button></td>
           <td className="excusal-code" data-mark={r.requestedOutcome}>{r.requestedOutcome}</td>
           <td className="excusal-event">{events.get(r.eventId)}
-            {byEventDate && <small>{Number.isFinite(starts.get(r.eventId))
-              ? <time dateTime={new Date(starts.get(r.eventId)).toISOString()}>{submissionTime.format(starts.get(r.eventId))}</time> : "Date to be determined"}</small>}
+            <small><EventDate start={starts.get(r.eventId)}/></small>
           </td>
           <td className="excusal-reason">{r.reason || "—"}</td>
           <td className="excusal-submitted"><SubmittedAt value={r.submittedAt} showLabel/></td>
@@ -186,7 +193,7 @@ export default function Excusals({
       {selected && <Drawer modal={Boolean(edit.decision)}
         title={edit.decision ? decisions[edit.decision] + " excusal?" : "Request details"} onClose={close}>
         <div className="fields">
-          <RequestDetails request={selected} cadet={who(selected)} flight={flightName(selected)} event={events.get(selected.eventId)} />
+          <RequestDetails request={selected} cadet={who(selected)} flight={flightName(selected)} event={events.get(selected.eventId)} start={starts.get(selected.eventId)} />
           {(error || editorError) && <p className="error" role="alert">{error || editorError}</p>}
           {stale && <p role="alert">This request changed. Reopen it to review the latest decision.</p>}
           {canDecide(selected) && !stale && <Field label="Decision reason (optional)">
@@ -210,12 +217,13 @@ function payload(target, note) {
     reason:note.trim() || target.decision + " in the Excusals queue."};
 }
 
-function RequestDetails({request, cadet, flight, event}) {
+function RequestDetails({request, cadet, flight, event, start}) {
   return <section className="excusal-summary">
     <div className="excusal-person"><strong>{cadet}</strong>{flight !== "—" && <span>{flight} Flight</span>}</div>
     <div className="excusal-event-line"><b data-mark={request.requestedOutcome}>{request.requestedOutcome}</b>{event}</div>
-    <div className="excusal-meta"><Status>{request.status}</Status><SubmittedAt value={request.submittedAt}/></div>
+    <div className="excusal-event-date"><EventDate start={start}/></div>
+    <div className="excusal-meta"><Status>{request.status}</Status><SubmittedAt showLabel value={request.submittedAt}/></div>
     <div className="excusal-request-reason"><h3>Reason</h3><p>{request.reason}</p></div>
-    {request.decisionReason && <div className="excusal-request-reason"><h3>Decision reason</h3><p>{request.decisionReason}</p></div>}
+    {hasDecisionNote(request) && <div className="excusal-request-reason"><h3>Decision reason</h3><p>{request.decisionReason}</p></div>}
   </section>;
 }

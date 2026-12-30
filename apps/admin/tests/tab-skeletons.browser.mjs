@@ -202,6 +202,7 @@ try {
   await desktop.getByText("No matching mail.").waitFor();
   assert.equal(await mailLoading.count(), 0);
 
+  await desktop.route("**/api/semester/current*",route=>route.fulfill({json:{allowed:false}}));
   const wingTabs = ["Wing overview","Events","Attendance records","Excusal queue","Cadet directory","Leadership",
     "Assistant","Semester planning","Mail","System tools"];
   const listTabs = ["Events","Cadet directory","Attendance records","Excusal queue","Mail"];

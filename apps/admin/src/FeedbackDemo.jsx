@@ -138,7 +138,7 @@ function Session({Workspace,people:directory,labs:weeks,me,planner,scan,reset,ex
       setMessage("Published "+commentCount(rows.length)+" in demo.");
       return;
     }
-    if (!ogv) throw Error("Unavailable in demo.");
+    if (!ogv) throw Error("You can’t do this in the demo.");
     if (["plan","staffing","groups"].includes(body.kind)) {
       const {opportunities,evaluators,roles,groups}=reviewedPlan(lab,body);
       const updated={...lab,opportunities,evaluators,roles,groups,version:lab.version+1,
@@ -159,7 +159,7 @@ function Session({Workspace,people:directory,labs:weeks,me,planner,scan,reset,ex
       setMessage("Demo correction saved.");
       return;
     }
-    throw Error("Unavailable in demo.");
+    throw Error("You can’t do this in the demo.");
   }
   const board={people,entries,demo:true,writable:true,scan:!!scan,archive:false,term:{termId:"demo"},
     me:role==="Cadet" ? person.personId : ogv ? me : commander ? "demo-commander" : evaluatorId,
@@ -175,7 +175,7 @@ function Session({Workspace,people:directory,labs:weeks,me,planner,scan,reset,ex
       {role==="Cadet" && <CadetField people={people} value={person.personId} onChange={id=>setPerson(find(id))}/>}
       {commander && <Select label="Flight" value={flightId} onChange={id=>setPerson(people.find(p=>p.flightId===id))}
         options={Array.from(flights,([value,label])=>({value,label}))}/>}
-      {!scan && mode==="Submit feedback" && <span role="status">AI unavailable</span>}
+      {!scan && mode==="Submit feedback" && <span role="status">Scanning is unavailable. Type your feedback instead.</span>}
       <div className="fb-demo-actions">
         <div ref={tools}/>
         <button onClick={reset} aria-label="Reset demo" title="Reset demo"><RotateCcw size={16}/>Reset</button>

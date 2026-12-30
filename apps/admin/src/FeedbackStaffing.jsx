@@ -3,6 +3,7 @@ import {LockKeyhole} from "lucide-react";
 import {Drawer, Empty, SearchBox, Select} from "./components";
 import {filterPeople,placement} from "./FeedbackPicker";
 import {labKey, labLabel} from "./FeedbackFields";
+import {FeedbackWeeks} from "./FeedbackWeeks";
 import {move, pinWeekHeader} from "./feedback-matrix";
 import {compareCadetsForDisplay} from "../../../packages/domain/src/cadet-display-order";
 import "./FeedbackStaffing.css";
@@ -55,8 +56,8 @@ function StaffingEditor({board, lab, personId, people, save, close}) {
   function change(id,role) {
     const next = new Map(draft);
     if (role==="POCIC" && pocic && id!==pocic) {
-      if (!window.confirm("Move POCIC from "+fullName(people.get(pocic))+" to "+fullName(people.get(id))+
-          "? The previous POCIC will be unassigned.")) return;
+      if (!window.confirm("Replace "+fullName(people.get(pocic))+" with "+fullName(people.get(id))+
+          " as POCIC? The previous POCIC will have no duty for this LLAB.")) return;
       next.delete(pocic);
     }
     if (role) next.set(id,role);
@@ -117,7 +118,7 @@ function StaffingEditor({board, lab, personId, people, save, close}) {
       <footer>
         {!!affected.length && <p role="status">Saving will also remove evaluators from {affected.map(g=>g.label).join(", ")}. Review those groups before printing.</p>}
         {stale && <p role="alert">Remove the assignment for {fullName(people.get(stale[0]))} before saving.</p>}
-        {invalidName && <p role="alert">Enter a role name for {fullName(people.get(invalidName[0]))}. Use the menu for POCIC or evaluator assignments.</p>}
+        {invalidName && <p role="alert">Enter a role name for {fullName(people.get(invalidName[0]))}. To assign a POCIC or evaluator, choose that role from the list.</p>}
         {error && <p role="alert" className="error">{error}</p>}
         <div className="actions">
           <button onClick={cancel} disabled={busy}>{board.matrixWritable ? "Cancel" : "Close"}</button>
@@ -165,9 +166,9 @@ export default function FeedbackStaffing({board,labs,save}) {
         options={[{value:"",label:"All LLABs"},...gaps.map(g=>({value:g.key,label:g.label+" ("+columns.filter(g.test).length+")"}))]}/>
     </div>
     {!board.matrixWritable && <p className="staff-locked"><LockKeyhole size={15}/>Read-only</p>}
-    {!visible.length ? <Empty>All LLABs covered for this role. <button onClick={()=>setFilter("")}>Show all LLABs</button></Empty> :
+    {!visible.length ? <Empty>Every LLAB has someone in this role. <button onClick={()=>setFilter("")}>Show all LLABs</button></Empty> :
     !rows.length ? <Empty>{query ? "No matching POC." : "No POC on the current roster."}</Empty> :
-    <div className="matrix-scroll staff-scroll fb-weeks">
+    <FeedbackWeeks className="staff-scroll">
       <table ref={pinWeekHeader} className="staff-table" aria-label="LLAB staffing">
         <thead><tr>
           <th scope="col">POC</th>
@@ -186,7 +187,7 @@ export default function FeedbackStaffing({board,labs,save}) {
           return <tr key={id} data-year-start={r>0 && rows[r-1].asYear!==p.asYear}>
             <th scope="row">{fullName(p)}
               <small>{p.eligible ? placement(p) : "No longer eligible"}</small>
-              <small>{total} LLAB{total===1 ? "" : "s"}, {count} eval{count===1 ? "" : "s"}</small>
+              <small>{total} LLAB{total===1 ? "" : "s"}{count>0 && (count===total ? " as evaluator" : ", "+count+" as evaluator")}</small>
             </th>
             {visible.map(({lab,booked},c)=>{
               const role=booked.get(id);
@@ -199,7 +200,7 @@ export default function FeedbackStaffing({board,labs,save}) {
           </tr>;
         })}</tbody>
       </table>
-    </div>}
+    </FeedbackWeeks>}
     {editing && <StaffingEditor {...editing} board={board} save={save} close={()=>setEditing(null)}/>}
   </section>;
 }

@@ -162,7 +162,7 @@ function HealthSummary({ data, navigate }) {
           </div>}
           <div>
             <dt>Workbook publisher</dt>
-            <dd>{latest ? publisherLabels[latest.state] + " · " + displayDate(latest.at) : "No report yet"}</dd>
+            <dd>{latest ? <>{publisherLabels[latest.state]}<small className="system-failure-detail">{displayDate(latest.at)}</small></> : "No report yet"}</dd>
           </div>
           <div>
             <dt>Recent spreadsheet confirmation</dt>
@@ -209,7 +209,7 @@ function DailyBars({ title, days, metric, cap = Infinity }) {
           return (
             <li
               key={day.date}
-              title={day.date + " · " + formatted}
+              title={formatted + " on " + day.date}
               aria-label={day.date + ", " + (value === null ? "No measurement" : formatted)}
             >
               <span className="plot-value">

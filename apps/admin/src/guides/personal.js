@@ -1,6 +1,6 @@
 export const signInSteps = [
   ["Which email should I use?", "Use the school email on your SHAMROCK profile. Use Google with that account, or choose Sign in with Email to use a password or an email code."],
-  ["New to SHAMROCK?", "Choose Sign in with Email, then Create account. Use Google or your school email to sign up. If you don’t know your Flight, ask the person who invited you."],
+  ["New to SHAMROCK?", "Choose Create account on the sign-in page. Use your school email with Google or verify it to set a password. If you don’t know your Flight, ask the person who invited you."],
   ["Already have a profile?", "On Create profile, choose Use my existing profile. Enter your original school email and check it for a code. If you can’t access that inbox, ask a SHAMROCK administrator."],
   ["Forgot your password?", "Under Sign in with Email, choose “Forgot password?” and follow the instructions in your school inbox. You can also sign in without a password if you see Send email code."],
   ["Sharing a computer?", "Leave Remember me unchecked. Sign out of SHAMROCK when you’re done, even if you used Google to sign in."],
@@ -58,7 +58,7 @@ export const personalGuides = [
     id:"request-correction", title:"Request an attendance correction", page:"My attendance",
     steps:[
       ["Which event needs a correction?", "Find the training week and event. You can ask for a correction even if it says Unmarked. If the event is missing, ask your Flight Commander to check the roster.", ".personal-events tbody th || .empty"],
-      ["What happened?", "Tap your mark and choose the code you should have. If you were there, choose P and explain where you checked in. Then tap Send for Flight review.", attendanceMark],
+      ["What happened?", "Tap the attendance mark you want to correct. If you were there, choose P and explain where you checked in. Check the event names before you choose Send for Flight review.", attendanceMark],
       ["Has anyone reviewed it?", "Look under My correction requests below the events. If you see Awaiting review, check back later. Once you get a reply, read it and check your mark again.", ".personal-events + section h2 || " + attendanceMark],
     ],
   },
@@ -76,7 +76,7 @@ export const personalGuides = [
       ["How can other cadets reach you?", "Check the phone number and contact email you want other cadets to see in the directory. Leave Contact email blank to show your school email.", '[data-guide-target="contact-email"] input'],
       ["Check your school and major", "Your Mando PT roster depends on your school. If you changed majors, open Find your major’s CIP code. Enter all six digits with a period after the first two.", '[data-guide-target="university"] input'],
       ["Check your AS year and rank", "You can also update your Flight position under Role. If your Flight or command assignment is wrong, ask the Directory manager to change it.", '[data-field="role"] select'],
-      ["Save your changes", "Tap Save changes. Look for “Saved.” and reopen My profile to check your updates. If you see a message beside an entry, fix it and save again.", ".profile-actions button.primary"],
+      ["Save your changes", "Tap Save changes. If the button is gray, you haven’t changed anything yet. Look for “Your profile has been updated.”", ".profile-actions button.primary"],
     ],
   },
   {

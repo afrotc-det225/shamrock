@@ -32,7 +32,7 @@ function Correction({entry,board,close,save}) {
       <p><b>{entry.recipient}</b><br/>{labLabel(entry)}</p>
       {entry.driveId && <a href={"https://drive.google.com/open?id="+encodeURIComponent(entry.driveId)}
         target="_blank" rel="noopener noreferrer">Open original in Drive <ExternalLink size={14}/></a>}
-      {removing ? <p>{board.demo ? "Withdraw this demo comment?" : "Withdraw this comment from the cadet and Flight Commander? OGV retains the change history."}</p>
+      {removing ? <p>{board.demo ? "Withdraw this demo comment?" : "Withdraw this comment? The cadet and their Flight Commander will no longer see it. OGV will keep a record of the change."}</p>
         : <EntryEditor row={row} people={board.people} codes={Object.keys(objectives)}
           update={patch=>setRow({...row,...patch})}/>}
       {error && <p className="error" role="alert">{error}</p>}
@@ -70,7 +70,7 @@ function DriveFolder({destination,save,term,writable}) {
           <button type="button" className="primary" disabled={busy} onClick={event=>submit(event,true)}>
             <FolderOpen size={17}/>{destination.setup==="retrying" ? "Retry setup" : "Create private folder"}
           </button>
-          <p>Only the OGV chief and deputy get Viewer access.</p>
+          <p>Only the OGV chief and deputy can view these sheets.</p>
         </div>}
         {destination.account && <div><strong>SHAMROCK account</strong><p>{destination.account}</p></div>}
         <label className="field">Drive folder link
@@ -78,11 +78,11 @@ function DriveFolder({destination,save,term,writable}) {
             onChange={event=>setLink(event.target.value)} placeholder="https://drive.google.com/drive/folders/…"/>
         </label>
         {url && <a href={url} target="_blank" rel="noopener noreferrer">Open saved folder <ExternalLink size={14}/></a>}
-        <p role="status">{destination.verified ? (destination.connected ? "Archiving originals" : "Uploads paused. Reconnect SHAMROCK.")
+        <p role="status">{destination.verified ? (destination.connected ? "Archiving originals" : "Uploads have stopped. Ask your SHAMROCK administrator to reconnect Google Drive.")
           : destination.setup==="pending" ? "Setting up the private OGV folder…"
-          : destination.setup==="retrying" ? (destination.connected ? "Drive setup will retry automatically. Text only for now."
-            : "Check both OGV appointments and the Drive connection. Setup will retry automatically.")
-          : destination.connected ? "Text only until verified" : "Drive connection pending. Only reviewed text is saved."}</p>
+          : destination.setup==="retrying" ? (destination.connected ? "You can publish comments while SHAMROCK tries to set up the folder again. Photos won’t be saved yet."
+            : "Check the OGV chief and deputy assignments and the Google Drive connection. SHAMROCK will try again.")
+          : destination.connected ? "Verify the folder to save photos. For now, you can publish comments." : "Until Google Drive connects, you can publish comments but can’t save photos."}</p>
         {error && <p className="error" role="alert">{error}</p>}
         <footer className="actions">
           <button type="button" disabled={busy} onClick={()=>setOpen(false)}>Cancel</button>
@@ -118,8 +118,8 @@ function Records({board,mode,save}) {
       {(event || cadet) && <button onClick={()=>{setCadet("");setEvent("");}}>Clear filters</button>}
       {ogv && board.destination && <DriveFolder destination={board.destination} term={board.term} writable={board.matrixWritable} save={save}/>}
     </div>}
-    {!groups.size ? <Empty>{entries.length ? "No comments for this selection." :
-      mine ? "Your evaluator comments will appear here after LLAB." : "No feedback has been published this semester."}</Empty>
+    {!groups.size ? <Empty>{entries.length ? "No comments match these filters." :
+      mine ? "You’ll see your feedback here when an evaluator publishes it." : "No feedback has been published this semester."}</Empty>
     : <div className="fb-log">{Array.from(groups,([eventId,rows])=>{
       const first=rows[0], date=first.startAt || first.submittedAt;
       return <section key={eventId} className="fb-week">
@@ -229,7 +229,7 @@ export default function Feedback({personId,administrator=false}) {
       return;
     }
     if (body.kind==="folder") {
-      setMessage(receipt.verified ? "Drive folder verified." : "Folder saved. Drive connection pending.");
+      setMessage(receipt.verified ? "Drive folder verified." : "Folder saved. Photos will be saved once Google Drive connects.");
       reload(r=>r+1);
       return;
     }

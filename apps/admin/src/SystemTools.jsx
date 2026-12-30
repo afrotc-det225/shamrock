@@ -7,12 +7,12 @@ import SystemHealth from "./SystemHealth";
 import "./system-tools.css";
 
 const outcomes = {
-  proposed: {label:"Preview only", hint:"Prepared for review. No changes applied."},
+  proposed: {label:"Preview only", hint:"You reviewed this change but haven’t applied it."},
   complete: {label:"Saved"},
   applying: {label:"Save in progress", hint:"If the save was interrupted, retry the same change.", action:"Retry save"},
   continuing: {label:"Partly complete", hint:"Continue from the last saved step.", action:"Continue preparation"},
   retryable: {label:"Needs retry", hint:"Retry the original change to finish saving it.", action:"Retry save"},
-  conflict: {label:"Needs review", hint:"The record changed. Reopen it and review a fresh change."},
+  conflict: {label:"Needs review", hint:"Someone updated this record. Open it again and check the latest information before you make a change."},
   rejected: {label:"Rejected", hint:"Reopen the record and review the details before trying again."},
   cancelled: {label:"Cancelled"},
 };
@@ -41,7 +41,7 @@ function ChangeHistory({receipt, retry, busy}) {
   const visibleRows = followUpOnly ? followUp : rows;
   return <section className="system-history" aria-labelledby="change-history">
     <h2 id="change-history"><History aria-hidden="true" size={20}/>Your change history</h2>
-    <p>See whether the changes you prepared for review were saved, including event edits and attendance corrections. You can retry an interrupted save here.</p>
+    <p>Check whether your changes were saved. If a save was interrupted, you can try again here.</p>
     <ReceiptStatus receipt={receipt}/>
     {receipt.rows?.length === 0 && <p className="system-empty">When you prepare a change for review, it will appear here.</p>}
     {rows.length > 0 && <label className="system-follow-up">

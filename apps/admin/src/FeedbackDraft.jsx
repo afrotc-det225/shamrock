@@ -56,7 +56,7 @@ export function ReviewFeedback({demo,lab,people,rows,busy,error,publish,close}) 
       })}
     </div>
     <footer className="fb-confirm-actions">
-      {error ? <p className="error" role="alert">{error}</p> : <p>{demo ? "Only visible in this demo." : "Visible immediately to each cadet and their Flight Commander."}</p>}
+      {error ? <p className="error" role="alert">{error}</p> : <p>{demo ? "Only visible in this demo." : "Once you publish, each cadet and their Flight Commander can read that cadet’s comments."}</p>}
       <div className="actions">
         <button disabled={!!busy} onClick={close}>Back to edit</button>
         <button className="primary" disabled={!!busy} onClick={publish}>{busy || (demo ? "Publish in demo" : "Publish "+commentCount(rows.length))}</button>

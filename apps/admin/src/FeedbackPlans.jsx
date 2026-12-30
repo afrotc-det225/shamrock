@@ -6,6 +6,7 @@ import {Drawer, Empty, SearchBox, Select} from "./components";
 import {byCode, labLabel, labKey} from "./FeedbackFields";
 import {ToolbarFilters} from "./ToolbarFilters";
 import {levels, objectives, objectiveDetails, objectiveGroups, proficiency} from "../training-objectives.mjs";
+import {FeedbackWeeks} from "./FeedbackWeeks";
 import {move, pinWeekHeader} from "./feedback-matrix";
 import "./FeedbackPlans.css";
 
@@ -112,7 +113,7 @@ function Matrix({labs,active,rows,level,edit}) {
       scroller.scrollLeft+=offset-frozen;
   },[active,level,rows.length]);
 
-  return <div className="matrix-scroll to-scroll fb-weeks">
+  return <FeedbackWeeks className="to-scroll">
     <table ref={pinWeekHeader} className="to-table to-matrix" aria-label="Semester training opportunities">
       <thead><tr>
         <th scope="col">Training objective</th>
@@ -143,7 +144,7 @@ function Matrix({labs,active,rows,level,edit}) {
         })}
       </tr>)}</tbody>
     </table>
-  </div>;
+  </FeedbackWeeks>;
 }
 
 function Coverage({labs,rows}) {

@@ -9,7 +9,7 @@ import {DraftActions} from "./SemesterDraft";
 import AssignmentEditor,{MatchRow} from "./AssignmentEditor";
 import FlightPlanner from "./FlightPlanner";
 import LeadershipChart from "./LeadershipChart";
-import {emptyPlan,projectBoard,planProblem} from "./flight-plan.mjs";
+import {emptyPlan,projectBoard,planProblem,flightDutyTitle} from "./flight-plan.mjs";
 import "./semester-import.css";
 
 const labels={personId:"Cadet ID",cadet:"Full name",firstName:"First name",lastName:"Last name",
@@ -99,11 +99,6 @@ export default function SemesterImport({snapshot,meta,onApply,onClose,target,ini
     setCorrections({...corrections,[row.number]:id});
     setEditingRow(null);
   };
-  const parents=included.filter(j=>!j.skip&&!j.id.endsWith(":deputy")).map(j=>({value:j.id,label:j.title}));
-  for (const p of [{value:"operations",label:"Operations Group Commander"},
-    ...snapshot.squadrons.map(s=>({value:s.squadronId,label:s.label+" Squadron Commander"})),
-    ...snapshot.flights.filter(f=>!omitted.has(f.flightId)).map(f=>({value:f.flightId,label:f.label+" Flight Commander"}))])
-    if(!parents.some(parent=>parent.value===p.value)) parents.push(p);
   const reset=()=>{setError("");setReview(false);setVerified(false);setQuery("");setEditing(null);setEditingRow(null);};
   async function load(event,isOplan) {
     const upload=event.target.files?.[0];
@@ -169,9 +164,16 @@ export default function SemesterImport({snapshot,meta,onApply,onClose,target,ini
   for(const j of selected) if(j.flightId) for(const seat of j.seats) if(seat.personId)locked.add(seat.personId);
   const projection=projectBoard(snapshot,result.assignments,board,locked,overrides,project);
   const {assignments,roster,blocked}=projection;
+  const flights=new Map(roster.flights.map(f=>[f.flightId,f]));
+  const jobTitle=job=>flightDutyTitle(job.title,flights.get(job.flightId));
+  const parents=included.filter(j=>!j.skip&&!j.id.endsWith(":deputy")).map(j=>({value:j.id,label:jobTitle(j)}));
+  for (const p of [{value:"operations",label:"Operations Group Commander"},
+    ...roster.squadrons.map(s=>({value:s.squadronId,label:s.displayLabel+" Squadron Commander"})),
+    ...roster.flights.map(f=>({value:f.flightId,label:f.displayLabel+" Flight Commander"}))])
+    if(!parents.some(parent=>parent.value===p.value)) parents.push(p);
   const missing=roster.people.filter(p=>!p.flightId && !blocked.has(p.personId));
   const problem=result.problem || planProblem(snapshot,plan) || projection.problem ||
-    (roster.people.some(p=>p.active && omitted.has(p.flightId))?"A locked assignment needs an excluded Flight. Include that Flight or change the assignment.":"");
+    (roster.people.some(p=>p.active && omitted.has(p.flightId))?"A cadet is still assigned to an excluded Flight. Include that Flight or change the assignment.":"");
   const stop=!!problem || !!result.errors.size || ((!!doc || abbreviated) && !verified);
   const reviewJobs=jobs.filter(j=>j.skip || result.errors.has(j) || (j.notes.length && !j.reviewed) || excluded(j));
   // Render unresolved jobs even when links are incomplete. The original draft
@@ -195,10 +197,10 @@ export default function SemesterImport({snapshot,meta,onApply,onClose,target,ini
     const occupants=node.assigned || node.people;
     const label=issue?"Needs correction":job.notes.length && !job.reviewed?"Source note":"";
     return <button className={compact?"review-job":(deputy?"command-deputy":"command-primary")+" review-job"}
-      type="button" data-flag={issue?"issue":label?"note":undefined} aria-label={"Edit "+job.title+(label?", "+label:"")}
+      type="button" data-flag={issue?"issue":label?"note":undefined} aria-label={"Edit "+jobTitle(job)+(label?", "+label:"")}
       onClick={()=>edit(job)}>
       {!compact && job.code && <small className="office-symbol">{job.code}</small>}
-      <strong>{compact?job.title:deputy?"Deputy":node.title}</strong>
+      <strong>{compact?jobTitle(job):deputy?"Deputy":node.title}</strong>
       {!compact && occupants.map(p=><span className="command-occupant" key={p.personId}><span>{p.rank} </span>{name(p)}</span>)}
       {!compact && !occupants.length && !unresolved.length && <span className="office-unassigned">Vacant</span>}
       {unresolved.length>0 && <span>{unresolved.join(", ")}</span>}
@@ -249,7 +251,7 @@ export default function SemesterImport({snapshot,meta,onApply,onClose,target,ini
         </div>
         {doc?.image && <>
           {meta.assistantAvailable ? <label className="import-check"><input type="checkbox" checked={useChart} disabled={!!reading || !doc.positions.length}
-            onChange={e=>{setJobs([]);setUseChart(e.target.checked);}}/>Read the {doc.flightImage?"Wing and Flight diagrams":"Wing diagram"} with OpenAI. Sends chart images with names and ranks.</label> :
+            onChange={e=>{setJobs([]);setUseChart(e.target.checked);}}/>Read the {doc.flightImage?"Wing and Flight diagrams":"Wing diagram"} with OpenAI. This sends the images, including names and ranks, to OpenAI.</label> :
             <p>Chart reading is unavailable for this account. {doc.positions.length?"Review the positions table and duty descriptions.":"This OPLAN needs chart reading."}</p>}
         </>}
         {file && matching && <ColumnMatcher file={file} mapping={mapping} close={()=>setMatching(false)} apply={next=>{
@@ -279,8 +281,8 @@ export default function SemesterImport({snapshot,meta,onApply,onClose,target,ini
             {file && <span>{quantity(rows.length,"spreadsheet row")}</span>}
             {!!result.errors.size && <span className="import-block">{result.errors.size} to fix</span>}
           </div>
-          {firstIssue && tab!=="review" ? <button className="import-jump" type="button" onClick={()=>edit(firstIssue)}>Review {firstIssue.title || "position"} →</button> :
-            tab!=="sheet" && rows.some(r=>r.error) && <button type="button" onClick={()=>setTab("sheet")}>Review spreadsheet errors →</button>}
+          {firstIssue && tab!=="review" ? <button className="import-jump" type="button" onClick={()=>edit(firstIssue)}>Review {jobTitle(firstIssue) || "position"}</button> :
+            tab!=="sheet" && rows.some(r=>r.error) && <button type="button" onClick={()=>setTab("sheet")}>Review spreadsheet errors</button>}
         </div>
         {!!jobs.filter(excluded).length && <p className="import-note">{quantity(jobs.filter(excluded).length,"position")} excluded with their Flight. Reinclude the Flight to restore them.</p>}
         {tab==="leadership" && doc && <>
@@ -294,7 +296,8 @@ export default function SemesterImport({snapshot,meta,onApply,onClose,target,ini
             {rows.map(row=><tr key={row.number}>
               <td>{row.number}</td><td>{row.sourceName}</td>
               <td><button type="button" onClick={()=>setEditingRow(row)}>{row.personId ? row.cadet : "Find cadet"}</button></td>
-              <td>{row.squadron}</td><td>{row.flight}</td><td>{row.role}</td>
+              <td>{row.squadron}</td><td>{flights.get(row.changes.flightId)?.displayLabel || row.flight}</td>
+              <td>{flightDutyTitle(row.role,flights.get(row.changes.flightId))}</td>
               <td className={row.error?"error":""}>{row.error || (row.abbreviated ? "Check short name" : "Ready")}</td>
             </tr>)}
           </Table>
@@ -306,7 +309,7 @@ export default function SemesterImport({snapshot,meta,onApply,onClose,target,ini
             {reviewJobs.map(job=><button type="button" className="review-line" disabled={excluded(job)} key={jobs.indexOf(job)} onClick={()=>{
               if(job.skip){setVerified(false);setJobs(jobs.map(j=>j===job?{...j,skip:false}:j));}else edit(job);
             }}>
-              <strong>{job.title}</strong><span className={result.errors.has(job)?"import-block":""}>{excluded(job)?"Excluded with its Flight":job.skip?"Restore skipped position":result.errors.get(job) || job.notes.join(" ") || "Check the Flight."}</span>
+              <strong>{jobTitle(job)}</strong><span className={result.errors.has(job)?"import-block":""}>{excluded(job)?"Excluded with its Flight":job.skip?"Restore skipped position":result.errors.get(job) || job.notes.join(" ") || "Check the Flight."}</span>
             </button>)}
           </section>
           {!!result.outgoing.length && <section className="previous-duties">

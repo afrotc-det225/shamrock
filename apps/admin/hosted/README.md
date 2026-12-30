@@ -171,11 +171,15 @@ and [JWT validation](https://developers.cloudflare.com/cloudflare-one/access-con
 
 ### Password accounts, alternate emails and onboarding
 
-Share `https://shamrock.afrotc.org/?join=1` with new cadets. They can use
-Google immediately, or choose email/password: verify their school inbox once,
-choose a password, and complete the existing two-step Directory profile questions.
-Returning password users do not need an email code on each sign-in. The normal
-site link also supports first-time registration automatically.
+New cadets can choose **Create account** on the sign-in page or open
+`https://shamrock.afrotc.org/?join=1` directly. They can continue with their
+school Google account or verify their school email to set a password. Returning
+password users do not need an email code on each sign-in.
+
+When testing registration, complete both steps of **Create profile**. Check
+that the profile confirmation stays visible when the welcome guide opens.
+In **My profile**, **Save changes** becomes available after an edit and turns
+off again if the cadet restores the original information.
 
 | Situation | Result |
 | --- | --- |

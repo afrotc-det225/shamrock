@@ -24,7 +24,7 @@ export const wingGuides = [
     steps:[
       ["Find a cadet", "Search by first or last name. If no names match, clear the Flight and AS year filters. If you can choose a semester, check that too.", findRecord],
       ["Find an event", "For this semester, narrow the list to one training week or one kind of event, like LLAB. Open Filters if you don’t see those choices.", filters("Training week")],
-      ["What does the mark mean?", "Follow the cadet’s row to the event. The key beside Cadet explains the codes. A dot means nobody has entered a mark for that cadet yet.", key],
+      ["What does the mark mean?", "Follow the cadet’s row to the event. Open the key beside Cadet to see what each code means. A dot means no one has recorded attendance for that cadet yet.", key],
       ["See more weeks", "Scroll sideways to see other events. Use Table zoom to fit more weeks on the screen or make the marks easier to read.", filters("Table zoom")],
     ],
   },
@@ -57,7 +57,7 @@ export const wingGuides = [
     id:"decide-excusal", title:"Decide an excusal in the Wing queue", page:"Excusals", gate:"decide",
     steps:[
       ["Find a pending request", "Under Needs a decision, search by name or event. You’ll only see Approve and Deny on requests you can decide.", excusalSearch],
-      ["Read the request", "Tap the cadet’s name and check the event, code and reason. Use Decision reason to tell the cadet what to do next.", request],
+      ["Read the request", "Tap the cadet’s name and check the event date, requested code and reason. Use Decision reason to tell the cadet what to do next.", request],
       ["What should happen next?", "Approve gives the cadet the code they requested. Deny means they should attend. Use Withdraw if they take it back or Supersede if they replace it. If you don’t see those choices, open More.", '.excusal-actions button[data-decision="Approved"] || ' + request],
       ["Save your decision", "Choose Confirm decision. Look under All decisions to check the result. If the request changed while you had it open, reopen it and read the latest decision first.", filters("Decision status")],
     ],
@@ -75,8 +75,8 @@ export const wingGuides = [
     id:"add-event", title:"Add a one-time event", page:"Events", gate:"admin",
     steps:[
       ["Is the event already listed?", "Search for the event and check the semester. If you find it, tap its name to make changes.", 'input[aria-label="Find an event"]'],
-      ["Name the event", "Choose Add event. Give it a name cadets will recognize and a short heading for the attendance table. For events outside LLAB and PT, choose Other.", addEvent],
-      ["Who should attend?", "Set the start and end times. Open Attendance roster & schedule details. Check the semester and training week, then choose the Flights or cadets you expect.", addEvent],
+      ["Name the event", "Choose Add event and check the semester. Enter a name cadets will recognize and a short heading for the attendance table. For events outside LLAB and PT, choose Other.", addEvent],
+      ["Who should attend?", "Enter the start and end times. Open Attendance roster & schedule details to choose the training week and Flights. Under Expected cadets, add groups or individual cadets.", addEvent],
       ["Check the roster", "If you added a group, check the individual names too. Choose Review change, then Apply change. Reopen the event to check the time and roster.", addEvent],
     ],
   },
@@ -122,7 +122,7 @@ export const wingGuides = [
       ["Open the draft", "Choose Next semester. If someone already started the plan, choose Resume draft. The tab marked Active shows this semester.", nextSemester],
       ["Who’s assigned where?", "Open Import OPLAN and assignments with your Word document or roster spreadsheet. Check the names, match any missing cadets and add the assignments to the plan.", '.semester-wing .section-actions button.primary || ' + nextSemester],
       ["Check the training weeks", "Enter the semester name, the Sunday that starts the first training week, its TW number and the number of weeks. Compare event days and times with the OPLAN.", '.semester-schedule h2 || ' + nextSemester],
-      ["Share the draft", "Check who’s moving up an AS year, who’s commissioning and who needs an exception. Choose Save draft so others can continue the plan. This semester stays active.", '.draft-actions button:last-child || ' + nextSemester],
+      ["Share the draft", "Check who’s moving up or commissioning. If a cadet is staying an extra semester, add them under Individual exceptions. Check their AS year, Flight Path and Flight. Choose Save draft.", '.draft-actions button:last-child || ' + nextSemester],
       ["Review the plan", "Open Review semester plan. Check the changes, anyone still unassigned and the full roster. Choose Prepare semester to lock the plan. You’ll decide separately when to start it.", '.semester-switch button:last-child || .semester-setup-title'],
     ],
   },
@@ -130,7 +130,7 @@ export const wingGuides = [
     id:"start-semester", title:"Start the next semester", page:"Semester planning", gate:"admin",
     steps:[
       ["Is the plan ready?", "Open Next semester and look for Prepared. Make sure the OPLAN is approved and check the dates and roster. Cadets without a Flight won’t appear on attendance rosters.", nextSemester],
-      ["Need to make a change?", "Choose Review cancellation, then Cancel preparation. You’ll keep the draft and the current semester. Update the draft and prepare it again.", '.current-semester .term-line button:not(.primary) || ' + nextSemester],
+      ["Need to make a change?", "Choose Review cancellation, then Cancel preparation. Your saved draft and the current semester stay in place. Update the draft and prepare it again.", '.current-semester .term-line button:not(.primary) || ' + nextSemester],
       ["Start the semester", "Choose Start for one last check. Choose “Back up and activate” to start the new semester for the whole Wing. Choose Back if you want to wait.", prepared],
       ["Did the semester change?", "Refresh and look for Active beside the new semester. Let updates finish. If you see Backup verified and the old semester is still active, choose Start again, then Activate semester.", '.current-semester .term-line[role] button || .semester-switch button:first-child'],
     ],

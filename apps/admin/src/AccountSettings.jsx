@@ -2,9 +2,15 @@ import {SkeletonFields, SkeletonStatus} from "./LoadingSkeleton";
 import React,{useEffect,useRef,useState} from "react";
 
 async function accountRequest(path="",body,csrf) {
-  const response=await fetch("/api/account"+path,{method:body===undefined?"GET":"POST",cache:"no-store",
+  let response, data;
+  try {
+    response=await fetch("/api/account"+path,{method:body===undefined?"GET":"POST",cache:"no-store",
     headers:body===undefined?{}:{"content-type":"application/json","x-shamrock-csrf":csrf||""},...(body===undefined?{}:{body:JSON.stringify(body)})});
-  const data=await response.json();if(!response.ok)throw Object.assign(new Error(data.error?.message||"Unable to update your account."),{code:data.error?.code});return data;
+    data=await response.json();
+  } catch {
+    throw new Error("We couldn’t reach your account. Check your connection and try again.");
+  }
+  if(!response.ok)throw Object.assign(new Error(data.error?.message||"Unable to update your account."),{code:data.error?.code});return data;
 }
 export default function AccountSettings() {
   const dialog=useRef(null),[state,setState]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
@@ -48,12 +54,12 @@ export default function AccountSettings() {
           <button type="button" disabled={busy} onClick={()=>beginEmail("add-email")}>Add another school email</button>}
       </section>}
       <section><h3>{setup?state.email:state.hasPassword?"Change password":"Set a password"}</h3>
-        {!state.canSetPassword&&!state.hasPassword?<><p>Confirm access to your school inbox to set a password for this account.</p><a className="google-sign-in" href="/auth/email/login?intent=reset">Continue to password setup</a></>:
+        {!state.canSetPassword&&!state.hasPassword?<><p>Verify your school email before you choose a password.</p><a className="google-sign-in" href="/auth/email/login?intent=reset">Continue to password setup</a></>:
         <form className="password-login" onSubmit={savePassword}>
           <input name="username" type="text" autoComplete="username" value={state.email} readOnly hidden/>
           {state.hasPassword&&!state.canSetPassword&&<label>Current password<input name="currentPassword" type="password" autoComplete="current-password" required maxLength={128}/></label>}
           <label>New password<input name="password" type="password" autoComplete="new-password" required minLength={15} maxLength={128} autoFocus={setup}/></label>
-          <small>Use 15–128 characters. A passphrase works well.</small>
+          <small>Use 15 to 128 characters. Try a few words you’ll remember.</small>
           <label>Confirm password<input name="confirm" type="password" autoComplete="new-password" required minLength={15} maxLength={128}/></label>
           <button className="primary" disabled={busy}>{busy?"Saving…":setup?"Save password and continue":"Save password"}</button>
         </form>}

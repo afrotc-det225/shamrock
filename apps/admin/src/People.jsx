@@ -391,10 +391,10 @@ export default function People({
                 <strong>SHAMROCK sign-in</strong>
                 {original.signInBindings.length
                   ? <ul>{original.signInBindings.map((account, index) => <li key={index}>
-                    {account.email || "Roster identity"} · {account.active ? (account.evidence ? "Verified" : "Unverified") : "Inactive"}
+                    {account.email || "School account"} ({account.active ? (account.evidence ? "Verified" : "Unverified") : "Inactive"})
                   </li>)}</ul>
                   : <p>No sign-in account is linked.</p>}
-                <p>To replace a cadet’s sign-in address, change only Email and review the save. The previous verified account loses access when the change saves. The cadet must verify the new school address to sign in.</p>
+                <p>To change how this cadet signs in, edit only their email address. Once you save, the old address will lose access. The cadet will need to verify their new school email to sign in.</p>
               </div>}
               <Select
                 name="flight"

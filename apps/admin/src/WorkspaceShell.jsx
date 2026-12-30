@@ -124,6 +124,10 @@ export default function WorkspaceShell({ workspace="leadership", pages, navigati
     <button type="button" className="workspace-page-link" disabled={switching} onClick={()=>switchView(false)}>
       <UserRound size={18} aria-hidden="true"/>Exit view
     </button>);
+  const signOut = onSignOut && <button type="button" className="workspace-page-link" onClick={()=>{
+    menu.current?.close();
+    onSignOut();
+  }}><LogOut size={18} aria-hidden="true"/>Sign out</button>;
   const links = <>
     <nav aria-label="Main navigation" aria-busy={navigationPending || undefined}>
       {navigationPending && <div className="nav-placeholder" aria-hidden="true"/>}
@@ -150,9 +154,7 @@ export default function WorkspaceShell({ workspace="leadership", pages, navigati
         <UserRound size={18} aria-hidden="true"/>Exit view
       </button>}
       {accountActions}
-      {onSignOut && <button type="button" className="workspace-page-link" onClick={onSignOut}>
-        <LogOut size={18} aria-hidden="true"/>Sign out
-      </button>}
+      {!mobile && signOut}
       {account}
     </div>
   </>;
@@ -177,6 +179,7 @@ export default function WorkspaceShell({ workspace="leadership", pages, navigati
             if (menu.current.contains(e.target) && e.target.closest("button,a") && !e.target.closest("[data-keep-menu-open]") &&
                 !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) menu.current.close();
           }}>{links}</div>
+          {signOut && <div className="mobile-sign-out">{signOut}</div>}
           </div>
         </dialog>
       </> : <aside className="sidebar">{brand}{links}</aside>}

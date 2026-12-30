@@ -79,8 +79,8 @@ export function recordPlan(input,operation=false){
 }
 
 export function recordReview({source,columns,filters,change}){
-  const scope=filters.map(f=>labels[f.field]+(f.match==="equals"?" = ":" contains ")+f.value);
-  return {title:(change?"Prepare change · ":"Read · ")+sources[source].title,
+  const scope=filters.map(f=>labels[f.field]+(f.match==="equals"?" is ":" contains ")+f.value);
+  return {title:(change?"Prepare a change to ":"View ")+sources[source].title,
     scope:scope.length?scope:["All records in this view"],
     fields:columns.map(k=>labels[k]),
     ...(change?{change:labels[change.field]+" → "+change.value,reason:change.reason}:{})};
@@ -158,6 +158,6 @@ export async function executeRecords(plan,{load,loadEvent,propose}){
     payload={personId:r.personId,eventId:r.eventId,expectedEventVersion:event.version,expectedBaseVersion:base?.version||0,code:value,reason};
   }
   const {id}=await propose(operation,payload);
-  return {review:{id,target:[r.name,r.event].filter(Boolean).join(" · "),field:labels[field],
+  return {review:{id,target:[r.name,r.event].filter(Boolean).join(" for "),field:labels[field],
     before:String(r[field]??""),after:value,reason}};
 }

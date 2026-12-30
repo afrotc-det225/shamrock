@@ -8,7 +8,7 @@ import {
 } from "../../../packages/domain/src/admin.js";
 import {memberOverview} from "./member-overview.js";
 import { assignFlightRole } from "./flight-role-assignment.js";
-import { currentFlightEvent, flightAttendance, flightContactColumns, scheduledFlightEvents, type ScheduledFlightEvent } from "./flight-attendance.js";
+import { correctionMarkQueries, correctionMarks, currentFlightEvent, flightAttendance, flightContactColumns, scheduledFlightEvents, type ScheduledFlightEvent } from "./flight-attendance.js";
 import { HttpError } from "./http-error.js";
 import { acceptAttendanceCorrection, pairRevisionSql } from "./corrections.js";
 import { effectiveAdminGrants } from "./permission-grants.js";
@@ -114,6 +114,7 @@ export async function readCadetWorkspace(
   email: string,
   loginPrincipal?: string,
   section:unknown=null,
+  includeReviewMarks=true,
 ) {
   const db = env.DB;
   const principal = await canonicalPrincipal(email);
@@ -370,6 +371,22 @@ export async function readCadetWorkspace(
       "SNAPSHOT_CHANGED",
       "Your assignment changed. Reload SHAMROCK.",
     );
+  const actions = reporting ? [] : all[actionsIndex].map(workspaceAction);
+  if (includeReviewMarks && (flightCommander || squadronCommander)) {
+    const pending = actions.filter(a=>a.change && !a.resolution && (
+      (flightCommander && a.flightId===profile.flightId) ||
+      (squadronCommander && (a.change as Row).squadronId===owner.squadron_id &&
+        flightList.some(f=>f.flightId===a.flightId && f.squadronId===owner.squadron_id))
+    ));
+    if (pending.length) {
+      const queries = correctionMarkQueries(db,pending.map(a=>String(a.actionId)));
+      const results = (await db.batch<Row>([...queries,...fence])).map(r=>r.results);
+      if (JSON.stringify(first)!==JSON.stringify(results.slice(queries.length)))
+        throw new HttpError(409,"SNAPSHOT_CHANGED","Your assignment changed. Reload SHAMROCK.");
+      const marks=correctionMarks(results.slice(0,queries.length));
+      for (const action of pending) if (marks.has(action.actionId)) action.currentCode=marks.get(action.actionId);
+    }
+  }
   return {
     registration: false,
     profile,
@@ -386,7 +403,7 @@ export async function readCadetWorkspace(
     reportEvents:section==="report" ? all[reportIndex] : [],
     reportRoster:reportSection(section) ? all[reportIndex] : [],
     ...(allCadets ? {reportDirectory:all[directoryIndex]} : {}),
-    actions: reporting ? [] : all[actionsIndex].map(workspaceAction),
+    actions,
     roster: !reporting && flightCommander ? all[ownIndex] : [],
     ownFlightCount:reportSection(section) ? Number(all[ownIndex][0].n) : null,
     requests: reporting ? [] : all[0],
@@ -456,7 +473,7 @@ export async function cadetRoute(
   const section=object(a) ? (a.kind==="report" && object(a.fields) ? (a.fields.showAll===true ? "report-all:" : "report:")+a.fields.eventId
     : a.kind==="correctAttendance" ? "profile" : undefined) : input.section;
   if(section!=null && !reportSection(section) && !flightSection(section) && !["overview","overview-charts","profile","signature","attendance","report","flight","excusals","directory","leadership"].includes(String(section))) throw bad();
-  const state = await readCadetWorkspace(env, input.email, input.principalId, section);
+  const state = await readCadetWorkspace(env, input.email, input.principalId, section, !a);
   if (
     (!("linked" in state) || !state.linked) &&
     input.principalId !== (await canonicalPrincipal(input.email))

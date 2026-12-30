@@ -11,7 +11,7 @@ export function SignInSkeleton() {
       <h1 className="sign-in-title-placeholder" aria-hidden="true"><span>Sign in</span></h1>
       <div className="google-sign-in sign-in-placeholder" aria-hidden="true">Sign in with Google</div>
       <div className="google-sign-in email-sign-in sign-in-placeholder" aria-hidden="true">Sign in with Email</div>
-      <small aria-hidden="true"><span className="sign-in-placeholder">Sign in with the school email listed in SHAMROCK.</span></small>
+      <small aria-hidden="true"><span className="sign-in-placeholder">Use your school email to sign in.</span></small>
     </main>
   </div>;
 }
@@ -42,7 +42,7 @@ export default function LoginScreen({message}) {
       const result=await response.json();
       if(!response.ok)throw new Error(result.error?.message||"Unable to sign in. Try again.");
       rememberSignInPage();location.replace("/");
-    }catch(e){setError(e.message);setBusy(false);}
+    }catch(e){setError(e instanceof TypeError || e instanceof SyntaxError ? "We couldn’t sign you in. Check your connection and try again." : e.message);setBusy(false);}
   };
   const change=value=>{setMode(value);setError("");setInitialMessage("");};
   const creating=mode==="create"||mode==="join";
@@ -51,6 +51,7 @@ export default function LoginScreen({message}) {
     <h1>{creating?"Create account":mode==="reset"?"Reset password":mode==="email"?"Sign in with Email":"Sign in"}</h1>
     {(error||initialMessage)&&<div className="error" role="alert">{error||initialMessage}</div>}
     {mode==="email" && !providers.password && providers.email && rememberControl}
+    {creating&&<p className="account-instruction">Use your school email to create your SHAMROCK account.</p>}
     {(mode==="login"||creating)&&<a className="google-sign-in" onClick={rememberSignInPage} href="/auth/login">{creating?"Continue with Google":"Sign in with Google"}</a>}
     {mode==="login"&&providerOptions===null&&<>
       <span className="sign-in-loading-status" role="status">Checking email sign-in availability</span>
@@ -74,12 +75,15 @@ export default function LoginScreen({message}) {
       </div>
     </div>}
     {(creating||mode==="reset")&&<>
-      <p className="account-instruction">{creating?"For email and password, verify your school inbox once, then choose a password.":"Verify your school inbox to choose a new password."}</p>
+      {providers.email&&<p className="account-instruction">{creating?"Prefer to use a password? Verify your school email first, then choose a password.":"Verify your school email to choose a new password."}</p>}
       {providers.email&&<a className="google-sign-in email-sign-in" href={"/auth/email/login?intent="+(creating?"create":"reset")}>Verify school email</a>}
       {mode!=="join"&&<button className="account-text-button" type="button" onClick={()=>change("email")}>Back to email sign in</button>}
     </>}
     {mode==="join"&&<button className="account-text-button" type="button" onClick={()=>change("login")}>Back to sign in</button>}
-    {mode!=="email"&&<small>Sign in with the school email listed in SHAMROCK.</small>}
+    {mode==="login"&&<>
+      <small>Use your school email to sign in.</small>
+      <div className="login-account-links"><button type="button" onClick={()=>change("join")}>Create account</button></div>
+    </>}
     <SignInHelp/>
   </main></div>;
 }

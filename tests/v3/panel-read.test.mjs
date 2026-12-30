@@ -701,12 +701,19 @@ test('Flight leaders can review requested corrections only for eligible cadets i
   const seesFlag=async who=>(await call(who)).body.actions.some(row=>row.actionId===submit.body.commandId);
   assert.equal(await seesFlag('flight'),true);
   assert.equal(await seesFlag('gold'),false);
+  const reviewRow=async(who,id)=>(await call(who)).body.actions.find(row=>row.actionId===id);
+  assert.equal((await reviewRow('flight',submit.body.commandId)).currentCode,null);
+  assert.equal((await reviewRow('blue',submit.body.commandId)).currentCode,null);
+  assert.equal((await reviewRow('cadet',submit.body.commandId)).currentCode,undefined);
   const review=action('reviewFlag',{parentId:submit.body.commandId,decision:'Approved'});
   for(const who of ['gold','cadet','other'])assert.equal((await call(who,review)).status,403);
   const second=await call('cadet',{...flag,id:crypto.randomUUID()});
   const ok=await call('flight',review);assert.equal(ok.status,200,JSON.stringify(ok));
   assert.equal((await call('flight',review)).status,200);assert.equal((await cell()).code,'P');
   assert.equal((await board()).body.members.find(r=>r.personId==='cadet').code,'P');
+  assert.equal((await reviewRow('flight',submit.body.commandId)).currentCode,undefined);
+  assert.equal((await reviewRow('flight',second.body.commandId)).currentCode,'P');
+  assert.equal((await reviewRow('blue',second.body.commandId)).currentCode,'P');
   await f.db.prepare("UPDATE event_details SET end_at=? WHERE event_id='event'").bind(near(-1)).run();
   assert.equal((await board()).body.flightEvent,null);
   await f.db.prepare("UPDATE event_details SET start_at=?,end_at=? WHERE event_id='event'").bind(near(5),near(20)).run();
@@ -720,6 +727,7 @@ test('Flight leaders can review requested corrections only for eligible cadets i
     f.db.prepare("UPDATE directory_profiles SET flight_id='bravo',version=version+1 WHERE person_id='cadet'"),
     f.db.prepare("UPDATE memberships SET unit_id='bravo' WHERE person_id='cadet'"),
   ]);
+  assert.equal((await reviewRow('flight',transferred.body.commandId)).currentCode,undefined);
   assert.equal((await call('flight',action('reviewFlag',{parentId:transferred.body.commandId,decision:'Denied'}))).status,409);
   assert.equal((await call('blue',action('reviewFlag',{parentId:second.body.commandId,decision:'Denied'}))).status,200);
   assert.equal((await cell()).code,'P');

@@ -8,7 +8,7 @@ export function tableZoomPercent(table) {
     const saved = Number(localStorage.getItem("shamrock.tableZoom." + table));
     if (levels.includes(saved)) return saved;
   } catch {}
-  return window.matchMedia("(max-width: 640px)").matches ? 50 : 100;
+  return 100;
 }
 
 export function useTableZoom(table) {

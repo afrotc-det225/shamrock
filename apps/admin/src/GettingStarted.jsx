@@ -93,7 +93,7 @@ export default function GettingStarted({account, legacyAccount, remoteProgress, 
   useEffect(()=>{
     if (!open || !step || travel || minimized || tour.note) return;
     const hide = event => {
-      if (window.innerWidth < 1280 && event.target.matches('[data-guide-target="additional-event"], [data-guide-target="report-search"], [data-guide-target="report-checked"]'))
+      if (window.innerWidth < 1280 && event.target.matches('.cadet-compose textarea[name="reason"], [data-guide-target="additional-event"], [data-guide-target="report-search"], [data-guide-target="report-checked"]'))
         setMinimized(true);
     };
     root.addEventListener("focusin",hide);

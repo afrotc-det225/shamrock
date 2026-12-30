@@ -2,7 +2,7 @@ import {CurrentSemester,useHandoff} from "./CurrentSemester";
 import {DraftActions,useSemesterDraft} from "./SemesterDraft";
 import {reopenReview} from "../semester-draft.mjs";
 import LeadershipChart from "./LeadershipChart";
-import {semesterCatalog,withoutCommand,flightCommands} from "./flight-plan.mjs";
+import {semesterCatalog,withoutCommand,flightCommands,flightDutyTitle} from "./flight-plan.mjs";
 import OrganizationCatalog from "./OrganizationCatalog";
 import { zoneLabel } from "./time";
 import React, { lazy, Suspense, useState } from "react";
@@ -23,12 +23,12 @@ function PlanProgress({transition,hasDraft}) {
     proposed:"Waiting for archive verification",archiving:"Verifying archive",
     ready:"Archive verified",publishing:"Semester active",complete:"Publication complete",cancelled:"Preparation cancelled",
   }[state];
-  const detail=needsSetup ? "A SHAMROCK maintainer must configure an archive verifier before activation." : {
+  const detail=needsSetup ? "Ask a SHAMROCK maintainer to set up the backup check before you start the semester." : {
     proposed:"The previous semester must be archived before activation.",
     archiving:"The current semester stays active until you approve the switch.",
     ready:hasTransitionAuthority ? "Activation switches the roster immediately, even before the first training week." :
       "A semester approver can activate this plan before training begins.",
-    publishing:published===2 ? "Both publication checks passed." : `${published} of 2 publication checks complete.`,
+    publishing:published===2 ? "Both updates are complete." : `${published} of 2 updates complete.`,
   }[state];
   const date=new Date(plan.schedule.firstSunday+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});
   return <div role="status" className="semester-progress" data-blocked={!!needsSetup}>
@@ -237,7 +237,7 @@ function SemesterPlan({
       {showChart && imported?.organization && <LeadershipChart roster={nextRoster} query={chartSearch}
         onQueryChange={setChartSearch} draftPositions={imported.organization.positions}/>}
       {catalogOpen && <OrganizationCatalog onClose={()=>setCatalogOpen(false)} onSaved={()=>{
-        notify("Catalog changes saved.");
+        notify("Your changes to Flights and Squadrons have been saved.");
         void refresh?.(true);
       }}/>}
       {importing && <Suspense fallback={<p role="status">Opening import…</p>}><SemesterImport
@@ -423,9 +423,9 @@ function SemesterPlan({
         </section>
         <section className="form-section">
           <h2>AS year progression</h2>
-          <p>{current?.label} → {title || "New semester"}</p>
-          <p>{planned.length} cadet records will change.</p>
-          <Table headers={["Current AS year", "Active cadets", "Next AS year"]}>
+          <p>From {current?.label} to {title || "the new semester"}</p>
+          <p>{planned.length===1 ? "1 cadet record" : planned.length+" cadet records"} will change.</p>
+          <Table className="semester-cohorts" headers={["Current AS year", "Active cadets", "Next AS year"]}>
             {years.filter(year => activeCounts.has(year)).map(year =>
               <tr key={year}><td>{year}</td><td>{activeCounts.get(year)}</td><td>
                 <Select label={`Next AS year for ${year}`} value={outcome(year)} options={year === "AS400" ? [...years, "Commissioned"] : years}
@@ -439,18 +439,26 @@ function SemesterPlan({
           {search.trim() && !matches.length && <p>No matching cadets to add.</p>}
           {matches.length > 0 && <div className="section-actions">
             {matches.map(p => <button key={p.personId} type="button" onClick={() => {
-              setChanges(previous => ({...previous, [p.personId]:{}}));
+              // Start an exception at the current year and status. Never copy last
+              // semester’s Flight or overwrite a new assignment from the import.
+              const assigned=assignments[p.personId] || {};
+              const exception={};
+              if(!Object.hasOwn(assigned,"asYear")) exception.asYear=p.asYear;
+              if(outcome(p.asYear)==="Commissioned" && !Object.hasOwn(assigned,"flightPathStatus"))
+                exception.flightPathStatus=p.flightPathStatus;
+              setChanges(previous => ({...previous, [p.personId]:exception}));
               setSearch(""); setDirty(true);
             }}>Add {name(p)} ({p.asYear}, {s.flights.find(f => f.flightId === p.flightId)?.label || "Unassigned"})</button>)}
           </div>}
           {Object.keys(drafts).length > 0 && (
-          <Table headers={["Cadet", "AS year", "Flight Path", "Flight", "Rank", "Duty title", ""]}>
+          <Table className="semester-exceptions" headers={["Cadet", "AS year", "Flight Path", "Flight", "Rank", "Duty title", ""]}>
             {s.people.filter(p => drafts[p.personId]).map((p) => {
               const draft = nextRoster.people.find(row=>row.personId===p.personId);
+              const flight=nextRoster.flights.find(f=>f.flightId===draft.flightId);
               return (
                 <tr key={p.personId}>
                   <td>{name(p)}</td>
-                  <td>
+                  <td data-label="AS year">
                     <Select
                       label={`AS year for ${name(p)}`}
                       value={draft.asYear}
@@ -458,7 +466,7 @@ function SemesterPlan({
                       options={years}
                     />
                   </td>
-                  <td>
+                  <td data-label="Flight Path">
                     <Select
                       label={`Status for ${name(p)}`}
                       value={draft.flightPathStatus}
@@ -466,7 +474,7 @@ function SemesterPlan({
                       options={statuses}
                     />
                   </td>
-                  <td>
+                  <td data-label="Flight">
                     <Select
                       label={`Flight for ${name(p)}`}
                       value={draft.flightId}
@@ -480,13 +488,13 @@ function SemesterPlan({
                       ]}
                     />
                   </td>
-                  <td>
+                  <td data-label="Rank">
                     <Field label={`Rank for ${name(p)}`} value={draft.rank ?? ""} maxLength={24}
                       onChange={e=>change(p,"rank",e.target.value)}/>
                   </td>
-                  <td>
-                    <Field label={`Duty title for ${name(p)}`} value={draft.role ?? ""} maxLength={240}
-                      onChange={e=>change(p,"role",e.target.value)}/>
+                  <td data-label="Duty title">
+                    <Field label={`Duty title for ${name(p)}`} value={flightDutyTitle(draft.role,flight) ?? ""} maxLength={240}
+                      onChange={e=>change(p,"role",flightDutyTitle(e.target.value,flight,true))}/>
                   </td>
                   <td>
                     {changes[p.personId] && (
@@ -508,9 +516,9 @@ function SemesterPlan({
           </Table>)}
         </section>
         <section className="form-section">
-          {!!commissioning.length && <p className="error">Check the Flight Path for {commissioning.map(row=>name(s.people.find(p=>p.personId===row.personId))).join(", ")}. Commissioning cadets have new appointments.</p>}
+          {!!commissioning.length && <p className="error">Check the Flight Path for {commissioning.map(row=>name(s.people.find(p=>p.personId===row.personId))).join(", ")}. They have new assignments but are still listed as Commissioned.</p>}
           {!imported?.pending && commandIssue && <p className="error" role="alert">{commandIssue}</p>}
-          {!imported?.pending && !!withoutFlight && <p><strong>{withoutFlight} {withoutFlight===1?"cadet will have no Flight":"cadets will have no Flight"} at activation.</strong> Assign Flights before attendance and excusals begin.</p>}
+          {!imported?.pending && !!withoutFlight && <p><strong>{withoutFlight} {withoutFlight===1?"cadet will have no Flight":"cadets will have no Flight"} when the semester starts.</strong> Assign Flights before attendance and excusals begin.</p>}
           {imported?.pending && <button type="button" onClick={()=>setImporting(true)}>Finish assignment review</button>}
           <button className="primary" disabled={!weekRange || !!commandIssue || busy || !!draft.busy || draft.needsOpen || !!imported?.pending || !current || !!commissioning.length}>
             Review semester plan

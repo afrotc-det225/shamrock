@@ -85,6 +85,34 @@ try{
  await page.getByLabel('Sort by').selectOption({label:'Default'});
  assert.deepEqual(await eventTable.locator('tbody tr td:first-child button').allTextContents(),scheduled);
  assert.equal(await page.locator('nav [aria-current="page"]').evaluate(link=>getComputedStyle(link).boxShadow),'none');
+ // A filter covering all semesters must never submit a blank semester.
+ const semesterFilter=page.getByLabel('Semester',{exact:true});
+ const current=await semesterFilter.inputValue();
+ assert(current);
+ await semesterFilter.selectOption('');
+ await page.getByRole('button',{name:'Add event',exact:true}).click();
+ const editor=page.getByRole('dialog',{name:'Add event'});
+ assert.equal(await editor.getByLabel('Semester',{exact:true}).inputValue(),current);
+ await editor.getByLabel('Event name').fill('Example field day');
+ await editor.getByLabel('Attendance header').fill('Field day');
+ await editor.getByRole('button',{name:'Review change'}).click();
+ await editor.getByRole('alert').filter({hasText:'choose at least one Flight'}).waitFor();
+ await editor.locator('summary').click();
+ await editor.getByRole('group',{name:'Flights',exact:true}).getByRole('checkbox').first().check();
+ await editor.getByRole('group',{name:'Expected cadets',exact:true}).scrollIntoViewIfNeeded();
+ const controlledError=route=>route.fulfill({status:400,json:{error:{message:'Review the event roster.'}}});
+ await page.route('**/api/proposals',controlledError);
+ const review=page.waitForRequest('**/api/proposals');
+ await editor.getByRole('button',{name:'Review change'}).click();
+ const payload=(await review).postDataJSON().payload;
+ assert.equal(payload.termId,current);
+ assert(payload.expectedGroup.trim());
+ const error=editor.getByRole('alert').filter({hasText:'Review the event roster.'});
+ await error.waitFor();
+ await page.waitForFunction(()=>{const el=document.querySelector('dialog[open] [role=alert]');return el && el.getBoundingClientRect().top>=0 && el.getBoundingClientRect().bottom<=innerHeight;});
+ await page.unroute('**/api/proposals',controlledError);
+ await editor.getByRole('button',{name:'Cancel',exact:true}).click();
+ await semesterFilter.selectOption(current);
  const editButton=page.getByRole('button',{name:'Edit Veterans Day',exact:true});
  const position=await editButton.boundingBox();
  hold('event-editor');await page.getByRole('button',{name:'Edit Veterans Day',exact:true}).click();
@@ -167,6 +195,7 @@ try{
  const tables=semester.tables;
  tables.terms=JSON.stringify([['spring','Spring 2027',2,true]]);
  tables.people=JSON.stringify([['senior',1,'Sample','Senior','C/Col','AS400','','alpha','Active 3/4']]);
+ await page.route('**/api/semester/current*',route=>route.fulfill({json:{allowed:false}}));
  await page.route('**/api/state?profile=semester',async route=>{
    await semesterGate;
    await route.fulfill({json:{manifest:await host.panelAuthority(),browse:semester,captureKey:host.binding,
@@ -194,7 +223,9 @@ try{
  await page.getByRole('button',{name:/Add Sample Senior/}).click();
  assert.equal(await page.getByLabel('Status for Sample Senior').inputValue(),'Active 3/4');
  await Promise.all([page.waitForResponse(response=>response.url().endsWith('/api/proposals')),page.getByRole('button',{name:'Review semester plan'}).click()]);
- assert.deepEqual(proposals[1].people,[]);
+ assert.equal(proposals[1].people.length,1);
+ assert.equal(proposals[1].people[0].flightPathStatus,'Active 3/4');
+ assert.equal(proposals[1].people[0].flightId,null,'an exception never carries the previous Flight into the next semester');
  await page.evaluate(()=>localStorage.setItem("shamrock.cadets.columns.v2",JSON.stringify(["cadet","asYear","flight"])));
  let finishDirectory;
  const directoryGate=new Promise(resolve=>{finishDirectory=resolve;});

@@ -94,6 +94,8 @@ export function AttendanceMatrix(props) {
 
 function SelectableMatrix({zoom, rows, events, canCorrect, onSelection, readOnly}) {
   const focused = useRef(null), anchor=useRef(null), activeAxis=useRef(null);
+  // Safari can deliver a mouse click after a touch pointer-down.
+  const touched = useRef(null);
   const [selection,setSelection]=useState(()=>new Set());
   const cols=events.length;
   function update(next) {
@@ -106,7 +108,9 @@ function SelectableMatrix({zoom, rows, events, canCorrect, onSelection, readOnly
   }
   function select(button,event,origin) {
     const td=button.closest("td"), row=td.parentElement.sectionRowIndex, col=td.cellIndex-3;
-    const toggle=event.ctrlKey || event.metaKey || event.nativeEvent?.pointerType==="touch", pos=row*cols+col;
+    const touch = event.nativeEvent?.pointerType==="touch" || (event.type==="click" && touched.current===button);
+    touched.current=null;
+    const toggle=event.ctrlKey || event.metaKey || touch, pos=row*cols+col;
     if(event.shiftKey && anchor.current===null && origin)
       anchor.current=origin.parentElement.sectionRowIndex*cols+origin.cellIndex-3;
     const next=toggle ? new Set(selection) : new Set();
@@ -204,6 +208,8 @@ function SelectableMatrix({zoom, rows, events, canCorrect, onSelection, readOnly
                         ev.currentTarget.tabIndex = 0;
                         focused.current = ev.currentTarget;
                       }}
+                      onPointerDown={ev=>{touched.current=ev.pointerType==="touch" ? ev.currentTarget : null;}}
+                      onPointerCancel={()=>{touched.current=null;}}
                       onClick={ev=>select(ev.currentTarget,ev)}
                       onContextMenu={ev=>{
                         // macOS delivers Control-click as a contextual click.

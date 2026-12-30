@@ -132,7 +132,8 @@
   .org-fork[data-tier]::before {left:var(--parent-anchor)}
   .org-fork[data-tier]::after {
     content:"";position:absolute;top:var(--stem);left:min(var(--first-anchor),var(--parent-anchor));
-    right:calc(100% - max(var(--last-anchor),var(--parent-anchor)));border-top:1.5px solid var(--line);pointer-events:none;
+    /* Include the final stem's pixel even when the parent is farther right. */
+    right:calc(100% - max(var(--last-anchor),var(--parent-anchor)) - 1px);border-top:1.5px solid var(--line);pointer-events:none;
   }
   .org-fork[data-tier] > li::before {display:none}
   .org-fork[data-tier] > li::after {border-top:0}

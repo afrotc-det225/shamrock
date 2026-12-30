@@ -9,10 +9,10 @@ export function reportInstruction(index, report, mobile, fallback) {
   switch (index) {
     case 1:
       if (!hasEvent) return "Choose an event to see who’s on the list.";
-      if (showAll) return "Check the Flight under each name before marking attendance.";
+      if (showAll) return "If two cadets have the same name, check the Flight listed under each name.";
       if (type==="secondary") return "Take attendance for everyone present at Secondary PT, regardless of Flight.";
       if (type==="mando" && campus) return "For Mando PT at "+campus+", check the roster for your school. It includes all Flights.";
-      return "Check your Flight’s roster. "+all+" to find someone in another Flight.";
+      return "You’ll see cadets in your Flight first. "+all+" if you need to find someone in another Flight.";
     case 3:
       return (showAll ? "Look for the cadet’s Flight under their name." : all+" and check the Flight under their name.")+
         " If you still can’t check their name, tell your Flight Commander.";

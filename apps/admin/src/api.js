@@ -67,9 +67,13 @@ export async function api(path, body, options = {}) {
   options.signal?.throwIfAborted();
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) clearWorkspaceReads();
-    const error = new Error(
-      data.error?.message || "Unable to complete this request.",
-    );
+    const detail = data.error?.message;
+    const message = detail === "Expected a stable identifier."
+      ? "Choose an item from the list and try again."
+      : detail === "Expected bounded, trimmed text."
+      ? "Check for blank fields or text that’s too long, then try again."
+      : detail;
+    const error = new Error(message || "SHAMROCK couldn’t complete your request. Please try again.");
     error.code = data.error?.code;
     if(error.code==="ADMINISTRATOR_VIEW_REQUIRED" && adminView) {
       sessionStorage.removeItem(adminKey);
@@ -208,7 +212,7 @@ export const label = (key) =>
     officePhone: "Office phone",
     officeLocation: "Office location",
   })[key] ||
-  key.replace(/([A-Z])/g, " $1").replace(/^./, (s) => s.toUpperCase());
+  (key.includes(" ") ? key : key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (s) => s.toUpperCase()));
 export const eventTypes = {
   mando: "Mando PT",
   secondary: "Secondary PT",

@@ -128,6 +128,8 @@ try {
       }
       async function assertConnectedRails(){
         const chart=region.locator(".org-canvas");
+        await page.evaluate(async()=>{ await document.fonts.ready; });
+        await settle();
         const png=(await chart.screenshot({style:".mobile-bar {visibility:hidden}"})).toString("base64");
         const failures=await chart.evaluate(async(el,image)=>{
           const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(image),c=>c.charCodeAt(0))],{type:"image/png"}));
@@ -192,7 +194,17 @@ try {
               return rect.left-origin.left+(grouped ? 0 : rect.width/2);
             })];
             const y=Math.round(box.top+parseFloat(getComputedStyle(fork).paddingTop)-origin.top);
-            const start=Math.ceil(Math.min(...anchors)),end=Math.floor(Math.max(...anchors));
+            // Locate each painted stem within one pixel of its CSS position.
+            // A half-pixel canvas origin can shift the screenshot's first column.
+            const painted=anchors.map((x,index)=>{
+              const column=Math.round(x);
+              return [column,column+1,column-1].find(px=>isLine(px,y+(index ? 3 : -3)));
+            });
+            if(painted.includes(undefined)){
+              missing.push({tier:fork.dataset.tier,anchors,painted});
+              continue;
+            }
+            const start=Math.min(...painted),end=Math.max(...painted);
             let joined=false,straight=false;
             for(let offset=-1;offset<=1;offset++){
               let x=start;
@@ -202,7 +214,7 @@ try {
               while(row<y && isLine(Math.round(stem)+offset,row))row++;
               if(row===y)straight=true;
             }
-            if(!joined || !straight)missing.push({tier:fork.dataset.tier,joined,straight});
+            if(!joined || !straight)missing.push({tier:fork.dataset.tier,joined,straight,start,end});
           }
           return missing;
         },png);
@@ -620,6 +632,7 @@ try {
     assert.equal(change.payload.squadronId,"gold");
     return route.fulfill({json:{providerReview:change}});
   });
+  await page.route("**/api/semester/current*",route=>route.fulfill({json:{allowed:false}}));
   await page.goto(`http://127.0.0.1:${server.address().port}/semester`);
   await page.getByRole("button",{name:"Permanent catalog"}).click();
   const hierarchy=page.getByRole("dialog",{name:"Permanent Flight and Squadron catalog"});
@@ -629,7 +642,7 @@ try {
   await hierarchy.getByRole("button",{name:"Review change",exact:true}).click();
   await hierarchy.getByText("Blue → Gold",{exact:true}).waitFor();
   await hierarchy.getByRole("button",{name:"Apply catalog change",exact:true}).click();
-  await hierarchy.getByRole("button",{name:"Download reviewed command",exact:true}).waitFor();
+  await hierarchy.getByRole("button",{name:"Download change for permission manager",exact:true}).waitFor();
   await hierarchy.getByRole("button",{name:"Done",exact:true}).click();
   await page.getByRole("button",{name:"Import OPLAN and assignments",exact:true}).click();
   const assignments=page.locator("dialog:has(.semester-import)");

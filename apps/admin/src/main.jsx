@@ -3,8 +3,8 @@ import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {leadershipPages, pageLabel} from "./site-navigation";
 import {wingAccess} from "./onboarding";
-import { api, cachedWorkspaceState, startSession, label, logout } from "./api";
-import { Drawer, EditorError, EditorSuspended, Heading } from "./components";
+import { api, cachedWorkspaceState, startSession, label, logout, displayDate, eventTypes } from "./api";
+import { Drawer, DismissEditorError, EditorError, EditorSuspended, Heading } from "./components";
 import Events from "./Events";
 import People, {cadetBrowseProfile} from "./People";
 import CadetWorkspace from "./CadetWorkspace";
@@ -108,7 +108,7 @@ function App() {
     capacityRetryAt.current = error.retryAfterSeconds
       ? Date.now() + error.retryAfterSeconds * 1000 : reset.getTime();
     setReadOutage({limited:true, retryAt:capacityRetryAt.current});
-    setSync("Database daily limit reached. Automatic updates will resume after the allowance resets.");
+    setSync("SHAMROCK has reached its daily limit. Updates will resume automatically.");
     return true;
   };
   const recordsUnavailable = (error) => {
@@ -194,8 +194,8 @@ function App() {
         error.message = previewUnavailable;
       } else if (error.code !== "SIGN_IN_REQUIRED" && error.status !== 403) {
         error.message = error.code === "SERVICE_LIMIT_REACHED"
-          ? "Cadet records will load when the database allowance resets."
-          : "SHAMROCK could not load cadet records. Please try again after the retry delay.";
+          ? "SHAMROCK will try loading cadet records again when the daily limit resets."
+          : "SHAMROCK couldn’t load cadet records. Please try again in a few minutes.";
       }
       throw error;
     });
@@ -472,9 +472,9 @@ function App() {
         : code === "EMAIL_NOT_CONFIGURED"
         ? "School email sign-in is temporarily unavailable. Please contact your SHAMROCK administrator."
         : code === "MICROSOFT_NOT_CONFIGURED"
-        ? "Microsoft sign-in is not configured yet. Please contact your SHAMROCK administrator."
+        ? "Microsoft sign-in is unavailable. Try another sign-in option with the same school email."
         : code === "SERVICE_LIMIT_REACHED"
-        ? "The previous attempt hit a service limit. Please try signing in again."
+        ? "SHAMROCK couldn’t sign you in. Wait a few minutes and try again."
         : code === "AUTH_STORE_UNAVAILABLE"
         ? "Sign-in is temporarily unavailable. Please try again later."
         : code === "ACCESS_NOT_GRANTED"
@@ -502,7 +502,7 @@ function App() {
         <h1>You're signed in</h1>
         <p role="status">Cadet records are temporarily unavailable.</p>
         <p>{readOutage.limited
-          ? `The database has reached its daily allowance. We'll check again after ${retryTime}.`
+          ? `SHAMROCK has reached its daily limit. We'll check again after ${retryTime}.`
           : `SHAMROCK could not load cadet records. We'll try again after ${retryTime}. You can stay on this page.`}</p>
 
         {error && errorSource === "action" && <div className="error" role="alert">{error}</div>}
@@ -521,12 +521,13 @@ function App() {
     <>
     <div hidden={!!outageScreen} inert={outageScreen ? true : undefined}>
     <EditorSuspended.Provider value={!!outageScreen}>
+    <DismissEditorError.Provider value={()=>{if(errorSource==="action")setError("");}}>
     <EditorError.Provider value={error}>
-      <WorkspaceShell navigationPending={!access && !blockedPreview && !error} fullWing={access?.capabilities.fullSnapshot} session={sessionInfo} preview={preview} guides={guides} onExitView={() => viewAs(null)} exitingView={busy}
+      <WorkspaceShell navigationPending={!access && !data?.snapshot && !blockedPreview && !error} fullWing={access?.capabilities.fullSnapshot} session={sessionInfo} preview={preview} guides={guides} onExitView={() => viewAs(null)} exitingView={busy}
         onSignOut={data?.meta.hosted ? () => run(logout) : undefined} tabTitle={outageScreen ? "Records unavailable" : navigationPage === "History" ? "Attendance history" : pageLabel(navigationPage)} pages={visiblePages} page={navigationPage === "History" ? "Attendance" : navigationPage} navigate={navigate}
         accountActions={!preview && !scoped && data?.meta.viewAsEnabled &&
               <ViewAsSelector people={data.snapshot?.people ?? (["cadets","leadership","cadet-details","semester"].includes(data.browse?.profile) ? data.list.people : null)} onSelect={viewAs} busy={busy} />}
-        account={access && <p>{scoped ? "Flight / Squadron access" : "Administrator"}</p>} drawer={proposal?.plan ? (
+        account={access && <p>{scoped ? "Flight or Squadron access" : "Administrator"}</p>} drawer={proposal?.plan ? (
           <SemesterReview plan={proposal.plan} roster={proposal.reviewContext} summary={proposal.summary}
             busy={busy} preparing={preparingSemester} error={error} apply={()=>apply(proposal)}
             close={()=>{if(!busy) {setProposal(null);setError("");}}}
@@ -538,7 +539,7 @@ function App() {
           <Drawer modal title="Review change" onClose={() => setProposal(null)}>
             <div className="fields">
               <h3>{proposal.summary.title}</h3>
-              <p>{displayTarget(proposal.summary.target, data?.snapshot || data?.list)}</p>
+              <p>{proposal.reviewContext?.attendanceTarget || displayTarget(proposal.summary.target, data?.snapshot || data?.list)}</p>
               <dl className="review">
                 {proposal.summary.changes.map((c, i) => (
                   <React.Fragment key={i}>
@@ -547,7 +548,7 @@ function App() {
                   </React.Fragment>
                 ))}
               </dl>
-              {proposal.providerReview && <p>Ask a SHAMROCK permission manager to apply the downloaded activation command through the native permission workflow. Then check its result here.</p>}
+              {proposal.providerReview && <p>Download the activation file and ask a SHAMROCK permission manager to apply it in Google Sheets. Then return here to check whether the semester is active.</p>}
               {proposal.summary.consequence && (
                 <p className="notice">{proposal.summary.consequence}</p>
               )}
@@ -650,6 +651,7 @@ function App() {
             </div>
       </WorkspaceShell>
     </EditorError.Provider>
+    </DismissEditorError.Provider>
     </EditorSuspended.Provider>
     </div>
     {outageScreen}
@@ -670,6 +672,10 @@ function displayTarget(target, s) {
   return s.events?.find((e) => e.eventId === target)?.label || target;
 }
 function displayValue(value, s, key) {
+  if (key === "Attendance code" && s?.attendanceMark) return s.attendanceMark;
+  if (key === "startAt" || key === "endAt") return displayDate(value);
+  if (key === "eventType") return eventTypes[value] || value;
+  if (key === "status" && typeof value==="string") return value.charAt(0).toUpperCase()+value.slice(1);
   if (key === "name") {
     const person = s.people.find((p) => p.personId === value);
     if (person) return `${person.firstName} ${person.lastName}`;
@@ -688,7 +694,7 @@ function displayValue(value, s, key) {
   if (key === "eligiblePersonIds")
     return value === null
       ? "Unknown historical roster"
-      : `${value.length} cadets`;
+      : `${value.length} ${value.length===1 ? "cadet" : "cadets"}`;
   if (value === null || value === "") return "Blank";
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (Array.isArray(value))

@@ -10,7 +10,12 @@ Internal architecture rules live in `docs/system/SYSTEM_SPEC.md`. Deployment and
 
 ## Web Sign-in
 
-Choose **Sign in with Google** or **Sign in with Email**. Use your school email
+If this is your first visit, choose **Create account**. Use your school email
+with Google or verify it by email. Complete both steps of your profile. When
+**My attendance** opens, look for the message confirming that your profile was saved.
+You can update **My profile** later. **Save changes** becomes available when you edit a field.
+
+If you already have an account, choose **Sign in with Google** or **Sign in with Email**. Use your school email
 and password on the email screen, or select **Send email code**.
 Either method opens the same SHAMROCK account for the same verified address.
 Google sign-in and email with **Remember me** stay signed in until 30 days
@@ -507,7 +512,11 @@ When a feature changes, update only the sections that help an operator use, vali
 
 In **Leadership**, select a person in the organization chart or **Job roster** to open their contact card. The contact card spells out cadet ranks and shows the AS year when recorded. Office symbols appear in both Leadership views and in contact cards.
 
-In **Events → Edit event → Attendance roster & schedule details**, Expected cadets lists the active Directory roster. Select a Flight, AS year, graduation class, GMC, or POC to add its members. Select a fully checked group again to remove its members. Individual checkboxes allow exceptions. Editing an event preserves previously recorded eligibility for cadets who have since left the roster.
+In **Events**, **Add event** uses the semester you’re viewing. If you’re viewing **All semesters**, it starts with the current semester. Check the semester above the event name. Choose which Flights can report attendance, then choose the cadets you expect to attend.
+
+In **Semester planning**, adding an individual exception starts with the cadet’s current AS year and status. Check both before you continue. Assign their Flight for the new semester separately. The review shows the Flight names for that semester.
+
+In **Events**, open **Edit event** and expand **Attendance roster & schedule details**. Expected cadets lists the active Directory roster. Select a Flight, AS year, graduation class, GMC, or POC to add its members. Select a fully checked group again to remove its members. Individual checkboxes allow exceptions. Editing an event preserves previously recorded eligibility for cadets who have since left the roster.
 
 After profile registration, the personal workspace opens to **My attendance**. The first menu section, **My records**, keeps attendance, excusals, and profile together. **Attendance operations** contains Submit attendance and any authorized Flight or Squadron work. **Wing resources** leads to Wing overview, Cadet directory, Leadership, and Signature Block. An unbookmarked visit to the administrator workspace opens **Wing overview**. The SHAMROCK logo returns to the home page for the current workspace. Old administrator Signature Block bookmarks open the administrator workspace home page.
 
@@ -518,18 +527,25 @@ Open **Getting started** near the bottom of the sidebar. On a phone, open **Menu
 | What you need to do | Where to start |
 | --- | --- |
 | Miss an event or check a decision | **Request an excusal** covers the event, code, reason and confirmation. **Check an excusal request** explains the status and how to follow up. |
-| Submit attendance | **Submit attendance** covers choosing the right roster, marking names, checking totals and confirming your report. Anyone can read it, including someone covering for another cadet. |
+| Submit attendance | **Submit attendance** covers finding an event, checking off cadets who are present and confirming your report. Anyone can read it, including someone covering for another cadet. |
 | Resolve a missing mark | **Check my attendance** explains the codes and percentages. **Request an attendance correction** covers an incorrect mark and how to follow up. |
 | Look after your information | Personal guides cover your account, profile, feedback, Wing overview, contacts and signature block. |
 | Carry out assigned work | Guides appear for the Flight, Squadron, LLAB, evaluation and Wing actions available to your account. Looking up a request and deciding it have separate guides. |
 
 If you’re waiting for a Flight assignment, you can read the guides now. Contact your chain of command if you need an excusal before you’re assigned. Check the current OPLAN and your Flight’s instructions for deadlines.
 
-Use **Hide guide** for more room. On a phone, the guide also moves out of the way when you search the attendance roster or add another event to an excusal. Choose **Resume guide** to pick up where you left off. Opening an editor pauses the guide until you close it. **Next** and **Close guide** only control the guide. Use **Submit** on the form to send your work. Return to **Getting started** to resume or replay a guide on any device.
+Use **Hide guide** for more room. On a phone, the guide also moves out of the way when you search the attendance roster, add another event to an excusal or start typing your reason. Choose **Resume guide** to pick up where you left off. Opening an editor pauses the guide until you close it. **Next** and **Close guide** only control the guide. Use **Submit** on the form to send your work. Return to **Getting started** to resume or replay a guide on any device.
 
 **Request an excusal** by 1700 on Sunday for the following week. Choose the kind of event and open the same list again for the training week. Use **+** to include another event with the same reason and code. Submit separate requests if either differs. After you submit, the form clears and SHAMROCK confirms the request. Check **My excusals** for each event. **Submitted** means your Squadron Commander still needs to decide. If you’re past the deadline or can’t find the event, contact your Flight Commander.
 
-On phones, the **Excusal queue** keeps each cadet, event, code, reason, submission time and decision status together. **My excusals** shows the cadet's request and any decision reason in the same entry.
+On a phone, open **Menu** to switch pages. **Sign out** stays at the bottom while you scroll.
+The **Cadet directory** and **Attendance records** start at 100% zoom. Swipe across the table to see more columns. To change the size, open **Filters** and choose **Table zoom**. SHAMROCK remembers the size for each table on this device.
+
+When you correct attendance in **Attendance records**, tap each mark you want to change. Tap it again to remove it from the list. You can add another mark without losing the code or reason you entered. Check the cadet’s name and event before you apply the change.
+
+If you’re reviewing a cadet’s correction request, check their name, Flight, event and requested mark. Compare it with the current mark when available. Choose **Approve correction** or **Deny request**, then confirm that decision for the cadet shown.
+
+On phones, the **Excusal queue** keeps each cadet, event date, code, reason, submission time and decision status together. **My excusals** shows the cadet's request and any decision reason in the same entry.
 
 Save and clipboard confirmations in the web panel appear briefly at the bottom right on desktop and at the bottom center on phones. Select **Dismiss notification** to close one immediately.
 
@@ -539,7 +555,7 @@ Every active cadet can open **Wing overview**. It opens with the active roster, 
 
 Administrators with all five explicit Wing operations grants can decide an excusal in the website's **Excusal queue**. SHAMROCK rechecks that access when saving and retrieving the decision. Google Sheet decision access remains separately scoped.
 
-The **Excusal queue** opens to requests awaiting a decision, oldest submission first. Under **Sort by**, you can also choose **Newest submission time**, **Earliest event date**, or **Latest event date**. On small screens, squadron commanders can select **Approve**, **Deny**, **Withdraw**, or **Supersede** directly on an eligible request, then confirm. On wide screens, **More** contains Withdraw and Supersede. Selecting a request row opens its full reason and any previous decision note. The confirmation shows the cadet, flight, event, attendance code, submission time and full reason. A decision note is optional. Web timestamps include the year and use 24-hour time. The cadet name uses the flight color and the second column shows the requested code. The queue displays the full request reason and, when available, the submission time beside its status.
+The **Excusal queue** opens to requests awaiting a decision, oldest submission first. Under **Sort by**, you can also choose **Newest request**, **Earliest event**, or **Latest event**. On small screens, squadron commanders can select **Approve**, **Deny**, **Withdraw**, or **Supersede** directly on an eligible request, then confirm. On wide screens, **More** contains Withdraw and Supersede. Selecting a request row opens its full reason and any previous decision note. The confirmation shows the cadet, Flight, event date, attendance code, submission time and full reason. If the last request matching a decision leaves the list, choose **All decisions** to see it again. A decision note is optional. Web timestamps include the year and use 24-hour time. The cadet name uses the flight color and the second column shows the requested code. The queue displays the full request reason and, when available, the submission time beside its status.
 
 In **My profile**, cadets manage contact information, academics and career details, and their Directory photo. Fields stack in one column when the form narrows. Type part of a residence, university, home state, CIP broad area, or AFSC and choose a Directory Form option. Enter a CIP code as 00.0000. Phone fields accept ten-digit domestic numbers or international numbers starting with +. A saved Google Drive photo displays when the browser can access it. Cadets can open the original HTTPS photo link, replace it, or clear it and save. The arrow in the preview header opens the original. Photo previews use the existing file permissions.
 

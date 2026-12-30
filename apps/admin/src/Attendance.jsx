@@ -3,9 +3,14 @@ import {useTableZoom} from "./TableZoom";
 import { ToolbarFilters } from "./ToolbarFilters";
 import React, { useState } from "react";
 import { Heading, Select, Field, Editor, Empty, SearchBox } from "./components";
-import { AttendanceMatrix } from "./AttendanceMatrix";
+import { AttendanceMatrix, attendanceMeanings } from "./AttendanceMatrix";
 import { defaultRosterFilters, MatrixRosterFilters, selectRosterRows } from "./MatrixRosterFilters";
 import { api, name, eventTypes } from "./api";
+function describeMark(code) {
+  if (!code) return "Clear attendance";
+  return attendanceMeanings[code] ? code+" for "+attendanceMeanings[code].toLowerCase() : code;
+}
+
 export default function Attendance({
   semesterPicker,
   snapshot,
@@ -23,7 +28,8 @@ export default function Attendance({
     [filters, setFilters] = useState(defaultRosterFilters),
     [edit, setEdit] = useState(null),
     [reason, setReason] = useState(""),
-    [code, setCode] = useState("P");
+    [code, setCode] = useState("choose"),
+    [choseCode, setChoseCode] = useState(false);
   const scoped = s.access && !s.access.capabilities.fullSnapshot;
   const canCorrect = (p) =>
     !scoped ||
@@ -48,12 +54,19 @@ export default function Attendance({
   const [generation,resetSelection]=useState(0);
   function dismiss(){setEdit(null);setReview(null);resetSelection(n=>n+1);}
   const startCorrection = targets => {
-    if(busy)return;
+    if(busy || review)return;
     setReview(null);
     if(!targets.length){setEdit(null);return;}
-    setReason("");
-    const codes=new Set(targets.map(t=>t.cell.effectiveCode || ""));
-    setCode(codes.size===1 ? [...codes][0] : "choose");
+    const continuing=edit && targets.some(({row,event})=>
+      edit.some(t=>t.personId===row.personId && t.eventId===event.eventId));
+    if(!continuing){
+      setReason("");
+      setChoseCode(false);
+    }
+    if(!continuing || !choseCode){
+      const codes=new Set(targets.map(t=>t.cell.effectiveCode || ""));
+      setCode(codes.size===1 ? [...codes][0] : "choose");
+    }
     const versions=new Map(s.attendanceVersions.map(v=>[JSON.stringify([v.personId,v.eventId]),v.version]));
     setEdit(targets.map(({row,event})=>({
       label:name(row)+" for "+event.label,
@@ -63,7 +76,7 @@ export default function Attendance({
   };
   function submit() {
     const payloads=edit.map(({label,...target})=>({...target,code:code || null,reason}));
-    if(payloads.length===1) return propose("attendance.correct",payloads[0],dismiss);
+    if(payloads.length===1) return propose("attendance.correct",payloads[0],dismiss,{attendanceTarget:edit[0].label,attendanceMark:describeMark(code)});
     setReview({payloads,next:0,proposalId:null});
   }
   function applySelected() {
@@ -128,7 +141,7 @@ export default function Attendance({
         canCorrect={canCorrect}
         key={generation}
         onSelection={startCorrection}
-        readOnly={readOnly || busy}
+        readOnly={readOnly || busy || !!review}
       />
       {(!rows.length || !columns.length) && (
         <Empty>No attendance matches these filters.</Empty>
@@ -140,25 +153,18 @@ export default function Attendance({
           onClose={()=>{if(!busy)dismiss();}}
           onSubmit={review ? applySelected : submit}>
           <ul className="correction-targets" role="list">{edit.map(t=><li key={JSON.stringify([t.personId,t.eventId])}>{t.label}</li>)}</ul>
-          {review ? <><p><strong>{code || "Clear to blank"}</strong></p><p>{reason}</p>
+          {review ? <><p><strong>{describeMark(code)}</strong></p><p>{reason}</p>
             {review.next>0 && <p role="status">{review.next} of {edit.length} saved</p>}</> : <>
           <Select
             label="Attendance code"
             value={code}
-            onChange={setCode}
+            onChange={value=>{setCode(value);setChoseCode(true);}}
             options={[
               ...(code==="choose" ? [{value:"choose",label:"Choose a code"}] : []),
-              { value: "", label: "Clear to blank" },
-              "P",
-              "T",
-              "A",
-              "U",
-              "E",
-              "ES",
-              "MED",
-              "R",
-              "D",
-              "N/A",
+              { value: "", label: "Clear attendance" },
+              ...["P","T","A","U","E","ES","MED","R","D","N/A"].map(value=>({
+                value, label:describeMark(value)
+              })),
             ]}
           />
           <Field label="Reason for this change">

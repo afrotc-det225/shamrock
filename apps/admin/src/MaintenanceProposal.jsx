@@ -65,9 +65,9 @@ export function MaintenanceProposal({proposal:p,autoTest=false,onRevise}) {
   };
   const [suite,check]=job.stage?.split("/") ?? [];
   const checkName={repository:"repository tests",panel:"panel tests and build",browser:"browser checks",worker:"server build"}[check];
-  const stage=checkName && (suite==="baseline"?"current release":"proposed change")+" · "+checkName;
+  const stage=checkName && checkName+" for the "+(suite==="baseline"?"current release":"proposed change");
   const labels={
-    loading:"Checking status…",queued:"Waiting for repository checks",running:stage ? "Checking the "+stage : "Running repository checks",passed:"Repository checks passed",
+    loading:"Checking status…",queued:"Waiting for repository checks",running:stage ? "Running "+stage : "Running repository checks",passed:"Repository checks passed",
     approved:job.production?"Waiting to publish the branch":"Waiting for the staging update",
     publishing:job.production?"Publishing the branch":"Updating staging",
     google_requested:"Waiting for the Google adapter publisher",installing:"Updating and checking the Google adapter",
@@ -96,14 +96,14 @@ export function MaintenanceProposal({proposal:p,autoTest=false,onRevise}) {
       <summary>Review {files.size} {files.size===1?"file":"files"} <small>Based on {p.commit?.slice(0,10)}</small></summary>
       {p.inspected?.length>0 && <p className="hint">Read {p.inspected.length} source {p.inspected.length===1?"file":"files"} in {p.steps} {p.steps===1?"step":"steps"}.</p>}
       {[...files].map(([path,edits])=><div key={path}>
-        <strong>{!edits[0].before && "New file · "}{path}</strong>
+        <strong>{path}{!edits[0].before && " (new file)"}</strong>
         {edits.map((edit,i)=><pre key={i}>{edit.before && <del>{edit.before}</del>}{edit.after && <ins>{edit.after}</ins>}</pre>)}
       </div>)}
     </details>
     {job.automatic && ["queued","running","approved","publishing"].includes(testState) &&
       <p className="hint">After checks pass, SHAMROCK will publish the code to GitHub and deploy it to production.</p>}
     {p.jobId && <p role="status">{labels[testState] ?? "Checking update status"}</p>}
-    {p.jobId===undefined && <p>This is a draft. Only the configured owner can queue repository checks.</p>}
+    {p.jobId===undefined && <p>This is a draft. Only the site owner can start these checks.</p>}
     {testState==="unavailable" && <button onClick={()=>setRefreshKey(k=>k+1)}>Check again</button>}
     {testState==="failed" && onRevise && <button onClick={onRevise}>Revise change</button>}
     {testState==="live" && <a href={where[p.area] ?? "/overview"}>Open updated page</a>}

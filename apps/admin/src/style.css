@@ -1229,6 +1229,10 @@ html {
 html:has(dialog:modal) {
   overflow: hidden;
 }
+/* Full-screen reviews use the entire viewport while page scrolling is locked. */
+html:has(dialog.fb-viewer:modal, dialog:modal > .wing-workspace, dialog:modal .semester-import[data-review="true"]) {
+  scrollbar-gutter: auto;
+}
 .table-scroll th {
   top: calc((var(--topbar-height) + var(--controls-height, 0px)) / var(--table-scale,1));
 }
@@ -1781,7 +1785,9 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
     border-bottom:2px solid var(--gold);pointer-events:none;
   }
   .mobile-menu-screen {height:100dvh;min-height:0}
-  .mobile-menu .menu-links {flex:1;min-height:0;overflow:auto;gap:1rem;padding:var(--sidebar-header-gap) .75rem max(1rem,env(safe-area-inset-bottom))}
+  .mobile-menu .menu-links {flex:1;min-height:0;overflow:auto;gap:1rem;padding:var(--sidebar-header-gap) .75rem .6rem max(.75rem,env(safe-area-inset-left))}
+  .mobile-sign-out {flex:none;padding:.3rem .75rem max(.3rem,env(safe-area-inset-bottom)) max(.75rem,env(safe-area-inset-left));border-top:1px solid #435772}
+  .mobile-sign-out .workspace-page-link {width:100%;min-height:44px;padding:.65rem .75rem;color:white;background:transparent;border:0;gap:.65rem;justify-content:flex-start;font-size:.94rem}
   .mobile-menu nav {gap:0;padding:0;overflow:visible}
   .mobile-menu nav a,.mobile-menu .sidebar-bottom :is(a,button) {min-height:44px;width:100%;padding:.65rem .75rem;font-size:.94rem}
   .mobile-menu nav a svg {width:19px}
@@ -1906,7 +1912,7 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .matrix-name-heading .toolbar-tool {min-width:32px;min-height:32px;padding:.25rem}
 
 @media (max-width:640px) {
-  .event-toolbar .filter-fields {grid-template-columns:minmax(0,1fr)}
+  .toolbar-popover .filter-fields {grid-template-columns:minmax(0,1fr)}
 }
 
 @media (max-width:860px) {
@@ -1917,6 +1923,7 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 }
 @media (max-width:640px) {
   .attendance-matrix {--name-width:clamp(128px,36vw,152px);--rate-width:49px;--event-width:49px}
+  .attendance-matrix .mark-cell button,.cadet-roster thead th button {min-height:44px;min-width:44px}
   .attendance-matrix th:first-child {min-width:0;white-space:normal;overflow-wrap:anywhere}
   .attendance-matrix :is(.matrix-percent,.formation) {font-size:.85rem;padding-inline:1px}
   .attendance-matrix thead th {padding-inline:1px}
@@ -2001,6 +2008,8 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .flight-flags {margin-block-start:2rem}
 .flight-event-select {width:auto;min-width:min(100%,24rem);max-width:100%;font-weight:650}
 .profile-section:last-child {padding-bottom:.25rem}
+.excusal-toolbar .filter-fields {grid-template-columns:minmax(0,1fr)}
+.excusal-meta .excusal-submitted-label {display:inline;color:#4b5f75;font-size:.88rem}
 .excusal-summary {display:grid;gap:.65rem;min-width:0}
 .excusal-person,.excusal-event-line,.excusal-meta {display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
 .excusal-person strong {font-size:1.15rem}

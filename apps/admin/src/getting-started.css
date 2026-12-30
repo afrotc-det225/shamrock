@@ -215,8 +215,8 @@ aside.sidebar > :is(.brand, nav, .sidebar-bottom) { flex-shrink: 0; }
   .guide-panel .guide-actions button > span { padding-inline: .3rem; }
 }
 @media (max-width: 640px) {
-  /* Keep the search field still when focusing it minimizes the guide. */
+  /* Leave room to scroll the report and excusal controls above Resume guide. */
   body:has(.guide-docked) .workspace main::after,
-  body:has(.guide-minimized) .workspace main:has([data-guide-target="report-search"])::after {content:"";display:block;height:min(17rem,50vh)}
+  body:has(.guide-minimized) .workspace main:has([data-guide-target="report-search"], .cadet-compose)::after {content:"";display:block;height:min(17rem,50vh)}
   .getting-started.guide-docked {width:calc(100vw - 24px)}
 }

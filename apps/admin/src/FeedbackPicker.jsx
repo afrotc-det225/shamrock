@@ -67,7 +67,11 @@ export function CadetField({people,value,onChange,counts,placeholder="Find a cad
   const person=people.find(p=>p.personId===value);
   return <div className="field fb-cadet">
     <span>Cadet</span>
-    <button type="button" aria-label="Cadet" aria-haspopup="dialog" aria-describedby={id} data-assigned={!!person} onClick={()=>setOpen(true)}>
+    <button type="button" aria-label="Cadet" aria-haspopup="dialog" aria-describedby={id} data-assigned={!!person} onClick={e=>{
+      // Safari doesn't focus a tapped button. Give the dialog an explicit return target.
+      e.currentTarget.focus({preventScroll:true});
+      setOpen(true);
+    }}>
       <Search size={17}/><span id={id}>{person ? <>{person.lastName}, {person.firstName} <small>{placement(person)}</small></> : placeholder}</span>
     </button>
     {open && <CadetSearch people={people} counts={counts} value={value} close={()=>setOpen(false)}

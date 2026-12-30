@@ -321,8 +321,18 @@ async function scenario(width,persona) {
           await event.selectOption("event:llab");
         }
         if(guide.id==="request-excusal" && index===4){
-          await page.locator(".cadet-compose textarea").fill("Class conflict");
+          const reason=page.locator(".cadet-compose textarea");
+          await reason.focus();
+          if(width<1280)await button("Resume guide").waitFor();
+          await reason.fill("Class conflict");
+          assert.ok(await reason.evaluate(el=>el===document.activeElement));
           await shot("excusal-reason");
+          if(width<1280){
+            assert.equal(await page.locator(".coach-spotlight:visible").count(),0);
+            await activate(button("Resume guide"));
+            await panel.getByRole("heading",{name:title,exact:true}).waitFor();
+            assert.equal(await reason.inputValue(),"Class conflict");
+          }
         }
         if (guide.id==="report-attendance" && index===2) {
           await activate(button("Hide guide"));

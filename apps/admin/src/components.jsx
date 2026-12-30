@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useId, useContext, createContext } from "react";
 import { createPortal } from "react-dom";
 export const EditorError = createContext("");
+export const DismissEditorError = createContext(()=>{});
 export const EditorSuspended = createContext(false);
 import { X, Search, Check, Clock3, Minus, CircleAlert } from "lucide-react";
 export function Field({ label, children, ...props }) {
@@ -147,10 +148,21 @@ export function Editor({
   submitLabel = "Review change",
   note = "",
   bottomSheet = false,
+  validationError = "",
 }) {
-  const error = useContext(EditorError);
+  const serverError = useContext(EditorError);
+  const dismissError = useContext(DismissEditorError);
+  const error = validationError || serverError;
+  const close = () => {
+    if (serverError) dismissError();
+    onClose();
+  };
+  const alert = useRef(null);
+  useEffect(() => {
+    if (error) alert.current?.scrollIntoView({block:"nearest"});
+  }, [error, busy]);
   return (
-    <Drawer title={title} onClose={onClose} bottomSheet={bottomSheet}>
+    <Drawer title={title} onClose={close} bottomSheet={bottomSheet}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -159,7 +171,7 @@ export function Editor({
       >
         <div className="fields">
           {error && (
-            <p role="alert" className="error">
+            <p ref={alert} role="alert" className="error">
               {error}
             </p>
           )}
@@ -168,7 +180,7 @@ export function Editor({
         <footer>
           {note && <p>{note}</p>}
           <div className="actions">
-            <button type="button" onClick={onClose}>
+            <button type="button" onClick={close}>
               Cancel
             </button>
             <button className="primary" disabled={busy}>

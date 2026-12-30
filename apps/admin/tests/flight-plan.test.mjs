@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {balanceFlights,emptyPlan,planProblem,semesterCatalog,updatePlan,projectBoard,withoutCommand,flightCommands} from "../src/flight-plan.mjs";
+import {balanceFlights,emptyPlan,planProblem,semesterCatalog,updatePlan,projectBoard,withoutCommand,flightCommands,flightDutyTitle} from "../src/flight-plan.mjs";
 import {buildWingOrganization,wingJobs} from "../src/wing-organization.js";
 import {mergeAssignments} from "../src/oplan.mjs";
 
@@ -109,4 +109,16 @@ test("imported commands are protected and mismatched or duplicate placements blo
   assert.equal(duplicate.seats.get("alpha").length,2);
   assert.match(flightCommands(project({"cadet-1":{role:"Bravo Flight Commander",flightId:"alpha"}}),flights).problem,/Check/);
   assert.equal(review({commands:{"cadet-1":null}},source).assignments["cadet-1"].role,"");
+});
+
+test("semester titles follow the Flight name without changing access or unrelated duties",()=>{
+  const flight={...flights[0],displayLabel:"Aurora"};
+  const catalog="LLAB Operations; Alpha Deputy Flight Commander; Alpha Flight Training Officer; Bravo Flight Commander";
+  const shown="LLAB Operations; Aurora Deputy Flight Commander; Alpha Flight Training Officer; Bravo Flight Commander";
+  assert.equal(flightDutyTitle(catalog,flight),shown);
+  assert.equal(flightDutyTitle(shown,flight,true),catalog);
+  assert.equal(flightDutyTitle("Alpha Flight Commander",flight),"Aurora Flight Commander");
+  assert.equal(flightDutyTitle("Cadet Alpha Flight Commander",flight),"Cadet Aurora Flight Commander");
+  assert.equal(flightDutyTitle(catalog,flights[0]),catalog);
+  assert.equal(flightDutyTitle(catalog,undefined),catalog);
 });

@@ -20,6 +20,23 @@ import { operationallyActive } from "../../../packages/domain/src/admin";
 import { compareCadetsForDisplay } from "../../../packages/domain/src/cadet-display-order";
 import { GMC, POC } from "../../../packages/domain/src/frontend-reporting";
 import BulkSchedule from "./BulkSchedule";
+const defaultGroup = "Cadets on the event roster";
+
+function eventIssue(edit,people) {
+  if(!edit.termId) return "Choose a semester for this event.";
+  if(!edit.label.trim() || !edit.columnLabel.trim()) return "Enter an event name and a heading for the attendance table.";
+  if(Boolean(edit.startAt)!==Boolean(edit.endAt)) return "Enter both a start and an end time, or leave both blank.";
+  if(edit.startAt && edit.endAt<edit.startAt) return "Choose an end time after the event starts.";
+  if(!edit.flightIds.length) return "Open Attendance roster & schedule details and choose at least one Flight.";
+  if(!edit.eligiblePersonIds) return "Ask a Wing administrator to verify the attendance roster before you edit this event.";
+  // Current profiles do not necessarily reflect historical Flight assignments.
+  if(!edit.expectedVersion) {
+    const names=people.filter(p=>edit.eligiblePersonIds.includes(p.personId) && !edit.flightIds.includes(p.flightId));
+    if(names.length) return "Check the Flights for "+names.slice(0,3).map(name).join(", ")+". Every cadet on the roster needs a Flight selected above Expected cadets.";
+  }
+  return "";
+}
+
 export default function Events({ snapshot, eventsList, propose, busy, refresh, readOnly = false, run }) {
   const [details,setDetails] = useState(null), [loading,setLoading] = useState(false);
   const [bulk, setBulk] = useState(false);
@@ -29,7 +46,11 @@ export default function Events({ snapshot, eventsList, propose, busy, refresh, r
     [term, setTerm] = useState((snapshot || eventsList).terms.find((t) => t.isCurrent)?.termId || ""),
     [edit, setEdit] = useState(null);
   const s = snapshot || ((bulk || edit) && details) || eventsList;
-  const set = (key, value) => setEdit({ ...edit, [key]: value });
+  const [validation,setValidation] = useState("");
+  const set = (key, value) => {
+    setValidation("");
+    setEdit({ ...edit, [key]: value });
+  };
   const [timeError, setTimeError] = useState("");
   const setTime = (key, value) => {
     try {
@@ -39,20 +60,24 @@ export default function Events({ snapshot, eventsList, propose, busy, refresh, r
       setTimeError(e.message);
     }
   };
-  const openFrom = (source, e) =>
+  const openFrom = (source, e) => {
+    setTimeError("");
+    setValidation("");
+    // “All semesters” is a list filter, never a valid semester for a new event.
+    const selected=source.terms.find(t=>t.termId===term) || source.terms.find(t=>t.isCurrent);
     setEdit(
       e
         ? existingEventPayload(source, e)
         : {
             eventId: crypto.randomUUID(),
             expectedVersion: 0,
-            termId: term,
+            termId: selected?.termId || "",
             eventType: "other",
             trainingWeek: null,
             displayOrder: source.events.length,
             label: "",
             columnLabel: "",
-            expectedGroup: "",
+            expectedGroup: defaultGroup,
             flightIds: [],
             eligiblePersonIds: [],
             status: "active",
@@ -62,6 +87,7 @@ export default function Events({ snapshot, eventsList, propose, busy, refresh, r
             notes: "",
           },
     );
+  };
   const withEditor = (callback, recordId) => snapshot ? callback(snapshot) : run(async () => {
     setLoading(true);
     try {
@@ -177,12 +203,30 @@ export default function Events({ snapshot, eventsList, propose, busy, refresh, r
           title={edit.expectedVersion ? "Edit event" : "Add event"}
           busy={busy}
           onClose={() => setEdit(null)}
-          onSubmit={() =>
-            !timeError && propose("event.upsert", edit, () => setEdit(null), s)
-          }
+          validationError={timeError || validation}
+          onSubmit={() => {
+            const issue=eventIssue(edit,s.people);
+            setValidation(issue);
+            if(!timeError && !issue) propose("event.upsert", {
+              ...edit,label:edit.label.trim(),columnLabel:edit.columnLabel.trim(),
+              expectedGroup:edit.expectedGroup.trim() || defaultGroup,location:edit.location.trim(),
+            }, () => setEdit(null), s);
+          }}
         >
+          <Select
+            label="Semester"
+            required
+            disabled={edit.expectedVersion > 0}
+            value={edit.termId}
+            onChange={(v) => set("termId", v)}
+            options={[
+              ...(!edit.termId ? [{value:"", label:"Choose a semester"}] : []),
+              ...s.terms.map(t => ({ value:t.termId, label:t.label })),
+            ]}
+          />
           <Field
             label="Event name"
+            maxLength={240}
             required
             value={edit.label}
             onChange={(e) => set("label", e.target.value)}
@@ -215,36 +259,24 @@ export default function Events({ snapshot, eventsList, propose, busy, refresh, r
             value={toEastern(edit.endAt)}
             onChange={(e) => setTime("endAt", e.target.value)}
           />
-          {timeError && (
-            <p role="alert" className="error">
-              {timeError}
-            </p>
-          )}
           <Select
             label="Status"
             value={edit.status}
             onChange={(v) => set("status", v)}
-            options={["active", "cancelled", "inactive", "archived"]}
+            options={["active", "cancelled", "inactive", "archived"].map(value=>({value,label:value[0].toUpperCase()+value.slice(1)}))}
           />
           <Field
             label="Location"
+            maxLength={1000}
             value={edit.location}
             onChange={(e) => set("location", e.target.value)}
           />
           <details>
             <summary>Attendance roster & schedule details</summary>
-            <Select
-              label="Semester"
-              disabled={edit.expectedVersion > 0}
-              value={edit.termId}
-              onChange={(v) => set("termId", v)}
-              options={s.terms.map((t) => ({
-                value: t.termId,
-                label: t.label,
-              }))}
-            />
             <Field
               label="Expected attendees"
+              maxLength={240}
+              placeholder={defaultGroup}
               value={edit.expectedGroup}
               onChange={(e) => set("expectedGroup", e.target.value)}
             />
@@ -264,12 +296,14 @@ export default function Events({ snapshot, eventsList, propose, busy, refresh, r
             <Field
               label="Display order"
               type="number"
+              max="10000"
               min="0"
               value={edit.displayOrder}
               onChange={(e) => set("displayOrder", Number(e.target.value))}
             />
             <fieldset>
               <legend>Flights</legend>
+              <p>Choose the Flights for this event. To add cadets to the attendance roster, use Expected cadets below.</p>
               {s.flights.map((f) => (
                 <label className="check" key={f.flightId}>
                   <input
@@ -292,8 +326,7 @@ export default function Events({ snapshot, eventsList, propose, busy, refresh, r
               <legend>Expected cadets</legend>
               {edit.eligiblePersonIds === null ? (
                 <p>
-                  Historical eligibility is unknown. This event cannot be edited
-                  here until its roster is reviewed.
+                  Ask a Wing administrator to verify who was expected at this event before you edit it.
                 </p>
               ) : (
                 <ExpectedCadets people={s.people} flights={s.flights} selected={edit.eligiblePersonIds}

@@ -7,6 +7,7 @@ import { api, logout, eventTypes } from "./api";
 import { Drawer, Empty, Field, Heading, Select, Status, Table } from "./components";
 import Excusals from "./Excusals";
 import {usePhone} from "./use-phone";
+import {eventZone} from "./time";
 import {pageFromUrl, workspaceFromUrl, writePageUrl} from "./page-url";
 import { ProfileField } from "./ProfileField";
 import { DirectoryPhoto } from "./DirectoryPhoto";
@@ -25,10 +26,12 @@ import { cellStyle, yearColors, rateStyle } from "./roster-colors";
 import ContactCard from "./ContactCard";
 import { FlightAttendance, FlightContactName } from "./FlightHome";
 import { calculateAttendanceCredit } from "../../../packages/domain/src/frontend-reporting";
+import { hasDecisionNote } from "./attendance-events.mjs";
 import { ATTENDANCE_CODES } from "../../../packages/domain/src/index";
 import { selfServiceRoles } from "../../../packages/domain/src/flight-roles";
 import { AS_YEARS } from "../../../packages/domain/src/admin";
 
+const eventDate = new Intl.DateTimeFormat("en-US", {timeZone:eventZone, month:"short", day:"numeric", year:"numeric"});
 const fields = [
   ["firstName", "First name"],
   ["lastName", "Last name"],
@@ -77,7 +80,7 @@ function ProfilePhoto({profile, showAccountSettings}) {
 function Profile({ state, save, disabled, showAccountSettings }) {
   const [form, set] = useState(() => ({
     ...state.profile,
-    university: state.profile?.university || state.school || "",
+    university: state.profile?.university || (state.registration ? state.school : "") || "",
     asYear: state.profile?.asYear || "",
     flightId: state.profile?.flightId || "",
   }));
@@ -94,18 +97,25 @@ function Profile({ state, save, disabled, showAccountSettings }) {
       : fields.slice(5)
     : editableFields;
   const groups = [["Contact information", ["firstName","lastName","contactEmail","phone","dateOfBirth","dorm","homeTown","homeState"]], ["Academics and career", ["university","classYear","cipBroadArea","cipCode","afsc"]], ...(!register ? [["Cadet information", ["asYear","rank","role"]]] : []), ...(register ? [["Directory photo", ["photoLink"]]] : [])];
+  const changes = Object.fromEntries(
+    editableFields
+      .map(([k]) => [k, form[k]?.trim() || (k === "dateOfBirth" ? null : "")])
+      .filter(([k, v]) => register || (state.profile[k]?.trim() || (k === "dateOfBirth" ? null : "")) !== v),
+  );
+  const hasChanges = Object.keys(changes).length > 0;
+  const stepTitle = useRef(null);
+  function changeStep(next) {
+    setStep(next);
+    stepTitle.current?.focus();
+    stepTitle.current?.scrollIntoView({block:"center"});
+  }
   function submit(e) {
     e.preventDefault();
     if (register && step === 0) {
-      setStep(1);
+      changeStep(1);
       return;
     }
-    const changes = Object.fromEntries(
-      editableFields
-        .map(([k]) => [k, form[k]?.trim() || (k === "dateOfBirth" ? null : "")])
-        .filter(([k, v]) => register || (state.profile[k] ?? (k === "dateOfBirth" ? null : "")) !== v),
-    );
-    if (!register && !Object.keys(changes).length) return;
+    if (!register && !hasChanges) return;
     save(
       register ? "register" : "profile",
       register
@@ -126,7 +136,11 @@ function Profile({ state, save, disabled, showAccountSettings }) {
           original={state.profile.photoLink} value={form.photoLink || ""} onChange={value=>pick("photoLink",value)}/></fieldset>
       </div>}
       {register && <div className="registration-heading">
-        <h2>{step === 0 ? "Directory information" : "Academic and career information"}</h2>
+        <div>
+          <h2 ref={stepTitle} tabIndex={-1}>Step {step+1} of 2</h2>
+          <p>{step === 0 ? "Fill in every field. If you don’t know your Flight, ask the person who invited you." :
+            "Enter your hometown and home state. You can fill in the rest later in My profile."}</p>
+        </div>
         {showAccountSettings && <AccountSettingsButton/>}
       </div>}
       <fieldset disabled={disabled && !register}>
@@ -138,7 +152,7 @@ function Profile({ state, save, disabled, showAccountSettings }) {
                 required
                 value={form.asYear}
                 onChange={(v) => pick("asYear", v)}
-                options={[{ value: "", label: "Choose AS year" }, ...AS_YEARS]}
+                options={[{ value: "", label: "Choose your AS year" }, ...AS_YEARS]}
               />
               <Select
                 label="Flight"
@@ -146,7 +160,7 @@ function Profile({ state, save, disabled, showAccountSettings }) {
                 value={form.flightId}
                 onChange={(v) => pick("flightId", v)}
                 options={[
-                  { value: "", label: "Choose Flight" },
+                  { value: "", label: "Choose your Flight" },
                   ...state.flights.map((f) => ({
                     value: f.flightId,
                     label: f.label,
@@ -159,13 +173,13 @@ function Profile({ state, save, disabled, showAccountSettings }) {
           const members = visible.filter(([key]) => keys.includes(key));
           return members.length > 0 && <section key={title} className="profile-section"><h3>{title}</h3><div className="cadet-fields">
           {members.map(([key,label]) => <div className="profile-input" data-field={key} data-guide-target={{university:"university",contactEmail:"contact-email"}[key]} key={key}>
-            {key === "asYear" ? <Select label={label} value={form.asYear} required onChange={v=>pick(key,v)} options={[{value:"",label:"Choose AS year"}, ...AS_YEARS]}/> : key === "role" ? <Select label={label} value={form.role || ""} disabled={managerRole || !flight} onChange={v=>pick(key,v)}
+            {key === "asYear" ? <Select label={label} value={form.asYear} required onChange={v=>pick(key,v)} options={[{value:"",label:"Choose your AS year"}, ...AS_YEARS]}/> : key === "role" ? <Select label={label} value={form.role || ""} disabled={managerRole || !flight} onChange={v=>pick(key,v)}
               options={[{value:"",label:"No Flight position"}, ...roles.filter(Boolean), ...(managerRole ? [state.profile.role] : [])]}/> : <ProfileField field={key === "contactEmail" ? "email" : key} label={key === "afsc" ? "Air Force Specialty Code (AFSC)" : label}
               broadArea={key === "cipCode" ? form.cipBroadArea : undefined} originalBroadArea={key === "cipCode" ? state.profile?.cipBroadArea : undefined}
               original={state.profile?.[key]} required={required.has(key) && (register || !!state.profile?.[key])}
               value={form[key] || ""} onChange={value=>pick(key,value)}/>}
-            {key === "role" && <small>Command assignments are managed by the Directory manager.</small>}
-            {key === "contactEmail" && <small>Shown in the cadet Directory. Manage sign-in emails in Account settings.</small>}
+            {key === "role" && <small>Ask the Directory manager to change a command assignment.</small>}
+            {key === "contactEmail" && <small>Other cadets see this address in the directory. To change how you sign in, open Account settings.</small>}
             {key === "cipCode" && <a className="field-resource" href="https://nces.ed.gov/ipeds/cipcode/" target="_blank" rel="noreferrer">Find your major’s CIP code <ExternalLink size={14}/></a>}
             {key === "afsc" && <a className="field-resource" href="https://tmd.texas.gov/Data/Sites/1/media/tmd-jobs/ang-dsg-vacancy/fy26/quarter-3/air-force-officer-classification-directory-afocd-30-april-2025.pdf" target="_blank" rel="noreferrer">Officer classification directory (DAFOCD) <ExternalLink size={14}/></a>}
           </div>)}
@@ -174,13 +188,13 @@ function Profile({ state, save, disabled, showAccountSettings }) {
         })}
       </fieldset>
       <div className="profile-actions">{register && step === 1 && (
-        <button type="button" onClick={() => setStep(0)}>
+        <button type="button" onClick={() => changeStep(0)}>
           Back
         </button>
       )}
       <button
         className="primary"
-        disabled={disabled && (!register || step === 1)}
+        disabled={register ? disabled && step === 1 : disabled || !hasChanges}
       >
         {register
           ? step === 0
@@ -346,8 +360,11 @@ function ExcusalSubmission({ events, save, disabled, clearReceipt }) {
   );
 }
 function AttendanceCorrectionFields({label, codes, canClear=false, singleLine=false}) {
+  const [code,setCode]=useState("");
+  // If every remaining event already has this mark, require a fresh choice.
+  if (code && !codes.includes(code) && !(canClear && code==="clear")) setCode("");
   return <>
-    <Field label={label}><select name="code" required defaultValue="">
+    <Field label={label}><select name="code" required value={code} onChange={e=>setCode(e.target.value)}>
       <option value="" disabled>Choose a code</option>
       {codes.map(code=><option key={code} value={code}>{code} ({attendanceMeanings[code]})</option>)}
       {canClear && <option value="clear">Clear attendance</option>}
@@ -359,7 +376,8 @@ function AttendanceCorrectionFields({label, codes, canClear=false, singleLine=fa
 
 function PersonalAttendance({state, flags, save, disabled}) {
   const [selected,setSelected]=useState([]);
-  const anchor=useRef(null);
+  const anchor=useRef(null), touch=useRef(false);
+  const [formVersion,resetForm]=useState(0);
   function dismiss(){setSelected([]);anchor.current=null;}
   const events=state.attendance || [];
   const cells=events.map(e=>({effectiveCode:e.code,eligible:true}));
@@ -370,9 +388,12 @@ function PersonalAttendance({state, flags, save, disabled}) {
   function select(event,index,click){
     if(click.shiftKey && anchor.current!==null){
       setSelected(events.slice(Math.min(index,anchor.current),Math.max(index,anchor.current)+1));
-    }else if(click.ctrlKey || click.metaKey){
+    }else if(click.ctrlKey || click.metaKey || (click.detail && (touch.current || click.nativeEvent.pointerType==="touch"))){
       setSelected(old=>old.includes(event)?old.filter(e=>e!==event):[...old,event]);anchor.current=index;
-    }else{setSelected([event]);anchor.current=index;}
+    }else{
+      if(selected.length && !selected.includes(event))resetForm(n=>n+1);
+      setSelected([event]);anchor.current=index;
+    }
   }
   return <section>
     {events.length ? <>
@@ -390,17 +411,19 @@ function PersonalAttendance({state, flags, save, disabled}) {
             key.preventDefault();button.focus();
             if(key.shiftKey){if(anchor.current===null)anchor.current=i;select(events[next],next,key);}
           }}
-          onClick={click=>select(event,i,click)}>{event.code && <strong>{event.code} </strong>}{attendanceMeanings[event.code] || "Unmarked"}</button>
+          onPointerDown={e=>{touch.current=e.pointerType==="touch";}}
+          onPointerCancel={()=>{touch.current=false;}}
+          onClick={click=>{select(event,i,click);touch.current=false;}}>{event.code && <strong>{event.code} </strong>}{attendanceMeanings[event.code] || "Unmarked"}</button>
         {event.needsReview && <small>Needs review</small>}</td></tr>)}</tbody></table>
     </> : <Empty>No attendance events for this semester.</Empty>}
-    {selected.length>0 && <Drawer title="Request correction" bottomSheet onClose={dismiss}><form key={JSON.stringify(selected.map(e=>e.eventId))} className="cadet-form" onSubmit={e=>{
+    {selected.length>0 && <Drawer title="Request correction" bottomSheet onClose={dismiss}><form key={formVersion} className="cadet-form" onSubmit={e=>{
       e.preventDefault();
       const fields=new FormData(e.currentTarget), code=fields.get("code");
       const requests=selected.filter(event=>event.code!==code).map(event=>({
         eventId:event.eventId,eventVersion:event.version,baseVersion:event.baseVersion,code,detail:fields.get("reason")
       }));
-      save("flag",requests,dismiss);
-    }}><h2>{selected.map(event=>event.label).join(", ")}</h2>
+      if(requests.length)save("flag",requests,dismiss);
+    }}><h2>{new Intl.ListFormat("en").format(selected.map(event=>event.label))}</h2>
       <AttendanceCorrectionFields label="Requested code" codes={ATTENDANCE_CODES.filter(code=>selected.some(event=>event.code!==code))}/>
       <button className="primary" disabled={disabled}>Send for Flight review</button></form></Drawer>}
     {flags.length>0 && <section><h2>My correction requests</h2>{flags.map(a=><article key={a.actionId} className="form-section">
@@ -411,13 +434,46 @@ function PersonalAttendance({state, flags, save, disabled}) {
   </section>;
 }
 
+function CorrectionReview({request, flights, save, disabled, mayReview=true, onSaved}) {
+  const [decision,setDecision]=useState(null);
+  const approving=decision==="Approved";
+  const flight=flights.find(f=>f.flightId===request.flightId)?.label;
+  const mark=code=>code ? <><strong className="code-label" data-mark={code}>{code}</strong> {attendanceMeanings[code]}</> : "Unmarked";
+  const details=<>
+    <p><strong>{request.event}</strong>{flight && " for "+flight+" Flight"}</p>
+    <p>Current mark: {request.currentCode===undefined ? "Unavailable" : mark(request.currentCode)}</p>
+    <p>Requested mark: {mark(request.change.code)}</p>
+    <p>{request.detail}</p>
+  </>;
+  return <>
+    <div data-guide-target="correction-detail">{details}</div>
+    {mayReview ? <div className="section-actions">
+      <button type="button" disabled={disabled} onClick={()=>setDecision("Approved")}>Approve correction</button>
+      <button type="button" disabled={disabled} onClick={()=>setDecision("Denied")}>Deny request</button>
+    </div> : <p>Awaiting Squadron review</p>}
+    {decision && <Drawer title={approving?"Approve this correction?":"Deny this request?"} modal onClose={()=>setDecision(null)}>
+      <div className="fields">
+        <h3>{request.person}</h3>
+        <div>{details}</div>
+        <p>{approving ? "This changes the cadet’s attendance for this event." : "The cadet’s attendance will stay the same."}</p>
+      </div>
+      <footer><div className="actions">
+        <button type="button" onClick={()=>setDecision(null)}>Cancel</button>
+        <button type="button" className="primary" disabled={disabled} onClick={()=>{
+          setDecision(null);
+          save("reviewFlag",{parentId:request.actionId,decision},onSaved);
+        }}>{approving?"Confirm approval":"Confirm denial"}</button>
+      </div></footer>
+    </Drawer>}
+  </>;
+}
+
 function AttendanceReviews({state,save,disabled}) {
   const queue=state.actions.filter(a=>a.change && a.change.squadronId===state.squadronId && !a.resolution);
-  return queue.length ? queue.map(a=><section className="form-section" key={a.actionId}><h2>{a.person}</h2>
-    <p data-guide-target="correction-detail"><strong>{a.event}</strong></p><p>Requested code: <strong className="code-label" data-mark={a.change.code}>{a.change.code}</strong></p><p>{a.detail}</p>
-    <div className="section-actions">
-      {["Approved","Denied"].map(decision=><button key={decision} disabled={disabled} onClick={()=>save("reviewFlag",{parentId:a.actionId,decision})}>{decision==="Approved"?"Approve correction":"Deny request"}</button>)}
-    </div></section>) : <Empty className="queue-empty">No attendance corrections awaiting Squadron review.</Empty>;
+  return queue.length ? queue.map(a=><section className="form-section" key={a.actionId}>
+    <h2>{a.person}</h2>
+    <CorrectionReview request={a} flights={state.flights} save={save} disabled={disabled}/>
+  </section>) : <Empty className="queue-empty">No attendance corrections awaiting Squadron review.</Empty>;
 }
 function FlightReport({ state, save, disabled, previewId, onReportChange, clearReceipt }) {
   const phone = usePhone();
@@ -565,6 +621,8 @@ function FlightReport({ state, save, disabled, previewId, onReportChange, clearR
       </ul>}
       <Field label="Find a cadet"><input type="search" data-guide-target="report-search" disabled={!details} value={search} onChange={e=>setSearch(e.target.value)}
         onKeyDown={e=>{
+          // The Search key on a phone must never submit the attendance form.
+          if(e.key==="Enter"){e.preventDefault();return;}
           if(e.key==="Escape" && search){e.preventDefault();setSearch("");}
         }}/></Field>
     </>}
@@ -622,13 +680,10 @@ function Flight({ state, save, disabled }) {
             <strong>
               {member ? <FlightContactName person={member} onSelect={setContact}>{a.person}</FlightContactName> : a.person}
             </strong>
+            {a.change ? <CorrectionReview request={a} flights={state.flights} save={save} disabled={disabled}
+              mayReview={!!member} onSaved={()=>refreshAttendance(n=>n+1)}/> : <>
             <p>{a.event}</p>
             <p>{a.detail}</p>
-            {a.change ? <><p>Requested code: <span className="code-label" data-mark={a.change.code}>{a.change.code}</span></p>
-              {member ? <div className="section-actions">
-                <button type="button" disabled={disabled} onClick={()=>save("reviewFlag",{parentId:a.actionId,decision:"Approved"})}>Approve correction</button>
-                <button type="button" disabled={disabled} onClick={()=>save("reviewFlag",{parentId:a.actionId,decision:"Denied"})}>Deny request</button>
-              </div> : <p>Awaiting Squadron review</p>}</> : <>
             <Field label="Resolution">
               <input name="resolution" required maxLength={500} />
             </Field>
@@ -789,7 +844,21 @@ export default function CadetWorkspace({ session, requireSignIn }) {
       if (currentSection.current === section) await load();
       pending.current = null;
       done?.();
-      if (currentSection.current === section) setNotice("Saved.");
+      if (currentSection.current === section) {
+        if (kind==="register") setReceipt({message:"Your SHAMROCK profile is ready."});
+        else if (kind==="reviewFlag") {
+          const request=state.actions.find(a=>a.actionId===fields.parentId);
+          setNotice("You "+(fields.decision==="Approved"?"approved":"denied")+" the correction for "+request.person+" at "+request.event+".");
+        } else if (kind==="decide") {
+          const request=state.queue.find(r=>r.requestId===fields.requestId);
+          setNotice("You "+fields.decision.toLowerCase()+" the excusal request for "+request.personDisplayName+" at "+request.event+".");
+        } else if (kind==="flag") {
+          setNotice(fields.length===1 ? "You sent your correction request for Flight review." :
+            "You sent "+fields.length+" correction requests for Flight review.");
+        } else if (kind==="resolve") setNotice("You marked this request as reviewed.");
+        else if (kind==="correctAttendance") setNotice("You updated the cadet’s attendance.");
+        else setNotice("Your profile has been updated.");
+      }
     } catch (e) {
       setError(batch.next && batch.next<batch.actions.length ? batch.next+" of "+batch.actions.length+" saved. "+e.message : e.message);
     } finally {
@@ -955,14 +1024,15 @@ export default function CadetWorkspace({ session, requireSignIn }) {
               >
                 {state.requests.map((r) => (
                   <tr key={r.requestId}>
-                    <td>{r.event}</td>
+                    <td>{r.event}{r.eventStartAt && Number.isFinite(Date.parse(r.eventStartAt)) &&
+                      <small> on <time dateTime={r.eventStartAt}>{/^\d{4}-\d{2}-\d{2}$/.test(r.eventStartAt) ? r.eventStartAt : eventDate.format(new Date(r.eventStartAt))}</time></small>}</td>
                     <td className="excusal-code personal-mark" data-mark={r.requestedOutcome}>{r.requestedOutcome}</td>
                     <td>{r.reason || "—"}</td>
                     <td>
                       <Status>{r.status}</Status>
                     </td>
-                    <td className={r.decisionReason ? "personal-decision" : "empty-decision"}>
-                      {r.decisionReason ? <>
+                    <td className={hasDecisionNote(r) ? "personal-decision" : "empty-decision"}>
+                      {hasDecisionNote(r) ? <>
                         <span className="personal-decision-label" aria-hidden="true">Decision reason</span>
                         <span>{r.decisionReason}</span>
                       </> : "—"}

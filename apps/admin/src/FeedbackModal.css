@@ -45,7 +45,8 @@ body:has(.fb-modal[open]) {overflow:hidden}
   .fb-modal > header {padding:8px 12px}
   .fb-modal > header button {width:42px; height:44px}
   .fb-modal h2 {font-size:1.1rem}
-  .fb-modal.fb-viewer {width:100vw; height:100dvh; border-radius:0}
+  .fb-modal.fb-viewer {width:100vw; height:100dvh; border-radius:0; padding-block:env(safe-area-inset-top) env(safe-area-inset-bottom)}
+  .fb-viewer > header {flex-wrap:wrap}
   .fb-find .fb-picker-filters,.fb-results button,.fb-match-count {padding-inline:14px}
   .fb-cadet small {display:block; margin-left:0}
 }

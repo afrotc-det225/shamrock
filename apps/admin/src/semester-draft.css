@@ -63,3 +63,18 @@
   .semester-wing>.section-actions button {flex-grow:1}
   .placement-totals {font-size:.86rem;gap:.3rem .9rem}
 }
+
+.semester-cohorts td .field,.semester-exceptions td[data-label="Flight Path"] .field {min-width:11.5rem}
+.semester-exceptions td[data-label="Duty title"] .field {min-width:17rem}
+@media(max-width:760px) {
+  .semester-cohorts :is(th,td) {white-space:normal;padding:.5rem}
+  .semester-cohorts td .field {min-width:10.75rem}
+  .semester-exceptions :is(table,tbody,tr,td) {display:block}
+  .semester-exceptions thead {position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+  .semester-exceptions tr {padding-bottom:.4rem}
+  .semester-exceptions td {border:0;padding:.45rem .75rem}
+  .semester-exceptions td:first-child {background:#edf2f7;font-weight:650}
+  .semester-exceptions td[data-label]::before {content:attr(data-label);display:block;color:var(--navy);font-size:.85rem;font-weight:600;margin-bottom:.3rem}
+  .semester-exceptions td[data-label] .field {min-width:0}
+  .semester-exceptions td:last-child:empty {display:none}
+}

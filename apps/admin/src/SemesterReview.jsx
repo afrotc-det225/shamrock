@@ -1,6 +1,7 @@
 import React, {useState} from "react";
 import {Drawer,SearchBox} from "./components";
 import {cellStyle,yearColors} from "./roster-colors";
+import {flightDutyTitle,semesterCatalog} from "./flight-plan.mjs";
 import {trainingWeekRange} from "./schedule.mjs";
 import {operationallyActive} from "../../../packages/domain/src/admin";
 import "./semester-review.css";
@@ -15,11 +16,13 @@ export default function SemesterReview({plan,roster,summary,busy,preparing,error
   const [query,setQuery]=useState(""), [filter,setFilter]=useState(plan.people.length ? "Changes" : "All");
   const flights=new Map(roster.flights.map(f=>[f.flightId,f.label]));
   const edits=plan.flightPlan?.flights || [];
+  const nextFlights=new Map(semesterCatalog(roster,plan.flightPlan).flights.map(f=>[f.flightId,f]));
   const changes=new Map(plan.people.map(p=>[p.personId,p]));
   const value=(p,key,next=false)=>{
+    if(next && key==="role") return flightDutyTitle(p.role,nextFlights.get(p.flightId)) || "None";
     if(key!=="flightId") return p[key] || "None";
     if(!p.flightId) return next && plan.excludedPersonIds?.includes(p.personId) ? "Excluded" : "Unassigned";
-    return (next && edits.find(f=>f.id===p.flightId)?.label) || flights.get(p.flightId) || "Unknown Flight";
+    return (next && nextFlights.get(p.flightId)?.displayLabel) || flights.get(p.flightId) || "Unknown Flight";
   };
   const rows=roster.people.flatMap(person=>{
     const change=changes.get(person.personId);
@@ -73,9 +76,9 @@ export default function SemesterReview({plan,roster,summary,busy,preparing,error
         ? "The roster changed. Reopen the plan before preparing it." : "Only full administrators and authorized semester reviewers can prepare this plan.")}</div>}
       <footer>
         <button disabled={busy} onClick={error ? close : cancel}>Back</button>
-        <div>{!!missing && <strong>{missing} without a Flight at activation</strong>}{summary.needsArchiveSetup ? <strong>Activation is blocked until an archive verifier is configured.</strong> : <span>Activation is a separate step.</span>}</div>
+        <div>{!!missing && <strong>{missing} without a Flight when the semester starts</strong>}{summary.needsArchiveSetup ? <strong>Ask a SHAMROCK maintainer to set up the backup check before starting the semester.</strong> : <span>The current semester stays active until you start the new one.</span>}</div>
         <button className="primary" disabled={busy || invalid || !summary.canPrepare} onClick={apply}>
-          {busy ? preparing ? "Preparing batch "+(preparing+1) : "Preparing…" : "Prepare semester"}
+          {busy ? preparing ? "Preparing part "+(preparing+1) : "Preparing…" : "Prepare semester"}
         </button>
       </footer>
     </div>

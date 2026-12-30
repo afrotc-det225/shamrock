@@ -487,6 +487,7 @@ try {
   assert.equal(await page.getByLabel("Flight for Jordan Reed",{exact:true}).inputValue(),"bravo");
   assert.equal(await page.getByLabel("Rank for Jordan Reed",{exact:true}).inputValue(),"C/Col");
   assert.equal(await page.getByLabel("Duty title for Jordan Reed").inputValue(),"Cadet Wing Commander");
+  assert.equal(await page.getByLabel("Duty title for Taylor Hayes").inputValue(),"LLAB Operations; Aurora Deputy Flight Commander");
   await button("Preview draft chart").click();
   await page.locator('[data-office="job:oplan-2"]').getByText("Taylor Hayes",{exact:false}).waitFor();
   if (process.env.SHAMROCK_QA_DIR) await page.screenshot({animations:"disabled",path:process.env.SHAMROCK_QA_DIR+"/chart-preview.png"});
@@ -511,7 +512,8 @@ try {
   await review.waitFor();
   await review.getByText("TW-17 to TW-32 starting Jan 10, 2027").waitFor();
   assert.equal(await review.locator("tbody tr").count(),payload.plan.people.length);
-  assert.match(await review.locator("tbody").innerText(),/Aurora/);
+  assert.match(await review.locator("tbody").innerText(),/LLAB Operations; Aurora Deputy Flight Commander/);
+  assert.doesNotMatch(await review.locator("td[data-label='Duty title'] > span").allTextContents().then(rows=>rows.join(" ")),/Alpha Deputy Flight Commander/);
   assert.doesNotMatch(await review.innerText(),/flight:legacy:|Appointment|Blank/);
   assert(await review.locator("del").count()>0);
   await screenshot("semester-confirm");
@@ -562,7 +564,21 @@ async function checkTouchBoard(mobile) {
   }
   const moveTo=p=>send("touchMove",p);
   const endTouch=()=>send("touchEnd");
-  const resetTop=async()=>scroller.evaluate(el=>el.scrollTop=0);
+  const resetTop=async()=>{
+    // A fast swipe can keep scrolling after touchEnd. Wait for it to stop
+    // before starting a separate long press on the first cadet.
+    await scroller.evaluate(el=>new Promise(resolve=>{
+      let top=el.scrollTop, stable=0;
+      const tick=()=>{
+        stable=el.scrollTop===top ? stable+1 : 0;
+        top=el.scrollTop;
+        if(stable<4)requestAnimationFrame(tick);
+        else {el.scrollTo({top:0,behavior:"instant"});requestAnimationFrame(()=>resolve());}
+      };
+      requestAnimationFrame(tick);
+    }));
+    assert.equal(await scroller.evaluate(el=>el.scrollTop),0);
+  };
   const visibleRow=async row=>row.evaluate(el=>el.scrollIntoView({block:"center"}));
   const checkReleased=async()=>{
     await ghost.waitFor({state:"hidden",timeout:2000});

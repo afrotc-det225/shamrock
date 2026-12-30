@@ -35,6 +35,9 @@
 .feedback.fb-wide {max-width:none}
 .feedback .matrix-scroll {max-height:none; overflow:clip}
 .feedback .fb-weeks {overflow-x:auto; overflow-y:hidden}
+.fb-week-navigation {display:flex; gap:12px; align-items:center; justify-content:space-between; margin:0 0 8px;
+  color:var(--navy); font-size:.93rem; font-weight:600; font-variant-numeric:tabular-nums}
+.fb-week-navigation button {min-width:44px; min-height:44px; padding:0}
 .fb-weeks thead {position:sticky; top:0; z-index:5}
 .fb-weeks button {scroll-margin-top:calc(var(--fb-inset,0px) + 54px)}
 .feedback .matrix-scroll:not(.fb-weeks) thead th {top:var(--fb-inset,0px)}
@@ -46,8 +49,11 @@
     width:var(--week-width); min-width:var(--week-width); max-width:var(--week-width);
   }
 }
-@container feedback (max-width:360px) {
+@container feedback (max-width:460px) {
   .fb-weeks {--weeks:2}
+}
+@container feedback (max-width:325px) {
+  .staff-scroll.fb-weeks {--weeks:1}
 }
 @media(max-width:640px) {
   .feedback {--fb-inset:calc(44px + .4rem + env(safe-area-inset-top))}
@@ -109,7 +115,7 @@
 .fb-codes input {accent-color:var(--green); width:17px; height:17px; min-height:0; flex:none; margin:1px 0}
 @media(max-width:960px) {
   .fb-review {display:block}
-  .fb-preview {position:static; margin-bottom:16px}
+  .fb-preview {position:relative; top:auto; margin-bottom:16px; scroll-margin-block:80px 130px}
   .fb-preview img {max-height:min(38dvh,320px)}
   .fb-preview span {right:13px; bottom:13px}
   .fb-filters {gap:0}
