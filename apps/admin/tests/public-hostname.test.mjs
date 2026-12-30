@@ -113,7 +113,12 @@ test("public assets bypass the proxy while missing fingerprints and documents re
     modules:true,modulesRoot:fileURLToPath(folder),scriptPath:fileURLToPath(new URL(main,folder)),compatibilityDate:"2026-07-01",
     assets:{directory,routerConfig:{has_user_worker:true},assetConfig:{html_handling:assets.html_handling,not_found_handling:assets.not_found_handling}},
     bindings:{HOSTNAME_PROXY_SECRET:secret},log:new Log(LogLevel.NONE),
-    outboundService:request=>new Response(new URL(request.url).pathname,{headers:{"x-fixture-upstream":"1"}}),
+    outboundService:request=>{
+      const path=new URL(request.url).pathname;
+      if(path==="/assets/expired-fingerprint.js")
+        return new Response("<html></html>",{headers:{"Content-Type":"text/html; charset=utf-8"}});
+      return new Response(path,{headers:{"x-fixture-upstream":"1"}});
+    },
   });
   t.after(()=>mf.dispose());
   const js=(await readdir(directory+"/assets")).find(name=>name.endsWith(".js"));
@@ -129,5 +134,9 @@ test("public assets bypass the proxy while missing fingerprints and documents re
     assert.equal(response.headers.get("x-fixture-upstream"),"1",path);
     assert.equal(await response.text(),path);
   }
+  const expired=await mf.dispatchFetch(publicOrigin+"/assets/expired-fingerprint.js");
+  assert.equal(expired.status,404);
+  assert.equal(expired.headers.get("cache-control"),"no-store");
+  assert.equal(await expired.text(),"");
   assert.equal((await mf.dispatchFetch(publicOrigin+"/v1/commands")).status,404);
 });

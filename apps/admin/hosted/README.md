@@ -40,7 +40,8 @@ in the canonical Worker config at their existing values.
    hostname serves matching fingerprinted assets and the logo through Workers
    Static Assets. HTML, sign-in, API requests and asset misses go through the
    proxy. Releasing the application first lets the proxy forward requests for
-   a new fingerprint until its own asset upload finishes.
+   a new fingerprint until its own asset upload finishes. An asset missing from both
+   releases returns HTTP 404 with caching disabled.
    Deploy the hostname Worker using `apps/hostname-proxy/wrangler.jsonc` in
    the domain-owning account. Confirm DNS, HTTPS, signed-out denial, onboarding,
    Google, enabled Microsoft and email callbacks, password sign-in and sign-out
