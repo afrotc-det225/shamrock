@@ -278,7 +278,14 @@ async function finishSchoolSignIn(request,env,identity,method,now,nonce=null) {
   }
   await resolveSchoolBinding(env,identity,method,{sha,resolveLoginBinding});
   identity.authMethod=method;identity.verifiedAt=now;
-  return issueSession(env,identity,now,intent && ["create","reset"].includes(intent.purpose) ? "/?password=setup" : intent?.purpose==="settings" ? "/?account=1" : "/");
+  let destination=intent?.purpose==="settings" ? "/?account=1" : "/";
+  if(intent?.purpose==="reset")destination="/?password=setup";
+  if(intent?.purpose==="create" && env.PASSWORD_PEPPER && env.PANEL_DB.account) {
+    // Only check the canonical account after the mailbox has been verified.
+    const {hasPassword}=await env.PANEL_DB.account({op:"status",email:identity.schoolEmail});
+    if(!hasPassword)destination="/?password=setup";
+  }
+  return issueSession(env,identity,now,destination);
 }
 async function accountRoutes(request,env,now) {
   const url=new URL(request.url),path=url.pathname;

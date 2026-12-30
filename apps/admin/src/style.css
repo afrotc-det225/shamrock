@@ -912,7 +912,19 @@ button.email-sign-in {
   margin-top: 18px;
 }
 .login-form .error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  min-height: 48px;
+  padding-block: 4px;
   margin-bottom: 20px;
+}
+.login-form .error .account-text-button {
+  color: inherit;
+  font-weight: 700;
+  min-height: 40px;
+  margin: 0;
 }
 .sign-in-loading-status {
   position: absolute;
@@ -2117,7 +2129,7 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .login-account-links button,.login-account-links a,.account-text-button,.existing-profile button {border:0;background:none;padding:4px 0;color:var(--navy);text-decoration:underline;font-size:13px;}
 .login-account-links button,.login-account-links a {display:inline-flex;align-items:center;min-height:40px;font-weight:600;}
 .login-form .account-instruction {line-height:1.5;margin:20px 0;}
-.account-text-button {display:block;margin:16px auto;}
+.login-form > .account-text-button {display:block;margin:16px auto;}
 .login-back {min-height:36px;margin-bottom:10px;padding:4px 0;border:0;background:transparent;color:var(--navy);font-size:13px;}
 .login-back:hover {background:transparent;text-decoration:underline;}
 .account-dialog {width:min(500px,calc(100vw - 28px));max-height:calc(100dvh - 40px);border:1px solid var(--border);border-radius:8px;padding:25px;color:#172333;}
