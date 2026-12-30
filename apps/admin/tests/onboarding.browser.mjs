@@ -137,8 +137,9 @@ async function scenario(width,persona) {
       await emailSignIn.waitFor();
       await checkScreen("Sign in");
       const google=page.getByRole("link",{name:"Sign in with Google"});
-      assert.match(await google.getAttribute("href"),/^\/auth\/login$/);
-      assert.match(await page.locator("#google-hint").innerText(),/school gave you a Google account.*Otherwise, choose Sign in with Email/);
+      assert.equal(await google.getAttribute("href"),"/auth/login");
+      assert.equal(await page.getByText(/school gave you a Google account/).count(),0);
+      assert.equal(await google.getAttribute("aria-describedby"),null);
       const checkCreate=async()=>{
         await checkScreen("Create account");
         assert.equal(await page.getByRole("link",{name:"Continue with Google"}).getAttribute("href"),"/auth/login");
@@ -150,6 +151,7 @@ async function scenario(width,persona) {
       await activate(page.getByRole("button",{name:"Create account"}));
       await checkCreate();
       await activate(page.getByRole("button",{name:"Back to sign in",exact:true}));
+      assert.equal(await page.getByText(/school gave you a Google account/).count(),0);
       await activate(emailSignIn);
       await checkScreen("Sign in with Email");
       const email=page.getByLabel("School email"),alert=page.getByRole("alert");

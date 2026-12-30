@@ -12,7 +12,7 @@ try {
  await page.route('**/api/session',r=>r.fulfill({status:401,json:{error:{code:'SIGN_IN_REQUIRED',message:'Sign in to SHAMROCK.'}}}));
  await page.clock.install({time:new Date('2026-11-17T18:00:00Z')});
  await page.goto(`http://127.0.0.1:${server.address().port}/?signin=SERVICE_LIMIT_REACHED`);
- await page.getByRole('heading',{name:'Sign in',exact:true}).waitFor({timeout:10000});
+ await page.getByText('Use your school email to sign in.',{exact:true}).waitFor({timeout:10000});
  assert.match(await page.locator('.login').innerText(),/Wait a few minutes and try again/);
  assert.equal(await page.getByText('Use the Google account your administrator has authorized.',{exact:true}).count(),0);
  await page.clock.fastForward(200);
@@ -23,7 +23,7 @@ try {
  await page.getByRole('button',{name:'Create account',exact:true}).click();
  await page.getByRole('heading',{name:'Create account'}).waitFor();
  assert(await page.getByRole('link',{name:'Continue with Google'}).isVisible());
- assert.equal(await page.getByText(/Otherwise, choose Sign in with Email/).count(),0);
+ assert.equal(await page.getByText('Use your school email to sign in.',{exact:true}).count(),0);
  await page.getByRole('button',{name:'Back to sign in'}).click();
  await page.unroute('**/api/session');
  let reads=0;
