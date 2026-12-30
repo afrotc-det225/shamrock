@@ -146,15 +146,24 @@ test("both website hosts must serve matching assets and deny anonymous record re
 
 test("only the custom hostname may append Cloudflare JavaScript Detections to the exact page",async()=>{
   const script="<script>(function(){window.__CF$cv$params={};let src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';})();</script>";
-  const check=(extra,home="Home",canonical=false)=>verifyWebsite(assets,async url=>{
+  const check=(extra,home="Home",canonical=false,policy="")=>verifyWebsite(assets,async url=>{
     const {hostname,pathname}=new URL(url);
     if(pathname==="/health")return Response.json({controlStore:{ready:true}});
     if(pathname==="/api/state")return new Response(null,{status:401});
     if(pathname==="/" && (canonical || hostname==="shamrock.afrotc.org"))
-      return new Response("<body>"+home+extra+"</body>");
+      return new Response("<body>"+home+extra+"</body>",{headers:{"content-security-policy":policy}});
     return new Response(assets.get(pathname==="/"?"/index.html":pathname));
   });
   await check(script);
+  const nonce="ab".repeat(16), policy=`default-src 'self'; script-src 'self' 'nonce-${nonce}'; base-uri 'none'`;
+  const signed=script.replace("<script>",`<script nonce="${nonce}">`);
+  await check(signed,"Home",false,policy);
+  await assert.rejects(check(signed));
+  await assert.rejects(check(script,"Home",false,policy));
+  await assert.rejects(check(signed,"Home",false,policy.replace(nonce,"cd".repeat(16))));
+  await assert.rejects(check(signed,"Changed",false,policy));
+  await assert.rejects(check(signed,"Home",true,policy));
+  await assert.rejects(check(signed+signed,"Home",false,policy));
   await assert.rejects(check(script,"Changed"));
   await assert.rejects(check(script,"Home",true));
   await assert.rejects(check(script+script));
