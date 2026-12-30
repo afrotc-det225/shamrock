@@ -89,28 +89,45 @@ namespace AuditService {
   }
 
   export function log(entry: AuditEntry): void {
+    logBatch([entry]);
+  }
+
+  /** One append for a related batch; actor/context are captured once per operation. */
+  export function logBatch(entries: AuditEntry[]): boolean {
+    if (!entries.length) return true;
     try {
-      const backendId = entry.backendId || Config.getBackendId();
-      if (!backendId) {
-        Log.warn(`Audit skipped for action=${entry.action}: backend spreadsheet ID missing.`);
-        return;
-      }
+      return AttendanceService.withWriteLock(() => appendBatchLocked(entries));
+    } catch (err) {
+      Log.warn(`Audit logging failed for batch: ${err}`);
+      return false;
+    }
+  }
 
-      const auditSheet = SheetUtils.getSheet(backendId, 'Audit Backend');
-      if (!auditSheet) {
-        Log.warn(`Audit skipped for action=${entry.action}: Audit Backend sheet not found.`);
-        return;
-      }
+  function appendBatchLocked(entries: AuditEntry[]): boolean {
+    const backendId = entries[0].backendId || Config.getBackendId();
+    if (entries.some(entry => entry.backendId && entry.backendId !== backendId)) throw new Error('Audit batch spans multiple backends.');
+    if (!backendId) {
+      Log.warn(`Audit skipped for batch: backend spreadsheet ID missing.`);
+      return false;
+    }
 
-      const headers = SheetUtils.ensureSchemaColumns(auditSheet);
-      const context = activeSpreadsheetContext();
+    const auditSheet = SheetUtils.getSheet(backendId, 'Audit Backend');
+    if (!auditSheet) {
+      Log.warn(`Audit skipped for batch: Audit Backend sheet not found.`);
+      return false;
+    }
+
+    const headers = SheetUtils.ensureSchemaColumns(auditSheet);
+    const context = activeSpreadsheetContext();
+    const actor = actorEmail(), key = actorKey(), timestamp = new Date();
+    const rows = entries.map(entry => {
       const row: Record<string, any> = {};
       headers.forEach((h) => (row[h] = ''));
 
       row['audit_id'] = Utilities.getUuid();
-      row['timestamp'] = new Date();
-      row['actor_email'] = entry.actorEmail || actorEmail();
-      row['actor_key'] = actorKey();
+      row['timestamp'] = timestamp;
+      row['actor_email'] = entry.actorEmail || actor;
+      row['actor_key'] = key;
       row['role'] = entry.role || 'operator';
       row['action'] = entry.action;
       row['action_label'] = entry.actionLabel || '';
@@ -138,9 +155,12 @@ namespace AuditService {
       row['spreadsheet_id'] = context.spreadsheetId;
       row['spreadsheet_name'] = context.spreadsheetName;
 
-      SheetUtils.appendRows(auditSheet, [row]);
-    } catch (err) {
-      Log.warn(`Audit logging failed for action=${entry.action}: ${err}`);
-    }
+      return row;
+    });
+    const requiredRows = Math.max(3, auditSheet.getLastRow() + 1) + rows.length - 1;
+    const maxRows = auditSheet.getMaxRows();
+    if (requiredRows > maxRows) auditSheet.insertRowsAfter(maxRows, requiredRows - maxRows);
+    SheetUtils.appendRows(auditSheet, rows);
+    return true;
   }
 }

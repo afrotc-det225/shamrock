@@ -1,10 +1,134 @@
 # SHAMROCK Operator Runbook (Internal)
 
+Before a website release, exercise the directory with a full roster, including missing portraits, long names and cadets awaiting assignments. For an authorized production-data replay, use a private local copy, block external services and discard private files afterward. Never publish screenshots of personal records. Confirm that a second tap on a different mark preserves the code and reason, single correction review identifies the cadet, and both Flight and Squadron decisions require confirmation. Switch the last request in a decision category, clear the filter and verify the request reappears. Add an event from All semesters, verify the roster, and review an individual AS400 exception and a renamed Flight in a draft. Check feedback photo controls and scroll through the final LLAB on a phone.
+
+For a website guide release, run the [panel browser checks](../../apps/admin/README.md) against the production candidate before promotion. Use fictional accounts on desktop and phone. Verify sign-in help, common tasks with no assigned duties, a cadet awaiting a Flight, and both sides of each restricted action. Confirm that closing filters or editors leaves the guide usable. Search for a cadet and add a second event to an excusal. In Safari on a phone, open the guide and type a reason. Check that the guide moves out of the way, then resume it and confirm your text is still there. Check the confirmation after each submission. Check that the report counts only cadets marked present and the excusal form clears only after the site accepts it. Verify that finishing a guide changes only progress. After promotion, check signed-out help on both website addresses and confirm that protected guides endpoints still require sign-in. Never submit test attendance, excusals or feedback on the live site.
+
+Verify that Google sign-in goes directly to the workspace with a 30-day inactivity limit.
+On the email form, **Remember me** starts unchecked. Test both the eight-hour
+default and the 30-day inactivity option with a password and an email code.
+Confirm that a foreground visit extends only the latter and that passive refreshes
+do not. Check expiration after a full idle window. Check that the session record, both cookies and the
+sealed school identity expire together. Sign out and verify that the previous session
+fails. The administrator workspace selector still expires after eight hours and sensitive
+account changes still require recent verification.
+
 This runbook describes how operators and developers deploy, operate, repair, and troubleshoot the established SHAMROCK system.
 
 - Audience: operators and developers.
 - Scope: operational procedures and safety checks.
 - Non-goal: implementation details.
+
+For production operations, use the [D1 and original Google files runbook](D1_PRODUCTION_CUTOVER.md). The numbered sections below describe the legacy installation retained for recovery. Coordinate a writer handoff before restoring legacy triggers or running legacy repair commands.
+
+## Check Assistant record approvals
+
+Build the domain and panel as below. Run the admin suite and `node apps/admin/tests/assistant-tools.browser.mjs` with Playwright Chromium. The tests use fictional records and a simulated model. Release the Worker and browser assets together. No database migration or new secret is required.
+
+1. From a full Wing administrator account, ask “What can you do?” followed by “Who has admin access right now?” Deny the first request. Repeat it, allow once and check full administrators against current grants. Confirm that workbook access has its own timestamp or unavailable notice.
+2. Use a fictional named cadet in a rehearsal. Confirm the exact fields and filter, then check the panel result. Verify no record values appear in a reopened chat. Check that View as and an account with only Wing read cannot use the tool.
+3. Verify a separate model analysis requires **Send to OpenAI once**. Test a single edit with fictional data, cancel it at the second review and check that the original value is unchanged. After a failed or expired request, ask again. Check **System tools** for a receipt before retrying an interrupted save.
+
+To refresh the separate Drive snapshot, run `scripts/read-workbook-administrators.mjs` with the backend file ID and a Google Drive read token supplied privately through its documented environment variables. Write the JSON only to the intended installation's private HISTORY_FILES key `assistant/admin-directory/v1`. The source workbook is read-only during this check.
+
+## Website changes from Assistant
+
+The coding workflow depends on the exact, committed hosted release. Build with Node 26, install root and admin dependencies with `npm ci` and `npm --prefix apps/admin ci`, then run `npm run check`, `npm --prefix apps/admin run build:domain`, `npm --prefix apps/admin run build`, `npm --prefix apps/admin test` and `npm --prefix apps/admin run build:hosted -- --release`. Build the client before the admin tests so that the proxy fixtures read the current assets. The isolated runner commits the proposed files only inside its disposable repository so that the hosted build checks the proposed source catalog. Run `node apps/admin/tests/assistant-code.browser.mjs` against the local fixture with Playwright Chromium. The fixture simulates the provider and job states.
+
+### Enable in stages
+
+1. Deploy the reviewed Worker and matching assets through the normal authorized release process. Keep the previous version available. The source commit must be fetchable from the public SHAMROCK or staging runner repository. Preserve the control store, history, signed Google endpoints, both web addresses and other existing bindings.
+2. Configure `ASSISTANT_KEY` and exactly one private owner binding. Production uses `ASSISTANT_OWNER_PRINCIPAL` for the existing verified school principal of the maintainer with current Wing access. The session must resolve to that account through its school or Google binding. The alternative `ASSISTANT_OWNER_SUB` pins a verified provider subject. Setting both disables release authority. Confirm that an administrator with a different subject sees drafts only and that **View as** hides Assistant. Removing the owner setting prevents new checks and approvals. Removing the model key disables chat.
+3. Maintain the [primary workflow](https://github.com/afrotc-det225/shamrock/actions/workflows/assistant.yml) on the default branch. Its pinned release controller uses GitHub workload identity and the job's temporary contents-write token. Production tests run against the released and proposed trees with no network or publisher credentials inside test containers. The workflow verifies the diff, creates `proposals/<job>` directly in SHAMROCK and later tags the confirmed release. The [staging runner](https://github.com/afrotc-det225/shamrock-staging-runner/actions/workflows/check.yml) handles staging only. Retain the optional `STAGING_RUNNER_DISPATCH` only for staging.
+4. Pin the reviewed publisher revision in the [website workflow](https://github.com/afrotc-det225/shamrock-staging-runner/actions/workflows/publish.yml). Its main-only environment holds the production account and database identifiers, a scoped Worker deployment token and `WEBSITE_PUBLISHER_KEY`. The latter is a randomly generated 32-byte secret encoded as lowercase hex shared with the Worker. This key enables publication. Keep the deployment token out of the Worker. Rehearse with the verification-only workflow option. Update both workflow pins after reviewing changes to the controller, path policy or publisher.
+5. With **Auto-deploy** off, verify the two approvals and cancel a pending job. With it on, ask for a small, observable software improvement without personal data. Follow checks in chat, verify the commit on GitHub, check the active version and both website addresses, then verify the tag and release. Stale source, cancelled checks, failed tests and suspected private information must stop publication. Authentication, migrations, secret changes and infrastructure require a separate engineering release.
+
+### AI metering
+
+In your own Wing administrator workspace, open **System tools** and find
+**AI spending**. The panel updates with System health. To check it after a
+demo scan, use **Refresh status** and verify the new call under **Demo scans**.
+Reading the panel is free. The remaining budget subtracts spending and
+outstanding holds from the rolling limit. Feature totals show smaller fractions
+of a dollar than the summary. Opening balances have no reliable call counts.
+Earlier scans combine demo and live calls. Each new scan appears in its own
+category. If the meter is unavailable, check the private control store before
+treating the budget as available.
+
+Use the private Worker log stream filtered to `SHAMROCK_AI cost` during a
+controlled test. Each settlement reports the call category, that call's
+cost and the rolling amount immediately before its hold, in billionths of
+a dollar. Never save raw requests, credentials, images or model replies.
+Verify **My feedback → Demo → Scan sample** and a general Assistant question.
+A routed answer can show separate Decisions and Responses costs. Local
+lookups have no provider costs. The OpenAI dashboard can lag and may also
+include other clients. Grant renewals and provider billing are independent.
+
+When changing model, service tier, cache policy or request bounds, update
+`apps/admin/hosted/ai-budget.mjs` and its tests together. Verify standard
+[GPT-5.4](https://developers.openai.com/api/docs/models/gpt-5.4),
+[mini](https://developers.openai.com/api/docs/models/gpt-5.4-mini) and
+[Decisions](https://developers.openai.com/api/docs/guides/decisions#pricing-and-availability)
+pricing. Ensure each hold covers the bounded input and maximum output.
+If metering is unavailable, new calls must stop. Investigate missing usage
+before retrying. A retry can incur another charge.
+
+For the one-time transition from weighted reservations, the optional private
+production Worker variable `AI_SPEND_OPENING` accepts JSON with integer
+`through` (UTC epoch milliseconds) and `cents`. Use a verified project total
+covering the entire prior rolling window through that instant, rounded up
+to cover dashboard precision. It caps only old holds through the cutoff.
+The store assigns the balance to the latest old entries first, preserving
+daily counts. Later holds and new token charges are always separate. Without
+this value old holds expire at their original amounts. Preserve the variable
+until 32 days after the cutoff, then it has no effect. Never reset the ledger.
+For rollback, prefer a release with this meter. Older releases cannot count
+new settlements and need AI access disabled before rollback.
+
+### Automatic pickup and native Google presentation changes
+
+The primary and website workflows each check for work every ten minutes on GitHub's schedule. Scheduled runs may be delayed. A user LaunchAgent polls every 30 seconds to start either fixed workflow promptly. No GitHub credential is copied to SHAMROCK. The native adapter publisher requires this host to be awake and signed in. It runs separately from the website publisher.
+
+- On the trusted Mac, use Homebrew Node 26, Git, GitHub CLI with Actions access to both repositories, the existing clasp automation profile and its Google Cloud CLI identity. In the private directory `~/Library/Application Support/SHAMROCK/assistant` (mode 700), create mode 600 files `ASSISTANT_WAKE_KEY` and `ASSISTANT_GOOGLE_KEY` with two independent 32-byte random values in lowercase hex. Configure matching Worker secrets. The first authorizes only three queue flags. The second authorizes native adapter claims and receipts. Provide `google.json` there with the existing production adapter's `scriptId`, sole owner `email` and Google quota `project`. Keep all three files outside source control.
+- From a clean reviewed release, run `python3 scripts/install-assistant-dispatch.py`. Installation verifies the current Google project read-only against an isolated Git archive that includes the root TypeScript configuration. Inspect `launchctl print gui/$(id -u)/org.afrotc.shamrock-assistant` and the private directory's activity and error logs. To update or stop between jobs, run `launchctl bootout gui/$(id -u)/org.afrotc.shamrock-assistant`. Remove the LaunchAgent plist to disable automatic startup at login. GitHub schedules operate independently.
+- Submit Google adapter layout changes separately. The installer builds the old and new bundles from verified Git files without running proposed code locally. It checks the sole project owner, prior manifest, Cutover code and bundle, then writes and reads back the dedicated adapter. It saves `adapter-release.json` privately. It does not run intake, trigger installation, a workbook rebuild or a legacy Apps Script push. If the project differs from the baseline, reconcile the live hashes before continuing. If Google succeeded and website publication failed, check both revisions before retrying or restoring the adapter using the verified prior project.
+
+### Production checks and recovery
+
+The publisher compares the entire proposed tree to the tested edit set and builds offline with locked dependencies. It verifies the active generation, source lease, runtime, database and inherited bindings. It checks a version override with production traffic on the old Worker before switching traffic and repeating verification. Both addresses must serve the exact JavaScript and CSS. Check home, health and anonymous record denial on both. If [Cloudflare challenges](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/) the GitHub runner on the same public non-asset path both before and after the update, the publisher reports it for independent verification. Check that path from a separate network. A new challenge, missing asset, mismatched response or unexpected access fails verification.
+
+**Cancel queued work** stops waiting jobs or pending test results before publication. Waiting jobs expire after one day and running claims after 35 minutes. Job retention is seven days. For an uncertain release, pause the workflows and timer. The publisher restores the previous website version only while its own rollout is active. Inspect both addresses, the active Worker version, Google receipt if applicable and the matching GitHub commit before retrying. Resolve any newer inactive version through a reviewed release. Remove the publisher key to block production publication claims. Cancel pending jobs before re-enabling the publisher.
+
+## Training Objective feedback
+
+Use [the feedback runbook](TRAINING_FEEDBACK.md) for production migrations 0023 through 0026, semester
+OGV and LLAB planner access, Drive folder and transcription setup, LLAB staffing,
+evaluation groups, paperless submission, local draft recovery, printing, debrief, correction,
+validation and rollback. Check **My feedback** in the personal workspace
+and **Feedback** in the Wing administrator sidebar. The OGV chief and deputy
+can test comments and real photo transcription through **My feedback → Demo**.
+Scans use the production AI budget. The demo skips Drive and live feedback
+writes. Verify the private
+semester folder in **OGV records → Drive folder** at each turnover. The
+POC drive may contain a link. Store original photos in SHAMROCK’s My Drive.
+
+## Validate the web System tools tab
+
+**Semester and Flights** reports the last action and time independently of
+the Google queues. A stopped action or 15 minutes without progress needs
+attention even if both queues are clear. Check the current term and
+[handoff status](D1_TRANSITIONS.md#production-semester-handoff) before retrying.
+
+1. Open **System tools** in your own Wing administrator workspace. Compare the workbook publisher time with its five-minute Apps Script trigger. If a spreadsheet sync fails, match the displayed time and failure category to the production Apps Script execution. If the publisher is overdue, check that the trigger is enabled and inspect its recent executions. Reports can also stop when the connection to SHAMROCK fails.
+2. In **Google sync**, review the spreadsheet and Forms queues. An update waiting 15 minutes or a claimed update whose confirmation deadline expired raises an alert. Inspect the corresponding execution and its saved checkpoint using the [production recovery procedure](D1_PRODUCTION_CUTOVER.md). After the next successful publication, use **Refresh status** and check the confirmation time. Earlier reported failures remain visible. For blocked or uncertain notices, use **Review outgoing mail**.
+3. Review **Usage over the last 7 days**. Counts of sync requests and new outgoing notices are bounded at 1,000+ per day. Database totals come from Cloudflare for the configured D1 database. A missing day has a dash. A disconnected or unavailable analytics source has a status message.
+4. After a reviewed web edit, find the record in **Your change history**. **Saved** confirms the change reached SHAMROCK. Check the Google confirmation separately. Use **Retry save** for an interrupted change, or **Continue preparation** for a partially prepared semester.
+
+For rollout, release the unified Worker and panel before updating the production Google publisher. Build the monitoring change with the current production Google adapter sources and preserve existing triggers and private bindings. Once the installed publisher checks in, the tab shows its outcome and time. Until then the publisher is unconfirmed and the D1 queues and existing acknowledgments are available.
+
+**Cloudflare limits** shows published Workers Free and Paid terms. Check the daily reset at 00:00 UTC and use the subscription billing cycle for monthly allowances. The graphs cover one D1 database. Other databases can also use the account allowance. Keep storage included in the plan separate from maximum database size. When Cloudflare changes the terms, review the linked [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/), [D1 limits](https://developers.cloudflare.com/d1/platform/limits/), [KV pricing](https://developers.cloudflare.com/kv/platform/pricing/) and [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/). Update the reference in `apps/admin/src/CloudflareLimits.jsx` and check both columns in `apps/admin/tests/receipts.browser.mjs` with analytics connected and disconnected.
+
+For the production database graphs, configure Worker variables `CF_ANALYTICS_ACCOUNT_ID` and `CF_ANALYTICS_DATABASE_ID` for the account and database backing this installation. Use a dedicated account-owned token scoped to **Account Analytics Read** on the same account. Store it as the Worker secret `CF_ANALYTICS_TOKEN` and preserve it when releasing the site. Compare a completed UTC day in System tools against the same database in Cloudflare. Missing credentials show as disconnected. For an unavailable graph, check the token permissions, database selection and the Worker runtime test in `apps/admin/tests/system-monitor.test.mjs`. The Worker rejects redirects without forwarding the token. [Cloudflare D1 analytics](https://developers.cloudflare.com/d1/observability/metrics-analytics/)
 
 ## 1. Roles
 - End users: interact via frontend sheets and forms; no direct table editing.
@@ -84,6 +208,7 @@ Post-deploy validation checklist:
 - Submit a test excusal request and confirm it appears in Excusals Backend.
 - Change an excusal decision and confirm derived attendance updates.
 - Run a harmless menu action, such as Show menu help, and confirm Audit Backend has matching `started` and `ok` rows with the same `run_id`.
+- Structure diagnostics resolve spreadsheet and Form trigger names through their respective services, reuse names already read during the snapshot, and leave unavailable source names blank. Clock triggers require no file lookup; a Form trigger must not produce a spreadsheet-open error.
 
 ## 5. Daily Operations
 
@@ -117,14 +242,19 @@ Post-deploy validation checklist:
 ### 5.2 Event maintenance
 - Events are maintained in the backend.
 - There is no active frontend Events tab; Events Backend drives Attendance columns and form choices.
-- Event changes may require attendance matrix and form choice refreshes.
+- After an event change, run `Sync & Refresh → Refresh Events artifacts`. It rebuilds both attendance matrices, restores Attendance layout/validation and frontend protections once, then updates event choices in both Attendance and Excusals Forms. It preserves cadet questions and response history and does not run the unrelated full-frontend formatting or roster refresh.
+- Validate that an added event appears in both matrices and both forms, and a removed event disappears from each. Repeating the action must not duplicate columns or questions. Missing configured forms stop the action before the matrix changes; repair configuration with setup first.
+- If an older refresh timed out during final formatting, use `Reapply frontend protections` to restore protections before retrying. Reverting an event definition and refreshing again restores derived event choices; keep historical submissions intact.
 
 ### 5.3 Attendance processing
 - Attendance submissions append to Attendance Backend.
+- Authorized manual edits in frontend Attendance support single cells and rectangular pastes/clears. Each affected cadet/event is saved in Attendance Backend before the derived backend mirror is updated. Headers and fixed columns are excluded; stale/ambiguous event or identity mappings stop the operation. Check the failed execution and audit before retrying an uncertain append.
+- Bulk fills and incremental attendance updates preserve existing cell formats and validation, including explicit text formats and blank clears. Verify changes to this write path in an isolated native workbook copy with mixed number formats; compare the production values, log and presentation before and after deployment. Do not test by changing repaired live attendance or by repeating a bulk fill solely for verification, since that adds new authoritative log records.
+- If restored frontend values disagree with the attendance log after a refresh, preserve the restored workbook and follow [Attendance edit recovery](ATTENDANCE_EDIT_RECOVERY.md). Do not refresh again until every surviving mismatch has been reviewed. Pause alone does not stop Forms or weekly closeout.
 - Transient Google failures while reading the responder email are retried up to three times before processing starts. Permission errors and exhausted retries remain failed executions; check the preserved response before recovering a missing submission. The retry never repeats attendance writes or notifications.
 - Frontend Attendance matrix is derived; rebuild is available via admin menu.
 - Treat frontend attendance as derived state. Rebuild it instead of manually patching formulas or event columns.
-- Routine Directory and Event changes synchronize Attendance Form choices in place, restore each cadet subsection to the canonical senior-to-junior AS-year order, and remove duplicated `AS` prefixes from legacy question labels without replacing question IDs. Do not use a structural form rebuild just to refresh choices.
+- Routine Directory changes synchronize Attendance Form roster choices in place, restore each cadet subsection to the canonical senior-to-junior AS-year order, and remove duplicated `AS` prefixes from legacy question labels without replacing question IDs. Do not use a structural form rebuild just to refresh choices.
 - Attendance submission parsing accepts the canonical cadet question labels (`AS400`, `AF Civ`, and the other supported year labels) as well as legacy duplicated-`AS` labels.
 - Within each training week, Attendance displays event columns as Mando, Secondary, then LLAB. POC Third Hour is retired and is removed from active Events, Attendance columns, and Attendance/Excusals form choices when event artifacts refresh. Form submissions reapply the Attendance dropdown rules and percentage gradient after their incremental value update.
 - Periodic Directory reconciliation uses the complete Attendance rebuild path, including table-aware cell formatting, validation, and protection repair for any resized roster rows.
@@ -132,29 +262,32 @@ Post-deploy validation checklist:
 - Use `Rebuild Attendance Form (archive responses)` only when the form structure itself needs repair or at the transition phase that intentionally rebuilds it. The action briefly stops responses, keeps the former raw response tab as a hidden timestamped archive, verifies a fresh `Attendance Form Responses` destination, and restores the form's prior open/closed state.
 - Google may take tens of seconds to create and backfill the new linked tab from the Form response store. Historical email addresses and response rows in that newly linked tab are expected; the Form collects responder email and retains its own response store independently of the spreadsheet archive.
 - Use `Debug Attendance response columns` to review only header-count health. It does not log submission contents.
-- Use `Repair Attendance Backend from responses` after a known submit-processing failure. It compares the preserved raw responses with Attendance Backend, fills only blank cadet lists, appends missing event rows, leaves populated rows unchanged, and incrementally reapplies recovered entries to the attendance matrix.
+- Use `Repair Attendance Backend from responses` after a known submit-processing failure. It compares the preserved raw responses with Attendance Backend, appends replacement records for blank cadet lists and missing event rows while leaving every original log row unchanged. It projects current ordered log effects in one sparse batch per workbook, so a retry cannot replay an older Present over a later decision. A first-time delayed import that conflicts with newer records stops for review.
 - V2 attendance codes are `P`, `T`, `A`, `R`, `D`, `U`, `E`, `ES`, `MED`, and `N/A`.
 - `A` requires follow-up, `R` is pending leadership review, and `D` means a denied advance request where the cadet is still expected to attend.
 - A withdrawal that restores blank must remain blank after a full rebuild. Rebuilds do not turn empty attendance effects into Present. Incremental writes match frontend rows by cadet identity and columns by event header.
 
 ### 5.4 Excusals processing
-- Requests append via form.
+- Requests append via form using a stable receipt for each native response/event. Retrying the same saved response repairs incomplete review/attendance updates without duplicating requests or replacing decisions. An edited response that conflicts with an existing receipt requires review.
+- The verified respondent email is retained even when Directory name fallback identifies the cadet. Ambiguous names or missing flight/squadron routing fail visibly rather than creating a request that cannot appear in commander review. Correct the Directory, then retry the saved response.
+- New-request notifications run after durable processing. Recovery retries do not resend them; after a failed attempt, inspect delivery separately instead of assuming an email was sent. A sent email cannot be atomically committed with a spreadsheet update.
 - Decisions are made in Excusals Backend by authorized staff or in the separate Excusals Management workbook by the applicable Blue/Gold squadron commander.
-- In Excusals Management, link/domain sharing is private, squadron commanders are editors, canonical flight commanders/deputies are viewers, and only the applicable squadron commander's Decision cells are editable. Headers and request detail fields remain protected. Active Blue/Gold tabs are native Sheets tables using the frontend Directory table style. A hidden protected local Data Legend supplies strict Decision dropdown validation, with Approved green, Denied red, Withdrawn amber, and Superseded purple.
+- In Excusals Management, link/domain sharing is private, squadron commanders are editors, the wing commander and canonical flight commanders/deputies are viewers, and only the applicable squadron commander's Decision cells are editable. Headers and request detail fields remain protected. Active Blue/Gold tabs are native Sheets tables using the frontend Directory table style. A hidden protected local Data Legend supplies strict Decision dropdown validation, with Approved green, Denied red, Withdrawn amber, and Superseded purple.
 - Decisions drive notifications and attendance effects.
 - Management sharing preserves backend administrators (including the backend owner) in workbook and range permissions. An access error must be repaired on the configured workbook by its owner; setup will not silently create a replacement. Permission recovery may require the owner to run setup/sharing once to repair older protected ranges.
 - Sharing reads the paginated Drive permission list, including cross-domain administrators, before changing access. It refreshes the hidden decision legend's protection as well as both squadron tabs, then verifies editor access and all managed protections before reporting success. Unreadable or incomplete administrator permissions stop the repair.
 - If the progress window immediately reports an invalid/expired run while multiple Google accounts are signed in, use a browser profile with only the intended account. Google [does not support multi-login for Apps Script](https://developers.google.com/apps-script/guides/projects). For owner sharing recovery, the owner can also select `shareExcusalsManagementSpreadsheet` in the Apps Script editor and run it there; this uses the same audit wrapper and records completion without a spreadsheet dialog. Check the selected editor account before running.
-- Single-cell and multi-row Decision edits in both Excusals Backend and Excusals Management are processed row by row under a shared write lock. If any decided request is missing from Attendance, run `SHAMROCK → Excusals → Reconcile management decisions`; it repairs management/backend mismatches, compares every authoritative decided excusal with the effective Attendance Backend log, appends only missing corrective effects, rebuilds both attendance matrices, and does not resend historical decision emails.
+- Single-cell and multi-row Decision edits in both Excusals Backend and Excusals Management are processed row by row under a shared write lock. If any decided request is missing from Attendance, run `SHAMROCK → Excusals → Reconcile management decisions`; it repairs management/backend mismatches, compares every authoritative decided excusal with the effective Attendance Backend log, appends only missing corrective effects, and repairs affected cells without rebuilding either matrix or resending historical decision emails. Correct log entries with stale frontend `R` values are repaired too. Other differing frontend values are preserved and counted for review; inspect those conflicts before a full rebuild.
 - If management dropdown edits stop reaching SHAMROCK, run `SHAMROCK → Excusals → Setup management spreadsheet`. The action removes stale or duplicate management edit triggers and installs the canonical trigger on the active management workbook; then run `Reconcile management decisions` once to recover decisions made while the trigger was missing.
+- Repeating an already recorded decision repairs interrupted log/projection work without changing the original decision time or sending another decision email. A pending request continuation rechecks its decision under the shared write lock, so a delayed `R` cannot replace its approval.
 - Reconciliation preserves independent attendance records newer than a decision, including actual attendance and a reopened pending request. Review its `Newer attendance records preserved` count; differences from an older approval are not automatically missing effects.
 - Requested outcomes are `P`, `T`, `E`, `ES`, and `MED`.
 - Confirm the Excusals Form's `Excusal Details` section explains all attendance codes and lists the allowed requested outcomes. `Refresh Excusals Form choices` reapplies this description without replacing question IDs.
 - Routine setup and `Refresh Excusals Form choices` preserve existing question IDs. Use `Rebuild Excusals Form (archive responses)` only for structural repair or a transition; it archives the linked response tab and verifies a clean replacement.
 - `Debug Excusals response columns` is read-only and reports header/duplicate counts without merging, deleting, or hiding response columns.
 - Denied post-event absences become `U`; denied pre-event requests become `D` until attendance is taken or closeout marks the absence.
-- Use cleanup/backfill actions only when repairing a known data issue.
-- Use `Share management spreadsheet` after an out-of-cycle Leadership change to remove stale access, refresh current editors/viewers, and reapply Decision-only protections.
+- Use cleanup/backfill actions only when repairing a known data issue. Compare native Forms responses with the linked response sheet and ordered attendance log before classifying a blank: missing processing, an explicit clear, and an omitted attendance selection have different meanings. Automatic closeout `A` records a missing attendance outcome under the existing policy; it is not independent proof of physical absence. Preserve source evidence and append reviewed corrections instead of rewriting historical log rows.
+- Use `Share management spreadsheet` after an out-of-cycle Leadership change to remove stale access, refresh current editors/viewers, and reapply Decision-only protections. Verify the current wing commander has Viewer access after repeated refreshes and the former wing commander loses access unless another current role or administrator assignment still grants it.
 
 ### 5.5 Audit review
 - Review Audit Backend after setup, repair, and bulk operator actions.
@@ -167,10 +300,39 @@ Post-deploy validation checklist:
 - Refresh Attendance Form choices twice and confirm stable question IDs/order, including recovery from a temporary Forms read failure.
 - Reinstall triggers twice and verify one form-submit trigger per configured form handler.
 - Withdraw a controlled request whose prior code was blank; rebuild Attendance and verify both matrices remain blank. A newer actual attendance report must survive excusal reconciliation.
+- In isolated workbooks, interrupt a decision after metadata, after log append, and between the two matrix writes; repeat the same decision and verify one durable effect, the original decision time, and no duplicate notice. Set a frontend cell to `R` while retaining its correct final log entry and confirm sparse reconciliation repairs it without changing other cells.
+- Re-deliver the same Attendance and Excusals Form responses, including a failed append response, and verify stable receipts prevent duplicates. Sort or edit an affected matrix target between preparation and write; the operation must stop for review with its durable log retained. Google Sheets offers no atomic compare-and-set for human edits, so quiet repair windows and final readback remain necessary.
 - Refresh management sharing as its owner and verify backend admins retain access, while flight viewers and commander Decision-only restrictions remain intact.
 - See `docs/runbooks/ERROR_REVIEW_2026-10.md` for review coverage, known historical failures, and production validation limits.
 
 ### 5.6 Semester and academic-year transition
+
+For the D1 web panel, follow [Import a semester](D1_ORGANIZATIONAL_CATALOG.md#import-a-semester)
+to preview the OPLAN, plan Flight assignments and verify activation.
+Use [semester authority checks](D1_TRANSITIONS.md#commands-and-authority)
+for a rejected preparation. Reopen the draft and review it again after the
+access issue is resolved. Full administrators confirm **Back up and activate**
+after checking the prepared schedule. Monitor the [automatic handoff](D1_TRANSITIONS.md#production-semester-handoff)
+and System tools. A pending proposal alone does not start a switch.
+For live Leadership assignment validation use
+[Wing chart permissions](D1_ROLE_PERMISSIONS.md#assignments-from-the-wing-chart).
+Publish and verify the dedicated [managed Forms](D1_MANAGED_FORMS.md)
+adapter that handles empty Flight assignments before the web release.
+Rehearse [shared drafts](D1_ORGANIZATIONAL_CATALOG.md#share-a-semester-draft)
+with fictional records and two authorized accounts. Reopen an incomplete
+review after a restart, check its saved schedule and Flight placements and
+verify that concurrent saves reject stale edits. Check that a scoped account
+and View as cannot open a draft. A web rollback leaves the private draft key
+intact. Restore a compatible build to resume it.
+Test the planner with a partial roster, inspect unassigned counts and verify
+a move, a swap and Undo. Close the preview without preparing a transition
+during production smoke checks. Verify the current term and roster did not
+change. Keep the compatible Forms publisher in place if reverting the web
+release while any active cadets lack a Flight.
+
+The workbook
+instructions below apply to the legacy system.
+
 Use the backend/admin workbook SHAMROCK menu:
 
 - `Transfer to new semester (v2)` when cadet AS years should not advance.
@@ -287,3 +449,28 @@ For any operational change:
 - Update the system spec if invariants changed.
 - Add a validation checklist.
 - Remove stale compatibility notes or migration instructions when the current baseline no longer supports them.
+
+## Hosted School Login
+
+Share `https://shamrock.afrotc.org/?join=1` for new-cadet onboarding.
+Google and email/password share the same verified-email account. Existing profiles
+connect automatically through audited self-enrollment; cadets do not click a
+Directory-link action. Email codes verify initial setup, alternate addresses and
+recovery. Follow the [account setup and acceptance checks](../../apps/admin/hosted/README.md#password-accounts-alternate-emails-and-onboarding).
+
+Preserve the private `PASSWORD_PEPPER`, Google cookie-sealing secret, authentication
+namespace, Access issuer/AUD and OTP-only policy. Passwords and aliases use the
+existing control object's KV storage; there is no SQL schema migration or Apps
+Script push. Removing the pepper disables passwords without deleting accounts;
+restoring the same pepper restores them. A lost pepper requires inbox recovery.
+
+Verify existing Google/code/password access and roles, automatic enrollment,
+new-cadet profile questions, different-email recovery, duplicate prevention,
+password reset, logout and revocation. Never merge profiles from a claimed name
+or email. Monitor Access's free 50-user allowance for code verification; password
+logins do not require a new code. No paid upgrade is automatic.
+
+Optional Microsoft SSO endpoints remain configured but are not shown on the login
+screen. A school's OAuth consent refusal still requires its IT administrator;
+mailbox verification and password login do not require that application approval.
+These web login methods do not provide Google Sheets or Forms access.

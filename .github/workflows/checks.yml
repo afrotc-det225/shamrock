@@ -1,0 +1,31 @@
+name: SHAMROCK checks
+on:
+  pull_request:
+    branches: [main, dev]
+  push:
+    branches: [main, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - run: npm ci --prefix apps/admin --no-audit --no-fund
+      - run: npm run check
+      - run: npm run build:domain --prefix apps/admin
+      - run: npm run build --prefix apps/admin
+      - run: npm test --prefix apps/admin
+      - run: npm run build:hosted --prefix apps/admin -- --release

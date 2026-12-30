@@ -1,0 +1,47 @@
+body:has(.semester-review) {overflow:hidden}
+.drawer[open]:has(> .semester-review) {
+  --pad:clamp(.8rem,3vw,3rem);
+  display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:minmax(0,1fr);
+  inset:0;margin:auto;width:100%;max-width:none;height:100dvh;max-height:100dvh;border:0;overflow:hidden;
+}
+.drawer:has(> .semester-review) > header {padding:.6rem var(--pad);border-bottom:2px solid var(--gold);align-items:center}
+.drawer:has(> .semester-review) > header h2 {margin:0;font-size:clamp(1.25rem,2vw,1.55rem)}
+.semester-review {display:flex;flex-direction:column;min-height:0;gap:.8rem;padding:.85rem var(--pad) 0}
+.semester-summary,.semester-tools,.semester-tools [role=group],.semester-review footer {display:flex;align-items:center;gap:.5rem 1.4rem;flex-wrap:wrap}
+.semester-summary {font-size:.9rem;overflow:auto;max-height:15dvh;flex:none}
+.semester-tools {gap:.5rem}
+.semester-tools .search {flex:1 1 15rem;min-width:0}
+.semester-tools [role=group] {gap:.3rem}
+.semester-tools button {gap:.4rem;border-color:transparent}
+.semester-tools b {font-variant-numeric:tabular-nums}
+.semester-tools button[aria-pressed=true] {background:#e3f1ea;color:#124c37}
+.semester-roster {flex:1;overflow:auto;min-height:0;border:1px solid #cdd8e2;border-radius:.45rem}
+.semester-roster table {width:100%;min-width:0;font-size:.88rem;border-collapse:separate;border-spacing:0}
+.semester-roster :is(th,td) {white-space:normal;text-align:left;padding:.6rem .8rem;vertical-align:middle;overflow-wrap:anywhere;border-bottom:1px solid #dde4ee}
+.semester-roster thead th {position:sticky;top:0;background:#ecf1f6;z-index:1}
+.semester-roster tbody th {font-weight:600;background:white;text-transform:none;letter-spacing:normal;color:#112848}
+.semester-roster td[data-changed=true] {background:#edf7f2;color:#124931;font-weight:600}
+.semester-roster td[data-warning=true],.semester-review footer strong {color:#874a02}
+.semester-roster del {display:block;font-size:.82rem;font-weight:400;color:#526479;margin-bottom:.12rem}
+.semester-roster p {text-align:center}
+.drawer .semester-review footer {position:static;margin:0;padding:.65rem 0 max(.65rem,env(safe-area-inset-bottom));gap:.75rem;justify-content:space-between}
+.semester-review footer div {flex:1;display:flex;flex-wrap:wrap;gap:.1rem .8rem;font-size:.88rem}
+@media(max-width:760px){
+  .semester-review {gap:.55rem;padding-top:.65rem}
+  .semester-summary {gap:.15rem .65rem;font-size:.8rem;max-height:12dvh}
+  .semester-tools [role=group] {width:100%;flex-wrap:nowrap}
+  .semester-tools button {font-size:.8rem;padding:.35rem;flex:1;gap:.25rem}
+  .semester-roster table,.semester-roster tbody {display:block}
+  .semester-roster thead {position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+  .semester-roster tr {display:block;border-bottom:1px solid #cdd8e2;padding-bottom:.5rem}
+  .semester-roster tbody th {display:block;background:#eff3f7;padding:.55rem}
+  .semester-roster td {display:flex;flex-wrap:wrap;gap:.25rem .6rem;align-items:baseline;padding:.32rem .55rem;border:0}
+  .semester-roster:has(td[data-changed=true]) tr:has(td[data-changed=true]) td[data-changed=false]:not([data-warning=true]) {display:none}
+  .semester-roster td::before {content:attr(data-label);min-width:5.2rem;font-size:.78rem;color:#485a73;font-weight:500}
+  .semester-review footer div {order:-1;flex-basis:100%;font-size:.8rem}
+  .drawer .semester-review footer {padding-top:.5rem;gap:.45rem}
+}
+@media(max-height:520px) {
+  .semester-review {overflow:auto}
+  .semester-roster {flex:none;min-height:52dvh;overflow:visible}
+}

@@ -1,0 +1,130 @@
+.system-history {margin-top: 2rem}
+.system-history h2 {display: flex; gap: .5rem; align-items: center}
+.system-history > p {margin: .45rem 0 1.2rem}
+.system-follow-up {display: inline-flex; align-items: center; gap: .45rem; margin: 0 0 .75rem; cursor: pointer}
+.system-follow-up input {margin: 0; accent-color: var(--navy)}
+.system-history-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 10rem;
+  gap: 1rem;
+  align-items: start;
+  padding: .95rem 0;
+  border-top: 1px solid var(--border);
+}
+.system-history-list button {justify-self: end}
+.system-entry-outcome .status {text-transform: none}
+.system-entry-record, .system-entry-outcome {
+  display: grid;
+  justify-items: start;
+  gap: .25rem;
+  overflow-wrap: anywhere;
+}
+.system-history .system-empty {
+  padding: 1rem 0;
+  border-top: 1px solid var(--border);
+}
+@container system-tools (max-width: 50rem) {
+  .system-history-list li {grid-template-columns: 1fr; gap: .6rem}
+  .system-history-list button {justify-self: start}
+}
+.system-tools {container:system-tools / inline-size; max-width:78rem; color:var(--navy)}
+.system-tools h2, .system-tools h3 {margin:0}
+.system-tools h2 {font-size:1.42rem}
+.system-tools h3 {font-size:1.1rem}
+.system-tools p, .system-tools small, .system-facts dt {color:var(--muted); line-height:1.5}
+.system-heading {display:flex; align-items:center; justify-content:space-between; gap:.6rem; margin-bottom:1rem}
+.system-heading small {display:block; margin-top:.2rem}
+.system-overall {display:flex; align-items:flex-start; gap:.7rem; padding:1rem; border:1px solid #d3dde4; background:#f5f8fa; border-radius:6px}
+.system-overall>svg {flex:none}
+.system-overall.attention {background:#fff8eb; border-color:#e7cb94; color:#6e4908}
+.system-overall.ok {background:#f0f7f2; border-color:#c9dfcf; color:#275a37}
+.system-overall h3 {color:inherit}
+.system-overall li {margin-top:.6rem}
+.system-overall ul,.system-plot ol,.system-history-list {list-style:none; padding:0; margin:0}
+.system-overall p {margin:.15rem 0 0}
+.system-tools a {color:var(--navy);text-underline-offset:.16em}
+.system-sync, .system-usage {margin:1.65rem 0 0}
+.system-sync table {margin-top:.5rem; width:100%; min-width:0; font-size:.95rem; border-collapse:collapse}
+.system-sync th,.system-sync td {text-align:left; padding:.65rem .5rem; white-space:normal; border-bottom:1px solid var(--border)}
+.system-sync thead th {background:#f4f6f9; font-weight:600; color:var(--muted)}
+.system-facts {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:1rem; margin:1rem 0 0}
+.system-facts dt {font-size:.84rem}
+.system-facts dd {margin:.25rem 0 0; line-height:1.5}
+.system-failure-detail {display:block}
+.system-usage>p {margin:.3rem 0 .75rem}
+.system-plots {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,30rem),1fr)); gap:.8rem}
+.system-plot {margin:0; padding:.9rem; border:1px solid var(--border); border-radius:6px; min-width:0}
+.system-plot figcaption {font-weight:650; margin-bottom:.8rem}
+.system-plot ol {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.system-plot li {display:grid;justify-items:center;min-width:0;gap:.22rem;font-variant-numeric:tabular-nums}
+.system-plot .plot-track {display:flex;align-items:end;justify-content:center;width:100%;height:4rem;border-bottom:1px solid var(--border)}
+.plot-track i {width:60%;max-width:2rem;background:#58758e;border-radius:3px 3px 0 0}
+.system-plot small,.plot-value {font-size:.73rem;white-space:nowrap}
+.system-source-note {font-size:.85rem}
+@media(max-width:640px){
+  .system-sync table {font-size:.84rem}
+  .system-sync th,.system-sync td {padding:.55rem .3rem}
+  .system-facts {gap:.6rem}
+}
+
+.ai-spending {margin:1.65rem 0 0; font-variant-numeric:tabular-nums}
+.ai-spending header {display:flex; gap:.85rem; align-items:baseline; margin-bottom:.65rem}
+.ai-breakdown {
+  display:grid;
+  grid-template-columns:minmax(18rem, 1fr) minmax(0, 2fr);
+  gap:1.75rem;
+  align-items:start;
+  padding:1.1rem;
+  border:1px solid var(--border);
+  border-radius:6px;
+}
+.ai-remaining {color:var(--muted); font-weight:550}
+.ai-remaining strong {color:var(--navy); font-size:1.75rem; margin-right:.25rem}
+.ai-track {display:flex; overflow:hidden; height:.55rem; border-radius:1rem; background:#e6edf2; margin:.8rem 0 1rem}
+.ai-track span {background:var(--green); flex:none}
+.ai-track span + span {background:var(--gold)}
+.ai-balance dl {margin:0; display:grid; gap:.5rem}
+.ai-balance dl div {display:flex; justify-content:space-between; color:var(--muted)}
+.ai-balance dd {margin:0; font-weight:600; color:var(--navy)}
+.ai-breakdown .ai-held,.ai-breakdown .ai-held dd {color:#815308}
+.ai-breakdown table {min-width:0; width:100%; font-size:.95rem}
+.ai-breakdown :is(th,td) {text-align:right; padding:.6rem .75rem; white-space:nowrap}
+.ai-breakdown th {font-size:.88rem; font-weight:600; color:var(--muted); text-transform:none; letter-spacing:normal; position:static}
+.ai-breakdown :is(th,td):first-child {text-align:left; white-space:normal; overflow-wrap:anywhere}
+.ai-breakdown td:last-child {font-weight:600}
+.ai-opening {color:var(--muted)}
+@container system-tools (max-width: 49rem) {
+  .ai-breakdown {grid-template-columns:minmax(0, 1fr); padding:.9rem; gap:1rem}
+  .ai-breakdown :is(th,td) {padding:.6rem .4rem}
+}
+
+.cloudflare-limits {margin-top:1.65rem; font-variant-numeric:tabular-nums}
+.cloudflare-plans {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,28rem),1fr));
+  gap:1rem;
+  margin-top:.65rem;
+}
+.cloudflare-plans table {min-width:0; width:100%; border-collapse:collapse; font-size:.93rem}
+.cloudflare-plans :is(th,td) {
+  position:static; padding:.58rem .7rem; text-align:right; white-space:normal;
+  border-bottom:1px solid var(--border); line-height:1.35;
+}
+.cloudflare-plans th {
+  background:transparent; font-size:inherit; font-weight:500;
+  color:var(--navy); letter-spacing:normal; text-transform:none;
+}
+.cloudflare-plans thead th {background:#f1f5f8; font-weight:650; height:3.75rem}
+.cloudflare-plans th:first-child {text-align:left}
+.cloudflare-plans td {font-weight:600}
+.cloudflare-plans small {display:block; font-size:.8rem; font-weight:400; line-height:1.3}
+.cloudflare-limits p {margin:.65rem 0 .4rem; font-size:.88rem}
+.cloudflare-limits nav {display:flex; flex-wrap:wrap; gap:.45rem 1.1rem; font-size:.85rem}
+@container system-tools (max-width: 28rem) {
+  .cloudflare-plans table {font-size:.85rem}
+  .cloudflare-plans :is(th,td) {padding:.55rem .25rem}
+  .cloudflare-plans td {white-space:nowrap}
+  .cloudflare-plans small {font-size:.76rem; white-space:normal}
+  .cloudflare-limits nav {gap:.25rem 1rem}
+  .cloudflare-limits a {padding:.35rem 0}
+}

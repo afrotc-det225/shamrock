@@ -1,0 +1,271 @@
+.wing-organization {container-type:inline-size;min-width:0;color:var(--navy)}
+.org-heading {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.5rem;padding:0 0 .7rem;border-bottom:1px solid #ced8e1}
+.org-heading h2 {margin:0;font-size:1.45rem}
+.office-symbol {font-size:.71rem;font-weight:650;letter-spacing:.055em;color:#52697c}
+.org-search,.org-navigation {display:flex;align-items:center;gap:.4rem;min-width:0}
+.org-search {justify-self:end;width:100%;max-width:32rem}
+.org-navigation:empty {display:none}
+.org-heading:has(.org-navigation:empty) {grid-template-columns:auto minmax(0,1fr)}
+.org-search .search {flex:1;min-width:0;max-width:none;min-height:40px;padding-inline:.65rem}
+.org-search input {min-width:0}
+.org-heading button {min-height:40px;white-space:nowrap}
+.org-navigation select {scroll-margin-top:4rem;min-width:0;width:clamp(10rem,18cqi,16rem);max-width:100%;text-overflow:ellipsis}
+.org-navigation :is(.office-parent,.org-action) {flex:none;gap:.35rem;padding-inline:.6rem}
+@container (max-width:80rem) {
+  .org-heading {grid-template-columns:minmax(0,1fr) auto}
+  .org-heading h2 {grid-column:1/-1}
+  .org-search {justify-self:start;max-width:none}
+  .org-heading:has(.org-navigation:empty) .org-search {grid-column:1/-1;max-width:32rem}
+}
+@container (max-width:65rem) {
+  .org-navigation :is(.org-action:not(.primary),.office-parent) span {display:none}
+  .org-navigation :is(.org-action:not(.primary),.office-parent) {width:40px;padding:0}
+}
+@container (max-width:44rem) {
+  .org-navigation .org-action.primary span {display:none}
+  .org-navigation .org-action.primary {width:40px;padding:0}
+}
+@container (max-width:38rem) {
+  .org-heading {grid-template-columns:minmax(0,1fr)}
+  .org-heading h2 {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .org-navigation select {flex:1;width:100%;font-size:1rem}
+  .org-navigation:has(.org-action):not(:has(select)) {justify-content:flex-end}
+}
+@container (min-width:26rem) and (max-width:38rem) {
+  .org-heading:not(:has(select)) {grid-template-columns:minmax(0,1fr) auto}
+}
+.org-job-roster {margin-top:.7rem}
+.org-job-roster td .command-occupant {
+  border:0;background:none;color:var(--navy);white-space:normal;text-align:left;padding:.25rem 0;min-height:30px;
+}
+.org-root .command-primary .office-focus {color:inherit}
+.org-canvas {--lane-rem:12;--office-width:17rem;--line:#526f88;--stem:1.15rem;--accent:#31536e;--wash:#edf3f7;padding:1.35rem 0;color:#17334b}
+.org-canvas[data-focus="branch"] {--lane-rem:15}
+.command-office {width:calc(100% - .55rem);max-width:var(--office-width);margin-inline:auto;line-height:1.24;background:white;border:1px solid #aabcc9;border-top:3px solid var(--accent);border-radius:3px;text-align:center;overflow-wrap:anywhere}
+.command-office strong,.office-focus {display:block;font-size:.9rem;line-height:1.2;font-weight:700;color:var(--navy)}
+.command-primary,.command-deputy,.command-team {padding:.45rem .32rem}
+.command-primary > .office-symbol {display:block;margin-bottom:.24rem}
+.command-office:is([data-office="detachment"],[data-office="cadre-operations"]) .office-symbol {
+  line-height:1rem;
+  margin-bottom:4px;
+}
+.org-canvas .command-occupant {display:block;border:0;background:transparent;color:inherit;padding:.15rem .2rem;margin-inline:auto;min-height:0;max-width:100%;white-space:normal;text-align:inherit;font-family:inherit;font-weight:500;margin-top:.25rem;font-size:.82rem;line-height:1.32}
+.command-occupant > span {white-space:normal;color:#4b5f70}
+.command-occupant:hover,.command-occupant:focus-visible {text-decoration:underline;text-underline-offset:.16em}
+.command-deputy,.command-team {border-top:1px solid #ccd7df;background:#f8fafb}
+.command-deputy b,.office-unassigned {font-size:.78rem}
+.office-unassigned {display:block;color:#566a7a;margin-top:.3rem}
+.command-deputy .office-symbol {display:inline-block;margin-left:.45rem;font-weight:500}
+.command-deputy {padding:.35rem .45rem}
+.command-deputy .command-occupant {margin-top:.08rem}
+.org-rail .command-office {text-align:left}
+.org-rail .command-primary {padding:.42rem .55rem}
+.org-rail .org-post .office-focus,.org-rail .command-office .command-occupant {margin-inline:0;text-align:left;padding-inline:0}
+.org-rail .command-primary:has(> .office-unassigned) {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.18rem}
+.org-rail .command-primary:has(> .office-unassigned) > :is(strong,.office-focus) {order:1;width:100%;font-size:.84rem}
+.org-rail .command-primary:has(> .office-unassigned) > :is(.office-symbol,.office-unassigned) {margin:0;font-size:.71rem}
+.org-rail .command-office:has(> .command-primary > .office-unassigned):not(:has(.command-deputy,.flight-members)) {border-top:1px solid #c3d0da;background:#f8fafc}
+.org-root {display:flex;justify-content:center}
+.org-root .command-office {max-width:20rem;border:1px solid #254966;border-top:3px solid var(--gold)}
+.org-root .command-primary {padding:.65rem;background:#132e49;color:white}
+.org-root .command-primary :is(strong,.office-symbol,.command-occupant > span,.office-unassigned) {color:inherit}
+.org-root .command-primary strong {font-size:1.1rem}
+.org-root .command-primary .office-symbol {color:#d7c48c}
+.org-canvas ul {list-style:none;margin:0;padding:0}
+.org-canvas li {position:relative;min-width:0}
+.org-canvas .org-fork {display:flex;position:relative;padding-top:var(--stem)}
+.org-fork::before {content:"";position:absolute;left:50%;top:0;height:var(--stem);border-left:1.5px solid var(--line)}
+.org-fork > li {flex:1 1 0;padding-top:var(--stem)}
+.org-fork > li::before,.org-fork > li::after {content:"";position:absolute;top:0;left:0;width:50%;height:var(--stem);border-top:1.5px solid var(--line)}
+.org-fork > li::after {left:50%;border-left:1.5px solid var(--line)}
+.org-fork > li:first-child::before,.org-fork > li:last-child::after {border-top:0}
+.org-fork[data-tier="1"] > li > .org-post > .command-office:not([data-tone="blue"],[data-tone="gold"]) {background:var(--wash)}
+.org-canvas .office-focus {max-width:100%;overflow-wrap:anywhere;border:0;background:none;border-radius:0;min-height:0;margin:0 auto;padding:0;white-space:normal;font-family:inherit}
+.office-focus:hover,.office-focus:focus-visible {text-decoration:underline;text-underline-offset:.14em}
+.office-focus:focus-visible {outline:2px solid currentColor;outline-offset:2px}
+.command-office[data-tone="blue"] {--accent:#326a9a;background:#edf5fc}
+.command-office[data-tone="gold"] {--accent:#956a1a;background:#faf4e4}
+.org-canvas .org-rail {width:calc(100% - .55rem);max-width:var(--office-width);margin-inline:auto;padding-top:.4rem}
+.org-rail > li {padding:.42rem 0 0 .55rem}
+.org-rail > li::before,.org-rail > li::after {content:"";position:absolute;left:0;border-left:1.5px solid var(--line)}
+.org-rail > li::before {top:-.4rem;bottom:50%;border-bottom:1.5px solid var(--line);width:.58rem}
+.org-rail > li:not(:last-child)::after {top:50%;bottom:-.42rem}
+.org-rail > li > .org-post > .command-office {margin-left:0;width:calc(100% - .2rem)}
+.org-fork > li:has(> .org-rail) > .org-post > .command-office {position:relative}
+.org-fork > li:has(> .org-rail) > .org-post > .command-office::after {content:"";position:absolute;left:0;top:100%;height:.46rem;border-left:1.5px solid var(--line)}
+.org-canvas .sibling-rail {width:calc(100% - .6rem);max-width:none;margin-left:.3rem;padding-top:0}
+.org-column > .sibling-rail > li:first-child::before {top:0}
+.org-column > .sibling-rail > li > .org-post > .command-office {max-width:none}
+/* Join the office itself even when its reports make the list item taller. */
+.org-rail > li:has(> .org-post)::before {top:0;bottom:0;width:0;border-bottom:0}
+.org-rail > li:has(> .org-post):last-child::before {bottom:auto;height:.42rem}
+.org-rail > li:has(> .org-post)::after {display:none}
+.org-rail > li > .org-post {position:relative}
+.org-rail > li > .org-rail {position:relative;width:100%;margin-inline:0;max-width:none;padding-top:0}
+.org-rail > li > .org-rail > li > .org-post > .command-office {max-width:none}
+.org-rail > li > .org-post::before {content:"";position:absolute;left:-.55rem;top:0;height:50%;width:.55rem;border-left:1.5px solid var(--line);border-bottom:1.5px solid var(--line);pointer-events:none}
+.org-fork > .org-column::before {width:.3rem}
+.org-fork > .org-column::after {left:.3rem;width:calc(100% - .3rem)}
+.org-fork > .org-column:only-child::after {left:.3rem;width:calc(50% - .3rem);border-top:1.5px solid var(--line);pointer-events:none}
+.org-canvas .cadre-fork {max-width:70rem;margin:0 auto}
+.cadre-fork > li {display:flex;flex-direction:column}
+.cadre-fork > .cadre-spacer {visibility:hidden}
+.cadre-fork > li:has(+ .cadre-spacer)::after {border-top:0}
+.cadre-main .cadre-reports {position:relative;flex:1;padding:.35rem 0 var(--stem)}
+.cadre-main .cadre-reports::before {content:"";position:absolute;left:50%;inset-block:0;border-left:1.5px solid var(--line)}
+.cadre-main > .cadre-reports > .org-rail {position:relative;width:50%;margin-left:50%}
+.cadre-main .cadre-reports .command-office {max-width:none}
+.focused-cadre {max-width:calc(2 * var(--office-width));margin-inline:auto}
+.command-office .flight-members {width:100%;white-space:normal;border:0;border-top:1px solid #ccd7df;border-radius:0;padding:.6rem .35rem;font-size:.84rem;background:#f5f8fb;color:var(--navy)}
+.command-office .flight-members:hover {background:#e3effa}
+.command-office .flight-members span {color:var(--green);font-variant-numeric:tabular-nums}
+@container (width > 44rem) {
+  .org-canvas > .org-fork[data-tier="1"] {max-width:var(--ideal-fork-width);margin-inline:auto}
+  .org-canvas .org-fork[data-tier="1"] {display:grid;grid-template-columns:var(--branches)}
+  .org-fork[data-tier="1"]:not(:has(> .org-column)) > li {display:grid;grid-row:span 2;grid-template-columns:minmax(0,1fr);grid-template-rows:subgrid}
+  .org-fork[data-tier="1"] > li > .org-fork[data-tier="2"] {
+    width:var(--reports-width,100%);margin-inline-start:var(--reports-start,0%);
+  }
+  /* Draw the whole rail once, from the outermost attachment on either side. */
+  .org-fork[data-tier] {--parent-anchor:50%}
+  .org-fork[data-tier="2"] {--parent-anchor:var(--reports-parent,50%)}
+  .org-fork[data-tier]::before {left:var(--parent-anchor)}
+  .org-fork[data-tier]::after {
+    content:"";position:absolute;top:var(--stem);left:min(var(--first-anchor),var(--parent-anchor));
+    /* Include the final stem's pixel even when the parent is farther right. */
+    right:calc(100% - max(var(--last-anchor),var(--parent-anchor)) - 1px);border-top:1.5px solid var(--line);pointer-events:none;
+  }
+  .org-fork[data-tier] > li::before {display:none}
+  .org-fork[data-tier] > li::after {border-top:0}
+  .org-fork[data-tier="1"] > li > .org-post {display:flex;flex-direction:column}
+  /* One stroke from the card through the shared row to the reporting rail. */
+  .org-fork[data-tier="1"] > li:has(> .org-fork) > .org-post::after {
+    content:"";position:relative;left:50%;align-self:flex-start;flex:1;
+    margin-bottom:calc(-1 * var(--stem));border-left:1.5px solid var(--line);
+  }
+  .org-fork[data-tier="1"] > li > .org-fork[data-tier="2"]::before {display:none}
+}
+@container (max-width:65rem) {
+  .org-canvas[data-full="true"] .org-fork[data-tier="2"],
+  .org-canvas[data-full="true"] .org-fork[data-tier="1"] > li > .org-post::after {display:none}
+}
+@container (max-width:44rem) {
+  .org-canvas[data-focus] .org-fork[data-tier="2"],.org-canvas[data-focus="operations-officer"] > .org-fork[data-tier="1"] {display:none}
+  .org-job-roster :is(td,th) {padding:.45rem .55rem;overflow-wrap:anywhere}
+  .org-job-roster th {white-space:normal}
+  .org-canvas {
+    --stack-indent:1.3rem;
+    --stack-elbow:1rem;
+    --stack-lead:.65rem;
+    --stack-row-pad:.35rem;
+    --stack-junction:calc(var(--stack-row-pad) + 1rem);
+    --rail-indent:.4rem;
+    --cadre-report-indent:.5rem;
+  }
+  .org-canvas .org-fork {display:block;padding:var(--stack-lead) 0 0 var(--stack-indent)}
+  .org-canvas .cadre-fork {display:flex;flex-direction:column}
+  .cadre-fork > .cadre-spacer {display:none}
+  .cadre-fork > .cadre-main {order:1}
+  .org-canvas .org-rail {
+    --stack-elbow:.55rem;
+    --stack-lead:.4rem;
+    --stack-row-pad:.42rem;
+    position:relative;width:auto;max-width:none;margin-inline:var(--rail-indent) 0;padding-top:var(--stack-lead);
+  }
+  .org-canvas .sibling-rail {padding-top:0}
+  .org-canvas .org-fork::before,.org-canvas .org-rail::before {
+    content:"";display:block;position:absolute;top:-1px;left:0;height:calc(var(--stack-lead) + 1px);
+    border-left:1px solid var(--line);pointer-events:none;
+  }
+  .org-canvas .org-fork::before {left:var(--stack-indent)}
+  .org-canvas .sibling-rail::before {display:none}
+
+  /* Each item owns its section of the spine and one elbow into the card. */
+  .org-canvas :is(.org-fork,.org-rail) > li {padding:var(--stack-row-pad) 0 var(--stack-row-pad) var(--stack-elbow)}
+  .org-canvas .cadre-fork > .cadre-main {padding-bottom:0}
+  .wing-organization .org-canvas :is(.org-fork,.org-rail) > li::before,
+  .wing-organization .org-canvas :is(.org-fork,.org-rail) > li::after {
+    position:absolute;display:block;left:0;right:auto;border:0;pointer-events:none;
+  }
+  .wing-organization .org-canvas :is(.org-fork,.org-rail) > li::before {
+    top:0;bottom:0;height:auto;width:0;border-left:1px solid var(--line);
+  }
+  .wing-organization .org-canvas :is(.org-fork,.org-rail) > li::after {
+    top:var(--stack-junction);bottom:auto;height:0;width:var(--stack-elbow);border-top:1px solid var(--line);
+  }
+  .org-canvas .org-fork:not(.cadre-fork) > li:last-child::before,
+  .org-canvas .org-rail > li:last-child::before,
+  .org-canvas .cadre-fork > li.cadre-main::before,
+  .org-canvas .cadre-fork:not(:has(> .cadre-main)) > li:not(.cadre-spacer):not(:has(~ li:not(.cadre-spacer)))::before {
+    bottom:auto;height:calc(var(--stack-junction) + 1px);
+  }
+  .wing-organization .org-canvas .cadre-fork > .org-column::after {
+    width:calc(var(--stack-elbow) + var(--rail-indent));
+  }
+  .org-canvas .org-column > .sibling-rail > li:first-child::before {top:calc(1rem - 1px)}
+  .org-canvas .org-rail > li > .org-post::before,
+  .org-fork > li:has(> .org-rail) > .org-post > .command-office::after {display:none}
+
+  /* The Operations Officer's spine continues past cadre reports to the Wing card. */
+  .cadre-main .cadre-reports {padding:0 0 var(--stack-lead)}
+  .cadre-main .cadre-reports::before {
+    left:var(--cadre-report-indent);top:-1px;border-width:1px;
+  }
+  .org-canvas .cadre-main > .cadre-reports > .org-rail {width:auto;margin-inline:var(--cadre-report-indent) 0}
+  .org-canvas .cadre-main > .cadre-reports > .org-rail::before,
+  .wing-organization .org-canvas .cadre-main > .cadre-reports > .org-rail > li::before {display:none}
+
+  .org-root,.command-office {text-align:left;justify-content:stretch}
+  .org-canvas .command-office {max-width:none;width:100%;margin:0}
+  .command-primary,.command-deputy,.command-team,.org-root .command-primary {padding:.35rem .6rem}
+  .command-primary > .office-symbol {margin-bottom:.12rem}
+  .org-canvas .office-focus {margin:0;text-align:left;width:100%;min-height:32px;display:flex;align-items:center;justify-content:flex-start}
+  .org-canvas .command-occupant {margin:0;min-height:32px;text-align:left}
+  .office-unassigned {margin-top:.15rem}
+}
+
+.drawer:has(.organization-editor) { width: 40rem; }
+.organization-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 1rem;
+  padding: 1rem clamp(.8rem, 3vw, 1.5rem);
+  border: 0;
+  min-width: 0;
+  margin: 0;
+}
+.organization-map {
+  display: grid;
+  align-content: start;
+  gap: .3rem;
+  max-height: 57vh;
+  overflow: auto;
+  padding: .25rem;
+}
+.organization-map button {
+  margin-inline-start: calc(var(--job-depth) * .65rem);
+  border-inline-start: 3px solid #8197aa;
+  display: grid;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.organization-map button[aria-pressed="true"] { outline: 2px solid currentColor; }
+.organization-fields { display: grid; align-content: start; gap: .55rem; }
+.organization-fields h3, .organization-fields p { margin: .25rem 0; }
+@media(max-width: 620px) {
+  .organization-editor { grid-template-columns: minmax(0, 1fr); }
+  .organization-map { max-height: 34vh; }
+}
+
+/* Keep catalog changes separate from semester-only planning. */
+.drawer:has(.permanent-catalog) {inset:0;margin:auto;width:min(65rem,96vw);height:fit-content;max-height:94dvh;border:0;border-radius:.7rem}
+.catalog-warning {margin:0 1.7rem 1rem;padding:.85rem;background:#fff7e5;color:#724913;line-height:1.45}
+.permanent-catalog {grid-template-columns:minmax(14rem,2fr) minmax(0,3fr);gap:1.5rem;padding:0 1.5rem 1.5rem}
+.permanent-catalog .organization-map button {display:flex;justify-content:start;min-height:42px}
+.permanent-catalog .organization-map button[aria-pressed="true"] {background:#e6f1ec;color:#165039}
+.permanent-catalog .organization-fields {min-width:0}
+.permanent-catalog .organization-fields .fields {margin:0;padding-top:1rem}
+@media(max-width:620px) {
+  .permanent-catalog {grid-template-columns:1fr;padding:0 1rem 1rem;gap:.5rem}
+  .permanent-catalog .organization-map {max-height:26dvh}
+}

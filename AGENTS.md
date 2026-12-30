@@ -6,9 +6,13 @@ This file is the first stop for AI agents working in this repository. Follow it 
 
 SHAMROCK is a Google Apps Script system written in TypeScript. It provisions and operates Google Sheets workbooks and Google Forms for cadet directory, attendance, excusals, audit, and operator workflows.
 
-The production runtime is Apps Script V8. Local development compiles `src/**/*.ts` into `dist/` with `tsc`, then deploys with `clasp`.
+Since December 2, 2026 the production Worker and D1 own operational writes. The custodian-owned Apps Script V8 adapter serves the original Forms and Sheets. The bound legacy project is on standby. Read `docs/runbooks/D1_PRODUCTION_CUTOVER.md` for production work. Root `npm run push` targets the standby project and is only appropriate for an explicitly authorized legacy recovery.
 
 SHAMROCK is now an established operational system, not a greenfield scaffold. Treat the current checked-in source and docs as the supported baseline. Historical implementation notes and old compatibility paths are not requirements unless a task explicitly preserves them.
+
+## Operational Vocabulary
+
+Use the detachment's Air Force terminology: **wing → squadron → flight**. In user-facing labels, Forms, reports, instructions and messages, name the actual echelon—Flight, Squadron or Wing—instead of the generic label “Unit.” Preserve established role titles and attendance/decision terminology unless an operational requirement changes them.
 
 ## Operating Contract
 
@@ -52,6 +56,18 @@ Read the smallest set that applies to the task:
 
 There are currently no `src/sheets/` or `src/triggers/` directories. Put sheet helpers in `src/utils/sheets.ts` unless a larger refactor creates a dedicated module, and keep Apps Script trigger entry points in `src/index.ts`.
 
+### Isolated D1 Redesign
+
+The D1 system has separate builds and environments in `packages/domain/`, `apps/worker/`, `apps/google-adapter/`, and `database/`. Read `docs/runbooks/D1_PROTOTYPE_RUNBOOK.md` before working there. These packages use ES modules and a separate `tsconfig.v3.json`; the namespace convention below remains applicable to the current `src/` runtime. Keep production, staging and legacy resource bindings separate.
+
+- Build prototype artifacts: `npm run build:v3` (ignored `.build/`, not `dist/`).
+- Run all current and prototype checks: `npm run check`.
+- Run the fictional local integration scenario: `npm run demo:v3`.
+- Tests and demo require no provider credentials or real records. They do not establish live Google behavior, production capacity or complete feature parity.
+- Do not use `npm run push` to deploy the prototype. It still targets the current Apps Script project.
+- Read `docs/runbooks/D1_STAGING_RUNBOOK.md` before release preparation or isolated Cloudflare work. Staging uses fictional data and is paused between rehearsals; a successful API smoke test does not establish live Google integration or production readiness.
+- Frontend spreadsheet quality must match or exceed the existing SHAMROCK sheets, including native Sheets API tables, styling/colors, validation, filter views, charts and protections. Plain prototype output is not the final UI. Apply the presentation release gate in section 6 of `docs/plans/D1_REDESIGN_AND_MIGRATION.md` before claiming spreadsheet parity.
+
 ## Build And Deploy Commands
 
 - Install dependencies: `npm install`
@@ -61,7 +77,7 @@ There are currently no `src/sheets/` or `src/triggers/` directories. Put sheet h
 - Pull remote Apps Script changes: `npm run pull`
 - Check clasp status: `npm run status`
 
-Do not run `npm run push`, `npm run pull`, or deployment-affecting commands unless the user asks for deployment or the task explicitly requires it.
+Routine SHAMROCK production releases have standing authorization. Unless the user asks to keep work local, deploy requested fixes and features after validation, commit and push without asking for another confirmation. Follow the current production runbook in the production checkout for the affected website or Google adapter. Root `npm run push` and `npm run pull` target the legacy Apps Script project and remain reserved for explicit legacy work. Release authorization alone does not authorize changing live assignments, activating semesters, modifying grants or destructive data operations.
 
 ## System Invariants
 
@@ -73,7 +89,7 @@ These are non-negotiable unless the user explicitly asks to change the system de
 - Row 2 contains display headers where applicable.
 - Code must read/write by header name, not by hardcoded column position, except where Apps Script APIs require temporary positional operations and the mapping is local and obvious.
 - Data Legend ranges drive dropdowns and validation lists.
-- Backend/admin workbook data is authoritative; frontend/main workbook is protected and user-facing.
+- Production D1 data is authoritative. The frontend/main workbook is protected and user-facing. Preserve the Backend workbook and its original Form responses.
 - Forms must require verified responder emails where Apps Script supports it.
 - Admin menu actions should be auditable through `AuditService` when they mutate data or affect operator state.
 - Every operator-invoked menu action must run through `runMenuAction(...)` so it receives the shared live-progress, audit, cancellation, and failure behavior. New workflows must add plain-language `ProgressService` stages and hints at meaningful boundaries; use stage-based progress when exact row-level progress is unavailable rather than inventing precision.
@@ -169,7 +185,7 @@ For code or behavior changes, the expected lifecycle is:
 4. Commit with a clear message.
 5. Push the branch to GitHub.
 6. Open/update a PR or merge only when requested.
-7. Deploy to production SHAMROCK with `npm run push` only when explicitly requested or approved.
+7. Release the tested commit to the applicable production service following the production runbook and verify the previous release for rollback.
 8. Run post-deploy validation and report the result.
 
 The GitHub history is the source edit log for Apps Script changes. Do not deploy uncommitted local code.

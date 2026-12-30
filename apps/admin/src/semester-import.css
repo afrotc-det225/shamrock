@@ -1,0 +1,257 @@
+.semester-import {overflow-wrap:anywhere;line-height:1.5}
+.semester-import h3,.semester-import p:first-child {margin-top:0}
+.import-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:1rem;margin:1rem 0}
+.import-grid .field {margin:0}
+.import-upload {padding:1.15rem;border:1px solid var(--border);border-radius:7px}
+.import-upload > svg {color:var(--green);margin-bottom:.5rem}
+.import-upload p,.import-edit p {font-size:.93rem;color:#47596d;margin:.65rem 0}
+.import-upload strong {display:block;margin-top:.75rem}
+.import-upload input {font-size:.88rem;padding:.5rem}
+.import-upload input::file-selector-button {background:var(--navy);color:white;border:0;border-radius:4px;padding:.5rem .8rem;cursor:pointer;margin-right:.5rem}
+body:has(.semester-import,.assignment-editor){overflow:hidden}
+.drawer:has(.semester-import),.drawer:has(.assignment-editor) {
+  --pad:clamp(1rem,3vw,3.6rem);
+  inset:0;margin:auto;width:min(65rem,96vw);height:fit-content;max-height:95dvh;
+  border:0;border-radius:.8rem;box-shadow:0 12px 60px #0c234032;overflow:hidden
+}
+.drawer[open]:has(.semester-import),.drawer[open]:has(.assignment-editor) {display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.drawer:has(.semester-import)::backdrop,.drawer:has(.assignment-editor)::backdrop {background:#0a203d66}
+.drawer:has(.semester-import[data-review="true"]) {height:100dvh;max-height:100dvh;width:100%;border-radius:0}
+.drawer:has(.semester-import,.assignment-editor)>header {padding:1.2rem var(--pad) .85rem;align-items:center;gap:.7rem}
+.drawer:has(.semester-import,.assignment-editor)>header h2 {margin:0;font-size:1.55rem;overflow-wrap:anywhere}
+.drawer .fields:is(.semester-import,.assignment-editor){margin:0;padding:1rem var(--pad);overflow:auto;overscroll-behavior:contain;min-width:0;overflow-wrap:anywhere}
+.drawer:has(.semester-import,.assignment-editor)>footer.actions {display:flex;flex-wrap:wrap;align-items:center;padding:.85rem var(--pad);border-top:1px solid var(--border);position:static;gap:.85rem}
+.drawer:has(.semester-import) footer.actions > button:first-child {margin-right:auto}
+.semester-import[data-review="true"] {padding-top:0!important}
+.import-check {display:flex;align-items:flex-start;gap:.55rem;margin:.7rem 0}
+.import-check input {flex-shrink:0;margin:.2rem 0;width:1rem;height:1rem;accent-color:var(--green)}
+.import-confirm {flex:1;color:var(--navy);font-size:.92rem;line-height:1.45}
+.import-confirm .import-check {margin:.2rem 0}
+.import-confirm > span,.import-note {color:#805000}
+.import-block {color:#982b17;font-weight:600}
+.review-bar,.review-bar nav,.import-summary,.planner-tools,.cadet-current {display:flex;align-items:center;flex-wrap:wrap;gap:.7rem}
+.review-bar,.import-summary {justify-content:space-between}
+.import-summary:not(:has(span,button)) {display:none}
+.review-bar {border-bottom:1px solid var(--border);padding:.35rem 0;gap:.25rem}
+.review-bar nav {gap:.4rem}
+.review-bar nav button {border:0;background:transparent;min-height:42px;padding:.55rem .85rem}
+.review-bar nav button span {font-size:.85rem;font-weight:500}
+.review-bar nav button[aria-pressed="true"],.review-bar nav button:hover,.planner-tools button[aria-pressed="true"] {background:#e6f1ec;color:#165039}
+.import-summary {margin:1rem 0 .6rem;font-weight:600;color:var(--navy)}
+.import-jump {color:#842e17;background:#fff3eb;border-color:#dda785;text-align:left}
+.semester-import .wing-organization {margin-top:.7rem}
+.review-job {display:block;white-space:normal;overflow-wrap:anywhere;border:0;width:100%;height:auto;background:transparent;color:inherit;font-weight:500;border-radius:0;padding:.7rem .45rem}
+.review-job:hover {background:#deede6;box-shadow:inset 0 0 0 2px var(--green)}
+.review-job:focus-visible {outline-offset:0}
+.review-job.command-deputy {border-top:1px solid var(--border);background:#f4f7fa}
+.review-job[data-flag="issue"] {background:#fff1e8;color:#852d14;box-shadow:inset 0 0 0 2px #c15a31}
+.review-flag {display:flex;align-items:center;justify-content:center;gap:.25rem;margin:.4rem auto 0;width:fit-content;background:#fff1c5;border-radius:.22rem;padding:.2rem .42rem;font-weight:650;font-size:.8rem;color:#765006}
+[data-flag="issue"] .review-flag {color:white;background:#9b3515}
+.org-root .review-job.command-primary:hover,.org-root .review-job.command-primary[data-flag="issue"] {background:#254361;color:#fff}
+.org-job-roster .review-job {text-align:left}
+.org-job-roster .review-flag {display:inline-flex;margin-left:.5rem}
+.review-line {display:grid;grid-template-columns:minmax(12rem,1fr) 2fr;width:100%;text-align:left;border:0;border-bottom:1px solid var(--border);padding:1rem .45rem;font-weight:400}
+.source-tools,.review-heading,.diagram-zoom,.review-complete {display:flex;align-items:center;flex-wrap:wrap;gap:.55rem}
+.import-upload .source-tools {margin-top:.9rem}
+.import-upload .source-tools .source-tools {margin:0}
+.source-tools button {font-size:.94rem;min-height:40px}
+.source-review {display:grid;gap:clamp(1rem,3vw,3rem);margin:1.4rem auto;align-items:start}
+.source-review:has(.previous-duties) {grid-template-columns:minmax(0,1.65fr) minmax(20rem,1fr)}
+.source-review h3 {margin:0;color:var(--navy);font-size:1.18rem}
+.review-heading {justify-content:space-between;min-height:42px;padding-bottom:.75rem;border-bottom:2px solid var(--border)}
+.review-complete {color:var(--green);margin:1rem 0}
+.previous-duties {background:#f5f8fb;border:1px solid var(--border);border-radius:.55rem;padding:.9rem 1.1rem}
+.previous-duties h3 {display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding-bottom:.75rem}
+.previous-duties h3 span {font-size:.9rem;background:#e2ebf2;padding:.15rem .55rem;border-radius:.3rem}
+.previous-duties dl {margin:0}
+.previous-duties dl div {border-top:1px solid var(--border);padding:.65rem 0}
+.previous-duties dl div:last-child {padding-bottom:.1rem}
+.previous-duties dt {font-weight:650;color:var(--navy)}
+.previous-duties dd {color:#455f76;margin:.1rem 0 0;font-size:.94rem}
+.drawer[open]:has(.diagram-view,.column-matcher) {display:grid;grid-template-rows:auto minmax(0,1fr) auto;inset:0;margin:auto;width:min(94vw,66rem);height:fit-content;max-height:92dvh;border:0;border-radius:.75rem;overflow:hidden;padding:0}
+.drawer[open]:has(.diagram-view) {width:min(96vw,100rem);height:94dvh;max-height:94dvh;grid-template-rows:auto minmax(0,1fr)}
+.drawer:has(.diagram-view,.column-matcher)::backdrop {background:#0a203d66}
+.drawer:has(.diagram-view,.column-matcher)>header {padding:1rem 1.2rem;align-items:center}
+.drawer:has(.diagram-view,.column-matcher)>header h2 {font-size:1.25rem;margin:0}
+.diagram-view {display:grid;grid-template-rows:auto minmax(0,1fr);min-width:0;min-height:0}
+.diagram-zoom {justify-content:center;gap:1rem;padding:.55rem;background:#f5f8fb}
+.diagram-zoom output {text-align:center;min-width:4ch;font-weight:600}
+.diagram-canvas,.column-matcher {overflow:auto;min-width:0;overscroll-behavior:contain}
+.diagram-canvas img {display:block;max-width:none;height:auto}
+.diagram-canvas[data-fit=true] img {height:100%;object-fit:contain}
+.column-matcher table {width:100%;border-collapse:separate;border-spacing:0;min-width:0}
+.column-matcher th,.column-matcher td {padding:0;text-align:center;border-bottom:1px solid var(--border);background:white}
+.column-matcher th {text-transform:none;letter-spacing:normal;padding:.6rem .8rem;font-size:.92rem;color:var(--navy);min-width:5rem;max-width:16rem;white-space:normal;overflow-wrap:anywhere}
+.column-matcher th:first-child {position:sticky;left:0;text-align:left;min-width:7rem;border-right:1px solid var(--border)}
+.column-matcher thead th {position:sticky;top:0;z-index:1;background:#edf3f7}
+.column-matcher thead th:first-child {z-index:2}
+.column-matcher label {display:grid;place-items:center;min-height:44px;cursor:pointer}
+.column-matcher label:hover,.column-matcher label:has(:checked) {background:#e6f1ec}
+.column-matcher input {width:1.1rem;height:1.1rem;accent-color:var(--green);cursor:pointer}
+.drawer:has(.column-matcher) footer.actions {position:static;padding:1rem;display:flex;justify-content:space-between}
+@media(max-width:900px) {
+  .source-review:has(.previous-duties) {grid-template-columns:minmax(0,1fr)}
+  .review-heading {align-items:start;gap:.8rem}
+  .review-line {gap:.3rem}
+}
+.drawer:has(.assignment-editor) {--pad:1.6rem;width:min(46rem,96vw);max-height:92dvh}
+.assignment-editor section {border-top:1px solid var(--border);padding:1rem 0}
+.assignment-editor section h3 {margin:0 0 .8rem;font-size:1rem}
+.assignment-editor .field {margin:.65rem 0 0}
+.assignment-editor .import-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr))}
+.cadet-search {display:grid;gap:.75rem}
+.cadet-search .search,.planner-tools .search {width:100%;max-width:100%;min-width:0}
+.cadet-search .search input,.planner-tools .search input {min-width:0;width:100%}
+.cadet-search span {font-size:.9rem;color:#496077}
+.cadet-current button {margin-left:auto}
+.cadet-results {max-height:15rem;overflow:auto;overscroll-behavior:contain}
+.cadet-suggestion {border-left:3px solid var(--gold);background:#fff9e9;padding:.8rem;line-height:1.5;color:#69501e}
+.cadet-suggestion button {margin-top:.6rem}
+.cadet-results button,.cadet-suggestion button {width:100%;justify-content:flex-start;flex-wrap:wrap;gap:.35rem .8rem;text-align:left}
+.cadet-results button {border:none;border-bottom:1px solid var(--border)}
+.cadet-results button:hover,.cadet-suggestion button:hover,.cadet-results button[aria-pressed="true"] {background:#e6f1ec;color:var(--green)}
+.planner-tools {margin-top:1rem}
+.planner-tools .search {flex:1 1 16rem}
+.planner-tools button {min-height:40px}
+.flight-settings {padding:1.1rem;margin-top:1rem;background:#f4f7f9;border:1px solid var(--border);border-radius:.5rem}
+.squad-settings {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,25rem),1fr));gap:1.5rem}
+.flight-rename {display:flex;align-items:end;gap:.75rem}
+.flight-rename .field {flex:1;min-width:0;margin:.4rem 0}
+.flight-rename .import-check {flex:1;align-self:end;font-size:.92rem;margin-bottom:1rem}
+@media(max-width:760px) {
+  .drawer:has(.semester-import,.assignment-editor)>header {padding:.8rem 1rem}
+  .drawer:has(.semester-import,.assignment-editor)>header h2 {font-size:1.25rem}
+  .drawer:has(.semester-import,.assignment-editor)>footer.actions {padding:.7rem 1rem;gap:.45rem;max-height:37dvh;overflow:auto}
+  .import-confirm {order:-1;flex-basis:100%;font-size:.86rem}
+  .review-bar nav {gap:.15rem}
+  .review-bar nav button {padding:.5rem;font-size:.94rem}
+  .review-line {grid-template-columns:1fr}
+  .planner-tools button {flex:auto}
+  .planner-tools .search {flex-basis:100%}
+  .drawer:has(.assignment-editor) footer button {padding:.65rem;font-size:.93rem}
+}
+.drawer[open]:has(.semester-import,.assignment-editor) {animation:none}
+.semester-import .review-bar {position:sticky;top:-1px;z-index:3;background:white}
+.assignment-editor .import-grid .field:first-child:nth-last-child(3) {grid-column:1/-1}
+.semester-import button:disabled,.assignment-editor button:disabled {cursor:default}
+@container(max-width:44rem) {
+  .semester-import .org-canvas[data-focus] .org-fork[data-tier="2"] {display:block}
+  .semester-import .review-job {text-align:left}
+  .semester-import .review-flag {margin-left:0}
+}
+@media(max-width:760px) {
+  .semester-import .wide-label,.import-summary[data-clear="true"] {display:none}
+  .semester-import .review-bar {position:static;margin-bottom:.75rem}
+  .review-bar nav {flex:1 0 100%;justify-content:space-between;gap:0}
+  .review-bar .draft-mini {flex:1 1 15rem;justify-content:space-between}
+  .review-bar .draft-mini button {white-space:nowrap}
+  .review-bar .draft-state {gap:.25rem}
+  .review-bar nav button {font-size:.9rem;padding:.45rem .35rem;gap:.25rem}
+  .review-bar > button {padding:.45rem;min-height:38px}
+  .semester-import .planner-tools button {padding:.5rem}
+  .flight-rename {align-items:center}
+}
+
+.planner-progress,.plan-options,.picker-current,.plan-reasons,.year-filter,.flight-composition,.excluded-cadet,.command-seat {display:flex;align-items:center;gap:.5rem}
+.planner-progress {color:var(--navy);font-size:.94rem;gap:1rem;min-height:42px}
+.planner-progress progress {width:9rem;height:.5rem;accent-color:var(--green)}
+.plan-options {gap:0;padding:3px;border-radius:6px;background:#edf1f5}
+.plan-options button,.semester-import .planner-tools .plan-options button {border:1px solid transparent;background:none;color:#4a6279;min-height:34px;padding:.4rem .8rem;font-size:.93rem}
+.plan-options button[aria-pressed=true],.semester-import .planner-tools .plan-options button[aria-pressed=true] {background:white;border-color:var(--border);color:var(--navy);box-shadow:0 1px 3px #0d263917}
+.year-filter {margin:.85rem 0 1.1rem;gap:.5rem;flex-wrap:wrap}
+.semester-import .year-filter button {padding:.34rem .65rem;min-height:31px;gap:.6rem;border:none;font-size:.86rem}
+.year-filter button b {font-variant-numeric:tabular-nums;border-left:1px solid currentColor;padding-left:.55rem}
+.year-filter button[aria-pressed=true] {outline:2px solid var(--navy);outline-offset:1px}
+.year-filter button:hover {box-shadow:0 0 0 1px var(--navy)}
+.flight-board {display:grid;grid-template-columns:minmax(16rem,1fr) minmax(0,3fr);gap:1.4rem;align-items:start}
+.flight-pool,.flight-pile {border:1px solid var(--border);border-radius:.55rem;min-width:0;background:#f4f7fa}
+.flight-board > .flight-pool,.flight-board > .squadron-list {position:sticky;top:4.25rem;min-width:0}
+.flight-pool {overflow:clip}
+.flight-jumps {display:none}
+.pool-tabs {display:flex;border-bottom:1px solid var(--border)}
+.pool-tabs button {flex:1;padding:.7rem .3rem;border:0;border-radius:0;color:#51657b;background:#edf2f6;gap:.4rem;font-size:.93rem}
+.pool-tabs button[aria-pressed=true] {background:white;box-shadow:inset 0 -3px var(--green);color:var(--green)}
+.pool-tabs b {font-size:.83rem;padding:.2rem .35rem;background:#0c2e4e0d;border-radius:4px}
+.plan-squadron {--squad:#52697c;margin-bottom:1.3rem}
+.plan-squadron[data-tone="blue"] {--squad:#326a9a}
+.plan-squadron[data-tone="gold"] {--squad:#916714}
+.plan-squadron h3 {display:flex;align-items:baseline;gap:.7rem;color:var(--squad);margin:0 0 .55rem;font-size:1.23rem}
+.plan-squadron h3:after {content:"";flex:1;border-top:1px solid;opacity:.25;align-self:center}
+.plan-squadron h3 span {font-size:.88rem;font-weight:500}
+.plan-squadron > div {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.8rem}
+.flight-pile {display:grid;gap:.42rem;padding:.5rem;align-self:start;scroll-margin-top:7rem}
+.flight-pile:focus {outline:2px solid var(--squad);outline-offset:2px}
+.flight-sizes button {display:grid;grid-template-columns:minmax(4rem,1fr) 2fr 2ch;gap:.7rem;align-items:center;width:100%;background:white;border:0;font-size:.93rem;text-align:left;padding:.75rem .6rem;margin-bottom:.2rem}
+.flight-sizes button:hover {background:#e3effa}
+.size-bars {display:flex;height:.8rem;border-radius:3px;overflow:hidden;background:#edf1f5}
+.command-seat[data-conflict=true] {border:1px solid #ae4924;background:#fff3e6}
+.flight-pile header {margin:-.5rem -.5rem 0;padding:.55rem .85rem;display:flex;align-items:center;justify-content:space-between;border-radius:.5rem .5rem 0 0}
+.flight-pile h4 {margin:0;color:inherit;font-size:1.03rem}
+.flight-pile header b {font-variant-numeric:tabular-nums}
+.flight-slots {display:grid;gap:.42rem}
+.flight-pile .open-seat,.flight-pile .member-add {width:100%;justify-content:space-between;font-size:.9rem;padding:.6rem .65rem;min-height:45px}
+.flight-pile .open-seat {border:1px dashed #a1b3c1;color:#445f77;background:#ffffffad}
+.flight-pile .open-seat[data-issue=true] {background:#fff5e3;color:#884700}
+.flight-pile .member-add {background:none;color:var(--navy);border:none;min-height:36px}
+.flight-pile .member-add:hover,.flight-pile .open-seat:hover,.flight-picker button:hover {background:#e1edf6;color:var(--navy)}
+.flight-pile .flight-members-list:empty {display:none}
+.flight-slots button:disabled {opacity:1;color:inherit}
+.flight-members-list {display:grid;gap:.24rem;grid-template-columns:minmax(0,1fr)}
+.flight-pool .flight-members-list {padding:.45rem}
+.flight-members-list p {text-align:center;color:#52697c;font-size:.9rem;margin:.75rem 0}
+.flight-members-list .plan-member,.command-seat,.excluded-cadet {background:white;border:1px solid #dce4eb;border-radius:5px;width:100%;font-size:.9rem;min-width:0;padding:.36rem .43rem;min-height:37px;justify-content:flex-start;gap:.3rem;font-weight:500;text-align:left}
+.flight-members-list div.plan-member {display:flex;align-items:center}
+.plan-member[data-cadet-drag] {cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.plan-member[data-lifted] {opacity:.45}
+.flight-touch-preview {position:fixed;top:0;left:0;z-index:10;pointer-events:none;width:min(18rem,calc(100vw - 1rem));display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.3rem .6rem;padding:.65rem .85rem;background:white;color:var(--navy);border:2px solid var(--navy);border-radius:.6rem;box-shadow:0 5px 20px #0c234038}
+.flight-touch-preview:empty {visibility:hidden}
+.flight-touch-preview[data-ready=true] {border-color:var(--green)}
+.flight-touch-preview small {grid-column:1/-1;display:flex;align-items:center;gap:.3rem;color:var(--green);font-weight:650}
+.flight-touch-preview small svg {flex:none}
+.flight-members-list .plan-member:disabled {opacity:1;color:#52697c}
+.flight-members-list .plan-member:hover:not(:disabled),.command-seat:has(button:enabled:hover) {background:#e3effa;border-color:#87a7c7}
+.flight-members-list svg,.command-seat svg {flex:none;color:#647c91}
+.plan-name {min-width:0;text-align:left;font-weight:500;line-height:1.35;overflow-wrap:anywhere;white-space:normal}
+.plan-name small {display:block;color:#4d6880;font-size:.78rem;font-weight:600}
+.plan-year {flex:none;margin-left:auto;font-size:.78rem;font-weight:700;line-height:1.35;border-radius:4px;padding:.2rem .4rem;min-width:3.6rem;text-align:center}
+.command-seat {padding:0 .35rem;gap:0}
+.command-seat[data-muted=true] {opacity:.58}
+.command-seat button,.excluded-cadet button {background:transparent;border:0;padding:.4rem .2rem;font-size:.9rem;min-height:32px}
+.command-seat button:first-child {flex:1;min-width:0;justify-content:flex-start}
+.command-seat button:nth-child(2),.excluded-cadet button {padding:.35rem;min-width:29px}
+.command-seat button:nth-child(2):hover,.excluded-cadet button:hover {background:#e4edf5}
+.flight-composition {gap:.32rem;flex-wrap:wrap;padding:0 .2rem .15rem}
+.flight-composition span {font-size:.76rem;line-height:1.2;padding:.25rem .4rem;border-radius:3px}
+.flight-composition span b {margin-left:.25rem}
+.flight-board [data-target=true] {background:#d8eee4;outline:2px solid var(--green);outline-offset:1px}
+.flight-board button:focus-visible {outline-offset:-2px}
+.drawer:has(.flight-picker) {inset:0;margin:auto;max-width:min(30rem,95vw);width:100%;height:fit-content;max-height:88dvh;border:0;border-radius:.8rem;box-shadow:0 12px 60px #0c234032;overflow:auto;padding:0}
+.drawer:has(.flight-picker)::backdrop {background:#0a203d44}
+.drawer:has(.flight-picker)>header {padding:1rem 1.25rem;align-items:center;gap:.4rem}
+.drawer:has(.flight-picker)>header h2 {font-size:1.3rem;margin:0}
+.drawer .fields.flight-picker {display:grid;gap:1rem;padding:1.25rem;margin:0;min-width:0;overflow:visible}
+.flight-picker .plan-year {margin-left:0}
+.flight-picker .plan-options button,.plan-reasons button {flex:1}
+.flight-picker h3 {font-size:.95rem;margin:.2rem 0 -.3rem}
+.flight-targets {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(10.5rem,100%),1fr));gap:.55rem}
+.flight-targets button,.flight-choices button {justify-content:flex-start;text-align:left;gap:.55rem;min-height:44px;font-size:.95rem;padding:.6rem}
+.flight-targets button i {height:1.1rem;width:.35rem;border-radius:2px;flex:none}
+.flight-targets button b {margin-left:auto;font-size:.85rem;color:#4c667b}
+.flight-picker .search,.flight-picker .search input {width:100%;min-width:0;max-width:none}
+.flight-choices {max-height:39dvh;overflow:auto;overscroll-behavior:contain}
+.flight-choices button {width:100%;border:0;border-bottom:1px solid var(--border);justify-content:space-between}
+@media(max-width:760px) {
+  .flight-board {grid-template-columns:1fr;gap:1rem}
+  .flight-board > .flight-pool,.flight-board > .squadron-list {position:static;scroll-margin-top:4rem}
+  .flight-jumps {display:flex;position:sticky;top:-1px;z-index:1;gap:.4rem;background:white;padding:.5rem 0;border-bottom:1px solid var(--border);overflow:auto}
+  .flight-jumps button {flex:1;font-size:.9rem;min-height:38px;padding:.5rem;white-space:nowrap}
+  .plan-squadron {scroll-margin-top:4rem}
+  .planner-tools {gap:.45rem}
+  .planner-tools .plan-options {flex:auto}
+  .planner-tools button {font-size:.87rem}
+  .planner-progress {gap:.55rem;min-height:30px}
+  .semester-import .year-filter {flex-wrap:nowrap;overflow:auto;white-space:nowrap;padding:4px;margin:.55rem -.2rem}
+  .semester-import .year-filter button {min-height:36px}
+  .plan-reasons {flex-wrap:wrap}
+  .flight-members-list .plan-member {min-height:43px}
+}

@@ -45,27 +45,67 @@ function readTable(s) {
   return { headers: s.cells[0], rows: s.cells.slice(2).map(row => Object.fromEntries(s.cells[0].map((h, i) => [h, row[i]]))) };
 }
 
-function attendanceSubmissionFixture(readEmail) {
-  const appended = [], applied = [], sleeps = [];
+function attendanceSubmissionFixture(readEmail, fail = '') {
+  const appended = [], applied = [], sleeps = [], order = [];
+  let locked = false;
   const { FormHandlers } = load(['forms/handlers.ts'], {
     Config: { getBackendId: () => '', getFrontendId: () => '', getBackendSheet: () => ({}) },
-    SheetUtils: { appendRows: (_, rows) => appended.push(...rows) },
-    AttendanceService: { applyAttendanceLogEntry: row => applied.push(row) },
+    SheetUtils: { appendRows: (_, rows) => {
+      assert.equal(locked, true);
+      order.push('append');
+      if (fail === 'append') throw Error('append failed');
+      appended.push(...rows);
+    } },
+    AttendanceService: {
+      commitAttendanceFormRows(rows) {
+        return this.withWriteLock(() => {
+          order.push('append');
+          if (fail === 'append') throw Error('append failed');
+          appended.push(...rows);
+          rows.forEach(row => this.applyAttendanceLogEntry(row));
+          return { appended: rows.length, existing: 0, conflicts: 0 };
+        });
+      },
+      withWriteLock(fn) { locked = true; try { return fn(); } finally { locked = false; order.push('unlock'); } },
+      applyAttendanceLogEntry(row) {
+        assert.equal(locked, true);
+        assert.equal(appended.length > 0, true);
+        order.push('mirror');
+        if (fail === 'mirror') throw Error('mirror failed');
+        applied.push(row);
+      },
+    },
     SetupService: { applyAttendanceBackendFormattingPublic() {} },
     FormService: { isAttendanceCadetQuestionTitle: title => title.startsWith('Cadets (') },
-    Utilities: { sleep: delay => sleeps.push(delay) },
+    Utilities: { sleep: delay => sleeps.push(delay), DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
+      computeDigest: (algorithm, value) => Array.from(require('node:crypto').createHash(algorithm).update(value).digest()) },
     GmailApp: { sendEmail() { throw new Error('Attendance must not send receipts'); } },
   });
   const event = { response: {
     getRespondentEmail: readEmail,
+    getId: () => 'fictional-native-response',
     getTimestamp: () => new Date('2026-10-16T20:15:10Z'),
     getItemResponses: () => [
       ['Select Event (Secondary)', 'TW-8 Secondary'],
       ['Cadets (Secondary) AS200', ['Example, Cadet']],
     ].map(([title, value]) => ({ getItem: () => ({ getTitle: () => title }), getResponse: () => value })),
   } };
-  return { run: () => FormHandlers.onAttendanceFormSubmit(event), appended, applied, sleeps };
+  return { run: () => FormHandlers.onAttendanceFormSubmit(event), appended, applied, sleeps, order };
 }
+
+test('attendance form commits the log before mirroring and releases the write lock after failures', () => {
+  const normal = attendanceSubmissionFixture(() => 'cadet@example.test');
+  normal.run();
+  assert.deepEqual(normal.order, ['append', 'mirror', 'unlock']);
+  const appendFailure = attendanceSubmissionFixture(() => 'cadet@example.test', 'append');
+  assert.throws(appendFailure.run, /append failed/);
+  assert.deepEqual(appendFailure.order, ['append', 'unlock']);
+  assert.equal(appendFailure.applied.length, 0);
+  const mirrorFailure = attendanceSubmissionFixture(() => 'cadet@example.test', 'mirror');
+  assert.throws(mirrorFailure.run, /mirror failed/);
+  assert.deepEqual(mirrorFailure.order, ['append', 'mirror', 'unlock']);
+  assert.equal(mirrorFailure.appended.length, 1, 'durable record survives an interrupted projection');
+});
 
 test('transient responder email failures recover before one attendance write', () => {
   let reads = 0;
@@ -147,12 +187,34 @@ test('full attendance replay preserves a withdrawal clear and later attendance',
   assert.equal(AttendanceService.buildMatrixRows(roster, events, [entry('R'), entry(''), entry('P')])[0]['TW-1 Mando'], 'P');
 });
 
+function incrementalProjectionIO(backend, frontend) {
+  backend.getName = () => 'Attendance Matrix Backend';
+  frontend.getName = () => 'Attendance';
+  backend.getSheetId = () => 0;
+  frontend.getSheetId = () => 1;
+  backend.getParent = () => ({ getId: () => 'backend' });
+  frontend.getParent = () => ({ getId: () => 'frontend' });
+  return {
+    LockService: { getScriptLock: () => ({ hasLock: () => true }) },
+    Sheets: { Spreadsheets: { batchUpdate({ requests }, id) {
+      const target = id === 'backend' ? backend : frontend;
+      for (const { updateCells } of requests) {
+        assert.equal(updateCells.fields, 'userEnteredValue');
+        assert.equal(updateCells.start.sheetId, target.getSheetId());
+        const values = updateCells.rows.map(row => row.values.map(cell => cell.userEnteredValue?.stringValue ?? ''));
+        target.getRange(updateCells.start.rowIndex + 1, updateCells.start.columnIndex + 1, values.length, 1).setValues(values);
+      }
+    } } },
+  };
+}
+
 test('incremental attendance resolves frontend event headers and cadet identity independently', () => {
   const backend = sheet(['last_name', 'first_name', 'Event A', 'Event B'], [['Example', 'One', 'R', 'A'], ['Example', 'Two', 'E', 'T']]);
   const frontend = sheet(['first_name', 'last_name', 'Event B', 'Event A'], [['Two', 'Example', 'T', 'E'], ['One', 'Example', 'A', 'R']]);
   const { AttendanceService } = load(['services/attendance.ts'], {
     Config: { getBackendId: () => 'backend', getFrontendId: () => 'frontend' },
     SheetUtils: { getSheet: id => id === 'backend' ? backend : frontend, readTable },
+    ...incrementalProjectionIO(backend, frontend),
   });
   assert.equal(AttendanceService.applyAttendanceLogEntry({ event: 'Event A', cadets: 'Example, One', attendance_type: '' }), true);
   assert.equal(backend.cells[2][2], '');
@@ -165,6 +227,7 @@ test('missing frontend event reports repair need without writing a different col
   const { AttendanceService } = load(['services/attendance.ts'], {
     Config: { getBackendId: () => 'backend', getFrontendId: () => 'frontend' },
     SheetUtils: { getSheet: id => id === 'backend' ? backend : frontend, readTable },
+    ...incrementalProjectionIO(backend, frontend),
   });
   assert.throws(() => AttendanceService.applyAttendanceLogEntry({ event: 'Event A', cadets: 'Example, One', attendance_type: 'P' }), /Rebuild Attendance/);
   assert.equal(frontend.cells[2][2], 'T');
@@ -297,6 +360,8 @@ test('management sharing preserves backend administrators and removes former rol
     SheetUtils: { getSheet: () => ({}), readTable: () => ({ rows: [
       { role: 'Blue Squadron Commander', email: 'commander@example.test' },
       { role: 'Alpha Flight Commander', email: 'admin@example.test' },
+      { role: 'Cadet Wing Commander', email: 'wing@example.test' },
+      { role: 'Deputy Wing Commander', email: 'deputy@example.test' },
     ] }) },
     DriveApp: { Access: { PRIVATE: 'private' }, Permission: { NONE: 'none' }, getFileById: () => ({ setSharing() {} }) },
   });
@@ -305,7 +370,11 @@ test('management sharing preserves backend administrators and removes former rol
   assert.ok(added.includes('admin@example.test'));
   assert.ok(added.includes('owner@example.test'));
   assert.ok(added.includes('commander@example.test'));
-  assert.deepEqual(viewers, []);
+  assert.deepEqual(viewers, ['wing@example.test']);
+  assert.equal(roles.get('wing@example.test'), 'reader');
+  assert.equal(roles.has('deputy@example.test'), false);
+  c.ExcusalsService.shareAndProtectManagementSpreadsheet();
+  assert.equal(roles.get('wing@example.test'), 'reader');
   assert.equal(roles.get('admin@example.test'), 'writer');
   failAdminRead = true;
   const removals = removed.length;
@@ -435,11 +504,18 @@ for (const scenario of [
     Config: { getBackendId: () => 'backend' },
     Arrays: { EXCUSAL_DECISIONS: ['Approved', 'Denied', 'Withdrawn', 'Superseded'] },
     SheetUtils: {
-      getSheet: () => ({ ...logSheet, getLastRow: () => 3 }),
-      readTable: () => ({ rows: [{ event: 'Event A', cadets: 'Example, Cadet', attendance_type: scenario.code, submitted_at: scenario.timestamp, submission_id: scenario.id }] }),
+      getSheet: (_id, name) => ({ ...logSheet, name, getLastRow: () => 3 }),
+      readTable: sheet => sheet.name === 'Attendance Backend'
+        ? { rows: [{ event: 'Event A', cadets: 'Example, Cadet', attendance_type: scenario.code, submitted_at: scenario.timestamp, submission_id: scenario.id }] }
+        : sheet.name === 'Events Backend' ? { rows: [{ display_name: 'Event A' }] }
+          : { headers: ['last_name', 'first_name', 'Event A'], rows: [{ last_name: 'Example', first_name: 'Cadet', 'Event A': scenario.code }] },
       appendRows: (_, rows) => appended.push(...rows),
     },
-    AttendanceService: { applyAttendanceLogEntry: entry => applied.push(entry) },
+    AttendanceService: {
+      prepareAttendanceProjections: (entries, options) => { assert.equal(options.frontendPendingOnly, true); return [{ entries, updates: [], conflicts: 0 }]; },
+      applyPreparedAttendanceProjections: batches => batches.forEach(batch => applied.push(...batch.entries)),
+    },
+    SpreadsheetApp: { flush() {} },
     AuditService: { log() {} },
   }, ['repairAuthoritativeAttendanceEffects', 'excusalsBackendIndexes']);
   const headers = ['request_id', 'event', 'last_name', 'first_name', 'decision', 'decided_at', 'requested_outcome', 'prior_attendance_code', 'attendance_effect'];
@@ -450,6 +526,67 @@ for (const scenario of [
   });
   assert.equal(result.preserved, scenario.preserved);
   assert.equal(appended.length, 1 - scenario.preserved);
-  assert.equal(applied.length, appended.length);
+  assert.equal(applied.length, 1);
+  assert.equal(applied[0].attendance_type, scenario.preserved ? scenario.code : 'MED');
   if (appended.length) assert.equal(appended[0].attendance_type, 'MED');
+});
+
+
+function eventRefreshFixture() {
+  const calls = [];
+  const properties = { attendance_form: 'attendance-form', excusals_form: 'excusals-form' };
+  const c = load(['services/setup.ts'], {
+    Config: {
+      PROPERTY_KEYS: { ATTENDANCE_FORM_ID: 'attendance_form', EXCUSAL_REQUEST_FORM_ID: 'excusals_form' },
+      getScriptProperty: key => properties[key],
+      getBackendSheet: () => ({}),
+    },
+    SheetUtils: { readTable: () => ({ rows: [] }) },
+    FormApp: { openById: id => ({ id }) },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() { calls.push('unlock'); } }) },
+    FormService: {
+      refreshAttendanceFormEventChoices: form => calls.push(`attendance:${form.id}`),
+      refreshExcusalsFormEventChoices: form => calls.push(`excusals:${form.id}`),
+      refreshAttendanceFormCadetChoices() { throw new Error('Event refresh must preserve the roster'); },
+    },
+    FrontendFormattingService: new Proxy({}, { get() { throw new Error('Duplicate full-workbook formatting'); } }),
+  });
+  c.SetupService.rebuildAttendanceMatrix = () => calls.push('matrix-and-protections');
+  return { c, calls, properties };
+}
+
+test('event refresh publishes both forms without roster rewrites or duplicate formatting', () => {
+  const { c, calls } = eventRefreshFixture();
+  c.SetupService.refreshEventsArtifacts();
+  c.SetupService.refreshEventsArtifacts();
+  assert.deepEqual(calls, Array(2).fill([
+    'matrix-and-protections', 'attendance:attendance-form', 'excusals:excusals-form', 'unlock',
+  ]).flat());
+});
+
+test('event refresh rejects missing form configuration before rebuilding attendance', () => {
+  const { c, calls, properties } = eventRefreshFixture();
+  delete properties.excusals_form;
+  assert.throws(() => c.SetupService.refreshEventsArtifacts(), /must be configured/);
+  assert.deepEqual(calls, []);
+});
+
+test('event refresh reports form failures and releases its lock for a safe retry', () => {
+  const { c, calls } = eventRefreshFixture();
+  c.FormService.refreshExcusalsFormEventChoices = () => { throw new Error('form unavailable'); };
+  assert.throws(() => c.SetupService.refreshEventsArtifacts(), /form unavailable/);
+  assert.equal(calls.at(-1), 'unlock');
+});
+
+test('one-off ceremony events route to Other alongside normal training-week events', () => {
+  const c = load(['services/forms.ts'], {
+    Config: { getBackendId: () => 'backend' },
+    SheetUtils: { getSheet: () => ({}), readTable: () => ({ rows: [
+      { event_type: 'Mando', display_name: 'TW-12 Mando' },
+      { event_type: 'Other', display_name: 'Example Ceremony' },
+    ] }) },
+  }, ['readAttendanceEventBuckets']);
+  const buckets = c.FormService.readAttendanceEventBuckets();
+  assert.deepEqual([...buckets.other], ['Example Ceremony']);
+  assert.deepEqual([...buckets.mando], ['TW-12 Mando']);
 });
