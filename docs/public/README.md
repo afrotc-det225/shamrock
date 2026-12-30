@@ -24,7 +24,10 @@ alone do not. Email without **Remember me** still expires after eight hours.
 Sign out when you finish using a shared computer.
 
 Opening a workspace bookmark shows the page layout while SHAMROCK checks your session.
-The navigation links appear once your access is confirmed. In **Submit attendance**,
+The navigation links appear once your access is confirmed. Account and password
+links open after SHAMROCK verifies your session. They stay closed in **View as**.
+
+In **Submit attendance**,
 choose the event and check the cadets who attended. The submit and draft buttons
 stay above the roster while it loads. **My Flight** keeps the event picker above the roll.
 
