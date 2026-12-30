@@ -159,6 +159,40 @@ function dashboardInput(source = snapshot()) {
 }
 const cell = (plan, row, col) => plan.expectedAfter.canvas[row][col].userEnteredValue;
 
+test('Dashboard trims empty AS years independently and retains zero and historical attendance', () => {
+  const input = dashboardInput(), { dashboard } = input.reporting.result;
+  const attendance = (asYear, current, previous) => ({ asYear, terms: [
+    { label: 'Current', percentage: current }, { label: 'Previous', percentage: previous },
+  ] });
+  dashboard.attendanceByYear = [attendance('AS100', null, null), attendance('AS200', 0, null),
+    attendance('AS300', null, null), attendance('AS400', null, 0.75)];
+  dashboard.rosterByYear = [{ asYear: 'AS100', cadets: 0 }, { asYear: 'AS200', cadets: 3 },
+    { asYear: 'AS300', cadets: 2 }, { asYear: 'AS400', cadets: 0 }];
+
+  const ends = chart => {
+    const { domains, series } = chart.spec.basicChart;
+    return [domains[0].domain, ...series.map(s => s.series)].map(s => s.sourceRange.sources[0].endRowIndex);
+  };
+  const first = planDashboardPublication(input).expectedAfter;
+  assert.deepEqual(first.data.slice(1, 3).map(row => row[0].userEnteredValue.stringValue), ['AS200', 'AS400']);
+  assert.deepEqual(first.data.slice(1, 3).map(row => row[11].userEnteredValue.stringValue), ['AS200', 'AS300']);
+  assert.equal(first.data[1][1].userEnteredValue.numberValue, 0);
+  assert.equal(first.data[2][2].userEnteredValue.numberValue, 0.75);
+  assert.deepEqual(ends(first.charts[0]), [3, 3, 3]);
+  assert.deepEqual(ends(first.charts[3]), [3, 3]);
+
+  input.current = first;
+  dashboard.attendanceByYear = [attendance('AS100', null, null)];
+  dashboard.rosterByYear = [{ asYear: 'AS100', cadets: 0 }];
+  const empty = planDashboardPublication(input).expectedAfter;
+  assert.deepEqual(empty.data[0].slice(0, 3).map(c => c.userEnteredValue.stringValue), ['AS Year', 'Current', 'Previous']);
+  for (const row of empty.data.slice(1)) {
+    for (const column of [0, 1, 2, 11, 12]) assert.equal(row[column].userEnteredValue, undefined);
+  }
+  assert.deepEqual(ends(empty.charts[0]), [2, 2, 2]);
+  assert.deepEqual(ends(empty.charts[3]), [2, 2]);
+});
+
 test('Dashboard keeps compact layout and four chart identities while publishing real metrics, sources and birthdays', () => {
   const input = dashboardInput(), before = structuredClone(input), plan = planDashboardPublication(input);
   assert.deepEqual(input, before); assert.deepEqual(plan.expectedAfter.charts.map(c => c.chartId), [301, 302, 303, 304]);
