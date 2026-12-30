@@ -151,7 +151,12 @@
 }
 @container (max-width:44rem) {
   .org-canvas[data-focus] .org-fork[data-tier="2"],.org-canvas[data-focus="operations-officer"] > .org-fork[data-tier="1"] {display:none}
-  .org-job-roster :is(td,th) {padding:.45rem .55rem;overflow-wrap:anywhere}
+  /* Keep long lists of assignees from squeezing the title and symbol to one letter per line. */
+  .org-job-roster table {table-layout:fixed}
+  .org-job-roster th:first-child {width:36%}
+  .org-job-roster th:nth-child(2) {width:26%}
+  .org-job-roster :is(td,th) {padding:.55rem .4rem;overflow-wrap:anywhere}
+  .org-job-roster td .command-occupant {display:block;max-width:100%;overflow-wrap:anywhere}
   .org-job-roster th {white-space:normal}
   .org-canvas {
     --stack-indent:1.3rem;

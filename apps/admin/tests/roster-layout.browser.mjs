@@ -271,6 +271,16 @@ try {
       }
       await page.getByLabel("Find a person or office").fill("");
       await region.getByRole("button",{name:"Job roster",exact:true}).click();
+      for (const width of [320,390,402,1440]) {
+        await page.setViewportSize({width,height:850});
+        await settle();
+        const roster = region.locator(".org-job-roster");
+        assert(await roster.evaluate(el=>{
+          const headers=[...el.querySelectorAll("th")];
+          return headers.length===3 && el.scrollWidth<=el.clientWidth+1 &&
+            headers.every(h=>(innerWidth>700 || h.clientWidth>=el.clientWidth*.23) && h.offsetHeight<=64);
+        }),"Job titles and office symbols must stay readable at "+width+"px");
+      }
       const evaluation=region.getByRole("row").filter({hasText:"Chief, Operations Group Evaluations"});
       await evaluation.getByText("225 OG/OGV",{exact:true}).waitFor();
       await evaluation.getByRole("button",{name:"Contact details for Sample Cadet 0",exact:true}).waitFor();
