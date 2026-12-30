@@ -60,6 +60,11 @@ establish hosted authentication, Google publication, or production readiness.
 
 ## Operator guide
 
+- Open **Resources** in the cadet workspace for CAC reader setup and Wing links.
+  In their own administrator view, full Wing administrators can use **Resources →
+  Add resource** to publish a title with a link or note. The pencil opens editing
+  and removal. [Resources](../../docs/public/README.md#resources) covers visibility
+  and recovery after a concurrent edit.
 - **Overview:** Wing readers see roster counts, birthdays and attendance charts when they open the page. Attendance averages show the percentage-point change from the preceding published semester. The birthday agenda groups names by date. Filter by flight, browse months, or select a calendar week. Reset returns to the default agenda for the selected flight. Hover, focus or tap a bar or semester point for its exact value. Use the semester chart’s selector to switch between Overall and LLAB.
 - **Events:** find the existing event, select its name or pencil, edit its name,
   Attendance header, Eastern start/end times, location or notes, then select
@@ -189,6 +194,7 @@ npm exec --prefix apps/admin -- playwright install chromium
 npm run test:browser --prefix apps/admin
 node apps/admin/tests/startup.browser.mjs
 node apps/admin/tests/tab-skeletons.browser.mjs
+node apps/admin/tests/resources.browser.mjs
 npm run build
 git diff --check
 ```

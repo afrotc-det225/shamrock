@@ -14,6 +14,15 @@ Phone layouts must keep guide search and roster matches usable with the on-scree
 
 Personal guides remain readable regardless of assignment. Only the current workspace’s capabilities can expose additional tasks. Help uses existing access checks and cannot grant authority or submit records. Feedback guide discovery returns only task availability flags. Account progress stores welcome state and bounded task bookmarks independently of cadet records. View as must never update another person’s guide progress. Attendance and excusal confirmations follow successful submission, independent of guide progress. A saved draft never counts as submitted. An accepted excusal request is still pending a decision, even if the list cannot refresh immediately.
 
+Resources is readable by registered cadets, including those awaiting a Flight.
+The personal read uses the existing profile authority and exposes only published
+titles, HTTPS links and plain text notes. Only full Wing administrators in their
+own administrator workspace can manage entries. Each change requires current
+authority, CSRF verification and the expected list revision. The installation’s
+private control store commits the list, actor, prior entry and retry receipt
+together. Entries persist across semester changes. Website releases maintain
+the built-in guides and links. SHAMROCK never reads a CAC or collects a PIN.
+
 The production System tools monitor reads bounded queue and notification aggregates under current Wing administrator authority. The production workbook publisher reports a timestamp, outcome and allowlisted failure category through its signed bridge. The installation’s private control store retains the newest report, the most recent confirmed publication and the latest reported failure. A monitoring delivery failure preserves the underlying publication result. Optional Cloudflare analytics supplies aggregate daily reads and writes for one configured D1 database. Operators use their personal web change history to confirm a save and the Google publication evidence to confirm its downstream delivery.
 
 The Wing administrator usage read verifies current monitoring permission before and after collecting aggregates. Cloudflare account GraphQL totals cover Workers, D1, KV and Durable Objects. Comparisons use published Free daily and Paid monthly terms without a subscription lookup. Calendar months can differ from the billing period. Storage sums daily peaks per resource. Per-database size and Worker CPU p99 refer to the production application. The separate seven-day D1 graph is scoped to the configured database.

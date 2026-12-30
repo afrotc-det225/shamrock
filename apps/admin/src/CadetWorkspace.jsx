@@ -719,6 +719,7 @@ function Flight({ state, save, disabled }) {
     </>
   );
 }
+const Resources = React.lazy(()=>import("./Resources"));
 const Feedback = React.lazy(()=>import("./Feedback"));
 const sectionAuthority = state => JSON.stringify([
   state.profile?.personId, state.linked, state.registration, state.readOnly,
@@ -738,7 +739,7 @@ export default function CadetWorkspace({ session, requireSignIn }) {
   const pending = useRef(null),
     active = useRef(false),
     preview = !!session.viewAs;
-  const section = tab==="Overview" ? "overview" : tab==="Cadets" ? "directory" : tab==="Leadership" ? "leadership" : tab==="Excusals" ? "excusals" : ["My profile","My feedback","Flight assignments"].includes(tab) ? "profile" : tab==="Signature Block" ? "signature" : tab==="Submit attendance" ? "report" : tab==="My attendance" ? "attendance" : "";
+  const section = tab==="Overview" ? "overview" : tab==="Cadets" ? "directory" : tab==="Leadership" ? "leadership" : tab==="Excusals" ? "excusals" : ["My profile","My feedback","Flight assignments"].includes(tab) ? "profile" : tab==="Resources" ? "resources" : tab==="Signature Block" ? "signature" : tab==="Submit attendance" ? "report" : tab==="My attendance" ? "attendance" : "";
   const currentSection=useRef(section);
   currentSection.current=section;
   const [readError,setReadError] = useState(null);
@@ -988,6 +989,9 @@ export default function CadetWorkspace({ session, requireSignIn }) {
         birthdayCalendar={state.birthdayCalendar} birthdayFlights={state.birthdayFlights} birthdaySquadrons={state.birthdaySquadrons}/>}
       {page==="Leadership" && <CadetDirectory rows={state.directory} contacts={state.leadership} organization={state.organization}/>}
       {page==="Cadets" && <CadetDirectory rows={state.directory}/>}
+      {page==="Resources" && <React.Suspense fallback={<PageSkeleton page={page} member/>}>
+        <Resources items={state.resources}/>
+      </React.Suspense>}
       {page==="Signature Block" && <SignatureBlock key={state.profile.personId} workspace={state} notify={setNotice}
         onMiddleNameSaved={middleName=>setSections(previous=>{
           const signature=previous.get("signature");

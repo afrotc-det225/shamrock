@@ -649,3 +649,60 @@ test("System tools exposes aggregate usage and AI spending only to the current W
   assert.equal((await usage()).status,403,"authority revoked during read");
   assert.equal((await usage()).status,403,"no current monitoring permission");
 });
+
+test("only full Wing administrators can publish resources and cadets receive just the current content",async t=>{
+  const bootstrap=seed(p=>p.tables.identity_bindings.push({google_sub:"reader-sub",principal_id:"reader",active:1}));
+  const backendScript=`export default {async fetch(req) {
+    const {principalId,section}=await req.json();
+    const path=new URL(req.url).pathname;
+    if (path==="/v1/admin/panel/access") return Response.json({access:{capabilities:{fullSnapshot:true,canViewAs:principalId==="owner"}}});
+    if (path==="/v1/cadet/workspace" && section==="profile") return Response.json({linked:true,profile:{personId:"fixture"},awaitingFlight:true});
+    throw Error("Unexpected action");
+  }}`;
+  const f=await fixture(t,{bootstrap,backendScript});
+  async function signIn(subject,schoolEmail) {
+    const response=await (await login(f,{subject,schoolEmail,emailHash:schoolEmail ? hash(schoolEmail) : null})).complete();
+    const cookie=response.headers.getSetCookie().filter(value=>!value.includes("Max-Age=0")).map(value=>value.split(";")[0]).join("; ");
+    const session=await f.mf.dispatchFetch(origin+"/api/session",{method:"POST",headers:{origin,cookie}});
+    return {cookie,csrf:(await session.json()).csrf};
+  }
+  const owner=await signIn("owner-sub"), reader=await signIn("reader-sub");
+  const cadet=await signIn("resource-cadet","resource-cadet@my.trine.edu");
+  const request=({cookie,csrf},input,path="/api/resources")=>f.mf.dispatchFetch(origin+path,{
+    method:input ? "POST" : "GET",headers:{cookie,origin,"x-shamrock-csrf":csrf,"content-type":"application/json"},
+    body:input ? JSON.stringify(input) : undefined,
+  });
+  const personal="/api/cadet?section=resources";
+  const item={title:"Wing example",url:"https://example.invalid/guide",note:"Read before Monday."};
+  const add={id:crypto.randomUUID(),target:null,revision:null,item};
+  assert.equal((await request({cookie:"",csrf:""},add)).status,401);
+  assert.equal((await request(reader,add)).status,403);
+  assert.equal((await request(cadet,add)).status,403);
+  assert.equal((await request(cadet,add,personal)).status,400);
+  assert.equal((await request({...owner,csrf:random()},add)).status,403);
+  for (const url of ["http://example.invalid","javascript:alert(1)","https://name@example.invalid","//example.invalid","https://"]) {
+    assert.equal((await request(owner,{...add,item:{...item,url}})).status,400);
+  }
+  for (const bad of [{title:" ",url:"",note:"Test"},{...item,note:"a".repeat(2001)},{...item,note:"",url:""},{...item,html:"x"}])
+    assert.equal((await request(owner,{...add,item:bad})).status,400);
+  assert.deepEqual(await (await request(owner)).json(),{revision:null,items:[]});
+  const first=await (await request(owner,add)).json();
+  assert.deepEqual(first,{revision:add.id,items:[{id:add.id,...item}],receipt:add.id});
+  assert.deepEqual(await (await request(owner,add)).json(),first);
+  assert.equal((await request(owner,{...add,item:{...item,title:"Other"}})).status,409);
+  assert.equal((await request(owner,{...add,id:crypto.randomUUID()})).status,409);
+  const page=await request(cadet,undefined,personal);
+  assert.equal(page.headers.get("cache-control"),"no-store");
+  assert.deepEqual((await page.json()).resources,[item]);
+  const edit={id:crypto.randomUUID(),target:add.id,revision:first.revision,item:{...item,url:"",note:"New note"}};
+  const second=await (await request(owner,edit)).json();
+  assert.deepEqual(second.items,[{id:add.id,...edit.item}]);
+  const remove={id:crypto.randomUUID(),target:add.id,revision:second.revision,item:null};
+  assert.equal((await request(owner,{...remove,revision:first.revision})).status,409);
+  assert.equal((await request(owner,remove)).status,200);
+  assert.deepEqual((await (await request(owner,add)).json()).items,[],"late retry never restores removed content");
+  assert.deepEqual((await (await request(cadet,undefined,personal)).json()).resources,[]);
+  const token=/__Host-shamrock-v2=([^;]+)/.exec(owner.cookie)[1];
+  await f.run("INSERT INTO session_previews VALUES(?,?,?,'ready')",hash(token),"fixture-other","fixture-entry");
+  assert.equal((await request(owner,add)).status,403);
+});

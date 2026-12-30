@@ -1,0 +1,79 @@
+.resources {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(19rem, 28%);
+  align-items: start;
+  gap: clamp(2rem, 5vw, 6rem);
+  max-width: 80rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.resources h2 {margin: 0 0 .5rem;}
+.resources h3 {margin: 0; font-size: 1.08rem;}
+.resources p {margin: .25rem 0 0; color: #334960;}
+.resources a {color: #174f83; text-underline-offset: .16em; font-weight: 600;}
+.resources a:focus-visible {outline: 3px solid #97b9e4; outline-offset: 2px;}
+.reader-guide header {display: flex; align-items: center; justify-content: space-between; gap: .4rem; margin-bottom: .5rem;}
+.reader-guide header h2 {margin: 0;}
+.reader-guide header a {display: none;}
+.resources aside {scroll-margin-top: 5rem;}
+.reader-guide .tabs {margin: .8rem 0 1.4rem; gap: .5rem;}
+.reader-guide .tabs button {min-height: 44px; padding: .6rem 1rem;}
+.reader-guide .tabs button:hover {background: #f2f6fa;}
+.reader-guide ol {list-style: none; margin: 0 0 2rem; padding: 0; counter-reset: setup;}
+.reader-guide li {position: relative; margin-bottom: 1.4rem; padding-left: 2.8rem; counter-increment: setup;}
+.reader-guide li::before {
+  content: counter(setup);
+  position: absolute;
+  inset: -.1rem auto auto 0;
+  width: 1.9rem;
+  line-height: 1.9rem;
+  text-align: center;
+  border-radius: 50%;
+  background: #edf2f9;
+  font-weight: 650;
+}
+.reader-guide li p + p {margin-top: .6rem;}
+.reader-guide details {padding: 0; border-top: 0; border-bottom: 1px solid var(--border);}
+.reader-guide h3 + details {margin-top: .4rem; border-top: 1px solid var(--border);}
+.reader-guide summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+  min-height: 44px;
+  padding: .8rem 0;
+  font-weight: 500;
+}
+.reader-guide summary::-webkit-details-marker {display: none;}
+.reader-guide summary:hover {color: #174f83;}
+.reader-guide details[open] svg {transform: rotate(180deg);}
+.reader-guide details p {margin: 0 0 1rem;}
+.resources svg {flex-shrink: 0; color: var(--muted);}
+.resources ul {list-style: none; margin: 0; padding: 0;}
+.resources aside li {border-bottom: 1px solid var(--border);}
+.resources aside a {display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .85rem 0; color: var(--navy); text-decoration: none;}
+.resources aside a:hover span {text-decoration: underline;}
+.resources aside small {display: block; color: var(--muted); font-weight: 400; margin-top: .15rem;}
+@media (max-width: 1030px) {
+  .reader-guide header a {display: inline-flex; align-items: center; gap: .2rem; min-height: 44px; flex: none;}
+  .reader-guide header {margin: -.5rem 0 0;}
+  .resources {grid-template-columns: minmax(0,1fr); max-width: 52rem;}
+}
+@media (max-width: 640px) {
+  .reader-guide .tabs {gap: 0;}
+  .reader-guide .tabs button {padding-inline: .25rem; flex: auto;}
+  .reader-guide li {padding-left: 2.35rem;}
+}
+.wing-resources {margin-bottom: 2rem;}
+.wing-resources header, .resource-entry {display: flex; justify-content: space-between; align-items: center; gap: .65rem;}
+.wing-resources header {flex-wrap: wrap;}
+.wing-resources header h2 {margin: 0;}
+.wing-resources header button {padding-inline: .65rem;}
+.resource-entry a {flex: 1; min-width: 0;}
+.resource-entry strong {padding-block: .85rem;}
+.resource-entry button {min-width: 44px; min-height: 44px;}
+.wing-resources li p {margin: -.4rem 0 .9rem; white-space: pre-wrap;}
+.resource-fields {overflow-wrap: anywhere;}
+.resource-fields fieldset {min-width: 0; border: 0; padding: 0; margin: 0;}
+.resource-fields textarea {resize: vertical;}

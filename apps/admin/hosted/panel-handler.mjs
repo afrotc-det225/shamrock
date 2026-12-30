@@ -34,6 +34,7 @@ import {eventEditorData} from "../event-editor.mjs";
 import { eventsState } from "./events-list.mjs";
 import { dailyLimitResponse } from "./provider-errors.mjs";
 import { memberCharts, wingCharts } from "./wing-charts.mjs";
+import {manageResources} from "./resources.mjs";
 import {semesterDraft} from "./semester-draft.mjs";
 import {semesterPanel} from "./semester-handoff.mjs";
 import {draftLimit} from "../semester-draft.mjs";
@@ -245,7 +246,8 @@ export default {
           return secure(json({error:{code:"WORKSPACE_SWITCHED",message:"Your workspace changed in another tab.",
             workspace:preview || (user.principal_id.startsWith("school.") && !user.wingAccess) ? "personal" : "administrator"}},409));
         const section=url.searchParams.get("section");
-        if(section!==null && !/^(?:report(?:-all)?|flight):[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(section) && !["overview","profile","signature","report","attendance","flight","excusals","directory","leadership"].includes(section))throw new PanelError("INVALID_REQUEST","Unknown workspace section.");
+        const resources=section==="resources" && request.method==="GET";
+        if(!resources && section!==null && !/^(?:report(?:-all)?|flight):[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(section) && !["overview","profile","signature","report","attendance","flight","excusals","directory","leadership"].includes(section))throw new PanelError("INVALID_REQUEST","Unknown workspace section.");
         if (section==="signature" && request.method==="POST") {
           if (preview || !user.schoolEmail)
             throw new PanelError("FORBIDDEN","Use your own school account to save your signature details.",403);
@@ -253,9 +255,11 @@ export default {
             op:"signatureMiddleName",email:user.schoolEmail,middleName:body?.middleName ?? null,
           })));
         }
-        const workspace=await cadetWorkspace(section);
+        const workspace=await cadetWorkspace(resources ? "profile" : section);
         if(!preview && !workspace.registration && request.method==="GET") metric.cadet=workspace.profile?.personId;
         if (feedbackEnabled && workspace.linked) workspace.feedback=true;
+        if (resources && workspace.profile && !workspace.registration)
+          workspace.resources=(await env.PANEL_DB.resources()).items.map(({title,url,note})=>({title,url,note}));
         if (section==="signature" && workspace.profile && request.method==="GET" && !preview && env.PANEL_DB.account) {
           const {middleName}=await env.PANEL_DB.account({op:"signatureMiddleName",email:user.schoolEmail});
           workspace.signatureMiddleName=middleName;
@@ -278,6 +282,8 @@ export default {
         "GET /api/state", "GET /api/wing-charts", "POST /api/page", "GET /api/history/list", "POST /api/history/page", "POST /api/history/report",
       ].includes(`${request.method} ${url.pathname}`))
         throw new PanelError("VIEW_AS_READ_ONLY", "Exit View as before making changes.", 403);
+      if (url.pathname==="/api/resources" && ["GET","POST"].includes(request.method))
+        return secure(json(await manageResources(backend,env.PANEL_DB.resources,request.method,body)));
       if (url.pathname==="/api/semester/draft" && ["GET","POST"].includes(request.method))
         return secure(json(await semesterDraft({backend,store:env.PANEL_DB.semesterDraft,
           method:request.method,open:url.searchParams.get("open")==="1",body})));

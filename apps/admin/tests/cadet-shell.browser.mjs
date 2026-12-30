@@ -10,7 +10,7 @@ const browser = await chromium.launch(process.env.SHAMROCK_CHROMIUM_PATH
   ? { executablePath: process.env.SHAMROCK_CHROMIUM_PATH } : {});
 const origin = `http://127.0.0.1:${server.address().port}`;
 const selfService = ["My attendance","My excusals","My profile"];
-const wingResources = ["Wing overview","Cadet directory","Leadership","Signature Block"];
+const wingResources = ["Wing overview","Cadet directory","Leadership","Signature Block","Resources"];
 const requests = [...selfService,"Submit attendance",...wingResources];
 const squadronTabs = [...selfService,"Attendance corrections","Excusal queue","Submit attendance",...wingResources];
 const scenarios = [

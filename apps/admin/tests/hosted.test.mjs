@@ -351,6 +351,8 @@ test("hosted runtime refuses anonymous sessions, spoofed identity, cross-origin 
     send = (path, init = {}) => f.mf.dispatchFetch(origin + path, init);
   for (const [path,asset,cookie] of [
     ["/","/"], ["/mail","/workspace-start/leadership/mail/"], ["/signature-block","/workspace-start/leadership/overview/"],
+    ["/resources","/workspace-start/leadership/resources/"],
+    ["/me/resources","/workspace-start/cadet/resources/"],
     ["/me/submit-attendance","/workspace-start/cadet/submit-attendance/"],
     ["/?workspace=cadet&page=flight","/workspace-start/cadet/flight/"],
     ["/","/workspace-start/","__Host-shamrock-v2=expired"],

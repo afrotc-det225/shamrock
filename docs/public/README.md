@@ -200,7 +200,7 @@ In **Semester planning**, adding an individual exception starts with the cadet�
 
 In **Events**, open **Edit event** and expand **Attendance roster & schedule details**. Expected cadets lists the active Directory roster. Select a Flight, AS year, graduation class, GMC, or POC to add its members. Select a fully checked group again to remove its members. Individual checkboxes allow exceptions. Editing an event preserves previously recorded eligibility for cadets who have since left the roster.
 
-After profile registration, the personal workspace opens to **My attendance**. The first menu section, **My records**, keeps attendance, excusals, and profile together. **Attendance operations** contains Submit attendance and any authorized Flight or Squadron work. **Wing resources** leads to Wing overview, Cadet directory, Leadership, and Signature Block. An unbookmarked visit to the administrator workspace opens **Wing overview**. The SHAMROCK logo returns to the home page for the current workspace. Old administrator Signature Block bookmarks open the administrator workspace home page.
+After profile registration, the personal workspace opens to **My attendance**. The first menu section, **My records**, keeps attendance, excusals, and profile together. **Attendance operations** contains Submit attendance and any authorized Flight or Squadron work. **Wing resources** leads to Wing overview, Cadet directory, Leadership, Signature Block and Resources. An unbookmarked visit to the administrator workspace opens **Wing overview**. The SHAMROCK logo returns to the home page for the current workspace. Old administrator Signature Block bookmarks open the administrator workspace home page.
 
 **Help with your account** is available after sign-in while you create a profile.
 
@@ -510,11 +510,28 @@ comparison to jump to its roster. **Undo** reverses the latest change.
 
 Check the unassigned list before choosing **Add assignments to plan**.
 Active cadets awaiting a Flight can use Wing overview, Cadet directory,
-Leadership, My profile and Signature Block. My attendance shows the
+Leadership, My profile, Signature Block and Resources. My attendance shows the
 assignment status. Attendance and excusals require a Flight. Assignments take effect
 at semester activation. See the
 [web organization workflow](../runbooks/D1_ORGANIZATIONAL_CATALOG.md#web-leadership-and-semester-planning)
 for catalog changes, file formats and Google permission review.
+
+### Resources
+
+In the cadet workspace, open **Wing resources → Resources**. Choose **Windows**,
+**Mac** or **iPhone or iPad** to set up a CAC reader. Expand a problem under
+**Troubleshooting** for help. On a phone, tap **Links** to jump to Wing notes
+and useful sites. External links open separately. SHAMROCK never asks for a CAC PIN.
+
+Full Wing administrators can select **View as administrator → Resources → Add resource**.
+Enter a title and an HTTPS link, a plain text note or both. Check the destination
+and select **Publish**. Cadets see the entry under **From the Wing** the next
+time they open Resources. Keep personal details, credentials and private links out.
+
+Use the pencil to edit an entry. To take it down, select **Remove resource**
+and **Confirm removal**. If another administrator saves first, copy any unsaved
+text, close the editor and review the latest list before trying again. The
+built-in guide and useful links change with website releases.
 
 ### Signature Block
 
