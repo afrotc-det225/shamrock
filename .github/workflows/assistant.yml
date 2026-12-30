@@ -1,0 +1,34 @@
+name: Check and publish SHAMROCK Assistant changes
+on:
+  schedule:
+    - cron: '1,11,21,31,41,51 * * * *'
+  workflow_dispatch: {}
+permissions:
+  contents: write
+  id-token: write
+env:
+  REVIEWED_SOURCE: e1f1d53abaa9379c19e396438cf3587fcfc79e46
+concurrency:
+  group: assistant-repository
+  cancel-in-progress: false
+jobs:
+  assistant:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 33
+    steps:
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - name: Verify the reviewed release controller
+        run: |
+          set -euo pipefail
+          git init -q trusted
+          git -C trusted fetch -q --no-tags --depth=1 https://github.com/afrotc-det225/shamrock.git "$REVIEWED_SOURCE"
+          git -C trusted checkout -q --detach FETCH_HEAD
+          test "$(git -C trusted rev-parse HEAD)" = "$REVIEWED_SOURCE"
+      - name: Process one authorized SHAMROCK job
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node trusted/scripts/assistant-workflow.mjs
