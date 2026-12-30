@@ -1,3 +1,4 @@
+import {readAttendancePolicy,previewAttendancePolicy,applyAttendancePolicy} from './attendance-policy.js';
 import { acceptCatalogCommand, readOrganizationalCatalog } from './organizational-catalog.js';
 import { captureExcusalScopes, excusalDecisionPermission } from './excusal-scope.js';
 import { beginTransitionPreparation,stepTransitionPreparation,readTransitionArchivePage,abandonTransitionPreparation } from './transition-transport.js';
@@ -483,6 +484,7 @@ export default {
       if (url.pathname === '/v1/admin/notifications/status' && !url.search) return json(await notificationStatus(env, input));
       if (url.pathname === '/v1/admin/catalog' && !url.search) return json(await readOrganizationalCatalog(env,input));
       if (url.pathname === '/v1/admin/commands' && !url.search) {
+        if(input&&typeof input==='object'&&'operation' in input&&input.operation==='attendance.policy.apply')return json(await applyAttendancePolicy(env,input));
         if(input&&typeof input==='object'&&'operation' in input&&input.operation==='event.roster.apply')return json(await applyEventRoster(env,input));
         if(input&&typeof input==='object'&&'operation' in input&&['flight.upsert','squadron.upsert'].includes(String(input.operation)))return json(await acceptCatalogCommand(env,input));
         if (input && typeof input === 'object' && 'operation' in input && input.operation === 'attendance.correct') {
@@ -490,6 +492,9 @@ export default {
         }
         return json(await acceptAdminCommand(env, input));
       }
+      if(url.pathname==='/v1/admin/attendance-policy/read'&&!url.search)return json(await readAttendancePolicy(env,input));
+      if(url.pathname==='/v1/admin/attendance-policy/preview'&&!url.search)return json(await previewAttendancePolicy(env,input));
+      if(url.pathname==='/v1/admin/attendance-policy/apply'&&!url.search)return json(await applyAttendancePolicy(env,input));
       if(url.pathname==='/v1/admin/event-rosters/preview'&&!url.search)return json(await previewEventRoster(env,input));
       if(url.pathname==='/v1/admin/event-rosters/apply'&&!url.search)return json(await applyEventRoster(env,input));
       if(url.pathname==='/v1/admin/event-rosters/refresh'&&!url.search)return json(await refreshEventRoster(env,input));

@@ -1,3 +1,5 @@
+import {eligibleUnderAttendancePolicy,type AttendancePolicy} from '../../../packages/domain/src/attendance-policy.js';
+import {attendancePolicyGuard} from './attendance-policy.js';
 /** One reviewed policy or one queued future-event refresh per atomic D1 transaction. */
 import {EVENT_ROSTER_POLICY,operationalFlight} from '../../../packages/domain/src/event-rosters.js';
 import {effectiveAdminGrants} from './permission-grants.js';
@@ -25,7 +27,7 @@ export function markManagedFutureRosters(db:D1Database,commandId:string,now:stri
     ON CONFLICT(event_id) DO UPDATE SET cause_command_id=excluded.cause_command_id,requested_at=excluded.requested_at`,commandId,now,now,JSON.stringify(flightIds));
 }
 interface Member{personId:string;flightId:string;lastName:string;firstName:string;asYear:string;flightPathStatus:string;dateOfBirth:string|null;}
-interface Plan{eventId:string;label:string;eventVersion:number;policyVersion:number;mode:'enable'|'refresh'|'disable';basisAt:string;startAt:string|null;policy:typeof EVENT_ROSTER_POLICY;
+interface Plan{attendancePolicy:AttendancePolicy;eventId:string;label:string;eventVersion:number;policyVersion:number;mode:'enable'|'refresh'|'disable';basisAt:string;startAt:string|null;policy:typeof EVENT_ROSTER_POLICY;
   revision:{operations:number;administration:number};selectedFlightIds:string[];currentFlightIds:string[];flightIds:string[];before:Member[];after:Member[];causeCommandId:string|null;
   changes:{added:string[];removed:string[];transferred:string[];profileChanged:string[];removedWithEvidence:string[]};}
 // An unrelated accepted command may advance global revisions without changing this
@@ -46,6 +48,7 @@ async function prepare(env:Env,principalId:string,eventId:string,mode:Plan['mode
       FROM event_roster_members m JOIN event_details d ON d.event_id=m.event_id AND d.version=m.version WHERE m.event_id=? ORDER BY m.person_id LIMIT 501`,eventId),
     stmt(env.DB,`SELECT person_id AS personId FROM attendance_observations WHERE event_id=? UNION SELECT person_id FROM excusal_records WHERE event_id=? UNION SELECT person_id FROM attendance_corrections WHERE event_id=? UNION SELECT person_id FROM legacy_attendance_baselines WHERE event_id=? LIMIT 501`,eventId,eventId,eventId,eventId),
     stmt(env.DB,'SELECT cause_command_id AS causeCommandId FROM event_roster_refresh_work WHERE event_id=?',eventId),
+    stmt(env.DB,'SELECT version,poc_secondary_required AS required FROM operational_attendance_policy WHERE singleton=1'),
   ]);
   if(results[0].results[0]?.allowed!==1)fail(403,'NOT_AUTHORIZED','Current Wing event-management authority is required.');const event=results[2].results[0],policy=results[3].results[0];
   if(!event)fail(404,'EVENT_NOT_FOUND');if(results[4].results.length>50||results[5].results.length>500||results[6].results.length>500||results[7].results.length>500)fail(409,'ROSTER_CAPACITY');
@@ -53,9 +56,11 @@ async function prepare(env:Env,principalId:string,eventId:string,mode:Plan['mode
   if(mode!=='enable'&&(!policy||mode==='refresh'&&policy.enabled!==1))fail(409,'ROSTER_POLICY_NOT_ENABLED');
   if(results[5].results.some(p=>p.activeMemberships!==1))fail(409,'AMBIGUOUS_SCOPE');
   const selectedFlightIds=results[4].results.map(f=>String(f.flightId)),flightIds=results[4].results.filter(f=>event.type==='other'||operationalFlight(f.label)).map(f=>String(f.flightId));if(mode!=='disable'&&!flightIds.length)fail(409,'ROSTER_NO_OPERATIONAL_FLIGHTS');
-  const before=results[6].results as Member[],after=mode==='disable'?before:results[5].results.filter(p=>flightIds.includes(p.flightId)).map(({activeMemberships,...p})=>p as Member),old=new Map(before.map(p=>[p.personId,p])),next=new Map(after.map(p=>[p.personId,p]));
-  const removed=before.filter(p=>!next.has(p.personId)).map(p=>p.personId),evidence=new Set(results[7].results.map(r=>r.personId));
-  return {eventId,label:event.label,eventVersion:event.version,policyVersion:policy?.version??0,mode,basisAt,startAt:event.startAt,policy:EVENT_ROSTER_POLICY,revision:results[1].results[0] as Plan['revision'],selectedFlightIds,currentFlightIds:results[4].results.filter(f=>f.currentlySelected===1).map(f=>String(f.flightId)),flightIds,before,after,causeCommandId:results[8].results[0]?.causeCommandId??null,
+  const storedPolicy=results[9].results[0];if(!storedPolicy)fail(409,'ATTENDANCE_POLICY_MISSING');
+  const attendancePolicy={version:storedPolicy.version,pocSecondaryRequired:storedPolicy.required===1},before=results[6].results as Member[],old=new Map(before.map(p=>[p.personId,p])),evidence=new Set(results[7].results.map(r=>r.personId));
+  const after=mode==='disable'?before:results[5].results.filter(p=>flightIds.includes(p.flightId)&&(eligibleUnderAttendancePolicy(event.type,p.asYear,attendancePolicy)||old.has(p.personId)&&evidence.has(p.personId))).map(({activeMemberships,...p})=>p as Member),next=new Map(after.map(p=>[p.personId,p]));
+  const removed=before.filter(p=>!next.has(p.personId)).map(p=>p.personId);
+  return {attendancePolicy,eventId,label:event.label,eventVersion:event.version,policyVersion:policy?.version??0,mode,basisAt,startAt:event.startAt,policy:EVENT_ROSTER_POLICY,revision:results[1].results[0] as Plan['revision'],selectedFlightIds,currentFlightIds:results[4].results.filter(f=>f.currentlySelected===1).map(f=>String(f.flightId)),flightIds,before,after,causeCommandId:results[8].results[0]?.causeCommandId??null,
     changes:{added:after.filter(p=>!old.has(p.personId)).map(p=>p.personId),removed,transferred:after.filter(p=>old.has(p.personId)&&old.get(p.personId)!.flightId!==p.flightId).map(p=>p.personId),profileChanged:after.filter(p=>old.has(p.personId)&&JSON.stringify(old.get(p.personId))!==JSON.stringify(p)).map(p=>p.personId),removedWithEvidence:removed.filter(id=>evidence.has(id))}};
 }
 export async function previewEventRoster(env:Env,input:unknown){const r=object(input,['environment','generation','principalId','eventId','mode']);context(env,r);const now=new Date().toISOString(),plan=await prepare(env,r.principalId,r.eventId,r.mode,now,now);return {contractVersion:1,...plan,previewHash:await reviewHash(plan),preservesHistoricalVersions:true,preservesAttendanceEvidence:true};}
@@ -66,11 +71,12 @@ async function existingReceipt(env:Env,c:Command,hash:string){const auth=authori
 async function commit(env:Env,c:Command,plan:Plan,hash:string,now:string){
   const auth=authority(env,c.actor.principalId,true,c.source),changed=plan.mode!=='disable'&&(plan.mode==='enable'||JSON.stringify(plan.currentFlightIds)!==JSON.stringify(plan.flightIds)||Object.values(plan.changes).some(rows=>rows.length));
   const version=plan.eventVersion+(changed?1:0),policyVersion=plan.policyVersion+(plan.mode==='refresh'?0:1),receipt={commandId:c.commandId,status:'committed',operation:c.operation,result:{targetId:plan.eventId,version,policyVersion,changes:plan.changes},pendingEffects:true};
-  const condition=`EXISTS(SELECT 1 FROM event_details WHERE event_id=? AND version=?${plan.mode!=='disable'?" AND status='active' AND julianday(start_at)>julianday(?)":''})
+  const attendanceGuard=attendancePolicyGuard(plan.attendancePolicy);
+  const condition=`(${attendanceGuard.sql}) AND EXISTS(SELECT 1 FROM event_details WHERE event_id=? AND version=?${plan.mode!=='disable'?" AND status='active' AND julianday(start_at)>julianday(?)":''})
     AND COALESCE((SELECT version FROM event_roster_policies WHERE event_id=?),0)=?
     AND (SELECT COALESCE(MAX(audit_id),0) FROM admin_audit_events)=? AND (SELECT COALESCE(MAX(audit_id),0) FROM audit_events)=?
     AND COALESCE((SELECT cause_command_id FROM event_roster_refresh_work WHERE event_id=?),'')=?`;
-  const values:Value[]=[plan.eventId,plan.eventVersion,...(plan.mode!=='disable'?[now]:[]),plan.eventId,plan.policyVersion,plan.revision.administration,plan.revision.operations,plan.eventId,plan.causeCommandId??''];
+  const values:Value[]=[...attendanceGuard.values,plan.eventId,plan.eventVersion,...(plan.mode!=='disable'?[now]:[]),plan.eventId,plan.policyVersion,plan.revision.administration,plan.revision.operations,plan.eventId,plan.causeCommandId??''];
   const writes:D1PreparedStatement[]=[];
   if(plan.mode==='refresh')writes.push(stmt(env.DB,'UPDATE event_roster_policies SET last_refreshed_at=? WHERE event_id=?',now,plan.eventId));
   else writes.push(stmt(env.DB,`INSERT INTO event_roster_policies VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(event_id) DO UPDATE SET version=excluded.version,enabled=excluded.enabled,selected_flight_ids_json=excluded.selected_flight_ids_json,approved_command_id=excluded.approved_command_id,approved_actor_id=excluded.approved_actor_id,approved_at=excluded.approved_at,last_refreshed_at=excluded.last_refreshed_at`,plan.eventId,policyVersion,EVENT_ROSTER_POLICY,plan.mode==='disable'?0:1,JSON.stringify(plan.selectedFlightIds),c.commandId,c.actor.principalId,now,now));

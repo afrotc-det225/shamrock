@@ -1,5 +1,6 @@
 /** Future operational eligibility follows the existing Attendance Form's Flight rules. */
 import {adminIdentifier,type EventUpsert,type FrontendSnapshot} from './admin.js';
+import {DEFAULT_ATTENDANCE_POLICY,eligibleUnderAttendancePolicy,type AttendancePolicy} from './attendance-policy.js';
 import {DomainError} from './index.js';
 export const EVENT_ROSTER_POLICY='current-active-flight-v1' as const;
 export interface EventRosterPreviewReference{contractVersion:1;eventId:string;mode:'enable'|'refresh'|'disable';basisAt:string;previewHash:string;}
@@ -11,15 +12,15 @@ export function eventRosterPreviewCommand(preview:EventRosterPreviewReference,id
 }
 export function operationalFlight(label:string):boolean{return label.trim().toLowerCase()!=='abroad';}
 /** Mando crosstown branches change who submits, not which active cadets are eligible. */
-export function deriveEventRoster(snapshot:Pick<FrontendSnapshot,'people'|'flights'>,eventType:EventUpsert['eventType'],requestedFlightIds:readonly string[]):{flightIds:string[];eligiblePersonIds:string[]}{
+export function deriveEventRoster(snapshot:Pick<FrontendSnapshot,'people'|'flights'>,eventType:EventUpsert['eventType'],requestedFlightIds:readonly string[],policy:AttendancePolicy=DEFAULT_ATTENDANCE_POLICY):{flightIds:string[];eligiblePersonIds:string[]}{
   if(!['mando','secondary','llab','other'].includes(eventType)||requestedFlightIds.length>50||new Set(requestedFlightIds).size!==requestedFlightIds.length||snapshot.people.length>500)throw new DomainError('INVALID_COMMAND','Use a bounded explicit Flight scope.','flightIds');
   requestedFlightIds.forEach(id=>{adminIdentifier(id);if(!snapshot.flights.some(f=>f.flightId===id))throw new DomainError('INVALID_COMMAND','A selected Flight is not in the current catalog.','flightIds');});
   const flightIds=snapshot.flights.filter(f=>requestedFlightIds.includes(f.flightId)&&(eventType==='other'||operationalFlight(f.label))).map(f=>f.flightId).sort();
-  const eligiblePersonIds=snapshot.people.filter(p=>p.active&&p.flightId&&flightIds.includes(p.flightId)).map(p=>p.personId).sort();
+  const eligiblePersonIds=snapshot.people.filter(p=>p.active&&p.flightId&&flightIds.includes(p.flightId)&&eligibleUnderAttendancePolicy(eventType,p.asYear,policy)).map(p=>p.personId).sort();
   return {flightIds,eligiblePersonIds};
 }
 /** Operator-facing event drafting needs selected Flights, never a hand-maintained list of cadet IDs. */
-export function prepareEventUpsert(snapshot:FrontendSnapshot,event:Omit<EventUpsert,'flightIds'|'eligiblePersonIds'>,selection:{flightIds:string[]},now:string):EventUpsert{
+export function prepareEventUpsert(snapshot:FrontendSnapshot,event:Omit<EventUpsert,'flightIds'|'eligiblePersonIds'>,selection:{flightIds:string[]},now:string,policy:AttendancePolicy=DEFAULT_ATTENDANCE_POLICY):EventUpsert{
   if(!Number.isFinite(Date.parse(now)))throw new DomainError('INVALID_COMMAND','Use an explicit current timestamp.','now');
   const existing=snapshot.events.find(e=>e.eventId===event.eventId);
   if(existing&&existing.version!==event.expectedVersion||!existing&&event.expectedVersion!==0)throw new DomainError('INVALID_COMMAND','Reload the current event before preparing this change.','expectedVersion');
@@ -27,5 +28,9 @@ export function prepareEventUpsert(snapshot:FrontendSnapshot,event:Omit<EventUps
   if(existing&&(!future||existing.startAt===null||Date.parse(existing.startAt)<=Date.parse(now))){
     deriveEventRoster(snapshot,event.eventType,selection.flightIds);if(existing.eligiblePersonIds===null)throw new DomainError('INVALID_COMMAND','Review the missing historical event roster separately.','eligiblePersonIds');return {...event,flightIds:[...selection.flightIds],eligiblePersonIds:[...existing.eligiblePersonIds]};}
   if(!future)throw new DomainError('INVALID_COMMAND','New events need an explicit future start before automatic roster capture.','startAt');
-  return {...event,...deriveEventRoster(snapshot,event.eventType,selection.flightIds)};
+  const derived=deriveEventRoster(snapshot,event.eventType,selection.flightIds,policy);
+  // An already recorded fact keeps its captured eligibility, including an early submission.
+  const evidence=new Set([...snapshot.observations,...snapshot.requests,...snapshot.corrections,...(snapshot.legacyBaselines??[])].filter(r=>r.eventId===event.eventId).map(r=>r.personId));
+  const retained=(existing?.eligiblePersonIds??[]).filter(id=>evidence.has(id)&&snapshot.people.some(p=>p.personId===id&&p.flightId&&derived.flightIds.includes(p.flightId)));
+  return {...event,...derived,eligiblePersonIds:[...new Set([...derived.eligiblePersonIds,...retained])].sort()};
 }

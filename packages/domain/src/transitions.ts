@@ -1,6 +1,7 @@
 /** Reviewed term preparation. Legacy defaults are suggestions, never authority to change a cadet. */
 import { AS_YEARS, FLIGHT_PATH_STATUSES, adminIdentifier, operationallyActive, type DirectoryRecord, type FrontendSnapshot, type EventUpsert } from './admin.js';
 import { DomainError } from './index.js';
+import {DEFAULT_ATTENDANCE_POLICY,parseAttendancePolicy,eligibleUnderAttendancePolicy,type AttendancePolicy} from './attendance-policy.js';
 import { operationalFlight } from './event-rosters.js';
 export const TRANSITION_POLICY = 'explicit-term-review-v2';
 export const TRANSITION_TIME_ZONE = 'America/Indiana/Indianapolis';
@@ -39,6 +40,7 @@ export interface TransitionPlan {
     reviewReason: string;
     people: TransitionPersonChange[];
     schedule: TermSchedule;
+    attendancePolicy?: AttendancePolicy;
 }
 function invalid(path: string, message = 'Invalid reviewed transition plan.'): never { throw new DomainError('INVALID_COMMAND', message, path); }
 function object(value: unknown, keys: string[], path: string): Record<string, unknown> {
@@ -65,7 +67,7 @@ function meeting(value: unknown, path: string): MeetingSchedule {
         minute: integer(r.minute, path, 0, 59), durationMinutes: integer(r.durationMinutes, path, 1, 1440) };
 }
 export function parseTransitionPlan(value: unknown): TransitionPlan {
-    const p = object(value, ['transitionId', 'kind', 'sourceTermId', 'targetTerm', 'policyVersion', 'reviewReason', 'people', 'schedule'], 'plan');
+    const p = object(value, ['transitionId', 'kind', 'sourceTermId', 'targetTerm', 'policyVersion', 'reviewReason', 'people', 'schedule', ...(value && typeof value==='object' && Object.hasOwn(value,'attendancePolicy')?['attendancePolicy']:[])], 'plan');
     const t = object(p.targetTerm, ['termId', 'label', 'sortOrder'], 'targetTerm');
     const s = object(p.schedule, ['firstSunday', 'firstTrainingWeek', 'weeks', 'mando', 'llab'], 'schedule');
     const firstSunday = text(s.firstSunday, 'firstSunday', 10), parsed = new Date(firstSunday + 'T12:00:00Z');
@@ -96,7 +98,7 @@ export function parseTransitionPlan(value: unknown): TransitionPlan {
         return invalid('targetTerm');
     return { transitionId: adminIdentifier(p.transitionId), kind: p.kind, sourceTermId: adminIdentifier(p.sourceTermId),
         targetTerm: { termId, label: text(t.label, 'targetTerm.label'), sortOrder: integer(t.sortOrder, 'sortOrder', 0, 1000000) },
-        policyVersion: TRANSITION_POLICY, reviewReason: text(p.reviewReason, 'reviewReason', 1000), people,
+        ...(Object.hasOwn(p,'attendancePolicy')?{attendancePolicy:parseAttendancePolicy(p.attendancePolicy)}:{}), policyVersion: TRANSITION_POLICY, reviewReason: text(p.reviewReason, 'reviewReason', 1000), people,
         schedule: { firstSunday, firstTrainingWeek: integer(s.firstTrainingWeek, 'firstTrainingWeek', 1, 99), weeks: integer(s.weeks, 'weeks', 1, 20), mando: meeting(s.mando, 'mando'), llab: meeting(s.llab, 'llab') } };
 }
 /** Preserve inactive/exceptional records. These suggestions have no mutation path until reviewed. */
@@ -156,7 +158,7 @@ export function prepareTransitionWeek(plan:TransitionPlan,roster:PreparedTransit
             const name = { mando: 'Mando PT', secondary: 'Secondary PT', llab: 'LLAB' }[type];
             events.push({ eventId: `${plan.targetTerm.termId}:tw${trainingWeek}:${type}`, expectedVersion: 0, termId: plan.targetTerm.termId,
                 eventType: type, trainingWeek, displayOrder: week * 3 + events.length + 1, label: `TW-${trainingWeek} ${name}`, columnLabel: `${name} TW-${trainingWeek}`,
-                expectedGroup: 'All Cadets', flightIds: flights, eligiblePersonIds: eligible, status: 'active', startAt, endAt, location: '', notes: '' });
+                expectedGroup: type==='secondary'&&plan.attendancePolicy?.pocSecondaryRequired===false?'Non-POC Cadets':'All Cadets', flightIds: flights, eligiblePersonIds: eligible.filter(id=>eligibleUnderAttendancePolicy(type,roster.people.find(p=>p.personId===id)!.asYear,plan.attendancePolicy??DEFAULT_ATTENDANCE_POLICY)), status: 'active', startAt, endAt, location: '', notes: '' });
         }
     }
     return events;

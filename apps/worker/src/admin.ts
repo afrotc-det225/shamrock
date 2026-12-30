@@ -1,3 +1,5 @@
+import {POC_AS_YEARS} from '../../../packages/domain/src/attendance-policy.js';
+import {attendancePolicyGuard,personEventEvidenceSql} from './attendance-policy.js';
 import { excusalScopeSelect, excusalScopeJoin } from './excusal-scope.js';
 import { frontendAttendanceVersions } from '../../../packages/domain/src/frontend-transport.js';
 import { markManagedFutureRosters } from './event-rosters.js';
@@ -205,8 +207,11 @@ export async function acceptAdminCommand(env: AdminEnv, input: unknown): Promise
     const current = await env.DB.batch<Record<string, unknown>>([
       stmt(env.DB, 'SELECT e.label,e.active,d.* FROM events e LEFT JOIN event_details d ON d.event_id=e.event_id WHERE e.event_id=?', p.eventId),
       stmt(env.DB, 'SELECT unit_id AS flightId FROM event_units WHERE event_id=? ORDER BY unit_id', p.eventId),
+      stmt(env.DB,'SELECT version,poc_secondary_required AS required FROM operational_attendance_policy WHERE singleton=1'),
     ]);
-    before = { event: current[0].results[0] ?? null, flights: current[1].results };
+    const policy=current[2].results[0];if(!policy)throw new HttpError(409,'ATTENDANCE_POLICY_MISSING','Review the current attendance policy.');
+    const attendancePolicy={version:Number(policy.version),pocSecondaryRequired:policy.required===1};
+    before = { event: current[0].results[0] ?? null, flights: current[1].results,attendancePolicy };
     const oldStart=current[0].results[0]?.start_at;
     const captureCurrent=p.startAt!==null&&Date.parse(p.startAt)>Date.parse(now)&&(!current[0].results[0]||typeof oldStart==='string'&&Date.parse(oldStart)>Date.parse(now));
     condition = `COALESCE((SELECT version FROM event_details WHERE event_id=?),0)=? AND
@@ -219,6 +224,18 @@ export async function acceptAdminCommand(env: AdminEnv, input: unknown): Promise
       AND (prior.person_id IS NOT NULL OR (d.flight_path_status NOT IN ('Inactive','Commissioned','Dropped')
         AND EXISTS(SELECT 1 FROM memberships m WHERE m.person_id=d.person_id AND m.unit_id=d.flight_id AND m.active=1)))))`;
     conditionValues.push(JSON.stringify(p.eligiblePersonIds),p.eventId,p.expectedVersion,captureCurrent?1:0,JSON.stringify(p.flightIds));
+    if(captureCurrent&&p.eventType==='secondary'){
+      const guard=attendancePolicyGuard(attendancePolicy);condition+=` AND (${guard.sql})`;conditionValues.push(...guard.values);
+      if(!attendancePolicy.pocSecondaryRequired){
+        // Saved early evidence keeps its prior eligibility; a newly selected POC must not bypass the setting.
+        condition+=` AND NOT EXISTS(SELECT 1 FROM directory_profiles d WHERE d.person_id IN(SELECT value FROM json_each(?)) AND d.as_year IN(SELECT value FROM json_each(?))
+          AND NOT EXISTS(SELECT 1 FROM event_roster_members m WHERE m.event_id=? AND m.version=? AND m.person_id=d.person_id AND ${personEventEvidenceSql('m.event_id','m.person_id')}))`;
+        conditionValues.push(JSON.stringify(p.eligiblePersonIds),JSON.stringify(POC_AS_YEARS),p.eventId,p.expectedVersion);
+        condition+=` AND NOT EXISTS(SELECT 1 FROM event_roster_members m WHERE m.event_id=? AND m.version=? AND m.as_year IN(SELECT value FROM json_each(?)) AND ${personEventEvidenceSql('m.event_id','m.person_id')} AND m.person_id NOT IN(SELECT value FROM json_each(?)))`;
+        conditionValues.push(p.eventId,p.expectedVersion,JSON.stringify(POC_AS_YEARS),JSON.stringify(p.eligiblePersonIds));
+      }
+    }
+
     writes.push(stmt(env.DB, 'INSERT INTO events VALUES(?,?,?) ON CONFLICT(event_id) DO UPDATE SET label=excluded.label,active=excluded.active', p.eventId, p.label, p.status === 'active' ? 1 : 0));
     writes.push(stmt(env.DB, `INSERT INTO event_details VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(event_id) DO UPDATE SET
    version=excluded.version,event_type=excluded.event_type,training_week=excluded.training_week,display_order=excluded.display_order,

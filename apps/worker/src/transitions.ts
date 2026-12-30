@@ -1,3 +1,4 @@
+import {attendancePolicyGuard} from './attendance-policy.js';
 import { prepareTransitionPermissions, permissionManagerSql } from './permissions.js';
 import { noticeLocalClock } from '../../../packages/domain/src/notifications.js';
 /** Isolated, explicitly reviewed term transitions. No Google or mail IO in the Worker. */
@@ -115,6 +116,7 @@ export async function transitionCommand(env: TransitionEnv, input: unknown): Pro
       AND NOT EXISTS(SELECT 1 FROM outbox_jobs WHERE state='leased')
       AND NOT EXISTS(SELECT 1 FROM attendance_closeouts WHERE state IN ('processing','notifying'))`;
         values = [snapshot.revision.operations, snapshot.revision.administration,c.commandId,descriptorHash,c.plan.targetTerm.termId,c.plan.targetTerm.sortOrder];
+        const policyGuard=attendancePolicyGuard(c.plan.attendancePolicy);condition+=` AND (${policyGuard.sql})`;values.push(...policyGuard.values);
         writes.push(stmt(env.DB, `INSERT INTO term_transitions VALUES(?,?,?, ?,1,'proposed',?,?,?,?,?,?,?,NULL,?,?)`, c.transitionId,c.plan.sourceTermId,c.plan.targetTerm.termId,c.plan.kind,planJson,planHash,snapshotJson,'',snapshot.revision.operations,snapshot.revision.administration,c.commandId,now,now));
         writes.push(stmt(env.DB, "INSERT INTO transition_archive_jobs(transition_id,state,snapshot_hash) VALUES(?,'pending','')",c.transitionId));
         writes.push(stmt(env.DB, 'INSERT INTO transition_snapshot_bindings VALUES(?,?,?,NULL)',c.transitionId,c.commandId,descriptorHash));
@@ -158,6 +160,7 @@ export async function transitionCommand(env: TransitionEnv, input: unknown): Pro
         AND NOT EXISTS(SELECT 1 FROM outbox_jobs WHERE state='leased')
       AND NOT EXISTS(SELECT 1 FROM attendance_closeouts WHERE state IN ('processing','notifying'))`;
             values.push(c.transitionId, row.base_operations_revision, row.base_administration_revision, plan.sourceTermId, plan.targetTerm.termId, plan.targetTerm.sortOrder);
+            const policyGuard=attendancePolicyGuard(plan.attendancePolicy);condition+=` AND (${policyGuard.sql})`;values.push(...policyGuard.values);
             const changed = prepared.people.filter(p => plan.people.some(change => change.personId === p.personId));
             const permissionChange = await prepareTransitionPermissions(env, {commandId:c.commandId,principalId:c.actor.principalId,people:changed,now,payloadHash:digest});
             if(permissionChange) { condition+=` AND (${permissionChange.assertion.sql})`;values.push(...permissionChange.assertion.values); }

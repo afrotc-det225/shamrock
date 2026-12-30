@@ -27,3 +27,7 @@ No D1 parity defect in these specific Secondary/Third Hour rules was established
 A proposed versioned POC/Secondary setting was started in the separate `feat/v3-poc-policy` worktree before the recovered conversation clarified the example. That implementation is incomplete, untested and **not an approved requirement**. Its proposed migration 0016, routes and eligibility changes must not be integrated or deployed. The unchanged supported default remains all active non-Abroad cadets for Secondary PT.
 
 Only a later explicit operational request would justify designing such a setting. That request would need to distinguish a change in Secondary participation from restoration or management of the retired Third Hour event type. Historical attendance and captured rosters would remain separate from any future policy change.
+
+## Archived draft
+
+This draft preserves the original pre-cutover experiment for review. It is based on the November development tree. The current production migration sequence already uses 0016. Do not apply this SQL or merge the draft as written. If the policy is requested, first confirm the intended roster rules, port the change to current main, allocate a new migration, and test authorization, replay, transitions and historical rosters with fictional data.
