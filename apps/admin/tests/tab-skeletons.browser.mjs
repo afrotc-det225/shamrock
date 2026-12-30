@@ -69,6 +69,10 @@ try {
   });
 
   const tab = async (page, name) => {
+    if (name==="Signature Block") {
+      await tab(page,"Resources");
+      return page.getByRole("link",{name,exact:true}).click();
+    }
     await openNavigation(page);
     await page.getByRole("navigation").getByRole("link",{name,exact:true}).click();
   };
@@ -324,7 +328,7 @@ try {
   matchBounds(directoryLoading, await bounds(phone.locator(".cadet-roster")), "Cadet directory", 24);
   assert.equal(await phone.locator(".page-skeleton, .page-transfer, vite-error-overlay").count(), 0);
   const memberTabs = ["My excusals","My attendance","My profile","Submit attendance",
-    "Excusal queue","Wing overview","Cadet directory","Leadership","Signature Block"];
+    "Excusal queue","Wing overview","Cadet directory","Leadership","Signature Block","Resources"];
   for (const width of [1440,1024,768,390]) {
     await phone.setViewportSize({width,height:850});
     role = "Flight";

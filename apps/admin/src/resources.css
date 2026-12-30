@@ -1,0 +1,92 @@
+.resources {max-width: 76rem; line-height: 1.5; overflow-wrap: anywhere;}
+.resource-tools, .resource-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: 1.25rem clamp(1.5rem, 4vw, 4rem);
+}
+.resources h2 {margin: 0; display: flex; align-items: center; min-height: 2.5rem;}
+.resources h3 {margin: 0; font-size: 1.08rem;}
+.resources p {margin: .25rem 0 0; color: #334960;}
+.resources a {color: #174f83; text-underline-offset: .16em; font-weight: 600;}
+.resources a:focus-visible {outline: 3px solid #97b9e4; outline-offset: 2px;}
+.resources svg {flex: none; color: var(--muted);}
+.resources small {display: block; color: var(--muted); font-size: .9rem; font-weight: 400; margin-top: .1rem;}
+.resource-tools {margin-bottom: 1.5rem; row-gap: .65rem;}
+.resource-tools :is(a, button) {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.15rem;
+  font: inherit;
+  font-size: 1.08rem;
+  font-weight: 650;
+  text-align: left;
+  text-decoration: none;
+  color: var(--navy);
+  background: #f1f6fb;
+  border: 1px solid #dbe5f0;
+  border-radius: .5rem;
+  white-space: normal;
+}
+.resource-tools :is(a, button):hover {background: #e6eef7;}
+.resource-tools svg {color: #245887;}
+.resource-tools svg:last-child {margin-left: auto;}
+.resource-tools [aria-expanded=true] svg:last-child {transform: rotate(180deg);}
+.reader-guide {margin: 0 0 2rem; border-bottom: 1px solid var(--border); padding-bottom: .5rem;}
+@media (min-width: 1100px) {
+  .reader-guide {display: grid; grid-template-columns: minmax(0, 1fr) minmax(18rem, 31%); gap: 4vw;}
+}
+.reader-guide section {margin-block: .25rem 1.5rem;}
+.reader-guide .tabs {margin: .8rem 0 1.4rem; gap: .5rem;}
+.reader-guide .tabs button {min-height: 44px; padding: .6rem 1rem;}
+.reader-guide .tabs button:hover {background: #f2f6fa;}
+.reader-guide ol {list-style: none; margin: 0 0 2rem; padding: 0; counter-reset: setup;}
+.reader-guide li {position: relative; margin-bottom: 1.4rem; padding-left: 2.8rem; counter-increment: setup;}
+.reader-guide li::before {
+  content: counter(setup);
+  position: absolute;
+  inset: -.1rem auto auto 0;
+  width: 1.9rem;
+  line-height: 1.9rem;
+  text-align: center;
+  border-radius: 50%;
+  background: #edf2f9;
+  font-weight: 650;
+}
+.reader-guide li p + p {margin-top: .6rem;}
+.reader-guide details {padding: 0; border-top: 0; border-bottom: 1px solid var(--border);}
+.reader-guide h3 + details {margin-top: .4rem; border-top: 1px solid var(--border);}
+.reader-guide summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+  min-height: 44px;
+  padding: .8rem 0;
+  font-weight: 500;
+}
+.reader-guide summary::-webkit-details-marker {display: none;}
+.reader-guide summary:hover {color: #174f83;}
+.reader-guide details[open] svg {transform: rotate(180deg);}
+.reader-guide details p {margin: 0 0 1rem;}
+.resources ul {list-style: none; margin: 0; padding: 0;}
+.resource-groups li {border-bottom: 1px solid var(--border);}
+.resource-entry, .resource-entry a, .wing-resources header {display: flex; justify-content: space-between; align-items: center; gap: .65rem;}
+.resource-entry a {flex: 1; min-width: 0; padding: .75rem 0; color: var(--navy); text-decoration: none;}
+.resource-entry a:hover > span {color: #174f83; text-decoration: underline;}
+.resource-entry small {white-space: pre-wrap;}
+.resource-entry strong {padding-block: .85rem;}
+.resource-entry button {min-width: 44px; min-height: 44px;}
+.wing-resources header {flex-wrap: wrap;}
+.wing-resources header button {padding-inline: .65rem;}
+.wing-resources li p {margin: -.4rem 0 .9rem; white-space: pre-wrap;}
+@media (max-width: 640px) {
+  .resource-tools :is(a, button) {gap: .65rem; padding: .8rem;}
+  .reader-guide .tabs {gap: 0;}
+  .reader-guide .tabs button {padding-inline: .25rem; flex: auto;}
+  .reader-guide li {padding-left: 2.35rem;}
+}
+.resource-fields {overflow-wrap: anywhere;}
+.resource-fields fieldset {min-width: 0; border: 0; padding: 0; margin: 0;}
+.resource-fields textarea {resize: vertical;}

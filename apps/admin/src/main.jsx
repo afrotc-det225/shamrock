@@ -32,6 +32,7 @@ import { retryWorkspaceRequest } from "./workspace-retry";
 import "./style.css";
 import {PageSkeleton} from "./LoadingSkeleton";
 
+const ResourceManager = lazy(() => import("./ResourceManager"));
 const Feedback = lazy(() => import("./Feedback"));
 const Assistant = lazy(() => import("./Assistant").catch(() => ({
   default: function AssistantUnavailable() {
@@ -43,7 +44,7 @@ const Assistant = lazy(() => import("./Assistant").catch(() => ({
 const profileFor = page => page === "Cadets" ? cadetBrowseProfile() : ({
   Leadership:"leadership", Attendance:"attendance", Excusals:"excusals",
   "Semester planning":"semester", Overview:"overview", Events:"events",
-  "Flight assignments":"access", History:"access", Feedback:"access", Assistant:"access", System:"access", Mail:"access",
+  Resources:"access", "Flight assignments":"access", History:"access", Feedback:"access", Assistant:"access", System:"access", Mail:"access",
 }[page] || "full");
 function App() {
   const [page, setPage] = useState(() => pageFromUrl("leadership") || "Overview"),
@@ -88,7 +89,7 @@ function App() {
       }
       if (!value.viewAs && value.administratorView===false && workspaceFromUrl()==="leadership") {
         const page=pageFromUrl("leadership");
-        writePageUrl("cadet",["Flight assignments","Leadership","Cadets","Overview"].includes(page) ? page :
+        writePageUrl("cadet",["Flight assignments","Leadership","Cadets","Overview","Resources"].includes(page) ? page :
           page==="Feedback" ? "My feedback" : "My attendance",true);
         setRouteFamily("cadet");
       }
@@ -367,7 +368,7 @@ function App() {
     // A tab switch can supersede an in-flight refresh.
     const needsRefresh = !data?.snapshot || pendingRead.current || pendingActions.current > 0;
     const needsSystemHistory = value === "System" && !data?.receiptsDeferred && !Array.isArray(data?.history);
-    if (needsRefresh && (!["History", "Assistant", "System", "Mail", "Feedback", "Flight assignments"].includes(value) || !data || needsSystemHistory)) {
+    if (needsRefresh && (!["History", "Assistant", "System", "Mail", "Feedback", "Flight assignments", "Resources"].includes(value) || !data || needsSystemHistory)) {
       const next = {page:value};
       setDestination(next);
       setReadProgress(null);
@@ -441,7 +442,8 @@ function App() {
   const browseReady = page === "Cadets" ? ["cadets","cadet-details"].includes(data?.browse?.profile) : data?.browse?.profile === profileFor(page);
   const mailAvailable = !preview && (access?.capabilities.canViewAs === true || data?.meta.environment === "local");
   const feedbackAvailable = !preview && access?.capabilities.canViewAs === true && data?.meta.feedbackAvailable === true;
-  const visiblePages = blockedPreview || (sessionInfo?.hosted && !access) ? [] : leadershipPages(!scoped, preview, data?.meta.assistantAvailable, mailAvailable, feedbackAvailable);
+  const resourcesAvailable = !preview && access?.capabilities.canViewAs === true && data?.meta.hosted;
+  const visiblePages = blockedPreview || (sessionInfo?.hosted && !access) ? [] : leadershipPages(!scoped, preview, data?.meta.assistantAvailable, mailAvailable, feedbackAvailable, resourcesAvailable);
   const navigationPage = destination?.page ?? page;
   const switchingPage = !!(destination && data && !blockedPreview);
   const guideAccount = !preview && access && sessionInfo?.guideAccount;
@@ -609,7 +611,7 @@ function App() {
                   <Mail key={JSON.stringify([data.manifest?.scope, data.manifest?.revision?.access])} visible={navigationPage === "Mail" && !outageScreen} />
                 </div>
               )}
-            {blockedPreview ? <section><Heading title="View as unavailable"/><p role="status">{viewAsStatus[preview.status] || "This account cannot be previewed."}</p></section> : !data || (!data.snapshot && !browseReady && !["History", "Assistant", "System", "Mail", "Feedback", "Flight assignments"].includes(page) && !(page === "Events" && data.eventsList)) ? (
+            {blockedPreview ? <section><Heading title="View as unavailable"/><p role="status">{viewAsStatus[preview.status] || "This account cannot be previewed."}</p></section> : !data || (!data.snapshot && !browseReady && !["History", "Assistant", "System", "Mail", "Feedback", "Flight assignments", "Resources"].includes(page) && !(page === "Events" && data.eventsList)) ? (
               error ? <button onClick={() =>
                 run(() => { bootstrap.current = null; return reload(true); })
               }>Retry connection</button> : <PageSkeleton page={navigationPage}
@@ -629,6 +631,12 @@ function App() {
                   archiveVersion={page === "History" ? archiveVersion : null}
                   onSemester={version => navigate(version ? "History" : "Attendance", false, version)} />}
                 {page === "Excusals" && <Excusals {...common} onDecide={decideExcusal} />}{" "}
+                {!scoped && page === "Resources" && <>
+                  <Heading title="Resources"/>
+                  {resourcesAvailable
+                    ? <Suspense fallback={<PageSkeleton page="Resources"/>}><ResourceManager notify={setNotice}/></Suspense>
+                    : <p>Open Resources in your cadet workspace.</p>}
+                </>}
                 {!preview && !scoped && page === "Feedback" && <>
                   <h1 className="page-title">Feedback</h1>
                   {feedbackAvailable

@@ -1,4 +1,4 @@
-import {MessageSquareText, CalendarDays, ChevronsUp, ClipboardCheck, ClipboardList, FileCheck2, Home, Layers, Mail, Send, Settings, Signature, Sparkles, UserRound, Users, UsersRound} from "lucide-react";
+import {Library, MessageSquareText, CalendarDays, ChevronsUp, ClipboardCheck, ClipboardList, FileCheck2, Home, Layers, Mail, Send, Settings, Signature, Sparkles, UserRound, Users, UsersRound} from "lucide-react";
 
 const labels = {
   Overview: "Wing overview",
@@ -15,17 +15,18 @@ export const pageLabel = page => labels[page] ?? page;
 const wingGroups = [
   ["Wing", [
     ["Overview", Home], ["Events", CalendarDays], ["Attendance", ClipboardList],
-    ["Excusals", FileCheck2], ["Feedback", MessageSquareText], ["Cadets", Users], ["Leadership", ChevronsUp], ["Assistant", Sparkles],
+    ["Excusals", FileCheck2], ["Feedback", MessageSquareText], ["Cadets", Users], ["Leadership", ChevronsUp], ["Resources", Library], ["Assistant", Sparkles],
   ]],
   ["Administration", [["Semester planning", Layers], ["Mail", Mail], ["System", Settings]]],
 ];
 const wingPages = wingGroups.flatMap(([, pages]) => pages);
 
-export function leadershipPages(full, preview, assistantAvailable = false, mailAvailable = false, feedbackAvailable = false) {
+export function leadershipPages(full, preview, assistantAvailable = false, mailAvailable = false, feedbackAvailable = false, resourcesAvailable = false) {
   if (!full) return wingPages.filter(([page]) => page === "Attendance" || page === "Excusals");
   return wingPages.filter(([page]) => {
     if (page === "Assistant") return !preview && assistantAvailable;
     if (page === "Feedback") return !preview && feedbackAvailable;
+    if (page === "Resources") return !preview && resourcesAvailable;
     if (page === "Mail") return !preview && mailAvailable;
     return !preview || !["Semester planning", "System"].includes(page);
   });
@@ -36,7 +37,7 @@ export function personalPages(state) {
   if (state.awaitingFlight) return [
     ["Overview", Home], ["Cadets", Users], ["Leadership", ChevronsUp],
     ...(state.feedback ? [["My feedback", MessageSquareText]] : []),
-    ["My profile", UserRound], ["Signature Block", Signature], [personalHome, ClipboardList],
+    ["My profile", UserRound], ["Signature Block", Signature], ["Resources", Library], [personalHome, ClipboardList],
   ];
   return [
     [personalHome, ClipboardList], ["My excusals", FileCheck2],
@@ -45,14 +46,14 @@ export function personalPages(state) {
     ...(state.squadron ? [["Attendance reviews", ClipboardCheck]] : []),
     ...(state.squadron || state.flightCommander ? [["Excusals", FileCheck2]] : []),
     ["Submit attendance", Send],
-    ["Overview", Home], ["Cadets", Users], ["Leadership", ChevronsUp], ["Signature Block", Signature],
+    ["Overview", Home], ["Cadets", Users], ["Leadership", ChevronsUp], ["Signature Block", Signature], ["Resources", Library],
   ];
 }
 
 const personalGroups = [
   ["My records", [personalHome, "My excusals", "My feedback", "My profile"]],
   ["Attendance operations", ["My Flight", "Attendance reviews", "Excusals", "Submit attendance", "Attendance"]],
-  ["Wing resources", ["Overview", "Cadets", "Leadership", "Signature Block"]],
+  ["Wing resources", ["Overview", "Cadets", "Leadership", "Resources"]],
 ];
 
 export function navigationGroups(workspace, fullWing, leadership, personal, flights=false) {

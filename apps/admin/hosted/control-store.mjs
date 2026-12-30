@@ -27,6 +27,7 @@ export function panelControlStore(env) {
     first: async () => (await call("execute", [{sql, values}]))[0].results[0] ?? null,
   });
   return {
+    resources: input => call("resources",input),
     semesterDraft: input => call("semesterDraft",input),
     semesterWork: input => call("semesterWork",input),
     semesterTick: input => call("semesterTick",input),

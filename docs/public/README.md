@@ -205,7 +205,7 @@ In **Semester planning**, adding an individual exception starts with the cadet�
 
 In **Events**, open **Edit event** and expand **Attendance roster & schedule details**. Expected cadets lists the active Directory roster. Select a Flight, AS year, graduation class, GMC, or POC to add its members. Select a fully checked group again to remove its members. Individual checkboxes allow exceptions. Editing an event preserves previously recorded eligibility for cadets who have since left the roster.
 
-After profile registration, the personal workspace opens to **My attendance**. The first menu section, **My records**, keeps attendance, excusals, and profile together. **Attendance operations** contains Submit attendance and any authorized Flight or Squadron work. **Wing resources** leads to Wing overview, Cadet directory, Leadership, and Signature Block. An unbookmarked visit to the administrator workspace opens **Wing overview**. The SHAMROCK logo returns to the home page for the current workspace. Old administrator Signature Block bookmarks open the administrator workspace home page.
+After profile registration, the personal workspace opens to **My attendance**. The first menu section, **My records**, keeps attendance, excusals, and profile together. **Attendance operations** contains Submit attendance and any authorized Flight or Squadron work. **Wing resources** leads to Wing overview, Cadet directory, Leadership and Resources. Open Resources for Signature Block. An unbookmarked visit to the administrator workspace opens **Wing overview**. The SHAMROCK logo returns to the home page for the current workspace. Old administrator Signature Block bookmarks open the administrator workspace home page.
 
 **Help with your account** is available after sign-in while you create a profile.
 
@@ -515,15 +515,42 @@ comparison to jump to its roster. **Undo** reverses the latest change.
 
 Check the unassigned list before choosing **Add assignments to plan**.
 Active cadets awaiting a Flight can use Wing overview, Cadet directory,
-Leadership, My profile and Signature Block. My attendance shows the
+Leadership, My profile and Resources, including Signature Block. My attendance shows the
 assignment status. Attendance and excusals require a Flight. Assignments take effect
 at semester activation. See the
 [web organization workflow](../runbooks/D1_ORGANIZATIONAL_CATALOG.md#web-leadership-and-semester-planning)
 for catalog changes, file formats and Google permission review.
 
+### Resources
+
+Open **Wing resources → Resources** in the cadet workspace.
+
+- **Signature Block** builds signatures from your profile. Select **Back to Resources** to return.
+- **Set up a CAC reader** has steps for Windows, Mac, iPhone and iPad. The Apple
+  mobile guide links to a certificate profile and the optional reader app.
+  Expand a problem under **Troubleshooting** for help. SHAMROCK never asks for your PIN.
+- **From the Wing** includes the semester plan, Wing standards, shared drives
+  and AFROTC references. A draft is for planning. Follow the approved plan when issued.
+- **Air Force resources** includes WINGS, e-Publishing, uniform and drill
+  guidance, writing help and fitness scoring charts.
+
+External links open separately. Use your school account for Drive. Each file or
+folder keeps its existing access rules, including the POC Drive.
+
+Full Wing administrators can select **View as administrator → Resources → Add resource**.
+Enter a title and an HTTPS link, a plain text note or both. Check the destination
+and select **Publish**. Cadets see the entry under **From the Wing** the next
+time they open Resources. Only post links suitable for the entire Wing. Keep
+personal details, credentials and links that grant access by themselves out.
+
+Use the pencil to edit an entry. To take it down, select **Remove resource**
+and **Confirm removal**. If another administrator saves first, copy any unsaved
+text, close the editor and review the latest list before trying again. The
+CAC guide and Air Force resources change with website releases.
+
 ### Signature Block
 
-In the cadet workspace, open **Signature Block** to copy a cadet email, staff summary sheet, memorandum,
+In the cadet workspace, open **Resources → Signature Block** to copy a cadet email, staff summary sheet, memorandum,
 or memorandum-for-record signature. The page also provides the memorandum FROM
 block and the Air Force Papers identification line. First and last names come
 from your cadet profile when available. SHAMROCK automatically saves the optional

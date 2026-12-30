@@ -114,7 +114,7 @@ export default function WorkspaceShell({ workspace="leadership", pages, navigati
   const other = key && navigation?.key === key ? navigation.value : null;
   const showWingSwitch = workspace === "cadet" && (other ? other.leadership?.full : !preview && session?.schoolWingAccess);
   const personal = workspace === "cadet" ? pages : fullWing !== false ? [] : other?.personal?.registration
-    ? [["My profile",UserRound]] : personalPages(other?.personal).filter(([title])=>title!=="Signature Block");
+    ? [["My profile",UserRound]] : personalPages(other?.personal);
   const leadership = workspace === "leadership" ? pages : other?.leadership && !showWingSwitch ? leadershipPages(false,preview) : [];
   const openPage = (source,title) => {
     writePageUrl(source,title);
@@ -159,6 +159,7 @@ export default function WorkspaceShell({ workspace="leadership", pages, navigati
     menu.current?.close();
     onSignOut();
   }}><LogOut size={18} aria-hidden="true"/>Sign out</button>;
+  const selectedPage = page === "Signature Block" ? "Resources" : page;
   const links = <>
     <nav aria-label="Main navigation" aria-busy={menuPending || undefined}>
       {menuPending ? <div className="nav-placeholder" aria-hidden="true"/> :
@@ -167,8 +168,8 @@ export default function WorkspaceShell({ workspace="leadership", pages, navigati
           <div className="nav-group-label" aria-hidden="true">{group}</div>
           {links.map(([title, Icon, source]) => (
             <PageLink workspace={source} title={title} navigate={source===workspace ? navigate : name=>openPage(source,name)}
-              key={title} data-guide-page={source === workspace ? title : undefined} className={page === title && source === workspace ? "selected" : ""}
-              aria-current={page === title && source === workspace ? "page" : undefined}>
+              key={title} data-guide-page={source === workspace ? title : undefined} className={selectedPage === title && source === workspace ? "selected" : ""}
+              aria-current={selectedPage === title && source === workspace ? "page" : undefined}>
               <Icon size={19} aria-hidden="true"/>
               {pageLabel(title)}
             </PageLink>
