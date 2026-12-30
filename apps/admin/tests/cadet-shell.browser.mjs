@@ -528,6 +528,19 @@ try {
         await page.getByLabel("Requested code").selectOption("P");
         await page.getByLabel("Reason",{exact:true}).fill("Fixture review");
         if(width===390){
+          const initialScroll=await page.evaluate(()=>window.scrollY);
+          await page.evaluate(()=>{
+            Object.defineProperty(window.visualViewport,"offsetTop",{value:100,configurable:true});
+            window.scrollBy(0,100);
+          });
+          await page.getByLabel("Reason",{exact:true}).blur();
+          assert.equal(await page.evaluate(()=>window.scrollY),initialScroll,"Keep the selected week in view");
+          await page.evaluate(()=>{delete window.visualViewport.offsetTop;});
+          const sheet=page.getByRole("dialog",{name:"Request correction"});
+          const send=sheet.getByRole("button",{name:"Send for Flight review"});
+          const bounds=await sheet.boundingBox(), action=await send.boundingBox();
+          assert.ok(action.y+action.height<=Math.min(bounds.y+bounds.height,page.viewportSize().height),
+            "The correction form should show the whole review button");
           const firstMark=page.getByRole("button",{name:/TW-1 LLAB.*A, Absent/});
           const presentMark=page.getByRole("button",{name:/TW-3 LLAB.*P, Present/});
           await presentMark.tap();
@@ -609,8 +622,21 @@ try {
         assert.deepEqual(await seniors.locator("label").allTextContents(),["Able, Amy","Able, Zoe","Zed, Ron"]);
         assert.deepEqual(await page.locator(".cadet-form legend").allTextContents(),["AS400","AS100"]);
         await seniors.getByLabel("Able, Amy").check();
-        await page.getByLabel("Find a cadet").fill("Tom");
+        if(width===390){
+          await searchBox.focus();
+          await searchBox.evaluate(el=>window.scrollTo(0,el.getBoundingClientRect().top+window.scrollY-172));
+        }
+        const searchTop=(await searchBox.boundingBox()).y;
+        await searchBox.fill("Tom");
         assert.equal(await seniors.count(),0);
+        if(width===390){
+          assert.ok(Math.abs(searchTop-172)<2,"Leave room for the keyboard below roster search");
+          assert.ok(Math.abs((await searchBox.boundingBox()).y-searchTop)<2,"Filtering moved roster search");
+          const match=page.getByLabel("Able, Tom");
+          await match.tap();
+          assert.ok(await match.isChecked(),"The tap that leaves the search field should check the cadet");
+          await match.tap();
+        }
         await page.getByLabel("Find a cadet").fill("");
         assert(await seniors.getByLabel("Able, Amy").isChecked());
         const target=seniors.locator("label");

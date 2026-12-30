@@ -1455,6 +1455,14 @@ button.calendar-week[aria-pressed="true"] {background:#e8eff5;color:var(--navy)}
   .cell-editor>header h2 {font-size:1.2rem}
   .cell-editor .fields {padding:.5rem 0;margin:0 1rem}
   .cell-editor footer {padding:.5rem 1rem}
+  .drawer.cell-editor:has(> .cadet-form) {height:auto;max-height:55dvh}
+  .cell-editor > .cadet-form {margin:0}
+  .cell-editor > .cadet-form h2 {margin:.4rem 0 .8rem;font-size:1.15rem}
+  .cell-editor > .cadet-form .field {margin-bottom:.7rem}
+  .cell-editor > .cadet-form textarea {min-height:4.5rem}
+  .cell-editor > .cadet-form button.primary {min-height:44px;margin-top:0}
+  /* Keep the search and first match still through the tap that dismisses the keyboard. */
+  .report-results {min-height:calc(100dvh - 8rem)}
 }
 
 h1.page-title {position:absolute;width:1px;height:1px;margin:0;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -1778,6 +1786,16 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
   .mobile-menu[open],.mobile-menu-screen,.mobile-menu .menu-links,.mobile-menu nav,.mobile-menu .sidebar-bottom {display:flex;flex-direction:column;align-items:stretch}
   .mobile-menu::backdrop {background:rgb(12 30 51 / .5)}
   body:has(.mobile-menu[open]) {overflow:hidden}
+  @supports (-webkit-touch-callout:none) {
+    /* Continue the menu color behind Safari’s toolbar. Only the original
+       button inside the sidebar should respond to a tap on Sign out. */
+    .mobile-menu.sidebar[open] {overflow:visible}
+    .mobile-menu[open] .mobile-sign-out {
+      position:relative;width:100vw;background-color:var(--navy);pointer-events:none;
+      padding-right:calc(max(0px,100vw - var(--sidebar-width)) + .75rem);
+    }
+    .mobile-sign-out button {pointer-events:auto}
+  }
   .mobile-menu.sidebar header button {width:44px;min-height:44px;margin:0;padding:0;justify-content:center}
   .mobile-menu header::after {
     content:"";position:absolute;bottom:0;
@@ -1933,7 +1951,10 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 
 
 @media(max-width:640px){
-  .app:has(.chat-workspace) {height:var(--chat-visible-height,100dvh)}
+  .app:has(.chat-workspace) {
+    position:fixed;inset:var(--chat-visible-top,0) 0 auto;
+    height:var(--chat-visible-height,100dvh);
+  }
   .chat-main.empty-chat {justify-content:flex-end}
   .chat-form {--send-size:44px;margin-bottom:env(safe-area-inset-bottom)}
   .chat-form .chat-send {border:4px solid transparent;background-clip:padding-box}

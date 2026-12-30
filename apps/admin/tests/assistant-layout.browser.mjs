@@ -3,6 +3,7 @@ import { chromium, webkit } from "playwright";
 import { createPanelServer } from "../server.mjs";
 
 const server=createPanelServer();
+const servers=[server];
 await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
 const browser=process.env.SHAMROCK_WEBKIT_PATH ? await webkit.launch({executablePath:process.env.SHAMROCK_WEBKIT_PATH}) : await chromium.launch(process.env.SHAMROCK_CHROMIUM_PATH ?
   {executablePath:process.env.SHAMROCK_CHROMIUM_PATH} : {});
@@ -63,6 +64,23 @@ try {
     if(width===390){
       assert.equal(sendBox.width,44);
       assert.equal(sendBox.height,44);
+      await input.focus();
+      await page.evaluate(()=>{
+        const viewport=window.visualViewport;
+        Object.defineProperty(viewport,"height",{value:384,configurable:true});
+        viewport.dispatchEvent(new Event("resize"));
+        Object.defineProperty(viewport,"offsetTop",{value:330,configurable:true});
+        viewport.dispatchEvent(new Event("scroll"));
+      });
+      const shifted=await input.boundingBox();
+      assert.ok(shifted.y>=330 && shifted.y+shifted.height<=714,"Keep the message box above the keyboard");
+      assert.ok((await page.locator(".mobile-bar").boundingBox()).y>=330,"Keep the menu in view");
+      await page.evaluate(()=>{
+        delete window.visualViewport.height;
+        delete window.visualViewport.offsetTop;
+        window.visualViewport.dispatchEvent(new Event("resize"));
+      });
+      assert.deepEqual(await input.boundingBox(),box,"Restore the message box after dismissing the keyboard");
       const face=await send.evaluate(button=>({width:button.clientWidth,clip:getComputedStyle(button).backgroundClip}));
       assert.deepEqual(face,{width:36,clip:"padding-box"});
     }
@@ -92,12 +110,21 @@ try {
     await recent.click();
     await drawer.getByRole("button",{name:"New chat"}).click();
     assert.equal(await answer.count(),0);
+    async function reloadChat(){
+      // WebKit can reuse the reply renderer on reload, skipping the delayed
+      // or failed request that these two phone tests need to exercise.
+      if(width!==390 || !process.env.SHAMROCK_WEBKIT_PATH || process.env.SHAMROCK_TEST_ORIGIN)return page.reload();
+      const fresh=createPanelServer();
+      servers.push(fresh);
+      await new Promise(resolve=>fresh.listen(0,"127.0.0.1",resolve));
+      await page.goto("http://127.0.0.1:"+fresh.address().port+"/assistant");
+    }
     let releaseRenderer;
     if(width===390){
       const held=new Promise(resolve=>{releaseRenderer=resolve});
       await page.route("**/assets/AssistantResponse-*.js",async route=>{await held;await route.continue();},{times:1});
     }
-    await page.reload();
+    await reloadChat();
     if(width===390){
       const composerBefore=await form.boundingBox();
       await recent.click();
@@ -120,7 +147,7 @@ try {
     await answer.getByRole("cell",{name:"98%"}).waitFor();
     if(width===390){
       await page.route("**/assets/AssistantResponse-*.js",route=>route.abort());
-      await page.reload();
+      await reloadChat();
       await recent.click();
       await Promise.all([page.waitForEvent("requestfailed",r=>r.url().includes("AssistantResponse")),
         drawer.getByRole("button",{name:/How is the detachment/}).click()]);
@@ -141,4 +168,7 @@ try {
     await page.close();
   }
   console.log("Assistant composer and formatted responses passed at desktop and phone widths.");
-} finally {await browser.close();await new Promise(resolve=>server.close(resolve));}
+} finally {
+  await browser.close();
+  await Promise.all(servers.map(instance=>new Promise(resolve=>instance.close(resolve))));
+}

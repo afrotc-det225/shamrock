@@ -5,7 +5,7 @@ const inset = 12;
 const gap = 16;
 const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
 
-function position(card, rect, width, height, dock, topEdge) {
+function position(card, rect, width, height, dock, topEdge, preferAbove) {
   card.style.removeProperty("max-height");
   const w = card.offsetWidth;
   const h = card.offsetHeight;
@@ -26,9 +26,10 @@ function position(card, rect, width, height, dock, topEdge) {
     {side:"top", left:centeredX, top:rect.top - gap - h, room:rect.top - gap - inset, size:h},
     {side:"left", left:rect.left - gap - w, top:centeredY, room:rect.left - gap - inset, size:w},
   ];
-  const fit = candidates.find(item => item.room >= item.size &&
-    (item.side!=="top" || item.top>=topEdge+inset));
   const [bottom, topSide] = candidates.slice(1, 3);
+  const fits = item => item.room >= item.size &&
+    (item.side!=="top" || item.top>=topEdge+inset);
+  const fit = preferAbove && fits(topSide) ? topSide : candidates.find(fits);
   const vertical = bottom.room >= topSide.room ? bottom : topSide;
   const best = fit ?? vertical;
   if (!fit && vertical.room >= 120) card.style.maxHeight = vertical.room + "px";
@@ -68,6 +69,7 @@ export default function CoachMark({root, host, selector, stepKey, scrollTarget, 
     let target;
     let savedDescription;
     let broughtIntoView = null;
+    const viewport = window.visualViewport;
     const resize = new ResizeObserver(schedule);
     function releaseTarget() {
       if (!target) return;
@@ -117,7 +119,25 @@ export default function CoachMark({root, host, selector, stepKey, scrollTarget, 
       if (rect) {
         Object.assign(ring.style, {left:rect.left + "px", top:rect.top + "px", width:rect.width + "px", height:rect.height + "px"});
       }
-      position(bubble, rect, width, height, dock, topEdge);
+      if (library && width <= 640) {
+        // Anchor the search above its results. Only the results should scroll
+        // when the keyboard opens or filtering changes the number of matches.
+        const visible = Math.min(height, viewport?.height ?? height);
+        const top = inset + (visible > 300 ? root.querySelector(".mobile-bar")?.offsetHeight || 0 : 0);
+        bubble.style.setProperty("--guide-room", Math.max(0, visible - top - inset) + "px");
+        bubble.style.left = inset + "px";
+        bubble.style.top = top - overlay.getBoundingClientRect().top + "px";
+        bubble.style.removeProperty("max-height");
+        delete bubble.dataset.side;
+        return;
+      }
+      // Leave Submit below the reason visible when resuming the excusal guide.
+      position(bubble, rect, width, height, dock, topEdge, width <= 640 && target?.matches(".cadet-compose textarea"));
+      // Keep Resume guide out of the keyboard's translucent accessory bar.
+      if (minimized && viewport && viewport.height < height && document.activeElement?.matches("input, textarea")
+          && bubble.getBoundingClientRect().bottom > viewport.height) {
+        overlay.setAttribute("data-paused", "");
+      }
     }
     function schedule() {
       cancelAnimationFrame(frame);
@@ -129,6 +149,10 @@ export default function CoachMark({root, host, selector, stepKey, scrollTarget, 
     changes.observe(document.body, {subtree:true, childList:true, attributes:true, attributeFilter:["open", "hidden", "inert"]});
     resize.observe(bubble);
     window.addEventListener("resize", schedule);
+    if (library || minimized) {
+      viewport?.addEventListener("resize", schedule);
+      viewport?.addEventListener("scroll", schedule);
+    }
     window.addEventListener("scroll", schedule, {capture:true, passive:true});
     place();
     return () => {
@@ -137,9 +161,11 @@ export default function CoachMark({root, host, selector, stepKey, scrollTarget, 
       releaseTarget();
       resize.disconnect();
       window.removeEventListener("resize", schedule);
+      viewport?.removeEventListener("resize", schedule);
+      viewport?.removeEventListener("scroll", schedule);
       window.removeEventListener("scroll", schedule, true);
     };
-  }, [root, host, selector, stepKey, scrollTarget, dock]);
+  }, [root, host, selector, stepKey, scrollTarget, dock, library, minimized]);
 
   const overlay = <div className="coach-layer" ref={layer} popover="manual">
     <div className="coach-spotlight" ref={spotlight} hidden aria-hidden="true"/>
