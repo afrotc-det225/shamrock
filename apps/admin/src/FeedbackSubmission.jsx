@@ -20,7 +20,8 @@ export default function FeedbackSubmission(props) {
   const {board,labs,saved,demo}=props;
   const [event,setEvent]=useState(()=>{
     const latest=labs.filter(l=>saved.has(l.eventId)).sort((a,b)=>saved.get(b.eventId)-saved.get(a.eventId))[0];
-    return latest?.eventId || demo?.sampleId || (labs.length===1 ? labs[0].eventId : "");
+    const current=demo && labs.find(l=>l.eventId===demo.event);
+    return current?.eventId || latest?.eventId || (demo || labs.length===1 ? labs[0]?.eventId : "");
   });
   const [loaded,setLoaded]=useState(null);
   const [attempt,reopen]=useState(0);
@@ -38,7 +39,10 @@ export default function FeedbackSubmission(props) {
     if (!window.confirm("Replace your edits with the saved draft?")) return;
     setLoaded(null);reopen(n=>n+1);
   }
-  return <SubmissionEditor key={event} {...props} event={event} setEvent={setEvent} lab={lab}
+  return <SubmissionEditor key={event} {...props} event={event} setEvent={id=>{
+    if(demo) demo.event=id;
+    setEvent(id);
+  }} lab={lab}
     initial={loaded.initial} reloadDraft={reloadDraft}/>;
 }
 
@@ -47,7 +51,7 @@ function SubmissionEditor({demo,board,labs,lab,event,setEvent,post,save,saved,re
   const [reviewing,setReviewing]=useState(false),[zoom,setZoom]=useState(null);
   const [drafts,setDrafts]=useState(()=>initial.drafts || new Map());
   const [adding,setAdding]=useState(false);
-  const lastSheet=useRef(null);
+  const lastSheet=useRef(null),editor=useRef(null);
   const camera=useRef(),files=useRef(),request=useRef(),alive=useRef(true);
   const scanRequest=useRef();
   const assigned=new Set(lab?.myGroup?.cadets);
@@ -61,7 +65,7 @@ function SubmissionEditor({demo,board,labs,lab,event,setEvent,post,save,saved,re
   const all=[...direct,...sheets.flatMap(s=>s.rows)];
   const missing=all.filter(row=>!valid(row));
   function nextIncomplete() {
-    const row=document.querySelector(".fb-submit [data-incomplete=true], .fb-sheet[data-empty=true]");
+    const row=editor.current.querySelector("[data-incomplete=true], .fb-sheet[data-empty=true]");
     if (!row) return;
     row.scrollIntoView({block:"center"});
     const field=row.querySelector('.fb-cadet button[data-assigned=false]') ||
@@ -81,6 +85,7 @@ function SubmissionEditor({demo,board,labs,lab,event,setEvent,post,save,saved,re
     if (!unsafe && !busy) return;
     const warn=e=>{e.preventDefault();e.returnValue="";};
     const preventLoss=e=>{
+      if(editor.current?.closest("[inert]")) return;
       if (!e.target.closest(".workspace-page-link, .feedback nav button[aria-pressed=false], .fb-demo-start") || e.metaKey || e.ctrlKey || e.shiftKey) return;
       if (busy || !window.confirm("Leave before these changes are saved?")) {
         e.preventDefault();
@@ -121,13 +126,14 @@ function SubmissionEditor({demo,board,labs,lab,event,setEvent,post,save,saved,re
   function patch(key,fields) {
     change(list=>list.map(s=>s.key===key ? {...s,...fields} : s));
   }
-  function parsedRows(rows) {
-    return rows.map(row=>({...blankRow(),...row,personId:row.uncertain ? "" : matchCadet(board.people,row.name,row.flight)}));
+  function parsedRows(rows,sample) {
+    return rows.map(row=>({...blankRow(),...row,personId:row.uncertain ? "" :
+      (sample && matchCadet(demo.samplePeople,row.name,row.flight)) || matchCadet(demo?.roster || board.people,row.name,row.flight)}));
   }
   async function addSample() {
     setBusy("Preparing sheet…");
     try {
-      const file=await demo.sample();
+      const file=await demo.sample(lab.codes);
       if (alive.current) addPhotos([file],true);
     } catch(e) {setError(e.message);}
     finally {setBusy("");}
@@ -148,7 +154,7 @@ function SubmissionEditor({demo,board,labs,lab,event,setEvent,post,save,saved,re
         if (!alive.current) return;
         rows=result.rows;
       }
-      const parsed=parsedRows(rows);
+      const parsed=parsedRows(rows,sheet.sample);
       patch(key,{loading:false,rows:parsed.length ? parsed : [blankRow()],
         warning:!rows.length && board.scan ? "SHAMROCK couldn’t read any comments. Check the photo and type in anything that’s missing." : ""});
     } catch(e) {
@@ -207,8 +213,10 @@ function SubmissionEditor({demo,board,labs,lab,event,setEvent,post,save,saved,re
     } catch(e) {setError(e.message);}
     finally {setBusy("");}
   }
-  return <section className="fb-submit">
-    {demo?.tools.current && board.scan && !!lab?.codes.length && event===demo.sampleId && createPortal(
+  return <section className="fb-submit" ref={editor}>
+    {demo?.tools.current && lab && !lab.codes.length && createPortal(
+      <button onClick={()=>demo.addObjectives(event)}>Use practice TOs</button>,demo.tools.current)}
+    {demo?.tools.current && board.scan && !!lab?.codes.length && createPortal(
       <button disabled={locked || parsing || sheets.some(s=>s.sample)} onClick={addSample}><ImagePlus size={16}/>Scan sample</button>,demo.tools.current)}
     <div className="fb-toolbar">
       {labs.length===1 ? <h3>{labLabel(labs[0])}</h3> : <Select label="LLAB" value={event} disabled={locked || unsafe || parsing} onChange={setEvent}

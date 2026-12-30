@@ -11,7 +11,11 @@ bar controls the preview role, sample, reset and exit. The page below uses
 the same controls as the selected role. No active Flight, staffed LLAB or
 connected Drive folder is required.
 
-1. In **Evaluator**, start with **Practice LLAB** or select a current LLAB.
+1. In **Evaluator**, check the selected LLAB and group. The demo starts
+   with a nearby assigned group when possible. Otherwise it uses available
+   roster members in practice groups. On another week without a plan,
+   choose **Use practice TOs**. Try changing evaluators and switching
+   back to verify that each evaluator's draft follows the selected LLAB.
    **Take photo** and **Upload photos** use the production scanner. **Scan
    sample** creates a fictional image and sends it through the same scanner.
    Each scan, including a retry or sample, uses the site's OpenAI budget.
@@ -20,10 +24,10 @@ connected Drive folder is required.
 2. Review the names, TOs and comments. **Publish in demo** opens the recipient's
    view. Use **Flight Commander** to check the Flight view and **OGV** to test
    corrections, withdrawal, planning, evaluation groups and staffing. All
-   changes apply to the open demo only. Current LLABs and the authorized
-   roster are copied at launch alongside a practice group. Unassigned cadets
+   changes apply to the open demo only. Assigning an evaluator to a new
+   group selects them for the next **Evaluator** preview. Unassigned cadets
    can be matched in practice without gaining live submission rights.
-3. Verify interrupted scans require **Retry scan**. **Reset**, **Exit demo**
+3. Verify interrupted scans require **Retry scan**. **Reset demo**, **Exit demo**
    and reloading clear the practice session. Check that only the dedicated
    demo scan route receives a photo and no archive, live command or persistent
    draft is created. Check that administrators, **View as** and other personal

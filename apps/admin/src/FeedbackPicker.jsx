@@ -29,7 +29,7 @@ export function RosterFilters({people,query,setQuery,flight,setFlight,year,setYe
   </div>;
 }
 
-export function CadetSearch({people,value,select,close,counts}) {
+export function CadetSearch({people,value,select,close,counts,label="Cadet"}) {
   const [query,setQuery]=useState(""),[flight,setFlight]=useState(""),[year,setYear]=useState("");
   const list=useRef();
   const visible=filterPeople(people,query,flight,year);
@@ -46,7 +46,7 @@ export function CadetSearch({people,value,select,close,counts}) {
     else if (index>0) rows[index-1].focus();
     else e.currentTarget.querySelector("input").focus();
   }
-  return <FeedbackModal title="Find a cadet" kind="fb-find" close={close}>
+  return <FeedbackModal title={label==="Evaluator" ? "Choose evaluator" : "Find a cadet"} kind="fb-find" close={close}>
     <div className="fb-find-body" onKeyDown={move}>
       <RosterFilters {...{people,query,setQuery,flight,setFlight,year,setYear}} placeholder="Search name, Flight or AS year"/>
       <div className="fb-match-count" role="status">{visible.length===1 ? "1 cadet" : visible.length+" cadets"}</div>
@@ -62,19 +62,19 @@ export function CadetSearch({people,value,select,close,counts}) {
   </FeedbackModal>;
 }
 
-export function CadetField({people,value,onChange,counts,placeholder="Find a cadet"}) {
+export function CadetField({people,value,onChange,counts,placeholder="Find a cadet",label="Cadet"}) {
   const [open,setOpen]=useState(false),id=useId();
   const person=people.find(p=>p.personId===value);
   return <div className="field fb-cadet">
-    <span>Cadet</span>
-    <button type="button" aria-label="Cadet" aria-haspopup="dialog" aria-describedby={id} data-assigned={!!person} onClick={e=>{
+    <span>{label}</span>
+    <button type="button" aria-label={label} aria-haspopup="dialog" aria-describedby={id} data-assigned={!!person} onClick={e=>{
       // Safari doesn't focus a tapped button. Give the dialog an explicit return target.
       e.currentTarget.focus({preventScroll:true});
       setOpen(true);
     }}>
       <Search size={17}/><span id={id}>{person ? <>{person.lastName}, {person.firstName} <small>{placement(person)}</small></> : placeholder}</span>
     </button>
-    {open && <CadetSearch people={people} counts={counts} value={value} close={()=>setOpen(false)}
+    {open && <CadetSearch label={label} people={people} counts={counts} value={value} close={()=>setOpen(false)}
       select={id=>{onChange(id);setOpen(false);}}/>}
   </div>;
 }

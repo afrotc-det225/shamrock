@@ -213,28 +213,58 @@
   .fb-progress {position:static}
 }
 
+.feedback[hidden] {display:none}
 .fb-title .fb-demo-start {margin:0 0 5px auto}
+.fb-demo-layer {container:practice / inline-size; min-width:0; width:100%}
 .fb-demo-bar,.fb-demo-bar strong,.fb-demo-actions {display:flex; align-items:center; gap:8px}
-.fb-demo-bar {padding:10px 14px; background:#e8f5ef; color:#15553e; border:1px solid #c9e4d9;
-  border-radius:7px; margin-bottom:16px; flex-wrap:wrap}
-.fb-demo-bar strong {font-size:1.05rem; margin-right:6px}
+.fb-demo-bar {
+  flex-wrap:wrap; max-width:1260px; margin-bottom:14px; padding:10px 12px;
+  background:#e8f5ef; color:#15553e; border:1px solid #badfcc; border-radius:8px;
+}
+.fb-demo-bar strong {font-size:1rem; margin-right:4px}
 .fb-demo-bar select {max-width:100%; width:auto; background-color:white}
-.fb-demo-bar .field {margin:0; flex:1; min-width:150px; max-width:340px}
+.fb-demo-bar .field,.fb-demo-actor {margin:0; flex:1; min-width:155px; max-width:350px}
+.fb-demo-actor {font-size:.95rem; font-weight:600; overflow-wrap:anywhere}
 .fb-demo-bar .field>span {position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%)}
 .fb-demo-bar .fb-cadet button,.fb-demo-bar .field select {width:100%}
-.fb-demo-actions {margin-left:auto; flex-wrap:wrap}
+.fb-demo-bar button {background:white; border:1px solid #a0c5b4; color:#134f3c}
+.fb-demo-bar button:hover {background:#f3faf6; border-color:#49856d}
+.fb-demo-bar .fb-cadet button small {display:none}
+.fb-demo-actions {margin-left:auto}
 .fb-demo-actions div:empty {display:none}
-@container feedback (max-width:760px) {
-  .fb-title .fb-demo-start,.fb-demo-bar button,.fb-demo-bar select {min-height:44px}
+.fb-demo-actions button[aria-label="Reset demo"] {width:40px; padding:0}
+@container practice (max-width:815px) {
   .fb-demo-bar {padding:8px; gap:8px}
-  .fb-demo-bar>select {flex:1; min-width:0}
-  .fb-demo-bar .field {flex-basis:100%; max-width:none}
-  .fb-demo-actions {width:100%; justify-content:flex-end; gap:6px}
+  .fb-demo-bar button,.fb-demo-bar select {min-height:44px}
+  .fb-demo-actor,.fb-demo-bar .field {flex-basis:100%; max-width:none; order:2}
   .fb-demo-actions button {font-size:.9rem; padding:7px}
-  .fb-demo-actions div {margin-right:auto}
+  .fb-demo-actions button[aria-label="Reset demo"] {width:44px}
+  .fb-demo-bar>select {flex:1; min-width:0}
+}
+@container practice (max-width:550px) {
+  .fb-demo-actions {display:contents}
+  .fb-demo-actions button[aria-label="Exit demo"] {width:44px; padding:0}
+  .fb-demo-actions button[aria-label="Exit demo"] span {display:none}
+  .fb-demo-bar strong svg {display:none}
+  .fb-demo-actions div {order:3}
+  .fb-demo-actor,.fb-demo-bar .field {flex:1 1 115px; min-width:0}
+  .fb-demo-bar:has(.fb-demo-actor,.field)::before {content:""; flex-basis:100%; order:1; margin-top:-8px}
+}
+@container practice (max-width:395px) {
+  .fb-demo-bar:has(.field select) button[aria-label="Reset demo"] {order:3}
+  .fb-demo-bar > select {padding-left:6px; --select-chevron-inset:4px; --select-chevron-size:12px; --select-chevron-gap:3px}
+}
+@container practice (max-width:355px) {
+  .fb-demo-bar {gap:5px; padding:6px}
+  .fb-demo-bar strong {margin-right:0}
+  .fb-demo-bar .fb-cadet button {padding-inline:5px}
+  .fb-demo-actions div button svg {display:none}
+}
+@container feedback (max-width:760px) {
+  .fb-title .fb-demo-start {min-height:44px}
 }
 @container feedback (max-width:355px) {
-  .fb-demo-actions button svg,.fb-progress .fb-long {display:none}
+  .fb-progress .fb-long {display:none}
 }
 @media print {
   .fb-demo-bar,.fb-demo-start {display:none}
