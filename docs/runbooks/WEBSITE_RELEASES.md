@@ -17,15 +17,19 @@ For an unhealthy release, restore the last verified Worker version at 100% in Cl
 
 After changes to the public security headers or Cloudflare rules, open a new
 browser session on each host. Check sign-in and a workspace link. Confirm that
-the console has no script policy errors and no Cloudflare Web Analytics beacon
-loads. On the custom host, verify that successive HTML responses have distinct
+the console has no script policy errors. With a clean browser on the custom
+host, verify the Web Analytics script loads and a same-origin request to
+`/cdn-cgi/rum` succeeds. Check that the canonical workers.dev host has no
+beacon. On the custom host, verify that successive HTML responses have distinct
 script nonces and that any injected JavaScript Detections script uses the
 corresponding response nonce. See the [hostname settings](../../apps/admin/hosted/README.md#public-hostname-on-the-domain-owners-account).
 
 The pinned publisher checks the custom host's detection script against the
 response policy and the rest of the page against the build. The canonical
 hostname and all fingerprinted assets must match the build byte for byte.
-Rolling back the application leaves the hostname analytics exclusion intact.
+Keep the publisher’s non-browser checks free of analytics injection.
+When rolling back to a version without beacon support, restore the
+`shamrock_disable_rum` rule to all requests for this hostname first.
 
 ## Find a deployed version
 

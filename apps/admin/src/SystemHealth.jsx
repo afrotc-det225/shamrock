@@ -1,3 +1,4 @@
+import Analytics from "./Analytics";
 import React, { useEffect, useState } from "react";
 import { CheckCircle2, CircleAlert, RefreshCw, Clock3 } from "lucide-react";
 import { api, displayDate } from "./api";
@@ -302,8 +303,9 @@ export default function SystemHealth({ navigate }) {
           </SkeletonStatus>
         )
       )}
+      <Analytics usage={usage}/>
       <AiBudget usage={usage}/>
-      <CloudflareLimits />
+      <CloudflareLimits usage={usage?.cloudflare}/>
       <section className="system-usage" aria-labelledby="system-usage-title">
         <h3 id="system-usage-title">Usage over the last 7 days</h3>
         <p>Daily totals in UTC. Today is still in progress.</p>

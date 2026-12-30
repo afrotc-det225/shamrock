@@ -160,7 +160,10 @@ Open **System tools** in your own Wing administrator workspace to see when SHAMR
 
 **AI spending** shows how much of SHAMROCK’s rolling 32-day budget remains. The breakdown lists model calls and spending by feature. A question can use more than one call. **On hold** covers calls whose final cost is unknown. **Opening balance** covers earlier spending without feature labels. The daily turn limit uses the last 24 hours.
 
-**Cloudflare limits** compares Workers Free daily limits with Workers Paid monthly allowances. Both plans are visible even when database monitoring is disconnected. Read the storage and CPU limits separately. For example, D1 includes storage across the account and also limits the size of each database.
+**Analytics** shows active cadets, signed-in page views, popular pages and API activity for today, 7 days or 30 days in UTC. Each cadet who opens their personal workspace counts once per period. View as previews are excluded. Pick a daily trend to see changes. API p95 shows the response time within which about 95% of requests finished. Page switch measures the time from following a menu link to showing the destination workspace. Cloudflare Web Analytics opens the separate public traffic and browser performance report for authorized Cloudflare users.
+
+**Cloudflare limits** compares account usage today to Workers Free daily limits and calendar-month usage to Workers Paid monthly allowances. Storage and CPU are separate. An unavailable reading indicates missing measurements. The comparisons do not establish the current subscription or bill.
+
 
 **Usage over the last 7 days** shows daily Google sync requests and outgoing notices created. When Cloudflare analytics is connected, it also shows database rows read and written across the installation. Each graph uses UTC days and includes today’s partial total. A dash indicates a missing measurement.
 

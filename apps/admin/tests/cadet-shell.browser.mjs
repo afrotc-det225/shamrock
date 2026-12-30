@@ -845,16 +845,31 @@ try {
   for (const width of [1440,390]) {
     const page=await browser.newPage({viewport:{width,height:850}});
     let sessions=0, documents=0, full=false, failMenu=false, menuFailures=0, active=false;
-    const errors=[];
+    const errors=[],views=[];
+    let releaseMain,releaseFlight;
+    const mainGate=new Promise(resolve=>{releaseMain=resolve;});
+    const flightGate=new Promise(resolve=>{releaseFlight=resolve;});
     page.on("pageerror", error => errors.push(error.message));
     page.on("request",r=>{if(r.resourceType()==="document") documents++;});
-    await page.route("**/api/**",route=>{
+    await page.route("**/api/**",async route=>{
       const url=new URL(route.request().url());
       if(url.pathname==="/api/session"){
         sessions++;
-        return route.fulfill({json:{hosted:true,csrf:"fixture",guideProgress:{},cadetWorkspace:true,schoolLogin:false,schoolWingAccess:full,
+        return route.fulfill({json:{hosted:true,analytics:true,csrf:"fixture",guideProgress:{},cadetWorkspace:true,schoolLogin:false,schoolWingAccess:full,
           administratorView:full ? active && route.request().headers()["x-shamrock-view"]==="fixture-view" : undefined}});
       }
+      if(url.pathname==="/api/analytics/view"){
+        const view=route.request().postDataJSON();
+        assert.equal(route.request().headers()["x-shamrock-csrf"],"fixture");
+        assert(Object.keys(view).every(k=>["page","workspace","ttfb","paint","switchMs"].includes(k)));
+        views.push(view);
+        return route.fulfill({json:{ok:true}});
+      }
+      if(url.pathname==="/api/semester/current"){
+        if(active) await flightGate;
+        return route.fulfill({json:{allowed:active}});
+      }
+      if(url.pathname==="/api/state" && active) await mainGate;
       if(url.pathname==="/api/administrator-view"){
         assert.equal(route.request().headers()["x-shamrock-csrf"],"fixture");
         active=route.request().postDataJSON().active;
@@ -912,10 +927,21 @@ try {
     const switcher=page.getByRole("button",{name:"View as administrator",exact:true});
     await switcher.waitFor();
     assert.equal(await page.getByRole("link",{name:"Assistant",exact:true}).count(),0);
+    const flightFirst=width===1440;
+    const first=page.waitForResponse(r=>r.ok() && r.url().includes(flightFirst ? "/api/semester/current" : "/api/state"));
+    if(flightFirst) releaseFlight(); else releaseMain();
     await switcher.click();
+    await first;
+    await page.waitForFunction(()=>document.querySelector('nav[aria-label="Main navigation"]')?.getAttribute("aria-busy")==="true");
+    assert.equal(await nav.getByRole("link",{includeHidden:true}).count(),0,"no partial menu during switch");
+    releaseMain();
+    releaseFlight();
     await page.getByRole("heading",{name:"Wing overview",level:1}).waitFor();
     assert.equal(new URL(page.url()).pathname,"/overview");
     await openNavigation(page);
+    await nav.getByRole("link",{name:"Flight assignments",exact:true}).waitFor();
+    await nav.getByRole("link",{name:"System tools",exact:true}).waitFor();
+    assert(views.some(v=>v.workspace==="cadet" && v.page==="My excusals"));
     const homeLink=page.locator(".sidebar").getByRole("link",{name:"SHAMROCK home",exact:true});
     await page.getByRole("button",{name:"View as",exact:true}).waitFor();
     assert.equal(await homeLink.getAttribute("href"),"/overview");

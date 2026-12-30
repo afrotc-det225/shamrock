@@ -10,7 +10,7 @@ export { StagingPanelStore } from "./control-store-object.mjs";
 // The deployed entry point always uses the independent, private control store.
 // The legacy D1 binding is retained only for the bounded migration and rollback.
 export default {
-  async fetch(request,env) {
+  async fetch(request,env,ctx) {
     const url = new URL(request.url);
     if (isUnifiedSite(env)) {
       if (url.origin !== siteOrigin) {
@@ -37,6 +37,7 @@ export default {
       env = {...env, BACKEND:local};
     }
     if (!url.pathname.startsWith("/api/")) return handler.fetch(request,env,panelControlStore);
+    const started=Date.now(), metric={};
     let rows=0, measured=true;
     const backend={fetch:async upstream=>{
       const result=await env.BACKEND.fetch(upstream);
@@ -44,7 +45,11 @@ export default {
       if (/^\d+$/.test(count ?? "")) rows+=Number(count); else measured=false;
       return result;
     }};
-    const response=await handler.fetch(request,{...env,operatorGuide,maintenanceSource:typeof __MAINTENANCE_SOURCE__ === "undefined" ? null : __MAINTENANCE_SOURCE__,BACKEND:backend},panelControlStore);
+    const response=await handler.fetch(request,{...env,operatorGuide,maintenanceSource:typeof __MAINTENANCE_SOURCE__ === "undefined" ? null : __MAINTENANCE_SOURCE__,BACKEND:backend},panelControlStore,metric);
+    if(metric.record && ctx?.waitUntil) {
+      const event=metric.view || {type:"api",cadet:metric.cadet,ms:Date.now()-started,status:response.status};
+      ctx.waitUntil(metric.record(event).catch(()=>{}));
+    }
     if(response.ok) {
       const direct = response.headers.get("X-Shamrock-D1-Rows-Read");
       if (direct !== null && !/^\d+$/.test(direct)) measured=false;

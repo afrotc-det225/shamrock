@@ -21,10 +21,13 @@ in the canonical Worker config at their existing values.
 Keep Bot Fight Mode enabled. For each public HTML response, the application
 Worker supplies a fresh script nonce in the Content Security Policy header.
 Cloudflare copies it onto [JavaScript Detections](https://developers.cloudflare.com/bots/get-started/bot-fight-mode/).
-Keep the zone [configuration rule](https://developers.cloudflare.com/rules/configuration-rules/settings/)
-`shamrock_disable_rum` scoped to `http.host eq "shamrock.afrotc.org"` with
-`disable_rum` set to true. It prevents the external analytics beacon from
-being added to SHAMROCK pages. Leave analytics settings for other hosts alone.
+Enable automatic [Web Analytics](https://developers.cloudflare.com/web-analytics/)
+on the domain owner’s account. Limit the `shamrock_disable_rum` configuration
+rule to requests for this hostname that do not accept HTML. The publisher
+compares raw documents without the browser beacon. Browser navigations load
+the Cloudflare Insights beacon and report to the same host at `/cdn-cgi/rum`.
+Only the beacon script paths are allowed as an external script source. Keep
+the rest of the domain’s settings unchanged.
 
 1. Identify the deployed SHAMROCK version and bindings before releasing the
    application Worker. Install the same generated 32-byte hex secret as
