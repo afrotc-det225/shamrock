@@ -59,6 +59,8 @@ async function scenario(width,persona) {
   page.on("pageerror",e=>errors.push(e.message));
   page.on("console",m=>{if(["error","warning"].includes(m.type()))errors.push(m.text().slice(0,155));});
   const id=f.users[persona]?persona:"cadet";
+  const submitted=[];
+  const visitor=persona==="submitter";
   await page.route("**/api/**",async route=>{
     const req=route.request(),{pathname,searchParams}=new URL(req.url());
     const json=data=>route.fulfill({json:data});
@@ -91,7 +93,20 @@ async function scenario(width,persona) {
       case "/api/account":return json({email:f.users.cadet.profile.email,emails:[],hasPassword:true});
       case "/api/feedback":return json(searchParams.has("guides")
         ? await feedbackGuideAccess(f.env,id,f.users[id]) : await f.call(id));
-      case "/api/cadet":return json(cadetState(persona,searchParams.get("section")));
+      case "/api/cadet": {
+        const section=searchParams.get("section");
+        const state=cadetState(persona,section);
+        if(!visitor) return json(state);
+        if(req.method()==="POST"){
+          submitted.push(req.postDataJSON());
+          return json({ok:true});
+        }
+        const extra={...member,personId:"extra",flightId:"bravo",firstName:"Other",lastName:"Visitor",automatic:0};
+        const expanded=section?.startsWith("report-all:");
+        return json({...state,events:[...events,{eventId:"pt",eventType:"mando",label:"TW-22 Mando PT",version:1}],
+          flights:[{flightId:"alpha",label:"Alpha",rosterVersion:1},{flightId:"bravo",label:"Bravo",rosterVersion:1}],
+          ...(expanded?{reportRoster:[member,extra],reportDirectory:[member,extra]}:{})});
+      }
       default:
         if(req.method()==="GET" && ["/api/system/status","/api/system/usage","/api/wing-organization","/api/semester/draft"].includes(pathname))
           return route.continue();
@@ -128,6 +143,92 @@ async function scenario(width,persona) {
       return;
     }
     await button("Dismiss").waitFor();
+    if(visitor){
+      const next=()=>activate(button("Next"));
+      const resume=()=>width<1280 ? activate(button("Resume guide")) : undefined;
+      const receipt=page.locator(".submission-receipt");
+      await activate(button("Request an excusal"));
+      await next();
+      const first=page.locator('[data-guide-target="excusal-event"]');
+      await first.selectOption("type:llab");
+      await first.selectOption("event:llab");
+      await activate(page.getByRole("button",{name:"Add event"}));
+      if(width<1280)await button("Resume guide").waitFor();
+      const second=page.locator('[data-guide-target="additional-event"]');
+      await second.selectOption("type:mando");
+      await second.selectOption("event:pt");
+      await page.locator(".cadet-compose textarea").fill("Required class trip");
+      await activate(page.locator(".cadet-compose button.primary"));
+      await receipt.getByText("You requested an excusal for TW-22 LLAB and TW-22 Mando PT.").waitFor();
+      await panel.getByText("Request submitted",{exact:true}).waitFor();
+      assert.equal(await first.inputValue(),"");
+      assert.equal(await page.locator(".cadet-compose textarea").inputValue(),"");
+      assert.equal(await second.count(),0);
+      assert.ok(await page.locator(".cadet-compose button.primary").isDisabled());
+      await shot("requests-submitted");
+      await activate(button("Close guide"));
+      await open();
+      await activate(item("report-attendance"));
+      await page.locator('[data-guide-target="report-event"]').selectOption("llab");
+      await page.locator("select[name=event]").selectOption("llab");
+      const find=page.getByRole("searchbox",{name:"Find a cadet"});
+      await find.waitFor();
+      await next();
+      assert.doesNotMatch(await panel.innerText(),/Mando PT|Secondary PT|Trine/);
+      const checkRosterButtons=async()=>{
+        for(const target of ["report-roster","report-draft"]){
+          const control=page.locator('[data-guide-target="'+target+'"]');
+          if(mobile)await control.tap({trial:true});
+          else await control.click({trial:true});
+        }
+      };
+      await checkRosterButtons();
+      await shot("check-roster");
+      await next();
+      await panel.getByText("Search by first or last name and only check off cadets who are present. If a cadet is absent or excused, do not mark them as present.",{exact:true}).waitFor();
+      await checkRosterButtons();
+      await activate(find);
+      await find.fill("Visitor");
+      if(width<1280)await button("Resume guide").waitFor();
+      await activate(page.locator(".roster-no-matches button"));
+      const match=page.getByRole("checkbox",{name:/Visitor/});
+      await match.waitFor();
+      assert.equal(await find.inputValue(),"Visitor");
+      await shot("search-match");
+      await activate(match);
+      await resume();
+      await next();
+      await panel.getByText("4 of 4").waitFor();
+      if(mobile){
+        const top=(await find.boundingBox()).y;
+        await find.tap();
+        await button("Resume guide").waitFor();
+        assert.ok(Math.abs((await find.boundingBox()).y-top)<2,"Search moved when the guide minimized");
+      }
+      if(mobile)await find.fill("");
+      else await find.press("Escape");
+      assert.equal(await find.inputValue(),"");
+      if(width<1280)await button("Resume guide").waitFor();
+      assert.equal(await page.locator(".report-checklist :checked").count(),1);
+      const checked=page.getByRole("button",{name:"1 checked",exact:true});
+      await resume();
+      await page.locator('[data-guide-target="report-checked"][aria-describedby*="getting-started-title"]').waitFor();
+      await activate(checked);
+      const review=page.getByRole("list",{name:"Cadets marked present"});
+      assert.equal(await review.locator("li").count(),1);
+      assert.match(await review.innerText(),/Other Visitor[\s\S]*Bravo Flight/);
+      await shot("review-checked");
+      await activate(page.locator(".attendance-report-actions button.primary"));
+      await receipt.getByText("You submitted attendance for 1 cadet at TW-22 LLAB.").waitFor();
+      await panel.getByText("Attendance submitted",{exact:true}).waitFor();
+      await shot("attendance-submitted");
+      await activate(button("Close guide"));
+      assert.deepEqual(submitted.map(a=>a.kind),["excusal","report"]);
+      assert.deepEqual(submitted[0].fields.events.map(e=>e.eventId),["llab","pt"]);
+      assert.deepEqual(submitted[1].fields.present,["extra"]);
+      assert.deepEqual(errors,[]);
+      return;
+    }
     if(persona==="returning"){
       const mark=page.locator('[data-guide-target="attendance-mark"]').first();
       const before=await mark.boundingBox();
@@ -188,7 +289,9 @@ async function scenario(width,persona) {
       await activate(item(guide.id));
       for(const [index,[title,,selector]] of guide.steps.entries()){
         await panel.getByRole("heading",{name:title,exact:true}).waitFor();
-        await panel.getByText((index+1)+" of "+guide.steps.length,{exact:true}).waitFor();
+        const report=guide.id==="report-attendance";
+        const number=report ? ["1 of 4","2 of 4","3 of 4","Help","Help","4 of 4"][index] : (index+1)+" of "+guide.steps.length;
+        await panel.getByText(number,{exact:true}).waitFor();
         if(guide.id==="report-attendance" && index===0) {
           await page.locator('[data-guide-target="report-event"]').selectOption("llab");
           await page.locator("select[name=event]").selectOption("llab");
@@ -222,12 +325,16 @@ async function scenario(width,persona) {
           await shot("excusal-reason");
         }
         if (guide.id==="report-attendance" && index===2) {
-          await activate(button("Minimize guide"));
+          await activate(button("Hide guide"));
           await activate(page.locator(".report-checklist input").first());
           await activate(button("Resume guide"));
           assert.ok(await page.locator(".report-checklist input").first().isChecked());
         }
-        await activate(button(index===guide.steps.length-1?"Finish guide":"Next"));
+        if(report && index===2)await activate(button("Missing someone?"));
+        else if(report && index===3){
+          await activate(button("Back"));
+          await activate(button("Finish later?"));
+        }else await activate(button(index===guide.steps.length-1?"Close guide":"Next"));
       }
       await panel.waitFor({state:"hidden"});
       await open();
@@ -236,7 +343,7 @@ async function scenario(width,persona) {
     assert.equal(await page.locator("vite-error-overlay").count(),0);
     assert.deepEqual(errors,[]);
   }catch(e){
-    console.error(width,persona,page.url(),errors,await page.locator("main").innerText().then(s=>s.slice(0,240)),await panel.innerText({timeout:500}).catch(()=>"no panel"));
+    console.error(width,persona,page.url(),errors,await page.locator("main").innerText({timeout:500}).then(s=>s.slice(0,240)).catch(()=>"no main"),await panel.innerText({timeout:500}).catch(()=>"no panel"));
     await shot("failed-"+persona);
     throw e;
   }finally{await page.close();}
@@ -245,7 +352,7 @@ async function scenario(width,persona) {
 try{
   assert.equal(new Set(roles.flatMap(pagesFor).map(g=>g.id)).size,catalog.length);
   for(const width of process.env.WIDTH ? [Number(process.env.WIDTH)] : [1440,390]){
-    for(const role of ["login","returning",...roles,"awaiting","deputy","reader","register","preview"]){
+    for(const role of ["login","returning","submitter",...roles,"awaiting","deputy","reader","register","preview"]){
       if (!process.env.ROLE || process.env.ROLE.split(",").includes(role)) await scenario(width,role);
     }
     if(!process.env.ROLE)console.log(width,"passed",catalog.length,"guides",catalog.reduce((n,g)=>n+g.steps.length,0),"steps");

@@ -194,3 +194,29 @@ aside.sidebar > :is(.brand, nav, .sidebar-bottom) { flex-shrink: 0; }
 .coach-layer .getting-started.guide-panel .guide-actions .guide-minimize { margin-right: auto; }
 .getting-started.guide-minimized { width: auto; padding: 0; }
 .coach-layer .getting-started.guide-minimized button { gap: .45rem; border: 0; }
+.guide-panel .guide-actions { gap: .15rem; }
+.guide-panel .guide-actions button > span { padding-inline: .45rem; }
+.guide-panel .report-guide-help {
+  display: flex;
+  justify-content: space-between;
+  gap: .25rem;
+  margin-top: .35rem;
+  border-block: 1px solid var(--border);
+}
+.coach-layer .getting-started.guide-panel .report-guide-help button {
+  font-size: .84rem;
+  color: #194e84;
+  border: none;
+  text-decoration: underline;
+  text-underline-offset: .18em;
+  padding-inline: .2rem;
+}
+@media (max-width: 360px) {
+  .guide-panel .guide-actions button > span { padding-inline: .3rem; }
+}
+@media (max-width: 640px) {
+  /* Keep the search field still when focusing it minimizes the guide. */
+  body:has(.guide-docked) .workspace main::after,
+  body:has(.guide-minimized) .workspace main:has([data-guide-target="report-search"])::after {content:"";display:block;height:min(17rem,50vh)}
+  .getting-started.guide-docked {width:calc(100vw - 24px)}
+}

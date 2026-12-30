@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {mergeGuideProgress,normalizeGuideProgress} from "../guide-progress.mjs";
 import {availableGuides,wingAccess} from "../src/onboarding.js";
-import {personalGuides} from "../src/guides/personal.js";
+import {reportInstruction} from "../src/guides/report.js";
+import {personalGuides,signInSteps} from "../src/guides/personal.js";
 import {dutyGuides} from "../src/guides/duties.js";
 import {wingGuides} from "../src/guides/wing.js";
 import {feedbackGuideAccess} from "../hosted/feedback.mjs";
@@ -66,4 +67,32 @@ test("Feedback help exposes only current task permissions and follows evaluator 
   assert.equal((await access("eval")).evaluator,true);
   await f.assign([],1);
   assert.equal((await access("eval")).evaluator,false);
+});
+
+test("Guide wording uses specific contacts and sentences instead of punctuation separators",()=>{
+  const guides=[...personalGuides,...dutyGuides,...wingGuides];
+  const steps=[...signInSteps,...guides.flatMap(g=>g.steps)];
+  for(const phrase of [...guides.map(g=>g.title),...steps.flatMap(([h,t])=>[h,t])]) {
+    assert.doesNotMatch(phrase,/Flight leadership|choose the right event|select event type|event picker|[·•—]|\s\.\s/i);
+  }
+});
+
+test("Attendance help follows the chosen roster, current draft and screen size",()=>{
+  const info={type:"llab",hasEvent:true};
+  const guide=(i,extra={},mobile=true)=>reportInstruction(i,{...info,...extra},mobile,"");
+  assert.match(guide(1),/Flight/);
+  assert.doesNotMatch(guide(1),/PT|campus|school/);
+  assert.match(guide(1,{type:"secondary"}),/Secondary PT/);
+  assert.match(guide(1,{type:"mando",campus:"Trine"}),/at Trine/);
+  assert.doesNotMatch(guide(1,{type:"mando"}),/Trine|Valparaiso/);
+  assert.match(guide(3),/Tap All cadets/);
+  assert.match(guide(3,{},false),/Show all cadets/);
+  assert.doesNotMatch(guide(3,{showAll:true}),/Tap All cadets/);
+  assert.match(guide(4),/Save draft/);
+  assert.match(guide(4,{},false),/Save for later/);
+  assert.match(guide(4,{shortDraft:"Replace"}),/overwrite/);
+  assert.match(guide(5,{hasSearch:true}),/Clear the search/);
+  assert.doesNotMatch(guide(5),/Clear the search/);
+  assert.match(guide(5,{checkedCount:4}),/Tap “4 checked”/);
+  assert.match(guide(5,{checkedCount:4,reviewing:true},false),/Review the names and Flights. Click Submit attendance/);
 });

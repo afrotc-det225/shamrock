@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from "react";
-import {ArrowRight, BookOpen, Check, ChevronDown, Search, X} from "lucide-react";
+import {ArrowRight, BookOpen, Check, Search, X} from "lucide-react";
 import {api} from "./api";
+import {reportInstruction, reportKeywords} from "./guides/report";
 import CoachMark from "./CoachMark";
 import {availableGuides} from "./onboarding";
 import {pageLabel} from "./site-navigation";
@@ -12,7 +13,7 @@ function GuideLibrary({tours, progress, start, page, wing, unavailable}) {
   const words = query.trim().toLowerCase().split(/\s+/);
   const groups = new Map();
   for (const item of tours) {
-    const content = [item.title,pageLabel(item.page),...item.steps.flatMap(([title,body])=>[title,body])].join(" ").toLowerCase();
+    const content = [item.title,pageLabel(item.page),item.id==="report-attendance" ? reportKeywords : "",...item.steps.flatMap(([title,body])=>[title,body])].join(" ").toLowerCase();
     if (!words.every(word=>content.includes(word))) continue;
     const group = !wing && ["request-excusal","report-attendance"].includes(item.id) ? "Common tasks"
       : !item.note && item.page===page ? "On this page"
@@ -38,7 +39,7 @@ function GuideLibrary({tours, progress, start, page, wing, unavailable}) {
           return <li key={item.id}>
             <button type="button" data-guide-id={item.id} aria-label={action+" "+item.title} onClick={()=>start(item)}>
               <span>{item.title}</span>
-              {status?.complete ? <Check size={16} aria-label="Complete"/> : status ? <small>Resume</small> : <ArrowRight size={16} aria-hidden="true"/>}
+              {status?.complete ? <Check size={16} aria-label="Complete"/> : status ? <small>Resume guide</small> : <ArrowRight size={16} aria-hidden="true"/>}
             </button>
           </li>;
         })}</ul>
@@ -50,7 +51,7 @@ function GuideLibrary({tours, progress, start, page, wing, unavailable}) {
 }
 
 export default function GettingStarted({account, legacyAccount, remoteProgress, gates, wing, awaiting, assign,
-  feedbackPath, open, onOpen, onClose, page, navigate, root, menuHost, mobile}) {
+  receipt, reportInfo, feedbackPath, open, onOpen, onClose, page, navigate, root, menuHost, mobile}) {
   const [progress, update] = useGuideProgress(account, legacyAccount, remoteProgress);
   const [offerWelcome] = useState(() => !!remoteProgress && !progress.offered && !progress.deferred);
   const [minimized,setMinimized] = useState(false);
@@ -61,7 +62,14 @@ export default function GettingStarted({account, legacyAccount, remoteProgress, 
   const feedback = permissions?.path===feedbackPath ? permissions.access : null;
   const tours = availableGuides({gates,wing,awaiting,assign,feedback});
   const tour = tours.find(item=>item.id===active);
+  const initialReceipt = useRef(receipt);
+  const confirmed = receipt && receipt!==initialReceipt.current && receipt.guide===active;
+  const report = active==="report-attendance";
   const step = tour?.steps[index];
+  const last = confirmed || index===tour?.steps.length-1;
+  const extraHelp = report && (index===3 || index===4);
+  const count = report ? 4 : tour?.steps.length;
+  const number = report ? Math.min(index+1,4) : index+1;
   const destination = step?.[3] || tour?.page;
   const travel = step && !tour.note && page!==destination;
   const welcome = !open;
@@ -81,8 +89,25 @@ export default function GettingStarted({account, legacyAccount, remoteProgress, 
     if (showWelcome && !progress.offered) update({offered:true});
   }, [showWelcome, progress.offered, update]);
 
+  // Leave the whole form accessible while someone types or adds an event.
+  useEffect(()=>{
+    if (!open || !step || travel || minimized || tour.note) return;
+    const hide = event => {
+      if (window.innerWidth < 1280 && event.target.matches('[data-guide-target="additional-event"], [data-guide-target="report-search"], [data-guide-target="report-checked"]'))
+        setMinimized(true);
+    };
+    root.addEventListener("focusin",hide);
+    root.addEventListener("input",hide);
+    return ()=>{
+      root.removeEventListener("focusin",hide);
+      root.removeEventListener("input",hide);
+    };
+  },[root, open, step, travel, minimized, tour?.note]);
+
   const selector = travel ? mobile && !menuHost ? '[data-guide-target="menu"]'
     : '[data-guide-page="'+CSS.escape(destination)+'"]'
+    : confirmed ? '[data-guide-target="receipt"]'
+    : report && !tour.note && index===5 && reportInfo?.hasSearch ? '[data-guide-target="report-search"]'
     : step ? tour.note ? null : step[2].split(" || ")
         .map(s=>s.startsWith("[data-guide-target=") ? s : "main "+s).join(" || ")+" || main h1"
     : mobile ? null : '[data-guide-target="guides"]';
@@ -121,6 +146,7 @@ export default function GettingStarted({account, legacyAccount, remoteProgress, 
     if (!progress[item.id]?.complete) update({deferred:true,[item.id]:{step:i,complete:false}});
   }
   function start(item) {
+    initialReceipt.current = receipt;
     const saved = progress[item.id];
     if (welcome) onOpen();
     showStep(item,saved?.complete ? 0 : Math.min(item.steps.length-1,saved?.step ?? 0));
@@ -136,18 +162,22 @@ export default function GettingStarted({account, legacyAccount, remoteProgress, 
   if (welcome && !showWelcome) return null;
   if (menuHost && (!travel || minimized)) return null;
 
-  if (minimized && step) return <CoachMark root={root} stepKey="minimized" minimized>
+  if (minimized && step && !confirmed) return <CoachMark root={root} stepKey="minimized" minimized>
     <button type="button" onClick={()=>setMinimized(false)}><BookOpen size={16}/>Resume guide</button>
   </CoachMark>;
 
   const title = welcome ? "What do you need to do?" : travel ? "Open "+pageLabel(destination)
+    : confirmed ? (report ? "Attendance submitted" : "Request submitted")
     : step?.[0] ?? "Getting started";
+  const instruction = confirmed
+    ? report ? "You’re done. You can close this guide." : "Check My excusals for your Squadron Commander’s decision."
+    : report ? reportInstruction(index,reportInfo,mobile,step[1]) : step?.[1];
   return <CoachMark root={root} host={menuHost} selector={selector} stepKey={active+"/"+index+"/"+page}
-    library={!welcome && !step} scrollTarget={!!step}>
+    dock={mobile && !travel && (confirmed || (report && index>=1) || (active==="request-excusal" && (index===2 || index===5)))} library={!welcome && !step} scrollTarget={!!step}>
     <div className="guide-header">
       <h2 id="getting-started-title" tabIndex={open ? -1 : undefined} ref={heading}>{title}</h2>
-      {step && <span className="guide-progress">{index + 1} of {tour.steps.length}</span>}
-      <button className="guide-close" type="button" aria-label="Close guide" onClick={close}><X size={17} aria-hidden="true"/></button>
+      {step && !confirmed && <span className="guide-progress">{extraHelp ? "Help" : number+" of "+count}</span>}
+      <button className="guide-close" type="button" aria-label={step && last ? "Dismiss guide" : "Close guide"} onClick={close}><X size={17} aria-hidden="true"/></button>
     </div>
     {welcome ? <>
       <p id="getting-started-instruction">{awaiting
@@ -163,18 +193,22 @@ export default function GettingStarted({account, legacyAccount, remoteProgress, 
     </> : step ? <>
       {tour.note && <p className="guide-note">{tour.note}</p>}
       <p id="getting-started-instruction">{travel
-        ? (mobile && !menuHost ? "Open Menu, then select " : "Select ")+pageLabel(destination)+" to continue."
-        : step[1]}</p>
+        ? (mobile && !menuHost ? "Open Menu, then go to " : "Go to ")+pageLabel(destination)+" to continue."
+        : mobile ? instruction : instruction.replace(/\bTap\b/g,"Click").replace(/\btap\b/g,"click")}</p>
+      {report && index===2 && !confirmed && !travel && <div className="report-guide-help">
+        <button onClick={()=>showStep(tour,3)}>Missing someone?</button>
+        <button onClick={()=>showStep(tour,4)}>Finish later?</button>
+      </div>}
       <div className="guide-actions">
         <button className="guide-all" aria-label="All guides" onClick={library}><BookOpen size={18}/></button>
-        {!tour.note && <button className="guide-minimize" aria-label="Minimize guide" title="Minimize guide" onClick={()=>setMinimized(true)}><ChevronDown size={18}/></button>}
-        {index > 0 && <button onClick={()=>showStep(tour,index-1)}><span>Back</span></button>}
-        {!travel && (index < tour.steps.length-1
-          ? <button className="primary" onClick={()=>showStep(tour,index+1)}><span>Next</span></button>
+        {!tour.note && !confirmed && <button className="guide-minimize" onClick={()=>setMinimized(true)}><span>Hide guide</span></button>}
+        {index > 0 && !confirmed && <button onClick={()=>showStep(tour,report && index>=3 ? 2 : index-1)}><span>Back</span></button>}
+        {!travel && (!last
+          ? <button className="primary" onClick={()=>showStep(tour,report && index>=2 ? 5 : index+1)}><span>Next</span></button>
           : <button className="primary" onClick={()=>{
             update({[tour.id]:{step:0,complete:true}});
             close();
-          }}><span>Finish guide</span></button>)}
+          }}><span>Close guide</span></button>)}
       </div>
     </> : <GuideLibrary {...{tours,progress,start,page,wing}} unavailable={permissions?.error}/>}
   </CoachMark>;

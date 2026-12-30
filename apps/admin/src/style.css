@@ -2161,3 +2161,41 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .tool-record div {display:grid;grid-template-columns:40% minmax(0,1fr);gap:.5rem}
 .tool-record dt {color:var(--muted)}
 .tool-record dd {margin:0;font-weight:600}
+
+.submission-receipt {
+  display:flex;
+  gap:.55rem;
+  align-items:flex-start;
+  width:fit-content;
+  max-width:100%;
+  padding:.8rem 1rem;
+  margin:.5rem 0 1.5rem;
+  background:#e8f5ed;
+  border:1px solid #acd8ba;
+  color:#12482d;
+  border-radius:7px;
+  font-weight:600;
+  line-height:1.5;
+  overflow-wrap:anywhere;
+  scroll-margin-top:4.5rem;
+}
+.submission-receipt svg {flex:none;margin-top:.15em}
+.cadet-form .roster-no-matches button.text-button {margin:0;padding:.45rem .35rem;text-decoration:underline}
+@media (max-width: 360px) {
+  .cadet-form .attendance-report-actions > button {padding-inline:.2rem;font-size:.85rem}
+}
+.report-presence-count {margin:.6rem 0;color:#385777;font-size:.9rem;line-height:1.4}
+.report-roster-heading {display:flex;align-items:baseline;gap:.75rem;flex-wrap:wrap;margin-bottom:.65rem}
+.cadet-form .report-roster-heading button.text-button {
+  margin:0 0 0 auto;
+  min-height:42px;
+  padding:.25rem;
+  font-size:.9rem;
+  font-weight:600;
+  color:#174776;
+  text-decoration:underline;
+}
+.report-review {margin:0 0 .5rem;padding:.25rem .75rem;list-style:none;background:#f1f6fb;border-radius:6px}
+.report-review li {display:flex;align-items:baseline;gap:.5rem;justify-content:space-between;overflow-wrap:anywhere;padding:.4rem 0}
+.report-review small {flex:none;color:#385777}
+.report-draft-notice {margin:.5rem 0 1rem;font-weight:600;line-height:1.4}

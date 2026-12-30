@@ -5,11 +5,11 @@ const inset = 12;
 const gap = 16;
 const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
 
-function position(card, rect, width, height) {
+function position(card, rect, width, height, dock, topEdge) {
   card.style.removeProperty("max-height");
   const w = card.offsetWidth;
   const h = card.offsetHeight;
-  if (!rect) {
+  if (!rect || (dock && rect.bottom + gap + h + inset <= height)) {
     card.style.left = Math.max(inset, width - inset - w) + "px";
     card.style.top = Math.max(inset, height - inset - h) + "px";
     delete card.dataset.side;
@@ -26,7 +26,8 @@ function position(card, rect, width, height) {
     {side:"top", left:centeredX, top:rect.top - gap - h, room:rect.top - gap - inset, size:h},
     {side:"left", left:rect.left - gap - w, top:centeredY, room:rect.left - gap - inset, size:w},
   ];
-  const fit = candidates.find(item => item.room >= item.size);
+  const fit = candidates.find(item => item.room >= item.size &&
+    (item.side!=="top" || item.top>=topEdge+inset));
   const [bottom, topSide] = candidates.slice(1, 3);
   const vertical = bottom.room >= topSide.room ? bottom : topSide;
   const best = fit ?? vertical;
@@ -49,7 +50,7 @@ function visible(element) {
   return element.getClientRects().length && !element.closest("[hidden], [inert]");
 }
 
-export default function CoachMark({root, host, selector, stepKey, scrollTarget, library, minimized, children}) {
+export default function CoachMark({root, host, selector, stepKey, scrollTarget, library, minimized, dock, children}) {
   const layer = useRef(null);
   const card = useRef(null);
   const spotlight = useRef(null);
@@ -103,8 +104,12 @@ export default function CoachMark({root, host, selector, stepKey, scrollTarget, 
       const topEdge = host ? menuHeader : target?.closest("main") ? phoneHeader : 0;
       if (rect && scrollTarget && broughtIntoView !== target) {
         broughtIntoView = target;
-        if (rect.top < topEdge + inset || rect.bottom > height - inset || rect.left < 0 || rect.right > width)
+        if (dock && rect.bottom > height - bubble.offsetHeight - gap - inset - 80) {
+          // Keep the roster controls and the first result above the guide.
+          window.scrollBy({top:rect.top - Math.max(topEdge + inset,height - bubble.offsetHeight - rect.height - 110),behavior:"instant"});
+        } else if (rect.top < topEdge + inset || rect.bottom > height - inset || rect.left < 0 || rect.right > width) {
           target.scrollIntoView({block:"center", inline:"nearest", behavior:"instant"});
+        }
         rect = target.getBoundingClientRect();
       }
       if (rect && (rect.top < topEdge || rect.bottom > height || rect.left < 0 || rect.right > width)) rect = null;
@@ -112,7 +117,7 @@ export default function CoachMark({root, host, selector, stepKey, scrollTarget, 
       if (rect) {
         Object.assign(ring.style, {left:rect.left + "px", top:rect.top + "px", width:rect.width + "px", height:rect.height + "px"});
       }
-      position(bubble, rect, width, height);
+      position(bubble, rect, width, height, dock, topEdge);
     }
     function schedule() {
       cancelAnimationFrame(frame);
@@ -134,11 +139,11 @@ export default function CoachMark({root, host, selector, stepKey, scrollTarget, 
       window.removeEventListener("resize", schedule);
       window.removeEventListener("scroll", schedule, true);
     };
-  }, [root, host, selector, stepKey, scrollTarget]);
+  }, [root, host, selector, stepKey, scrollTarget, dock]);
 
   const overlay = <div className="coach-layer" ref={layer} popover="manual">
     <div className="coach-spotlight" ref={spotlight} hidden aria-hidden="true"/>
-    <section className={"getting-started guide-panel"+(library ? " guide-library" : minimized ? " guide-minimized" : "")} ref={card} aria-labelledby={minimized ? undefined : "getting-started-title"}>{children}</section>
+    <section className={"getting-started guide-panel"+(dock ? " guide-docked" : "")+(library ? " guide-library" : minimized ? " guide-minimized" : "")} ref={card} aria-labelledby={minimized ? undefined : "getting-started-title"}>{children}</section>
   </div>;
   return host ? createPortal(overlay, host) : overlay;
 }

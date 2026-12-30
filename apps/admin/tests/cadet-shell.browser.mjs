@@ -376,13 +376,13 @@ try {
           assert.deepEqual(await llab.locator("option").allTextContents(), ["TW-1 LLAB", "TW-2 LLAB"]);
           assert.deepEqual(await event.locator('option[value^="event:"]').allTextContents(), ["TW-1 LLAB", "TW-2 LLAB"]);
           assert.equal(await event.inputValue(), "");
-          assert.equal((await event.locator("option[hidden]").textContent()).trim(), "Choose an LLAB event");
+          assert.equal((await event.locator("option[hidden]").textContent()).trim(), "Choose a week for LLAB");
           assert(await compose.getByRole("button", {name:"Submit", exact:true}).isDisabled());
           if (process.env.SHAMROCK_SCREENSHOT_DIR) {
             await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/my-excusals-picker-${width}.png`});
           }
           await event.selectOption("type:secondary");
-          assert.equal((await event.locator("option[hidden]").textContent()).trim(), "Choose a Secondary PT event");
+          assert.equal((await event.locator("option[hidden]").textContent()).trim(), "Choose a week for Secondary PT");
           assert.deepEqual(await event.locator('option[value^="event:"]').allTextContents(), ["TW-1 Secondary PT"]);
           await event.selectOption("type:llab");
           await event.selectOption("event:lab");
@@ -419,7 +419,10 @@ try {
             await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/my-excusals-${width}.png`});
           }
           await compose.getByRole("button", {name:"Submit", exact:true}).click();
-          await page.getByText("Saved.", {exact:true}).waitFor();
+          await page.getByText("You requested an excusal for TW-1 LLAB and TW-1 Secondary PT.", {exact:true}).waitFor();
+          assert.equal(await compose.locator(".excusal-event-row").count(),1);
+          assert.equal(await compose.getByLabel("Reason",{exact:true}).inputValue(),"");
+          assert.ok(await compose.getByRole("button",{name:"Submit",exact:true}).isDisabled());
           assert.deepEqual(excusals, [{
             events: [{eventId:"lab", version:2}, {eventId:"pt", version:3}],
             outcome:"E", reason:"Fixture conflict",
@@ -527,7 +530,7 @@ try {
         const picker=page.getByLabel("Attendance event");
         await page.getByLabel("Event type",{exact:true}).waitFor();assert.equal(await picker.count(),0);
         await page.getByLabel("Event type",{exact:true}).selectOption("llab");
-        assert.deepEqual(await picker.locator("option").allTextContents(),["Select an event","TW-16 LLAB"]);
+        assert.deepEqual(await picker.locator("option").allTextContents(),["Choose a training week","TW-16 LLAB"]);
         holdRoster=Promise.withResolvers();
         await picker.selectOption("lab16");
         await page.getByRole("status",{name:"Loading event roster"}).waitFor();
@@ -566,7 +569,7 @@ try {
           }
           await page.setViewportSize({width,height:850});
         };
-        if (width === 390) await checkPhoneActions(["Submit","Save","All cadets"]);
+        if (width === 390) await checkPhoneActions(["Submit","Save draft","All cadets"]);
         assert.deepEqual(await seniors.locator("label").allTextContents(),["Able, Amy","Able, Zoe","Zed, Ron"]);
         assert.deepEqual(await page.locator(".cadet-form legend").allTextContents(),["AS400","AS100"]);
         await seniors.getByLabel("Able, Amy").check();
@@ -586,20 +589,20 @@ try {
         assert.equal(await page.getByLabel("Report coverage").count(),0);
         assert.equal(await page.getByRole("button",{name:"Submission options"}).count(),0);
         assert.equal(await page.getByLabel("Entire Flight accounted for").count(),0);
-        await page.getByRole("button",{name:"Show all cadets"}).click();
+        await page.getByRole("button",{name:width===390?"All cadets":"Show all cadets"}).click();
         await page.getByRole("heading",{name:"All active cadets"}).waitFor();
         const outside=page.locator(".report-checklist label").filter({hasText:"Outside, Cadet"});
         const crossFlight=page.locator(".report-checklist label").filter({hasText:"Cross-Flight, Cadet"});
         await crossFlight.waitFor();
-        if (width === 390) await checkPhoneActions(["Submit","Save","Default"]);
+        if (width === 390) await checkPhoneActions(["Submit","Save draft","My Flight"]);
         for(const row of [outside,crossFlight]) assert.deepEqual(await row.locator("small").allTextContents(),["Bravo"]);
         assert(await outside.getByRole("checkbox").isDisabled());
         await crossFlight.getByRole("checkbox").check();
-        await page.getByRole("button",{name:"Show default roster"}).click();
-        await page.getByText("Clear the extra selections before switching back.").waitFor();
+        await page.getByRole("button",{name:width===390?"My Flight":"Return to event roster"}).click();
+        await page.getByText(/Uncheck Cadet Cross-Flight before switching back/).waitFor();
         assert.equal(await page.locator(".report-checklist input:checked").count(),4);
-        await page.getByRole("button",{name:"Save for later"}).click();
-        await page.getByRole("button",{name:"Saved",exact:true}).waitFor();
+        await page.getByRole("button",{name:width===390?"Save draft":"Save for later"}).click();
+        await page.getByRole("button",{name:"Draft saved",exact:true}).waitFor();
         await openNavigation(page);
         await nav.getByRole("link",{name:"Cadet directory",exact:true}).click();
         const directory=page.locator(".cadet-roster");
@@ -650,7 +653,7 @@ try {
 
         await openNavigation(page);
         await nav.getByRole("link",{name:"Submit attendance",exact:true}).click();
-        await page.getByRole("button",{name:"Saved",exact:true}).waitFor();
+        await page.getByRole("button",{name:"Draft saved",exact:true}).waitFor();
         assert.equal(await page.evaluate(()=>window.scrollY),0);
         await page.getByLabel("Event type",{exact:true}).selectOption("secondary");
         const banner=page.locator(".draft-banner");
@@ -667,11 +670,12 @@ try {
         assert.equal(await page.locator(".workspace-toast[data-tone]").count(),0,"earlier page notices do not precede the draft");
         if(process.env.SHAMROCK_SCREENSHOT_DIR && role==="Cadet")await page.screenshot({path:process.env.SHAMROCK_SCREENSHOT_DIR+"/draft-"+width+".png"});
         await banner.getByRole("button",{name:"Resume draft"}).click();
-        await page.getByRole("button",{name:"Saved",exact:true}).waitFor();
+        await page.getByRole("button",{name:"Draft saved",exact:true}).waitFor();
         assert.equal(await page.locator(".report-checklist input:checked").count(),4);
         await page.getByLabel("Find a cadet").fill("Tom");
         await page.getByRole("button",{name:"Submit attendance",exact:true}).click();
         await page.waitForFunction(()=>!document.querySelector('[name="event"]')?.value);
+        await page.getByText("You submitted attendance for 4 cadets at TW-16 LLAB.",{exact:true}).waitFor();
         assert.deepEqual(submissions[0].present.sort(),["extra","fixture1","fixture2","fixture3"]);
         assert.equal(submissions[0].completeness,"partial");
         assert.equal(submissions[0].showAll,true);

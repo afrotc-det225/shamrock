@@ -100,7 +100,7 @@ export function PageSkeleton({page, progress, onCancel, member = false}) {
   const columns = ({matrix:7, queue:5, "roll-call":2, "personal-attendance":2})[layout] || 4;
   if(member && page==="Submit attendance")return <section className="page-skeleton" data-layout="form" data-page={page}>
     <span role="status" className="skeleton-status">Loading {title}</span>
-    <div className="cadet-form"><Select label="Event type" value="" disabled options={[{value:"",label:"Select an event type"}]}/></div>
+    <div className="cadet-form"><Select label="Event type" value="" disabled options={[{value:"",label:"Choose an event"}]}/></div>
   </section>;
   if(member && page==="My Flight")return <section className="page-skeleton flight-roll" data-page={page}>
     <header><h2>Flight attendance</h2></header><FlightEventLoading/>
