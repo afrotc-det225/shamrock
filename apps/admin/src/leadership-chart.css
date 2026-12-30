@@ -168,6 +168,31 @@
   }
   .cadre-main > .cadre-reports > .org-rail > li:nth-child(odd):not(:only-child) > .org-rail {margin-inline:0 var(--elbow)}
 }
+@container (min-width:65rem) {
+  .org-canvas .cadre-fork {
+    max-width:63rem;--office-width:18rem;--cadre-gap:1rem;--rail-inset:.75rem;--elbow:.85rem;
+  }
+  .cadre-fork > li > .org-post > .command-office {min-height:5.25rem;display:grid;align-items:center}
+  .cadre-fork > li > .org-post .office-symbol {line-height:1rem;margin-bottom:4px}
+  .cadre-fork > li > .cadre-reports > .org-rail > li:only-child > .org-post {--row-gap:var(--cadre-gap)}
+
+  /* A single office gets the same width as the other cadre reports.
+     Take the line down its left side and back to the center above the Wing. */
+  .cadre-fork > .cadre-main > .cadre-reports:has(> ul > li:only-child) {
+    width:var(--office-width);margin-inline:auto;padding:0 0 calc(2 * var(--cadre-gap));
+  }
+  .cadre-fork > .cadre-main > .cadre-reports > .org-rail:has(> li:only-child) {
+    width:100%;margin-inline:0;padding-left:var(--rail-inset);
+  }
+  .cadre-fork > .cadre-main > .cadre-reports:has(> ul > li:only-child)::before {
+    left:var(--rail-inset);width:calc(50% - var(--rail-inset));bottom:var(--cadre-gap);
+    border-bottom:1.5px solid var(--line);
+  }
+  .cadre-fork > .cadre-main > .cadre-reports:has(> ul > li:only-child)::after {
+    content:"";position:absolute;left:50%;bottom:0;height:calc(var(--cadre-gap) + 1px);
+    border-left:1.5px solid var(--line);
+  }
+}
 @container (max-width:65rem) {
   .org-canvas[data-full="true"] .org-fork[data-tier="2"],
   .org-canvas[data-full="true"] .org-fork[data-tier="1"] > li > .org-post::after {display:none}
