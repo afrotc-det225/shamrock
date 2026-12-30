@@ -2,18 +2,15 @@ import React,{useEffect,useState} from "react";
 import Brand from "./Brand";
 import {rememberSignInPage} from "./page-url";
 
-const googleHint="If your school gave you a Google account, use it here.";
-const emailHint="Otherwise, choose Sign in with Email.";
-
 export function SignInSkeleton() {
   return <div className="login sign-in-startup">
     <section className="login-brand" aria-hidden="true"><div className="brand"><img className="brand-mark" src="/shamrock.svg" alt="" /><div>SHAMROCK<small>Detachment 225</small></div></div></section>
     <main className="login-form">
       <span className="sign-in-loading-status" role="status">Checking access to SHAMROCK</span>
       <h1 className="sign-in-title-placeholder" aria-hidden="true"><span>Sign in</span></h1>
-      <p className="account-instruction" aria-hidden="true"><span className="sign-in-placeholder">{googleHint} {emailHint}</span></p>
       <div className="google-sign-in sign-in-placeholder" aria-hidden="true">Sign in with Google</div>
       <div className="google-sign-in email-sign-in sign-in-placeholder" aria-hidden="true">Sign in with Email</div>
+      <small aria-hidden="true"><span className="sign-in-placeholder">Use your school email to sign in.</span></small>
     </main>
   </div>;
 }
@@ -69,12 +66,8 @@ export default function LoginScreen({message}) {
       {suggestReset && resetButton}
     </div>}
     {mode==="email" && !providers.password && providers.email && rememberControl}
-    {(mode==="login"||creating)&&<p className="account-instruction" id="google-hint">
-      {googleHint}
-      {mode==="login"&&(providers.password||providers.email)&&" "+emailHint}
-      {mode==="login"&&providerOptions===null&&<span className="sign-in-placeholder" aria-hidden="true"> {emailHint}</span>}
-    </p>}
-    {(mode==="login"||creating)&&<a className="google-sign-in" aria-describedby="google-hint" onClick={rememberSignInPage} href="/auth/login">{creating?"Continue with Google":"Sign in with Google"}</a>}
+    {creating&&<p className="account-instruction" id="google-hint">If your school gave you a Google account, use it here.</p>}
+    {(mode==="login"||creating)&&<a className="google-sign-in" aria-describedby={creating?"google-hint":undefined} onClick={rememberSignInPage} href="/auth/login">{creating?"Continue with Google":"Sign in with Google"}</a>}
     {mode==="login"&&providerOptions===null&&<>
       <span className="sign-in-loading-status" role="status">Checking email sign-in availability</span>
       <div className="google-sign-in email-sign-in sign-in-placeholder" aria-hidden="true">Sign in with Email</div>
@@ -102,6 +95,9 @@ export default function LoginScreen({message}) {
       {mode!=="join"&&<button className="account-text-button" type="button" onClick={()=>change("email")}>Back to email sign in</button>}
     </>}
     {mode==="join"&&<button className="account-text-button" type="button" onClick={()=>change("login")}>Back to sign in</button>}
-    {mode==="login"&&<div className="login-account-links"><button type="button" onClick={()=>change("join")}>Create account</button></div>}
+    {mode==="login"&&<>
+      <small>Use your school email to sign in.</small>
+      <div className="login-account-links"><button type="button" onClick={()=>change("join")}>Create account</button></div>
+    </>}
   </main></div>;
 }

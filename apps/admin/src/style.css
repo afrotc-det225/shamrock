@@ -939,7 +939,7 @@ button.email-sign-in {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.google-sign-in.sign-in-placeholder, .account-instruction .sign-in-placeholder, .sign-in-title-placeholder span {
+.google-sign-in.sign-in-placeholder, small .sign-in-placeholder, .sign-in-title-placeholder span {
   background: var(--skeleton-fill);
   color: transparent;
   border-radius: 4px;
