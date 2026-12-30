@@ -12,11 +12,31 @@ async function accountRequest(path="",body,csrf) {
   }
   if(!response.ok)throw Object.assign(new Error(data.error?.message||"Unable to update your account."),{code:data.error?.code});return data;
 }
+function clearAccountQuery() {
+  const url=new URL(location.href);
+  if (!url.searchParams.has("password") && !url.searchParams.has("account")) return;
+  url.searchParams.delete("password");
+  url.searchParams.delete("account");
+  history.replaceState(null,"",url);
+}
+
 export default function AccountSettings() {
   const dialog=useRef(null),[state,setState]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   const [confirmForEmail,setConfirmForEmail]=useState(false);
-  const [setup,setSetup]=useState(()=>new URL(location.href).searchParams.get("password")==="setup");
-  const open=async()=>{setError("");setState(null);setConfirmForEmail(false);setBusy(true);dialog.current.showModal();try{setState(await accountRequest());}catch(e){if(e.code==="SIGN_IN_REQUIRED"){dialog.current.close();setSetup(false);history.replaceState(null,"",location.pathname);}else setError(e.message);}finally{setBusy(false);}};
+  const [query]=useState(()=>new URL(location.href).searchParams);
+  const [setup,setSetup]=useState(query.get("password")==="setup");
+  const open=async()=>{
+    setError("");setState(null);setConfirmForEmail(false);setBusy(true);
+    dialog.current.showModal();
+    try { setState(await accountRequest()); }
+    catch(e) {
+      if(e.code==="SIGN_IN_REQUIRED"){
+        dialog.current?.close();
+        setSetup(false);
+        clearAccountQuery();
+      } else setError(e.message);
+    } finally { setBusy(false); }
+  };
   const beginEmail=async kind=>{
     if(busy)return;setError("");setBusy(true);
     try {const current=state||await accountRequest();const result=await accountRequest("/email",{kind},current.csrf);location.assign(result.url);}
@@ -26,7 +46,7 @@ export default function AccountSettings() {
     const show=()=>{setSetup(false);open();};
     const find=()=>{setSetup(false);dialog.current.showModal();beginEmail("find-account");};
     window.addEventListener("shamrock-account",show);window.addEventListener("shamrock-find-account",find);
-    const url=new URL(location.href);if(url.searchParams.has("password")||url.searchParams.has("account"))open();
+    if(query.has("password")||query.has("account"))open();
     return()=>{window.removeEventListener("shamrock-account",show);window.removeEventListener("shamrock-find-account",find);};
   },[]);
   const savePassword=async event=>{
@@ -37,9 +57,9 @@ export default function AccountSettings() {
     try {await accountRequest("/password",{password:data.get("password"),...(data.get("currentPassword")?{currentPassword:data.get("currentPassword")}:{})},state.csrf);location.replace("/");}
     catch(e){if(e.code==="REVERIFY_EMAIL")setState(current=>({...current,canSetPassword:false}));setError(e.message);setBusy(false);}
   };
-  const close=()=>{dialog.current.close();if(setup||new URL(location.href).searchParams.has("account"))history.replaceState(null,"",location.pathname);};
+  const close=()=>{dialog.current.close();clearAccountQuery();};
   const otherEmails=state?.emails.filter(email=>email!==state.email) || [];
-  return <dialog className="account-dialog" ref={dialog} aria-labelledby="account-heading" onCancel={()=>{setSetup(false);history.replaceState(null,"",location.pathname);}}>
+  return <dialog className="account-dialog" ref={dialog} aria-labelledby="account-heading" onCancel={()=>{setSetup(false);clearAccountQuery();}}>
     <div className="account-dialog-header"><h2 id="account-heading">{setup?"Choose a password":"Account settings"}</h2><button type="button" aria-label="Close account settings" onClick={close}>×</button></div>
     {error&&<p className="error" role="alert">{error}</p>}
     {!state&&busy&&<SkeletonStatus label="Loading your account"><SkeletonFields/></SkeletonStatus>}

@@ -131,23 +131,51 @@ measurements exclude provider queries, bridge authentication and Worker isolate
 startup. They are not a hosted Free-tier CPU pass: repeat cold/warm provider
 measurements on the exact deployed release before claiming capacity.
 
-## Semester reports in the staging web panel
+## Native Dashboard
+
+The roster chart shows AS years with current cadets. The attendance comparison
+shows years with a measured percentage in any displayed term, including 0%.
+After the next workbook refresh, check that historical groups remain visible
+and empty years have cleared from both charts.
+
+## Semester reports in the web panel
 
 The semester selector presents one report per term, oldest first. It opens the latest term by default. The source is the newest completed capture of the main workbook's semester sheet. The matching backend matrix and historical external workbooks remain available through the existing evidence and native publication paths. Preserve the main sheet's literal codes, saved percentages, unresolved identities and blank cells. Never combine records from two snapshots by cell position. An unlabeled external copy requires a unique match on the complete event header sequence and roster identity labels.
 
-After importing or correcting history, prepare the versioned files from the verified, private staging SQLite export. From the repository root run:
+After importing or correcting history, work from a verified private SQLite export.
+The preparation command is offline and read-only. It checks the export environment
+and requires an active Wing reader. Run it from the repository root. Staging is
+the default.
 
 ```sh
 npm run build:v3
 node scripts/prepare-history-files.mjs /private/path/to/staging.sqlite .build/new-history-release
 ```
 
-The destination must be new. It contains private data. The command prints only semester, counts and sizes. Compare the three outputs to their main workbook captures before publishing. Using the SHAMROCK staging account, bind a dedicated private Workers KV namespace as `HISTORY_FILES` on the real-data staging panel. Upload `files.private.json` and verify its keys and hashes before uploading `catalog.private.json` to the same namespace with `wrangler kv bulk put --namespace-id <staging-namespace> --remote <file>`. The catalog upload also publishes the Wing chart averages computed from the same verified semester files. It contains only semester labels and aggregate scores by AS year and by semester. A semester with no counted source values has a null average. Keep all keys outside the static asset directory. Repeating publication of identical bytes is safe. Allow for KV propagation. If the D1 source inventory changes before the matching catalog is ready, the panel shows a publication error. Retain the previous files for rollback. Native History continues to use its existing bounded reader.
+For an authorized production refresh, check the generation and source inventory
+against the active Worker and explicitly select production.
 
-The catalog key includes generation and the exact D1 source IDs and digests. Each semester file is addressed by the SHA-256 of its bytes. The web API checks current Wing History access, catalog membership and the file digest. It rechecks effective access after the read, including actor/target checks in View as. Both the list and file use the existing authenticated session and no-store HTTP responses. The browser receives display fields only, can filter by name and flight locally, and cancels superseded loads. A scoped cadet must be denied even with a known version. After release verify all three options, the latest term's row and event counts, one report request per selection, no requests on filter changes and denial after access revocation.
+```sh
+node scripts/prepare-history-files.mjs /private/path/to/production.sqlite .build/new-production-history production
+```
+
+Use a new directory under `.build` with no symlinks. Both files contain private
+data. The command prints only semester labels, counts and sizes. Compare each
+report with its main workbook capture before publishing.
+
+Publication is separate. Verify the account and the target Worker's existing
+`HISTORY_FILES` namespace for the same environment. Keep production files out of
+staging. Upload `files.private.json` first and verify its keys and hashes. Then
+upload `catalog.private.json` to the same namespace. For each upload use
+`wrangler kv bulk put --namespace-id <verified-namespace> --remote <file>`.
+Keep the previous catalog and files for rollback.
+
+The catalog upload also publishes the Wing chart averages computed from the same verified semester files. It contains only semester labels and aggregate scores by AS year and by semester. A semester with no counted source values has a null average. Keep all keys outside the static asset directory. Repeating publication of identical bytes is safe. Allow for KV propagation. If the D1 source inventory changes before the matching catalog is ready, the panel shows a publication error. Native History continues to use its existing bounded reader.
+
+The catalog key includes generation and the exact D1 source IDs and digests. Each semester file is addressed by the SHA-256 of its bytes. The web API checks current Wing History access, catalog membership and the file digest. It rechecks effective access after the read, including actor/target checks in View as. Both the list and file use the existing authenticated session and no-store HTTP responses. The browser receives display fields only, can filter by name and flight locally, and cancels superseded loads. A scoped cadet must be denied even with a known version. After release verify each semester, the latest term's row and event counts, one report request per selection, no requests on filter changes and denial after access revocation.
 
 ### Name changes in retained Directories
 
 The importer links an archived matrix row to its own semester Directory using surname, first name, AS year, flight and squadron. A difference in either the first name or the surname can be resolved when the school email has one current anchor and occurs at most once in each source Directory. Every retained Directory row for that email must share one consistent name component, recorded birth date and phone. Both name fields must be present. A missing or conflicting identifier keeps the historical row unresolved. Reports display the archived spelling.
 
-For previously completed imports, the semester-file publisher applies the same proof from that import’s saved Directory records. The published link requires one matching archived roster row and one attendance row for the person. Private contact evidence stays in the offline preparation process. Rebuild the files from a verified export using `scripts/prepare-history-files.mjs`, compare rows, codes and saved percentages with the published versions, then publish the changed content-addressed files before updating the staging catalog. The original D1 import remains available as captured.
+For previously completed imports, the semester-file publisher applies the same proof from that import’s saved Directory records. The published link requires one matching archived roster row and one attendance row for the person. Private contact evidence stays in the offline preparation process. Rebuild the files from a verified export using `scripts/prepare-history-files.mjs`, compare rows, codes and saved percentages with the published versions, then publish the changed content-addressed files before updating the matching catalog. The original D1 import remains available as captured.

@@ -487,10 +487,12 @@ function App() {
     return <LoginScreen message={message}/>;
   }
 
+  // Account links belong to the signed-in user, even when roster reads are slow.
+  const accountSettings = sessionInfo?.hosted && !preview ? <AccountSettings/> : null;
   let outageScreen = null;
   if(sessionInfo && (routeFamily==="cadet" ||
     !preview && (sessionInfo.schoolLogin || sessionInfo.administratorView===false || sessionInfo.cadetWorkspace && routeFamily!=="leadership")))
-    return <CadetWorkspace key={preview?.entryAuditId || "self"} session={{...sessionInfo,viewAs:preview}} requireSignIn={requireSignIn}/>;
+    return <>{accountSettings}<CadetWorkspace key={preview?.entryAuditId || "self"} session={{...sessionInfo,viewAs:preview}} requireSignIn={requireSignIn}/></>;
   if (sessionInfo && readOutage) {
     const retryTime = new Intl.DateTimeFormat(undefined, {
       hour:"2-digit", hourCycle:"h23", minute:"2-digit", timeZoneName:"short",
@@ -519,6 +521,7 @@ function App() {
 
   return (
     <>
+    {accountSettings}
     <div hidden={!!outageScreen} inert={outageScreen ? true : undefined}>
     <EditorSuspended.Provider value={!!outageScreen}>
     <DismissEditorError.Provider value={()=>{if(errorSource==="action")setError("");}}>
@@ -715,4 +718,4 @@ function displayValue(value, s, key) {
   return String(value);
 }
 restoreSignInPage();
-createRoot(document.getElementById("root")).render(<><App /><AccountSettings /></>);
+createRoot(document.getElementById("root")).render(<App />);

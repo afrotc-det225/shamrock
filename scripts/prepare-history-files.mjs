@@ -1,7 +1,7 @@
-// Offline only. Supply a verified local staging export and a new private directory.
+// Offline only. Supply a verified local export and a new private directory.
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { resolve, join, sep } from 'node:path';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { dirname, resolve, join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { listLegacyHistory, readLegacyHistory } from '../.build/v3/apps/worker/src/legacy-history.js';
 import { retainedDirectoryAliases, linkArchiveRows } from './lib/directory-aliases.mjs';
@@ -37,12 +37,16 @@ export function chooseSemesters(sources) {
     ['Spring','Summer','Fall'].indexOf(a.slice(5)) - ['Spring','Summer','Fall'].indexOf(b.slice(5)));
 }
 
-export async function prepare(dbPath, out) {
-  if (!resolve(out).startsWith(resolve('.build') + sep)) throw Error('Write private artifacts under .build');
+export async function prepare(dbPath, out, expectedEnvironment = 'staging') {
+  if (!['production','staging'].includes(expectedEnvironment)) throw Error('Expected staging or production');
+  const root = resolve('.build');
+  out = resolve(out);
+  if (!out.startsWith(root + sep) || realpathSync(dirname(out)) !== dirname(out))
+    throw Error('Write private artifacts under .build without symlinks');
   const db = new DatabaseSync(dbPath, {readOnly:true});
   try {
     const control = db.prepare('SELECT environment,generation FROM system_control WHERE singleton=1').get();
-    if (control?.environment !== 'staging') throw Error('A staging export is required');
+    if (control?.environment !== expectedEnvironment) throw Error('Export environment does not match the requested publication target');
     const dbApi = { prepare: sql => ({bind:(...args) => () => ({results:db.prepare(sql).all(...args)})}),
       batch: statements => statements.map(run => run()) };
     const env = {DB:dbApi,ENVIRONMENT:control.environment,GENERATION:String(control.generation)};
@@ -50,7 +54,7 @@ export async function prepare(dbPath, out) {
     const { effectiveAdminGrants } = await import('../.build/v3/apps/worker/src/permission-grants.js');
     const reader = db.prepare(`SELECT p.principal_id FROM principals p JOIN ${effectiveAdminGrants} g USING(principal_id)
       WHERE p.active=1 AND g.capability='frontend.read' AND g.scope_kind='wing' AND g.scope_key='*' LIMIT 1`).get();
-    if (!reader) throw Error('No authorized Wing reader in staging export');
+    if (!reader) throw Error('No authorized Wing reader in export');
     const request = {...control,principalId:reader.principal_id};
     const {snapshots} = await listLegacyHistory(env,request);
     const resource = db.prepare('SELECT import_run_id AS importRunId, source_resource_key AS resource, metadata_json AS metadata FROM legacy_matrix_snapshots WHERE matrix_snapshot_id=?');
@@ -88,5 +92,8 @@ export async function prepare(dbPath, out) {
       columns:JSON.parse(files[i].value).headers.length,bytes:Buffer.byteLength(files[i].value)}))));
   } finally { db.close(); }
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href)
-  await prepare(process.argv[2], process.argv[3]);
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  if (process.argv.length < 4 || process.argv.length > 5)
+    throw Error('Usage: node scripts/prepare-history-files.mjs <export.sqlite> <new-directory> [staging|production]');
+  await prepare(process.argv[2], process.argv[3], process.argv[4]);
+}

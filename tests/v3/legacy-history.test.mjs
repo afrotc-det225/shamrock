@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,createHmac} from 'node:crypto';
-import {resolve} from 'node:path';
+import {resolve, join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+import {existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync} from 'node:fs';
+import {productionBootstrap} from '../../scripts/lib/production-schema.mjs';
+import {prepare} from '../../scripts/prepare-history-files.mjs';
 import {Miniflare,Log,LogLevel} from 'miniflare';
 import {initializeLocalDatabase} from '../../scripts/lib/v3-local-database.mjs';
 import {buildLegacyHistoryReport,calculateLegacySavedCredit,legacyHistoryTable} from '../../.build/v3/packages/domain/src/legacy-history.js';
@@ -54,6 +58,49 @@ async function database(t){const secret='fictional-history-test-secret-never-dep
  await db.batch([db.prepare("INSERT INTO system_control VALUES(1,'staging',1,0)"),db.prepare("INSERT INTO principals VALUES('reader',NULL,1),('outsider',NULL,1)"),db.prepare("INSERT INTO admin_grants VALUES('reader','frontend.read','wing','*'),('outsider','frontend.read','flight','alpha')"),insert('legacy_import_runs',{import_run_id:'run-one',snapshot_sha256:f.sourceSnapshotSha256,plan_sha256:'b'.repeat(64),reconciliation_sha256:'c'.repeat(64),review_reference:'fictional-review',environment:'staging',generation:1,state:'complete',expected_occurrences:1,expected_profiles:1,expected_events:1,expected_baselines:1,expected_batches:1,manifest_json:'{}',started_at:at,completed_at:at}),insert('legacy_source_occurrences',{import_run_id:'run-one',occurrence_id:row.row.occurrenceId,fingerprint:'d'.repeat(64),source_kind:'matrix',disposition:'evidence-only',locator_json:'{"rowIndex":2}',raw_json:JSON.stringify(row.sourceLabels.map(v=>({effectiveValue:{stringValue:v}}))),normalized_json:null,diagnostics_json:'{}'}),insert('legacy_matrix_snapshots',{matrix_snapshot_id:f.snapshotId,import_run_id:'run-one',source_resource_key:'fictional-archive',source_sheet_id:1,metadata_json:JSON.stringify(f.metadata),roster_json:JSON.stringify(f.sourceRoster)}),insert('legacy_matrix_snapshot_rows',{matrix_snapshot_id:f.snapshotId,source_occurrence_id:row.row.occurrenceId,person_id:null,payload_json:JSON.stringify(row.row)})]);
  const env={DB:db,ENVIRONMENT:'staging',GENERATION:'1'},request={environment:'staging',generation:1,principalId:'reader'};
  const send=async(path,input,authenticated=true)=>{const body=JSON.stringify(input),timestamp=String(Math.floor(Date.now()/1000));const signature=createHmac('sha256',secret).update(`POST\n${path}\n${timestamp}\n${createHash('sha256').update(body).digest('hex')}`).digest('hex');return mf.dispatchFetch(`https://fixture.invalid${path}`,{method:'POST',body,headers:{'content-type':'application/json','x-shamrock-key-id':key,'x-shamrock-timestamp':timestamp,'x-shamrock-signature':authenticated?signature:'0'.repeat(64)}});};return {db,env,request,send};}
+test('offline production history needs an explicit environment, private destination and authorized reader', async t => {
+  const dir = mkdtempSync(resolve('.build/history-test-'));
+  t.after(() => rmSync(dir, {recursive:true}));
+  const source = join(dir, 'fixture.sqlite'), out = join(dir, 'reports');
+  const db = new DatabaseSync(source);
+  try {
+    db.exec((await productionBootstrap(2, 'a'.repeat(40))).sql);
+    db.exec(`INSERT INTO principals VALUES('reader',NULL,1);
+      INSERT INTO admin_grants VALUES('reader','frontend.read','flight','alpha');`);
+    await assert.rejects(prepare(source, out, 'production'), /No authorized Wing reader/);
+    db.exec("INSERT INTO admin_grants VALUES('reader','frontend.read','wing','*')");
+    const f = fixture(), {row, sourceLabels} = f.rows[0];
+    db.prepare(`INSERT INTO legacy_import_runs VALUES
+      ('run',?,?,?,'fixture','production',2,'complete',1,1,1,1,1,'{}',?,?)`)
+      .run(f.sourceSnapshotSha256, 'b'.repeat(64), 'c'.repeat(64), at, at);
+    db.prepare(`INSERT INTO legacy_source_occurrences
+      (import_run_id,occurrence_id,fingerprint,source_kind,disposition,locator_json,raw_json,diagnostics_json)
+      VALUES ('run',?,?,'matrix','evidence-only','{"rowIndex":2}',?,'{}')`)
+      .run(row.occurrenceId, 'd'.repeat(64), JSON.stringify(sourceLabels.map(stringValue => ({effectiveValue:{stringValue}}))));
+    db.prepare("INSERT INTO legacy_matrix_snapshots VALUES (?,'run','main',1,?,'[]')")
+      .run(f.snapshotId, JSON.stringify({...f.metadata, periodLabel:'Fall 2026', companionDirectoryFound:false}));
+    db.prepare('INSERT INTO legacy_matrix_snapshot_rows VALUES (?,?,NULL,?)')
+      .run(f.snapshotId, row.occurrenceId, JSON.stringify(row));
+  } finally { db.close(); }
+  const before = readFileSync(source);
+  await assert.rejects(prepare(source, out), /environment does not match/);
+  await assert.rejects(prepare(source, out, 'prod'), /Expected staging or production/);
+  symlinkSync(dir, join(dir, 'link'), 'dir');
+  await assert.rejects(prepare(source, join(dir,'link','reports'), 'production'), /symlinks/);
+  assert.equal(existsSync(out), false);
+  await prepare(source, out, 'production');
+  const [file] = JSON.parse(readFileSync(join(out, 'files.private.json')));
+  const report = JSON.parse(file.value);
+  assert.equal(report.semester, '2026 Fall');
+  assert.equal(report.rows.length, 1);
+  assert.equal(report.rows[0].overall, 0.5);
+  assert.doesNotMatch(file.value, /creditFormulaEvidence|sourceRoster|sourceLabels/);
+  const [catalog] = JSON.parse(readFileSync(join(out, 'catalog.private.json')));
+  assert.equal(file.key, 'history/v1/files/' + JSON.parse(catalog.value).semesters[0].version);
+  await assert.rejects(prepare(source, out, 'production'), {code:'EEXIST'});
+  assert.deepEqual(readFileSync(source), before);
+});
+
 test('authorized D1 snapshot and signed endpoint project retained reports without exposing raw source records',async t=>{
  const {env,request,send}=await database(t),list=await listLegacyHistory(env,request);assert.equal(list.snapshots.length,1);
  const report=await readLegacyHistory(env,{...request,snapshotId:'archive-one'});assert.equal(report.summary.formulaMatches,2);assert.equal(report.rows[0].lastName,'Example');assert.equal(report.rows[0].personId,null);assert.equal(report.sourceRoster[0].flightPathStatus,'Commissioned');assert.equal(report.raw_json,undefined);
