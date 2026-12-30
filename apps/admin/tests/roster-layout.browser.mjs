@@ -29,6 +29,8 @@ try {
   const leadership = people.map(p => ({...snapshot.leadership[0], ...p, contactId:"contact-"+p.personId}));
   for(let i=0;i<9;i++) leadership.push({contactId:"staff-"+i,role:"Instructor "+i,lastName:"Example",reportsTo:"Commander",active:true});
   leadership.push({contactId:"training",role:"Training Coordinator",lastName:"Sample",reportsTo:"Operations Officer",active:true});
+  leadership.push({contactId:"education",role:"Education Officer",lastName:"Sample",reportsTo:"Operations Officer",active:true});
+  leadership.push({contactId:"assistant",role:"Training Assistant",lastName:"Sample",reportsTo:"Training Coordinator",active:true});
   await page.route("**/api/state*", route => route.fulfill({json:{
     snapshot:{...snapshot, access:{...snapshot.access,capabilities:{fullSnapshot:true,canViewAs:true}},
       people:[...people.map((p,i)=>({...p,flightId:i%2 ? "blue-flight" : "gold-flight"})),
@@ -138,23 +140,27 @@ try {
           const context=canvas.getContext("2d");
           context.drawImage(bitmap,0,0);
           const {data}=context.getImageData(0,0,canvas.width,canvas.height);
-          const origin=el.getBoundingClientRect();
+          // The screenshot includes the pixel containing the top-left edge
+          // when the chart starts partway through a device pixel.
+          const bounds=el.getBoundingClientRect();
+          const origin={left:Math.floor(bounds.left),top:Math.floor(bounds.top),width:bounds.width};
           const isLine=(x,y)=>{
             const i=4*(y*canvas.width+x);
             return data[i]===82 && data[i+1]===111 && data[i+2]===136;
           };
           const missing=[];
-          if(getComputedStyle(el).getPropertyValue("--stack-indent")) {
-            const x=node=>node.getBoundingClientRect().left-origin.left;
-            const y=node=>node.getBoundingClientRect().top-origin.top;
-            const bottom=node=>node.getBoundingClientRect().bottom-origin.top;
-            const line=(start,end,axis,horizontal)=>[-1,0,1].some(offset=>{
-              for(let step=Math.ceil(start);step<Math.floor(end);step++) {
-                const fixed=Math.round(axis)+offset;
-                if(!isLine(horizontal ? step : fixed,horizontal ? fixed : step))return false;
-              }
-              return true;
-            });
+          const stacked=getComputedStyle(el).getPropertyValue("--stack-indent");
+          const x=node=>node.getBoundingClientRect().left-origin.left;
+          const y=node=>node.getBoundingClientRect().top-origin.top;
+          const bottom=node=>node.getBoundingClientRect().bottom-origin.top;
+          const line=(start,end,axis,horizontal)=>[-1,0,1].some(offset=>{
+            for(let step=Math.ceil(start);step<Math.floor(end);step++) {
+              const fixed=Math.round(axis)+offset;
+              if(!isLine(horizontal ? step : fixed,horizontal ? fixed : step))return false;
+            }
+            return true;
+          });
+          if(stacked) {
             for(const list of el.querySelectorAll(".org-fork,.org-rail")) {
               const items=[...list.children].filter(item=>item.getBoundingClientRect().height).sort((a,b)=>y(a)-y(b));
               if(!items.length)continue;
@@ -174,14 +180,41 @@ try {
                 [-1,0,1].some(offset=>isLine(Math.round(spine)+offset,Math.round(elbows.at(-1)+4))))
                 missing.push("spine extends past the last report in "+list.className);
             }
-            const ops=el.querySelector(".cadre-main > .cadre-reports");
-            const wing=el.querySelector('.org-root > [data-office="wing"]');
-            if(ops && wing) {
-              const stem=x(ops)+parseFloat(getComputedStyle(ops,"::before").left);
-              if(!line(y(ops),y(wing),stem,false))missing.push("Operations Officer line stops before the Wing");
+          } else {
+            // Follow a single column of painted pixels from the bottom of the
+            // parent through the final elbow. A stepped join fails this check.
+            for(const list of el.querySelectorAll(".org-post + .org-rail")) {
+              if(!list.offsetWidth)continue;
+              const parent=list.previousElementSibling.querySelector(".command-office");
+              const spine=x(list.firstElementChild);
+              const cards=[...list.children].map(li=>li.querySelector(":scope > .org-post > .command-office"));
+              const center=card=>(y(card)+bottom(card))/2;
+              if(spine<x(parent)+4 || !line(bottom(parent),center(cards.at(-1))-1,spine,false))
+                missing.push("Broken or misaligned line under "+parent.dataset.office);
+              for(const card of cards){
+                if(!line(spine,x(card),center(card)-.5,true))missing.push("Missing connection to "+card.dataset.office);
+              }
             }
-            return missing;
           }
+          const ops=el.querySelector(".cadre-main > .cadre-reports");
+          const wing=el.querySelector('.org-root > [data-office="wing"]');
+          if(ops && wing) {
+            const stem=x(ops)+parseFloat(getComputedStyle(ops,"::before").left);
+            if(!line(y(ops),y(wing),stem,false))missing.push("Operations Officer line stops before the Wing");
+            const staff=ops.querySelectorAll(":scope > ul > li > .org-post > .command-office");
+            const rem=parseFloat(getComputedStyle(document.documentElement).fontSize);
+            if(origin.width>=48*rem && staff.length>=2){
+              const right=x(staff[0])+staff[0].getBoundingClientRect().width;
+              if(right>=stem || stem>=x(staff[1]) || y(staff[0])!==y(staff[1]))
+                missing.push("Operations Officer reports should flank the center line on wide charts");
+              for(const card of staff){
+                const edge=x(card)<stem ? x(card)+card.getBoundingClientRect().width : x(card);
+                if(!line(Math.min(edge,stem),Math.max(edge,stem),(y(card)+bottom(card))/2-.5,true))
+                  missing.push("Missing Operations Officer connection to "+card.dataset.office);
+              }
+            }
+          }
+          if(stacked)return missing;
           for(const fork of el.querySelectorAll(".org-fork[data-tier]")){
             const box=fork.getBoundingClientRect();
             if(!box.width || getComputedStyle(fork).display==="block")continue;
