@@ -17,7 +17,7 @@ import { retryWorkspaceRequest } from "./workspace-retry";
 import {schoolForEmail} from "../../../packages/domain/src/school-account";
 import {pageLabel, personalHome, personalPages} from "./site-navigation";
 import {SignInHelp} from "./SignInHelp";
-import { CircleCheck, ExternalLink, Plus, Settings, X } from "lucide-react";
+import { ExternalLink, Plus, Settings, X } from "lucide-react";
 import { attendanceMeanings } from "./AttendanceMatrix";
 import {loadReportDraft, restoreSelections, rosterSignature} from "./report-draft";
 import {Overview} from "./Secondary";
@@ -484,7 +484,7 @@ function AttendanceReviews({state,save,disabled}) {
     <CorrectionReview request={a} flights={state.flights} save={save} disabled={disabled}/>
   </section>) : <Empty className="queue-empty">No attendance corrections awaiting Squadron review.</Empty>;
 }
-function FlightReport({ state, save, disabled, previewId, onReportChange, clearReceipt }) {
+function FlightReport({ state, save, disabled, previewId, onReportChange, clearReceipt, notify }) {
   const phone = usePhone();
   const key = "shamrock.reportDraft.v1." + (previewId ? "preview."+previewId+"." : "") + state.profile.personId;
   const storage = () => previewId ? sessionStorage : localStorage;
@@ -492,8 +492,9 @@ function FlightReport({ state, save, disabled, previewId, onReportChange, clearR
   const events=state.reportEvents || [];
   const initialEvent=events.find(event=>event.eventId===draft?.eventId);
   const [type,setType]=useState(initialEvent?.eventType || ""), [eventId,setEvent]=useState(initialEvent?.eventId || "");
-  const [draftNotice,setDraftNotice]=useState("");
-  const [reviewing,setReviewing]=useState(false);
+  // Keep the review the same height while the user changes checkmarks below it.
+  const [reviewRows,setReviewRows]=useState(0);
+  const reviewing=reviewRows>0;
   const [showAll,setShowAll]=useState(!!initialEvent && draft?.showAll===true);
   const restore=useRef(draft);
   const [details,setDetails]=useState(null), [error,setError]=useState(""), [attempt,retry]=useState(0);
@@ -501,9 +502,9 @@ function FlightReport({ state, save, disabled, previewId, onReportChange, clearR
   const [search,setSearch]=useState("");
   const event=events.find(e=>e.eventId===eventId);
   function choose(id){
-    restore.current=id===draft?.eventId ? draft : null;setDraftNotice("");
+    restore.current=id===draft?.eventId ? draft : null;notify("");
     setEvent(id);setShowAll(id===draft?.eventId && draft?.showAll===true);
-    setDetails(null);setError("");setPresent([]);setSearch("");setReviewing(false);
+    setDetails(null);setError("");setPresent([]);setSearch("");setReviewRows(0);
   }
   useEffect(()=>{
     if(!eventId)return;
@@ -515,7 +516,7 @@ function FlightReport({ state, save, disabled, previewId, onReportChange, clearR
         if(saved?.eventId===eventId){
           const selection=restoreSelections(saved,v);
           setPresent(selection.present);
-          setDraftNotice(selection.changed ? "The roster changed. Review the names before submitting." : "Draft restored.");
+          if (selection.changed) notify("The roster changed. Review the names before submitting.", "info");
           restore.current=null;
         }
         const eligible=new Set(v.reportRoster.map(cadet=>cadet.personId));
@@ -524,7 +525,7 @@ function FlightReport({ state, save, disabled, previewId, onReportChange, clearR
       })
       .catch(e=>{if(!controller.signal.aborted)setError(e.message);});
     return ()=>controller.abort();
-  },[eventId,attempt,showAll]);
+  },[eventId,attempt,showAll,notify]);
   const roster=useMemo(()=>[...(details?.reportRoster || [])].sort(compareCadetsForDisplay),[details]);
   const signature=useMemo(()=>details ? rosterSignature(details) : "",[details]);
   const eligible=new Map(roster.map(cadet=>[cadet.personId,cadet]));
@@ -545,11 +546,11 @@ function FlightReport({ state, save, disabled, previewId, onReportChange, clearR
     const extra = present.map(id=>eligible.get(id)).filter(person=>person?.automatic===0);
     if(showAll && extra.length){
       const names = new Intl.ListFormat("en").format(extra.slice(0,3).map(p=>p.firstName+" "+p.lastName));
-      setDraftNotice("Uncheck "+names+(extra.length>3 ? " and "+(extra.length-3)+" more" : "")+
-        " before switching back, or stay here to include everyone you checked.");
+      notify("Uncheck "+names+(extra.length>3 ? " and "+(extra.length-3)+" more" : "")+
+        " before switching back, or stay here to include everyone you checked.", "info");
       return;
     }
-    setDraftNotice("");setDetails(null);setError("");setReviewing(false);setShowAll(value=>!value);
+    notify("");setDetails(null);setError("");setReviewRows(0);setShowAll(value=>!value);
   }
   function currentDraft(){
     return {eventId,present:[...present].sort(),roster:signature,...(showAll ? {showAll:true} : {})};
@@ -558,14 +559,14 @@ function FlightReport({ state, save, disabled, previewId, onReportChange, clearR
     const next={...currentDraft(),id:crypto.randomUUID()};
     try {
       storage().setItem(key,JSON.stringify(next));
-      setDraft(next);setDraftNotice("");
-    } catch {setDraftNotice("This browser could not save the draft.");}
+      setDraft(next);notify("");
+    } catch {notify("This browser could not save the draft.", "info");}
   }
   function forgetDraft(expected){
     try {
       if(JSON.stringify(loadReportDraft(storage,key))===JSON.stringify(expected))storage().removeItem(key);
-      setDraft(loadReportDraft(storage,key));setDraftNotice("");
-    } catch {setDraftNotice("This browser could not clear the saved draft.");}
+      setDraft(loadReportDraft(storage,key));notify("");
+    } catch {notify("This browser could not clear the saved draft.", "info");}
   }
   const savedEvent=events.find(e=>e.eventId===draft?.eventId);
   const savedHere=draft && draft.eventId===eventId;
@@ -577,6 +578,7 @@ function FlightReport({ state, save, disabled, previewId, onReportChange, clearR
   const shortDraft = matches ? "Draft saved" : draft && !savedHere ? "Replace" : "Save draft";
   const rosterLabel = showAll ? "All active cadets" : type==="secondary" ? "All Flights"
     : type==="mando" && campus ? "All Flights at "+campus : flight ? flight+" Flight" : "Event roster";
+  const multipleFlights = new Set(roster.map(person=>person.flightId)).size>1;
   const hasEvent=!!event, hasSearch=!!search.trim(), checkedCount=present.length;
   useEffect(()=>{
     onReportChange({type, campus, showAll, draftAction, shortDraft, hasEvent, hasSearch, checkedCount, reviewing});
@@ -612,20 +614,20 @@ function FlightReport({ state, save, disabled, previewId, onReportChange, clearR
         <span className="attendance-action-short">{showAll ? returnLabel : "All cadets"}</span>
       </button>
     </div>}
-    {draftNotice && <p className="report-draft-notice" role="status">{draftNotice}</p>}
     {error && <p role="alert">{error} <button type="button" onClick={()=>{setError("");retry(n=>n+1);}}>Retry</button></p>}
     {event && !error && (!details || cadets.length>0) && <>
       <div className="report-roster-heading">
         <h2>{rosterLabel}</h2>
-        {details && present.length>0 && <button type="button" className="text-button" data-guide-target="report-checked"
-          aria-expanded={reviewing} onClick={()=>setReviewing(open=>!open)}>
-          <span aria-live="polite">{present.length} checked</span>
-        </button>}
+        <button type="button" className="text-button" data-guide-target="report-checked" disabled={!checkedCount && !reviewing}
+          aria-expanded={reviewing} onClick={()=>setReviewRows(reviewing ? 0 : Math.min(5,checkedCount))}>
+          <span aria-live="polite">{checkedCount} checked</span>
+        </button>
       </div>
-      {reviewing && details && present.length>0 && <ul className="report-review" aria-label="Cadets marked present">
+      {reviewing && details && <ul className="report-review" aria-label="Cadets marked present" style={{"--review-rows":reviewRows}}>
+        {!checkedCount && <li>No cadets marked present.</li>}
         {roster.filter(person=>present.includes(person.personId)).map(person=>
           <li key={person.personId}>{person.firstName} {person.lastName}
-            {flightLabels.has(person.flightId) && <small>{flightLabels.get(person.flightId)} Flight</small>}
+            {(showAll || multipleFlights) && flightLabels.has(person.flightId) && <small>{flightLabels.get(person.flightId)} Flight</small>}
           </li>)}
       </ul>}
       <Field label="Find a cadet"><input type="search" data-guide-target="report-search" disabled={!details} value={search} onChange={e=>setSearch(e.target.value)}
@@ -635,9 +637,6 @@ function FlightReport({ state, save, disabled, previewId, onReportChange, clearR
           if(e.key==="Escape" && search){e.preventDefault();setSearch("");}
         }}/></Field>
     </>}
-    {hasSearch && details && present.length>0 && <p className="report-presence-count" role="status">
-      Searching keeps your earlier checkmarks.
-    </p>}
     {event && !details && !error && <SkeletonStatus label="Loading event roster"><SkeletonTable columns={2} rows={4}/></SkeletonStatus>}
     {event && details && (cadets.length ? <div className="report-results">
       {!groups.size && <Empty className="roster-no-matches">
@@ -652,8 +651,6 @@ function FlightReport({ state, save, disabled, previewId, onReportChange, clearR
       {Array.from(groups,([year,people])=><fieldset className="report-checklist" key={year}><legend style={cellStyle(yearColors(year))}>{year}</legend>{people.map(r=><label key={r.personId}>
         <input type="checkbox" disabled={!eligible.has(r.personId)} checked={present.includes(r.personId)} onChange={e=>{
           const checked=e.currentTarget.checked;
-          setDraftNotice("");
-          setReviewing(false);
           setPresent(ids=>checked ? [...new Set([...ids,r.personId])] : ids.filter(id=>id!==r.personId));
         }}/>
         <span>{r.lastName}, {r.firstName}{showAll && flightLabels.has(r.flightId) &&
@@ -808,12 +805,15 @@ export default function CadetWorkspace({ session, requireSignIn }) {
   const state = cached || loaded;
   const waiting = !cached;
   const sectionError = readError?.section === section ? readError.error : null;
-  const receiptRef = useRef(null);
-  const clearReceipt = () => setReceipt(null);
+  function confirmSubmission(guide, message) {
+    setReceipt({guide, message});
+    setNotice(message);
+  }
+  function clearReceipt() {
+    setReceipt(null);
+    setNotice("");
+  }
   useEffect(() => { setNotice(""); setReceipt(null); if (tab!=="Submit attendance") setReportInfo(null); }, [tab]);
-  useEffect(() => {
-    if (receipt) receiptRef.current?.scrollIntoView({block:"center", behavior:"instant"});
-  }, [receipt]);
   async function save(kind, fields, done, savedId) {
     if (active.current || leaving.current || !state?.writable || (preview && state?.readOnly !== false)) return;
     active.current = true;
@@ -838,13 +838,13 @@ export default function CadetWorkspace({ session, requireSignIn }) {
         if (kind==="report") {
           const event = state.reportEvents.find(item=>item.eventId===fields.eventId);
           const count = fields.present.length;
-          setReceipt({guide:"report-attendance", message:
-            `You submitted attendance for ${count} ${count===1?"cadet":"cadets"} at ${event?.label || "this event"}.`});
+          confirmSubmission("report-attendance",
+            `You submitted attendance for ${count} ${count===1?"cadet":"cadets"} at ${event?.label || "this event"}.`);
         } else {
           const labels = fields.events.map(e=>state.events.find(item=>item.eventId===e.eventId)?.label);
           const summary = labels.length<=3 && labels.every(Boolean)
             ? new Intl.ListFormat("en").format(labels) : labels.length+" events";
-          setReceipt({guide:"request-excusal", message:`You requested an excusal for ${summary}.`});
+          confirmSubmission("request-excusal", `You requested an excusal for ${summary}.`);
           try { await load(); }
           catch { setError("Your request went through. Refresh My excusals to see it."); }
         }
@@ -854,7 +854,7 @@ export default function CadetWorkspace({ session, requireSignIn }) {
       pending.current = null;
       done?.();
       if (currentSection.current === section) {
-        if (kind==="register") setReceipt({message:"Your SHAMROCK profile is ready."});
+        if (kind==="register") setNotice("Your SHAMROCK profile is ready.");
         else if (kind==="reviewFlag") {
           const request=state.actions.find(a=>a.actionId===fields.parentId);
           setNotice("You "+(fields.decision==="Approved"?"approved":"denied")+" the correction for "+request.person+" at "+request.event+".");
@@ -936,7 +936,7 @@ export default function CadetWorkspace({ session, requireSignIn }) {
   };
   const guides = !preview && state?.profile?.personId && !state.registration ? {
     account:session.guideAccount, legacyAccount:"cadet." + state.profile.personId,
-    remoteProgress:session.guideProgress, awaiting:state.awaitingFlight, receipt, reportInfo,
+    remoteProgress:session.guideProgress, awaiting:state.awaitingFlight, receipt, onGuideConfirmation:setNotice, reportInfo,
     gates:{flight:!!state.flightCommander,squadron:!!state.squadron,received:!!state.feedback},
     feedbackPath:state.feedback ? "/feedback" : null,
   } : null;
@@ -964,9 +964,6 @@ export default function CadetWorkspace({ session, requireSignIn }) {
       {state?.registration && !preview && <SignInHelp/>}
       {state?.registration && !preview && <p className="existing-profile">Already have a SHAMROCK profile? Verify your original school email. <button type="button" onClick={()=>window.dispatchEvent(new Event("shamrock-find-account"))}>Use my existing profile</button></p>}
       {!["Excusals", "Overview", "Cadets", "Leadership"].includes(page) && <Heading title={state?.registration ? "Create profile" : pageLabel(page) || "My workspace"} />}
-      {receipt && <p className="submission-receipt" data-guide-target="receipt" role="status" ref={receiptRef}>
-        <CircleCheck aria-hidden="true" size={18}/>{receipt.message}
-      </p>}
       {page === "Excusals" && (
         <Excusals
           list={list}
@@ -1008,7 +1005,7 @@ export default function CadetWorkspace({ session, requireSignIn }) {
             <button onClick={()=>navigate("Leadership")}>Leadership</button>
             <button onClick={()=>setReadAttempt(n=>n+1)}>Refresh</button></div>
         </section> : <PersonalAttendance state={state} flags={flags} save={save} disabled={disabled}/>)}
-      {page==="Submit attendance" && <FlightReport onReportChange={setReportInfo} clearReceipt={clearReceipt} key={(session.viewAs?.entryAuditId || "self")+state.profile.personId} previewId={session.viewAs?.entryAuditId} state={state} save={save} disabled={disabled}/>}
+      {page==="Submit attendance" && <FlightReport notify={setNotice} onReportChange={setReportInfo} clearReceipt={clearReceipt} key={(session.viewAs?.entryAuditId || "self")+state.profile.personId} previewId={session.viewAs?.entryAuditId} state={state} save={save} disabled={disabled}/>}
       {page === "My Flight" && !state.section && (
         <Flight state={state} save={save} disabled={disabled} />
       )}

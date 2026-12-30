@@ -250,7 +250,9 @@ On **My Flight**, select a current flight member’s name in Flight attendance o
 
 Every active cadet can open **Cadet directory** for a read-only wing directory with rank, name, AS year, flight, squadron, role, university, email, phone number, Directory photo, graduation year, CIP broad area and code, AFSC and active roster status. Search or filter by flight. In Cadet directory and current or historical Attendance records, **Table zoom** adjusts the table independently of the controls. On phones it starts at 50% and is available in **Filters**. The browser remembers the setting separately for those pages.
 
-In **Submit attendance**, choose the event and training week. Search by first or last name and only check off cadets who are present. If a cadet is absent or excused, do not mark them as present. Searching keeps your earlier checkmarks. Leave everyone else unchecked to keep their attendance as recorded.
+After you submit attendance or request an excusal, a confirmation appears briefly near the bottom of the screen. If you’re following the guide for that task, the confirmation stays in the guide until you close it. You can check the status of a request in **My excusals**.
+
+In **Submit attendance**, choose the event and training week. Search by first or last name and only check off cadets who are present. If a cadet is absent or excused, do not mark them as present.
 
 - For LLAB and other events, start with your Flight.
 - For Mando PT at Trine or Valparaiso, use your school’s roster across Flights. Other schools use their Flight’s roster for Mando PT.
@@ -260,7 +262,7 @@ If you can’t find someone, use **All cadets** on a phone or **Show all cadets*
 
 To finish later, use **Save draft** on a phone or **Save for later** on a computer. Look for **Draft saved**. You can keep one draft in that browser on that device. Return to **Submit attendance** to resume. The draft keeps your list and marks. Review any roster changes before sending. View as keeps a separate draft for that session.
 
-Clear the search. Choose the number beside the roster heading to review everyone you marked present, including cadets in other Flights. Use **Submit** on a phone or **Submit attendance** on a computer. Check the event and count in the confirmation. A successful submission clears the draft for that event.
+Clear the search. Choose the number beside the roster heading to review everyone you marked present, including cadets in other Flights. Use **Submit** on a phone or **Submit attendance** on a computer. The confirmation shows the event and the number of cadets marked present. A successful submission clears the draft for that event.
 
 In **View as**, a full Wing administrator can act in an active cadet workspace and submit authorized attendance, excusal and directory edits. Receipts identify the effective account and reference the administrator’s audited entry. A unique active Directory assignment supports delegated edits before the cadet’s first sign-in. The administrator’s action does not verify ownership of the cadet’s Google account. Cadets using a personal address can add their school address under **My profile → Contact email** and ask a Directory administrator to update their sign-in. The normal write pause applies.
 

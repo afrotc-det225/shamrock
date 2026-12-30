@@ -431,7 +431,7 @@ try {
             await page.screenshot({path:`${process.env.SHAMROCK_SCREENSHOT_DIR}/my-excusals-${width}.png`});
           }
           await compose.getByRole("button", {name:"Submit", exact:true}).click();
-          await page.getByText("You requested an excusal for TW-1 LLAB and TW-1 Secondary PT.", {exact:true}).waitFor();
+          await page.locator(".workspace-toast").getByText("You requested an excusal for TW-1 LLAB and TW-1 Secondary PT.", {exact:true}).waitFor();
           assert.equal(await compose.locator(".excusal-event-row").count(),1);
           assert.equal(await compose.getByLabel("Reason",{exact:true}).inputValue(),"");
           assert.ok(await compose.getByRole("button",{name:"Submit",exact:true}).isDisabled());
@@ -621,7 +621,26 @@ try {
         if (width === 390) await checkPhoneActions(["Submit","Save draft","All cadets"]);
         assert.deepEqual(await seniors.locator("label").allTextContents(),["Able, Amy","Able, Zoe","Zed, Ron"]);
         assert.deepEqual(await page.locator(".cadet-form legend").allTextContents(),["AS400","AS100"]);
-        await seniors.getByLabel("Able, Amy").check();
+        const rosterLayout=()=>page.locator('.report-roster-heading, [data-guide-target="report-search"], .report-checklist label')
+          .evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().top+window.scrollY));
+        const positions=await rosterLayout();
+        const firstCadet=seniors.getByLabel("Able, Amy");
+        await firstCadet.check();
+        assert.deepEqual(await rosterLayout(),positions,"Checking the first name moved the roster");
+        await firstCadet.uncheck();
+        assert.deepEqual(await rosterLayout(),positions,"Clearing all checkmarks moved the roster");
+        await firstCadet.check();
+        const reviewButton=page.locator('[data-guide-target="report-checked"]');
+        await reviewButton.click();
+        const reviewPositions=await rosterLayout();
+        const secondCadet=seniors.getByLabel("Able, Zoe");
+        await secondCadet.check();
+        assert.deepEqual(await rosterLayout(),reviewPositions,"Review must stay put when adding a cadet");
+        await secondCadet.uncheck();
+        await firstCadet.uncheck();
+        assert.deepEqual(await rosterLayout(),reviewPositions,"Review must stay put when clearing the last checkmark");
+        await firstCadet.check();
+        await reviewButton.click();
         if(width===390){
           await searchBox.focus();
           await searchBox.evaluate(el=>window.scrollTo(0,el.getBoundingClientRect().top+window.scrollY-172));
@@ -629,6 +648,8 @@ try {
         const searchTop=(await searchBox.boundingBox()).y;
         await searchBox.fill("Tom");
         assert.equal(await seniors.count(),0);
+        assert.equal(await page.locator(".report-presence-count").count(),0);
+        assert.equal((await rosterLayout())[2],positions[2],"Searching moved the first row");
         if(width===390){
           assert.ok(Math.abs(searchTop-172)<2,"Leave room for the keyboard below roster search");
           assert.ok(Math.abs((await searchBox.boundingBox()).y-searchTop)<2,"Filtering moved roster search");
@@ -742,7 +763,13 @@ try {
         await rosterSearch.fill("Tom");
         await page.getByRole("button",{name:"Submit attendance",exact:true}).click();
         await page.waitForFunction(()=>!document.querySelector('[name="event"]')?.value);
-        await page.getByText("You submitted attendance for 4 cadets at TW-16 LLAB.",{exact:true}).waitFor();
+        const confirmation=page.locator(".workspace-toast");
+        await confirmation.getByRole("status").filter({hasText:"You submitted attendance for 4 cadets at TW-16 LLAB."}).waitFor();
+        assert.equal(await confirmation.evaluate(el=>getComputedStyle(el).position),"fixed");
+        const resetField=page.getByLabel("Event type",{exact:true});
+        const resetBounds=await resetField.boundingBox();
+        await confirmation.getByRole("button",{name:"Dismiss notification"}).click();
+        assert.deepEqual(await resetField.boundingBox(),resetBounds,"Dismissing feedback moved the event picker");
         assert.deepEqual(submissions[0].present.sort(),["extra","fixture1","fixture2","fixture3"]);
         assert.equal(submissions[0].completeness,"partial");
         assert.equal(submissions[0].showAll,true);
