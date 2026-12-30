@@ -187,7 +187,7 @@ async function scenario(width,persona) {
     if(visitor){
       const next=()=>activate(button("Next"));
       const resume=()=>width<1280 ? activate(button("Resume guide")) : undefined;
-      const receipt=page.locator(".submission-receipt");
+      const receipt=panel.locator("#getting-started-instruction");
       await activate(button("Request an excusal"));
       await next();
       const first=page.locator('[data-guide-target="excusal-event"]');
@@ -206,6 +206,7 @@ async function scenario(width,persona) {
       assert.equal(await page.locator(".cadet-compose textarea").inputValue(),"");
       assert.equal(await second.count(),0);
       assert.ok(await page.locator(".cadet-compose button.primary").isDisabled());
+      assert.equal(await page.locator(".workspace-toast[data-tone]").count(),0);
       await shot("requests-submitted");
       await activate(button("Close guide"));
       await open();
@@ -262,6 +263,7 @@ async function scenario(width,persona) {
       await activate(page.locator(".attendance-report-actions button.primary"));
       await receipt.getByText("You submitted attendance for 1 cadet at TW-22 LLAB.").waitFor();
       await panel.getByText("Attendance submitted",{exact:true}).waitFor();
+      assert.equal(await page.locator(".workspace-toast[data-tone]").count(),0);
       await shot("attendance-submitted");
       await activate(button("Close guide"));
       assert.deepEqual(submitted.map(a=>a.kind),["excusal","report"]);

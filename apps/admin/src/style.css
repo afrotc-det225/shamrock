@@ -505,7 +505,7 @@ summary {
 }
 .workspace-toast > svg {flex: none; color: #a9d9b8}
 .workspace-toast[data-tone="info"] > svg {color: #bed8ef}
-.workspace-toast [role="status"] {overflow-wrap: anywhere; padding-block: .15rem}
+.workspace-toast [role="status"] {overflow-wrap: anywhere; padding-block: .35rem; text-wrap: pretty}
 .workspace-toast button {
   flex: none;
   width: 44px;
@@ -514,6 +514,11 @@ summary {
   border: 0;
   background: transparent;
   color: inherit;
+}
+/* Leave room for the welcome prompt and the roster guide. */
+body:has(.guide-panel) .workspace-toast[data-tone] {
+  top: calc(env(safe-area-inset-top) + 4rem);
+  bottom: auto;
 }
 .workspace-toast button:hover {background: #ffffff1f}
 .workspace-toast button:focus-visible {outline-offset: -4px}
@@ -1473,9 +1478,9 @@ button.calendar-week[aria-pressed="true"] {background:#e8eff5;color:var(--navy)}
   .cell-editor > .cadet-form .field {margin-bottom:.7rem}
   .cell-editor > .cadet-form textarea {min-height:4.5rem}
   .cell-editor > .cadet-form button.primary {min-height:44px;margin-top:0}
-  /* Keep the search and first match still through the tap that dismisses the keyboard. */
-  .report-results {min-height:calc(100dvh - 8rem)}
 }
+/* Filtering a long roster must not clamp the scroll position and move search. */
+.report-results {min-height:calc(100dvh - 8rem)}
 
 h1.page-title {position:absolute;width:1px;height:1px;margin:0;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .page-controls .toolbar {flex-wrap:wrap;gap:.7rem}
@@ -1580,6 +1585,11 @@ h1.page-title {position:absolute;width:1px;height:1px;margin:0;padding:0;overflo
 }
 .excusal-event-input:focus-within {border-color:#658cbf}
 .excusal-select {flex:1;min-width:0}
+.cadet-form select {
+  align-items:center;
+  line-height:1.4;
+  padding-block:.5rem;
+}
 .excusal-select select {
   display:block;
   min-height:44px;
@@ -2011,7 +2021,7 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .excusal-queue tbody tr {cursor:pointer}
 .cadet-inline-actions:empty {display:none}
 .cadet-form .cadet-inline-actions > button {margin:.5rem 0 0}
-.cadet-form .attendance-report-actions {margin-block-end:1.25rem}
+.cadet-form .attendance-report-actions {margin-block-end:.75rem}
 .cadet-form .attendance-report-actions > button {margin:0}
 .attendance-action-short {display:none}
 @media (max-width:640px) {
@@ -2204,40 +2214,33 @@ main:has(.matrix-scroll) { padding-bottom: 8px; }
 .tool-record dt {color:var(--muted)}
 .tool-record dd {margin:0;font-weight:600}
 
-.submission-receipt {
-  display:flex;
-  gap:.55rem;
-  align-items:flex-start;
-  width:fit-content;
-  max-width:100%;
-  padding:.8rem 1rem;
-  margin:.5rem 0 1.5rem;
-  background:#e8f5ed;
-  border:1px solid #acd8ba;
-  color:#12482d;
-  border-radius:7px;
-  font-weight:600;
-  line-height:1.5;
-  overflow-wrap:anywhere;
-  scroll-margin-top:4.5rem;
-}
-.submission-receipt svg {flex:none;margin-top:.15em}
 .cadet-form .roster-no-matches button.text-button {margin:0;padding:.45rem .35rem;text-decoration:underline}
 @media (max-width: 360px) {
   .cadet-form .attendance-report-actions > button {padding-inline:.2rem;font-size:.85rem}
 }
-.report-presence-count {margin:.6rem 0;color:#385777;font-size:.9rem;line-height:1.4}
-.report-roster-heading {display:flex;align-items:baseline;gap:.75rem;flex-wrap:wrap;margin-bottom:.65rem}
+.report-roster-heading {display:flex;align-items:center;gap:.75rem;margin-bottom:.5rem}
+.report-roster-heading h2 {margin:0;overflow-wrap:anywhere}
+.report-roster-heading [data-guide-target="report-checked"]:disabled {visibility:hidden}
 .cadet-form .report-roster-heading button.text-button {
   margin:0 0 0 auto;
-  min-height:42px;
+  flex:none;
+  min-height:44px;
+  font-variant-numeric:tabular-nums;
   padding:.25rem;
   font-size:.9rem;
   font-weight:600;
   color:#174776;
   text-decoration:underline;
 }
-.report-review {margin:0 0 .5rem;padding:.25rem .75rem;list-style:none;background:#f1f6fb;border-radius:6px}
+.report-review {
+  margin:0 0 1rem;
+  padding:.25rem .75rem;
+  height:calc(.5rem + var(--review-rows) * 2.1rem);
+  line-height:1.3rem;
+  overflow:auto;
+  list-style:none;
+  background:#f1f6fb;
+  border-radius:6px;
+}
 .report-review li {display:flex;align-items:baseline;gap:.5rem;justify-content:space-between;overflow-wrap:anywhere;padding:.4rem 0}
 .report-review small {flex:none;color:#385777}
-.report-draft-notice {margin:.5rem 0 1rem;font-weight:600;line-height:1.4}

@@ -1,4 +1,4 @@
-import React, {useEffect, useRef, useState} from "react";
+import React, {useEffect, useLayoutEffect, useRef, useState} from "react";
 import {ArrowRight, BookOpen, Check, Search, X} from "lucide-react";
 import {api} from "./api";
 import {reportInstruction, reportKeywords} from "./guides/report";
@@ -51,7 +51,7 @@ function GuideLibrary({tours, progress, start, page, wing, unavailable}) {
 }
 
 export default function GettingStarted({account, legacyAccount, remoteProgress, gates, wing, awaiting, assign,
-  receipt, reportInfo, feedbackPath, open, onOpen, onClose, page, navigate, root, menuHost, mobile}) {
+  receipt, onGuideConfirmation, reportInfo, feedbackPath, open, onOpen, onClose, page, navigate, root, menuHost, mobile}) {
   const [progress, update] = useGuideProgress(account, legacyAccount, remoteProgress);
   const [offerWelcome] = useState(() => !!remoteProgress && !progress.offered && !progress.deferred);
   const [minimized,setMinimized] = useState(false);
@@ -64,6 +64,10 @@ export default function GettingStarted({account, legacyAccount, remoteProgress, 
   const tour = tours.find(item=>item.id===active);
   const initialReceipt = useRef(receipt);
   const confirmed = receipt && receipt!==initialReceipt.current && receipt.guide===active;
+  // The active guide stays open with the result. Don't put a second message over it.
+  useLayoutEffect(() => {
+    if (confirmed) onGuideConfirmation?.();
+  }, [confirmed, onGuideConfirmation]);
   const report = active==="report-attendance";
   const step = tour?.steps[index];
   const last = confirmed || index===tour?.steps.length-1;
@@ -106,7 +110,7 @@ export default function GettingStarted({account, legacyAccount, remoteProgress, 
 
   const selector = travel ? mobile && !menuHost ? '[data-guide-target="menu"]'
     : '[data-guide-page="'+CSS.escape(destination)+'"]'
-    : confirmed ? '[data-guide-target="receipt"]'
+    : confirmed ? null
     : report && !tour.note && index===5 && reportInfo?.hasSearch ? '[data-guide-target="report-search"]'
     : step ? tour.note ? null : step[2].split(" || ")
         .map(s=>s.startsWith("[data-guide-target=") ? s : "main "+s).join(" || ")+" || main h1"
@@ -170,7 +174,7 @@ export default function GettingStarted({account, legacyAccount, remoteProgress, 
     : confirmed ? (report ? "Attendance submitted" : "Request submitted")
     : step?.[0] ?? "Getting started";
   const instruction = confirmed
-    ? report ? "You’re done. You can close this guide." : "Check My excusals for your Squadron Commander’s decision."
+    ? <><span>{receipt.message}</span>{!report && " Check My excusals for your Squadron Commander’s decision."}</>
     : report ? reportInstruction(index,reportInfo,mobile,step[1]) : step?.[1];
   return <CoachMark root={root} host={menuHost} selector={selector} stepKey={active+"/"+index+"/"+page}
     dock={mobile && !travel && (confirmed || (report && index>=1) || (active==="request-excusal" && (index===2 || index===5)))} library={!welcome && !step} scrollTarget={!!step}>
@@ -194,7 +198,7 @@ export default function GettingStarted({account, legacyAccount, remoteProgress, 
       {tour.note && <p className="guide-note">{tour.note}</p>}
       <p id="getting-started-instruction">{travel
         ? (mobile && !menuHost ? "Open Menu, then go to " : "Go to ")+pageLabel(destination)+" to continue."
-        : mobile ? instruction : instruction.replace(/\bTap\b/g,"Click").replace(/\btap\b/g,"click")}</p>
+        : mobile || confirmed ? instruction : instruction.replace(/\bTap\b/g,"Click").replace(/\btap\b/g,"click")}</p>
       {report && index===2 && !confirmed && !travel && <div className="report-guide-help">
         <button onClick={()=>showStep(tour,3)}>Missing someone?</button>
         <button onClick={()=>showStep(tour,4)}>Finish later?</button>
