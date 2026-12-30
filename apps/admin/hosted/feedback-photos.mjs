@@ -53,8 +53,13 @@ async function scanFailure(response) {
 export async function transcribe(env, bytes, codes, send=fetch) {
   if (!canScan(env) || imageType(bytes)!=="jpeg" || bytes.length>3000000)
     throw new PanelError("SCAN_UNAVAILABLE","Enter the comments by hand or try a smaller photo.");
-  const allowance=await env.PANEL_DB.reserveAssistant(3,"scan");
-  if (allowance!==true) {
+  const scanId=crypto.randomUUID();
+  const allowance=await env.PANEL_DB.reserveAssistant(3,"scan",scanId);
+  if (allowance?.scanId===scanId) {
+    // Only aggregate counts, never the identifier, photo or provider body.
+    const {single,triple,rounds}=allowance;
+    console.info("SHAMROCK_AI prior",single,triple,rounds);
+  } else if (allowance!==true) {
     const reason=allowance?.reason ?? allowance;
     const limit=reason==="monthly" ? "SHAMROCK’s 32-day AI budget is full." :
       reason==="daily" ? "SHAMROCK’s daily AI limit is full." : "SHAMROCK couldn’t verify its AI budget.";
@@ -80,7 +85,7 @@ export async function transcribe(env, bytes, codes, send=fetch) {
     const response=await send("https://api.openai.com/v1/responses",{
       method:"POST",redirect:"manual",signal:AbortSignal.timeout(45000),
       headers:{Authorization:"Bearer "+env.ASSISTANT_KEY,"Content-Type":"application/json"},
-      body:JSON.stringify({model,store:false,reasoning:{effort:"none"},max_output_tokens:4800,
+      body:JSON.stringify({model,service_tier:"default",store:false,reasoning:{effort:"none"},max_output_tokens:4800,
         instructions,text:{format},input:[{role:"user",content:[{type:"input_image",detail:"high",
           image_url:"data:image/jpeg;base64,"+Buffer.from(bytes).toString("base64")}]}]}),
     });
@@ -88,6 +93,15 @@ export async function transcribe(env, bytes, codes, send=fetch) {
     if (!response.ok) throw await scanFailure(response);
     const data=await response.json();
     if (data.status!=="completed") throw new PanelError("SCAN_INCOMPLETE","The scan was incomplete. Try one sheet at a time.",502);
+    const {input_tokens:input,output_tokens:output,total_tokens:total}=data.usage ?? {};
+    if (allowance?.scanId===scanId && data.model===model && data.service_tier==="default" &&
+        Number.isSafeInteger(input) && Number.isSafeInteger(output) && total===input+output) {
+      // A metering outage must never lose a paid result or trigger a rescan.
+      let reduced=false;
+      try { reduced=await env.PANEL_DB.settleScan(scanId,input,output); }
+      catch { /* Keep the full reservation. */ }
+      console.info("SHAMROCK_AI scan",input,output,reduced===true ? 1 : 3);
+    }
     const content=data.output.find(item=>item.type==="message")?.content.find(c=>c.type==="output_text");
     const {rows}=JSON.parse(content.text);
     if (!Array.isArray(rows) || rows.length>40) throw Error();

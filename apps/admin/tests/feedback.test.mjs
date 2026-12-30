@@ -510,6 +510,32 @@ test("Wing administrators manage current feedback without gaining photo links or
   await assert.rejects(admin(),{status:403});
 });
 
+test("scan metering uses only completed, priced provider usage and preserves results on store failure", async()=>{
+  const {transcribe}=await import("../hosted/feedback-photos.mjs");
+  const calls=[];
+  let id;
+  const env={ASSISTANT_KEY:"fixture",PANEL_DB:{
+    reserveAssistant:async(weight,detail,scanId)=>{
+      assert.deepEqual([weight,detail],[3,"scan"]);
+      id=scanId;
+      return {scanId,single:1,triple:2,rounds:3};
+    },
+    settleScan:async(...args)=>{calls.push(args);throw Error("store offline");},
+  }};
+  const run=fields=>transcribe(env,photo,["3.1"],async(_,options)=>{
+    const {model,service_tier}=JSON.parse(options.body);
+    assert.equal(service_tier,"default");
+    return Response.json({status:"completed",model,service_tier,usage:{input_tokens:1800,output_tokens:120,total_tokens:1920},
+      output:[{type:"message",content:[{type:"output_text",text:'{"rows":[]}'}]}],...fields});
+  });
+  for (const fields of [{usage:null},{model:"other"},{service_tier:"priority"},{usage:{input_tokens:0,output_tokens:8}}])
+    assert.deepEqual(await run(fields),{rows:[]});
+  await assert.rejects(run({status:"incomplete"}),{code:"SCAN_INCOMPLETE"});
+  assert.equal(calls.length,0);
+  assert.deepEqual(await run({}),{rows:[]});
+  assert.deepEqual(calls,[[id,1800,120]]);
+});
+
 test("scanner separates AI quota, access and photo errors without returning provider text",async()=>{
   const {transcribe}=await import("../hosted/feedback-photos.mjs");
   const env={ASSISTANT_KEY:"fixture",PANEL_DB:{reserveAssistant:async()=>true}};

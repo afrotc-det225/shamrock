@@ -143,6 +143,17 @@ The regular GPT-5.4 path uses the existing AI spending limit and requests
 matched locally. No photo or comment goes to Drive or the feedback tables.
 Closing the demo clears local state. Interrupted scans require a manual retry.
 
+The production AI ledger shares $20 across each rolling 32 days and
+permits 96 reservations per rolling day. Staging retains its own $10 cap.
+Scans reserve three five-cent slots atomically before dispatch. Only the
+private control store can reduce a matching reservation to one slot,
+once, without changing the timestamp or daily count. The pinned standard
+GPT-5.4 tariff counts one output token as six input tokens and charges all
+input at the uncached price for this check. Review the threshold of 20,000
+input-equivalent tokens before changing model or pricing. Missing usage or
+an unavailable store preserves the reservation. No photo, identity, comment
+or provider response body is stored in the ledger or metering diagnostics.
+
 Each visible entry includes the current Directory name of the original
 submitter, resolved from `feedback_submissions.actor_id`. A correction or
 staffing change preserves that attribution. The name is available even

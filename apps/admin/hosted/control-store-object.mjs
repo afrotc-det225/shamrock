@@ -7,7 +7,7 @@ import {runFolderJob,scheduleFolderJob} from "./ogv-folder.mjs";
 import {SchoolAccounts} from "./accounts.mjs";
 import {storeEnvironment, validControlStoreBinding} from "./site.mjs";
 import {repositoryJob} from "./repository-jobs.mjs";
-import { reserve } from "./openai-assistant.mjs";
+import { reserve, settleScan } from "./openai-assistant.mjs";
 import { DurableObject } from "cloudflare:workers";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import baseSchema from "./schema.sql";
@@ -193,7 +193,10 @@ export class StagingPanelStore extends DurableObject {
 
   repositoryJob(input) { return repositoryJob(this.ctx.storage,input,Date.now()); }
   assistantTool(input) { return this.ctx.storage.transactionSync(()=>toolStore(this.ctx.storage.kv,input)); }
-  reserveAssistant(weight,detail) { return reserve(this.ctx.storage, Date.now(), weight, detail==="scan" ? "scan" : true); }
+  reserveAssistant(weight, detail, scanId) {
+    return reserve(this.ctx.storage, Date.now(), weight, detail === "scan" ? "scan" : true, this.accountEnv.ENVIRONMENT, scanId);
+  }
+  settleScan(scanId, input, output) { return settleScan(this.ctx.storage, scanId, input, output); }
 
   status() { return this.ready; }
 

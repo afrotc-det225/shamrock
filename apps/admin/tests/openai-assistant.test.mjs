@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { available, reserve, answer, runReport, model } from "../hosted/openai-assistant.mjs";
+import { available, reserve, settleScan, answer, runReport, model } from "../hosted/openai-assistant.mjs";
 
 const now = 4e9, day = 86400000;
 function ledger(times) {
@@ -30,6 +30,36 @@ test("shared budget serializes dispatches and rolls over only expired reservatio
   assert.equal(await reserve(ledger(Array(32).fill(now - 31_000)), now), true);
   assert.equal(await reserve(ledger(Array(96).fill(now - 31_000)), now), false);
   assert.equal(await reserve(ledger([now + 1]), now), false);
+});
+test("production expands the existing $10 ledger to $20, staging stays at $10", async () => {
+  const previous = Array(200).fill(now - 2 * day);
+  const book = ledger(previous);
+  assert.equal(await reserve(book,now,3,true,"staging"),"monthly");
+  const charge = (weight,detail=true) => reserve(book,now,weight,detail,"production");
+  for (let i=0;i<49;i++) assert.equal(await charge(4),true);
+  assert.equal(await charge(3),true);
+  assert.deepEqual(await charge(3,"scan"),{reason:"monthly",retryAt:now+30*day});
+  assert.deepEqual(await Promise.all([charge(1),charge(1)]),[true,"monthly"]);
+  assert.equal(await reserve(book,now+30*day,3,true,"production"),true);
+  assert.equal(await reserve(ledger(Array(96).fill(now)),now,3,true,"production"),"daily");
+});
+
+test("only a matching scan can release two slots and it still counts against the daily cap", async () => {
+  const book=ledger(Array(392).fill(now-2*day));
+  const charge=(weight,id)=>reserve(book,now,weight,id?"scan":true,"production",id);
+  assert.equal(await charge(4),true);
+  assert.deepEqual(await charge(3,"sheet"),{scanId:"sheet",single:392,triple:0,rounds:1});
+  assert.equal(await charge(3,"next").then(r=>r.reason),"monthly");
+  assert.equal(await settleScan(book,"unknown",2000,300),false);
+  for(const n of [2001,null,NaN,-1,0,1.5]) assert.equal(await settleScan(book,"sheet",n,3000),false);
+  assert.equal(await charge(3,"next").then(r=>r.reason),"monthly");
+  assert.deepEqual(await Promise.all([settleScan(book,"sheet",2000,3000),settleScan(book,"sheet",2000,3000)]),[true,false]);
+  assert.deepEqual(await charge(3,"next"),{scanId:"next",single:393,triple:0,rounds:1});
+  assert.equal(await charge(1),"monthly");
+  const daily=ledger(Array(95).fill(now));
+  await reserve(daily,now,3,"scan","production","test");
+  assert.equal(await settleScan(daily,"test",1800,120),true);
+  assert.equal(await reserve(daily,now,1,true,"production"),"daily");
 });
 const env = {ENVIRONMENT:"staging", STAGING_DATASET:"real", GENERATION:"1", BACKEND_SERVICE_NAME:"shamrock-real-parity",
   ASSISTANT_OWNER_SUB:"owner", ASSISTANT_KEY:"fixture", PANEL_DB:{reserveAssistant:async()=>true}};

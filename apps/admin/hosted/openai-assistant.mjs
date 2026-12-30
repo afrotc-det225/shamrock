@@ -23,13 +23,13 @@ export function available(env, user, preview, capabilities) {
 // survives failed responses and disconnects because their cost can be unknown.
 const day = 86_400_000;
 const dailyMessages = 96;
-const monthlyCents = 1000;
 const slotCents = 5;
-const slots = monthlyCents / slotCents;
-export async function reserve(storage, now, weight = 1, detailed = false) {
+const key = "assistant-reservations-v1";
+export async function reserve(storage, now, weight = 1, detailed = false, environment, scanId) {
+  const slots = (environment === "production" ? 2000 : 1000) / slotCents;
   if (![1,3,4].includes(weight)) return false;
+  if (scanId && (detailed !== "scan" || weight !== 3 || typeof scanId !== "string")) return false;
   return storage.transaction(async tx => {
-    const key = "assistant-reservations-v1";
     const previous = (await tx.get(key)) ?? [];
     if (!Array.isArray(previous) || previous.length > slots) return false;
     const entries = previous.map(entry => typeof entry === "number" ? {at:entry,weight:1} : entry);
@@ -54,7 +54,32 @@ export async function reserve(storage, now, weight = 1, detailed = false) {
     // Keep the previous release able to read the same ledger after rollback.
     // A coding round is one daily reservation, charged atomically as 3 + 1.
     const additions=weight===4 ? [{at:now,weight:3},{at:now,weight:1,continuation:true}] : [{at:now,weight}];
+    if (scanId) additions[0].scanId = scanId;
     await tx.put(key, [...active, ...additions]);
+    if (!scanId) return true;
+    // Older entries distinguish coding rounds by their 3 + 1 pair only.
+    const rounds = active.filter(e => e.continuation).length;
+    const single = active.filter(e => e.weight === 1).length - rounds;
+    const triple = active.length - single - 2 * rounds;
+    return {scanId, single, triple, rounds};
+  });
+}
+
+// The private Worker RPC receives counts from a completed GPT-5.4 request.
+// At $2.50/M input and $15/M output, 20,000 input-equivalent tokens cost
+// five cents. Count cached input at full price. Keep all three slots on
+// unknown usage. A reduced entry still counts once against the daily limit.
+export async function settleScan(storage, scanId, input, output) {
+  if (!scanId || typeof scanId !== "string" || !Number.isSafeInteger(input) || input <= 0 ||
+      !Number.isSafeInteger(output) || output <= 0 || input + 6 * output > 20000) return false;
+  return storage.transaction(async tx => {
+    const entries = await tx.get(key);
+    if (!Array.isArray(entries)) return false;
+    const entry = entries.find(e => e?.scanId === scanId && e.weight === 3);
+    if (!entry) return false;
+    entry.weight = 1;
+    delete entry.scanId;
+    await tx.put(key, entries);
     return true;
   });
 }
