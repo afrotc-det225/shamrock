@@ -101,7 +101,7 @@ Ordinary unsent edits and queued drafts are preserved by the keyed publisher. A 
 ## Canonical Directory, Attendance and Leadership order
 
 The shared `cadet-display-order.ts` comparator preserves the supported production
-Directory/Attendance order from `src/utils/arrays.ts`, `src/services/directory.ts`
+Directory/Attendance order from `config/legend.ts`, `src/services/directory.ts`
 and `src/services/attendance.ts`: **AS900, AS800, AS700, AS400, AS300, AS500,
 AS250, AS200, AS150, AS100, AF Civ**. Within each year, compare last name and then
 first name without case sensitivity, followed by stable person ID for a

@@ -66,7 +66,7 @@ async function client(root){
     put:files=>projects.updateContent({scriptId,requestBody:{files}})};
 }
 
-export const adapterPaths=["tsconfig.json","apps/google-adapter","packages/domain","assets/brand/shamrock.png"];
+export const adapterPaths=["tsconfig.json","tsconfig.v3.json","apps/google-adapter","packages/domain","assets/brand/shamrock.png"];
 
 export async function verifyBaseline(root,source){
   const {get}=await client(root);

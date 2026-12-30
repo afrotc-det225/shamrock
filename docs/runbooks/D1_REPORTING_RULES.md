@@ -22,7 +22,7 @@ Overall includes the selected term's matrix events. LLAB uses explicit event typ
 
 Person, flight, squadron, term, event and fact identities are explicit. Event column machine headers are `event:<eventId>`; visible labels may duplicate or change without changing joins. Names and physical row order are never keys.
 
-The current roster excludes Inactive, Commissioned and Dropped flight-path statuses. Blank and unknown statuses remain included, matching the current baseline. AS year ordering, GMC and POC membership come from the canonical arrays in `src/utils/arrays.ts`; AS500 is GMC. Events sort by training week, Mando/Secondary/LLAB/Other, configured display order and stable ID. Third Hour remains excluded from the normal attendance matrix.
+The current roster excludes Inactive, Commissioned and Dropped flight-path statuses. Blank and unknown statuses remain included, matching the current baseline. AS year ordering, GMC and POC membership come from the canonical arrays in `config/legend.ts`; AS500 is GMC. Events sort by training week, Mando/Secondary/LLAB/Other, configured display order and stable ID. Third Hour remains excluded from the normal attendance matrix.
 
 For the current term, only active catalog events enter the matrix, Dashboard, Overall and LLAB. Cancelling an event retains its observations, excusal records and corrections for audit. Archived historical terms continue using their recorded rosters and events. The Attendance and Excusals Forms both select active events by ID.
 

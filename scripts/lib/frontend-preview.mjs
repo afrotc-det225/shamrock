@@ -6,7 +6,7 @@ import { buildAttendanceLayout } from '../../.build/v3/apps/google-adapter/src/f
 // Baseline: src/config/schemas.ts, src/services/frontend-formatting.ts and src/services/excusals.ts.
 const COLORS = { header: '#356854', dark: '#173E32', green: '#2B6E55', band: '#F6F8F9', text: '#434343', canvas: '#F7F9F8' };
 const DECISION_COLORS = { Approved: ['#D9EAD3', '#274E13'], Denied: ['#F4CCCC', '#990000'], Withdrawn: ['#FFF2CC', '#7F6000'], Superseded: ['#D9D2E9', '#674EA7'] };
-// Canonical option snapshot from src/utils/arrays.ts; regression tests prevent drift.
+// Canonical option snapshot from config/legend.ts; regression tests prevent drift.
 // Year, Flight and Squadron keep the existing representative fixture choices
 // so native seed rules and their opaque option styles can be preserved.
 const OPTIONS = {

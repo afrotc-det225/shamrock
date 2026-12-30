@@ -1,20 +1,14 @@
 {
   "name": "shamrock",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Cadet directory, attendance, excusals and training feedback for AFROTC detachments.",
   "scripts": {
-    "build": "tsc",
-    "test": "node --test tests/*.test.cjs",
-    "create": "clasp create --title \"SHAMROCK\" --type standalone --rootDir dist",
-    "push": "npm run build && cp appsscript.json dist/appsscript.json && clasp push",
-    "pull": "clasp pull && cp dist/appsscript.json appsscript.json",
-    "status": "clasp status",
-    "clean": "rm -rf dist",
-    "upgrade": "npx npm-check-updates -u",
+    "build": "npm run build:v3 && npm run build:domain --prefix apps/admin && npm run build --prefix apps/admin",
+    "test": "node --test tests/v3/*.test.mjs && npm test --prefix apps/admin",
+    "check": "node scripts/check-repository.mjs && npm run build && npm test",
+    "start": "npm start --prefix apps/admin",
     "build:v3": "node scripts/build-v3.mjs",
     "test:v3": "npm run build:v3 && node --test tests/v3/*.test.mjs",
-    "check": "npm run build && npm test && npm run test:v3",
     "demo:v3": "npm run build:v3 && node scripts/demo-v3.mjs",
     "capacity:v3": "npm run build:v3 && node scripts/check-v3-capacity.mjs"
   },
@@ -22,8 +16,6 @@
     "type": "git",
     "url": "git+https://github.com/afrotc-det225/shamrock.git"
   },
-  "keywords": [],
-  "author": "",
   "license": "MIT",
   "type": "commonjs",
   "bugs": {
@@ -32,11 +24,9 @@
   "homepage": "https://github.com/afrotc-det225/shamrock#readme",
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261104.1",
-    "@types/google-apps-script": "^2.0.8",
     "@types/node": "26.6.6",
     "esbuild": "0.28.2",
     "miniflare": "4.20260730.0",
-    "npm-check-updates": "^19.6.5",
     "typescript": "^6.0.2"
   },
   "overrides": {
@@ -48,5 +38,6 @@
   "allowScripts": {
     "esbuild@0.28.2": true,
     "workerd@1.20260730.1": true
-  }
+  },
+  "private": true
 }

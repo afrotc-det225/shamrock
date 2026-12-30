@@ -7,7 +7,7 @@ const FIXED=new Set(['as_year_options','flight_options','squadron_options','flig
 const FORM_FIELDS={as_year_options:'asYear',cadet_rank_options:'rank',university_options:'university',dorm_options:'dorm',cip_broad_area_options:'cipBroadArea',afsc_options:'afsc',home_state_options:'homeState',flight_path_status_options:'flightPathStatus'};
 const hash=text=>createHash('sha256').update(text).digest('hex'),check=(v,code)=>{if(!v)throw Error(code);};
 export function readCanonicalLegend(source){
- const ast=ts.createSourceFile('arrays.ts',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TS),arrays=new Map();
+ const ast=ts.createSourceFile('legend.ts',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TS),arrays=new Map();
  const visit=node=>{if(ts.isVariableDeclaration(node)&&ts.isIdentifier(node.name)&&Object.values(LEGEND_SOURCES).includes(node.name.text)){
   check(node.initializer&&ts.isArrayLiteralExpression(node.initializer)&&node.initializer.elements.every(ts.isStringLiteralLike),'ADMIN_LEGEND_SOURCE');
   check(!arrays.has(node.name.text),'ADMIN_LEGEND_DUPLICATE_SOURCE');arrays.set(node.name.text,{values:node.initializer.elements.map(v=>v.text),start:node.initializer.getStart(ast),end:node.initializer.end});
@@ -26,6 +26,6 @@ export function planCanonicalLegend(csv,source,{reason,formsConfig}={}){
   if(choice.source?.kind!=='directory')continue;const change=changes.find(c=>FORM_FIELDS[c.list]===choice.source.field);if(!change)continue;
   check(JSON.stringify(choice.source.values)===JSON.stringify(change.before),'ADMIN_LEGEND_CONFIG_DRIFT');privateConfigChanges.push({pointer:`/forms/${formIndex}/choices/${choiceIndex}/source/values`,before:change.before,after:change.after});choice.source.values=change.after;
  }}
- const plan={formatVersion:1,kind:'canonical-legend-change',reason,sourcePath:'src/utils/arrays.ts',sourceSha256:hash(source),proposedSourceSha256:hash(proposedSource),changes,privateConfigChanges,...(formsConfig?{privateConfigSha256:hash(JSON.stringify(formsConfig)),proposedPrivateConfigSha256:hash(JSON.stringify(proposedFormsConfig))}:{}),requirements:{sourceReview:true,buildAndTests:true,reviewedNativeLegendPublication:true,preserveNativeDropdownStyle:true,productionDeployment:false}};
+ const plan={formatVersion:1,kind:'canonical-legend-change',reason,sourcePath:'config/legend.ts',sourceSha256:hash(source),proposedSourceSha256:hash(proposedSource),changes,privateConfigChanges,...(formsConfig?{privateConfigSha256:hash(JSON.stringify(formsConfig)),proposedPrivateConfigSha256:hash(JSON.stringify(proposedFormsConfig))}:{}),requirements:{sourceReview:true,buildAndTests:true,reviewedNativeLegendPublication:true,preserveNativeDropdownStyle:true,productionDeployment:false}};
  return {plan:{...plan,planHash:hash(JSON.stringify(plan))},proposedSource,proposedFormsConfig,legendValues:next};
 }
