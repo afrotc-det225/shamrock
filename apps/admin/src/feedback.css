@@ -87,7 +87,6 @@
   .drawer footer {padding-block:6px max(6px,env(safe-area-inset-bottom))}
 }
 .fb-sheet,.fb-codes {margin:0; padding:0; border:0; min-width:0}
-.fb-success {padding:12px; background:#eaf4ef; color:#185740; border-radius:4px; font-weight:600}
 .fb-editor a {display:inline-flex; align-items:center; gap:5px; color:var(--green); margin-bottom:15px}
 .fb-editor > p:first-child {margin-top:0}
 .fb-sheet {border-top:1px solid var(--border); padding:18px 0}

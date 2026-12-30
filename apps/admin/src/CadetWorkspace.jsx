@@ -1005,7 +1005,7 @@ export default function CadetWorkspace({ session, requireSignIn }) {
       </>}
       {page==="Attendance reviews" && <AttendanceReviews state={state} save={save} disabled={disabled}/>}
       {page==="My feedback" && <React.Suspense fallback={<PageSkeleton page={page} member/>}>
-        <Feedback key={state.profile.personId} personId={state.profile.personId}/>
+        <Feedback key={state.profile.personId} personId={state.profile.personId} notify={setNotice}/>
       </React.Suspense>}
       {page==="My attendance" && (state.awaitingFlight ?
         <section className="form-section"><h2>Awaiting Flight assignment</h2>

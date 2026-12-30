@@ -144,10 +144,10 @@ function Records({board,mode,save}) {
   </>;
 }
 
-export default function Feedback({personId,administrator=false}) {
+export default function Feedback({personId,administrator=false,notify}) {
   const endpoint=administrator ? "/feedback/admin" : "/feedback";
   const [board,setBoard]=useState(null),[error,setError]=useState(""),[revision,reload]=useState(0);
-  const [mode,setMode]=useState(""),[message,setMessage]=useState("");
+  const [mode,setMode]=useState("");
   const [saved,setSaved]=useState(()=>new Map());
   const published=useRef(false);
   const [demo,setDemo]=useState(false);
@@ -206,7 +206,7 @@ export default function Feedback({personId,administrator=false}) {
     const receipt=await post(body);
     if (body.kind==="publish") {
       published.current=true;
-      setMessage("Published "+receipt.published+(receipt.published===1 ? " comment." : " comments."));
+      notify("Published "+receipt.published+(receipt.published===1 ? " comment." : " comments."));
       return;
     }
     if (body.kind==="groups") {
@@ -215,7 +215,7 @@ export default function Feedback({personId,administrator=false}) {
         const latest=await api(endpoint);
         if (!latest.lead || latest.me!==board.me || latest.term.termId!==board.term.termId) throw Error();
         setBoard(latest);
-        setMessage("Groups saved.");
+        notify("Groups saved.");
       } catch {
         setBoard(null);
         setError("Groups saved. Reload to check the latest assignments.");
@@ -223,41 +223,41 @@ export default function Feedback({personId,administrator=false}) {
       return;
     }
     if (body.kind==="folder") {
-      setMessage(receipt.verified ? "Drive folder verified." : "Folder saved. Photos will be saved once Google Drive connects.");
+      notify(receipt.verified ? "Drive folder verified." : "Folder saved. Photos will be saved once Google Drive connects.");
       reload(r=>r+1);
       return;
     }
-    setMessage(({plan:"LLAB plan saved.",staffing:"Staffing saved.",correct:"Correction published.",withdraw:"Feedback withdrawn."})[body.kind]);
+    notify(({plan:"LLAB plan saved.",staffing:"Staffing saved.",correct:"Correction published.",withdraw:"Feedback withdrawn."})[body.kind]);
     reload(r=>r+1);
   };
   // Keep the live selection, filters and editor mounted but inert. The second
   // workspace receives no write callback, archive connection or live draft keys.
   return <>
     <FeedbackPrintMode.Provider value={practicing ? "off" : "live"}>
-      <FeedbackWorkspace {...{board,records,mode,message,save,post,saved,remember}} suspended={practicing}
-        startDemo={e=>{trigger.current=e.currentTarget;setDemo(true);window.scrollTo(0,0);}}
+      <FeedbackWorkspace {...{board,records,mode,save,post,saved,remember}} suspended={practicing}
+        startDemo={e=>{trigger.current=e.currentTarget;notify("");setDemo(true);window.scrollTo(0,0);}}
         navigate={(tab,selected)=>{
           // Refresh records after the editor has cleared the published draft.
           if (published.current && tab!==selected) {
             published.current=false;setBoard(null);reload(r=>r+1);
           }
-          setMode(tab);setMessage("");
+          setMode(tab);notify("");
         }}/>
     </FeedbackPrintMode.Provider>
     {practicing && <FeedbackPrintMode.Provider value="demo">
-      <FeedbackDemo Workspace={FeedbackWorkspace} people={board.people} labs={board.labs}
+      <FeedbackDemo Workspace={FeedbackWorkspace} notify={notify} people={board.people} labs={board.labs}
         me={board.me} planner={board.planner} scan={board.demoScan ?
           (codes,sheet,signal)=>api("/feedback/demo/scan",{kind:"demo-scan",termId:board.term.termId,
             personIdForSession:board.me,codes},{sheet,signal}) : null}
         exit={()=>{
-          setDemo(false);
+          notify("");setDemo(false);
           requestAnimationFrame(()=>trigger.current?.focus());
         }}/>
     </FeedbackPrintMode.Provider>}
   </>;
 }
 
-function FeedbackWorkspace({board,records,mode,message,save,post,saved,remember,startDemo,navigate,demo,suspended}) {
+function FeedbackWorkspace({board,records,mode,save,post,saved,remember,startDemo,navigate,demo,suspended}) {
   const {administrator}=board;
   const labs=board.labs.map(l=>({...l,codes:l.codes ? [...l.codes].sort() : Object.keys(l.opportunities).sort()}));
   const assigned=labs.filter(l=>l.canSubmit);
@@ -273,7 +273,6 @@ function FeedbackWorkspace({board,records,mode,message,save,post,saved,remember,
         aria-pressed={selected===tab} onClick={()=>navigate(tab,selected)}><span>{tab}</span><span>{compactTab[tab] || tab}</span></button>)}</nav>
       {board.canDemo && <button className="fb-demo-start" onClick={startDemo}><CirclePlay size={17}/>Demo</button>}
     </header>}
-    {message && <p role="status" className="fb-success">{message}</p>}
     {selected==="Submit feedback" ? <FeedbackSubmission demo={demo} board={records} labs={assigned} post={post} save={save} saved={saved} remember={remember}/>
       : selected==="Staffing" ? <FeedbackStaffing board={board} labs={labs} save={save}/>
       : selected==="LLAB plans" ? <FeedbackPlans board={board} labs={labs} save={save}/>

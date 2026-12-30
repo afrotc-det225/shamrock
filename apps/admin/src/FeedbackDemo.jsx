@@ -68,10 +68,10 @@ function practiceEditor(scan,tools,sample,people) {
 
 export default function FeedbackDemo(props) {
   const [generation,reset]=useState(0);
-  return <Session key={generation} {...props} reset={()=>reset(n=>n+1)}/>;
+  return <Session key={generation} {...props} reset={()=>{props.notify("");reset(n=>n+1);}}/>;
 }
 
-function Session({Workspace,people:directory,labs:weeks,me,planner,scan,reset,exit}) {
+function Session({Workspace,notify,people:directory,labs:weeks,me,planner,scan,reset,exit}) {
   const tools=useRef(null),selector=useRef(null);
   React.useEffect(()=>{selector.current?.focus({preventScroll:true});},[]);
   const [scenario,setScenario]=useState(()=>practiceBoard(directory,weeks,me));
@@ -99,7 +99,6 @@ function Session({Workspace,people:directory,labs:weeks,me,planner,scan,reset,ex
     return people.find(p=>group?.cadets.includes(p.personId)) || people[0];
   });
   const [entries,setEntries]=useState([]);
-  const [message,setMessage]=useState("");
   const [saved,setSaved]=useState(()=>new Map());
   const find=id=>people.find(p=>p.personId===id);
   const flights=new Map(people.map(p=>[p.flightId || "",p.flight || "Unassigned"]));
@@ -113,7 +112,7 @@ function Session({Workspace,people:directory,labs:weeks,me,planner,scan,reset,ex
   const actorDrafts=saved.get(actor) || new Map();
   const counts=new Map();
   for(const entry of entries) counts.set(entry.personId,(counts.get(entry.personId)||0)+1);
-  function navigate(tab) {setMode(tab);setMessage("");}
+  function navigate(tab) {setMode(tab);notify("");}
   function preview(next) {
     if(next==="Evaluator" && !assigned.some(p=>p.personId===evaluator)) setEvaluator(operator);
     setRole(next);
@@ -143,7 +142,7 @@ function Session({Workspace,people:directory,labs:weeks,me,planner,scan,reset,ex
       setEntries([...published,...entries]);
       demo.clear(lab.eventId);remember(lab.eventId,false);
       setPerson(find(rows[0].personId));preview("Cadet");
-      setMessage("Published "+commentCount(rows.length)+" in demo.");
+      notify("Published "+commentCount(rows.length)+" in demo.");
       return;
     }
     if (!ogv) throw Error("You can’t do this in the demo.");
@@ -162,19 +161,19 @@ function Session({Workspace,people:directory,labs:weeks,me,planner,scan,reset,ex
         setEvaluator(next);
         editors.get(next).event=lab.eventId;
       }
-      setMessage("Saved in demo.");
+      notify("Saved in demo.");
       return;
     }
     if (body.kind==="withdraw") {
       setEntries(entries.filter(entry=>entry.entryId!==body.entryId));
-      setMessage("Demo comment withdrawn.");
+      notify("Demo comment withdrawn.");
       return;
     }
     if (body.kind==="correct") {
       const next=recipient(entryFields(body));
       setEntries(entries.map(e=>e.entryId===body.entryId ? {...e,...next,version:e.version+1} : e));
       setPerson(find(next.personId));
-      setMessage("Demo correction saved.");
+      notify("Demo correction saved.");
       return;
     }
     throw Error("You can’t do this in the demo.");
@@ -203,6 +202,6 @@ function Session({Workspace,people:directory,labs:weeks,me,planner,scan,reset,ex
         <button onClick={exit} aria-label="Exit demo"><X size={17}/><span>Exit demo</span></button>
       </div>
     </header>
-    <Workspace key={role+"/"+actor+"/"+(commander ? flightId : "")} {...{board,mode,navigate,message,save,remember,demo}} saved={actorDrafts} records={board}/>
+    <Workspace key={role+"/"+actor+"/"+(commander ? flightId : "")} {...{board,mode,navigate,save,remember,demo}} saved={actorDrafts} records={board}/>
   </div>;
 }

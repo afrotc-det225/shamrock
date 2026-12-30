@@ -49,6 +49,16 @@ const records=()=>page.evaluate(async()=>{
     sealed:[...drafts.result.map(d=>d.payload),...photos.result].every(p=>p.iv.length===12 && p.data instanceof ArrayBuffer)};
 });
 const button=name=>page.getByRole("button",{name,exact:true});
+async function checkConfirmation(message,content) {
+  const toast=page.locator(".workspace-toast[data-tone]");
+  await toast.getByText(message,{exact:true}).waitFor();
+  assert.equal(await toast.evaluate(el=>getComputedStyle(el).position),"fixed");
+  const before=await content.boundingBox();
+  assert.ok(before);
+  await toast.getByRole("button",{name:"Dismiss notification"}).click();
+  await toast.waitFor({state:"detached"});
+  assert.deepEqual(await content.boundingBox(),before);
+}
 const shot=async name=>{
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
@@ -255,6 +265,7 @@ try {
   await page.getByText("Checked that every team had a clear task.").waitFor();
   assert.equal(await preview.inputValue(),"Cadet");
   assert.match(await page.locator(".fb-log").innerText(),/Evaluated by Sam Harper/);
+  await checkConfirmation("Published 1 comment in demo.",page.locator(".fb-log article"));
   await shot("demo-cadet");
   await button("Cadet").click();
   await page.getByRole("dialog",{name:"Find a cadet"}).getByRole("button",{name:/Lake, Riley/}).click();
@@ -302,6 +313,7 @@ try {
   assert.equal(demoScans,1);
   await button("Review 2 comments").click();
   await button("Publish in demo").click();
+  await checkConfirmation("Published 2 comments in demo.",page.locator(".fb-log article"));
   await role("OGV");
   assert.equal(await page.locator(".fb-log article").count(),2);
   await role("Flight Commander");
@@ -711,6 +723,7 @@ try {
   await button("Publish 2 comments").click();
   await page.getByText("Published 2 comments.").waitFor();
   await cleared();
+  await checkConfirmation("Published 2 comments.",page.locator(".fb-submit"));
   assert.equal(f.provider.uploads,pending ? 0 : 1);
   assert.deepEqual(await records(),{drafts:0,photos:0,sealed:true});
   await open("commander",1280);

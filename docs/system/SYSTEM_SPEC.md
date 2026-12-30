@@ -186,6 +186,8 @@ It prefers a nearby assigned group with TOs, then fills missing assignments
 or objectives in memory. A fictional LLAB is a fallback when there is no
 usable week. Each evaluator has separate in-memory drafts by LLAB. Printed
 practice sheets carry a demo label. The demo has no live save handler.
+Live and demo confirmations share the fixed workspace notification, so
+showing or dismissing one leaves the form, tables and comments in place.
 
 Only **POST /api/feedback/demo/scan** leaves the demo for transcription.
 It requires the current personal OGV identity, term, CSRF, enabled intake
