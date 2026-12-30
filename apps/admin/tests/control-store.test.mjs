@@ -624,21 +624,27 @@ test("hosted chat requires a session-bound one-use approval before opening cadet
   assert.equal((await post("/tool",{ticket:beforePreview,approved:true})).status,403);
 });
 
-test("System tools exposes aggregate AI spending only to the current Wing administrator",async t=>{
+test("System tools exposes aggregate usage and AI spending only to the current Wing administrator",async t=>{
   const backendScript=`let reads=0;
     export default {async fetch(request){
       if(new URL(request.url).pathname!=="/v1/admin/panel/access")return new Response(null,{status:404});
       return Response.json({contractVersion:"panel-access-v1",revision:{operations:1},
         access:{capabilities:{fullSnapshot:true,canViewAs:++reads<=3}}});
     }};`;
-  const f=await fixture(t,{backendScript}), token=random();
-  await f.run("INSERT INTO sessions VALUES(?,?,?,?)",hash(token),"owner-sub",random(),Date.now()+60000);
+  const f=await fixture(t,{backendScript}), token=random(), csrf=random();
+  await f.run("INSERT INTO sessions VALUES(?,?,?,?)",hash(token),"owner-sub",csrf,Date.now()+60000);
   const usage=()=>f.mf.dispatchFetch(origin+"/api/system/usage",{headers:{cookie:"__Host-shamrock-v2="+token}});
   assert.equal(await (await f.request({reserve:true})).json(),true);
+  const view=key=>f.mf.dispatchFetch(origin+"/api/analytics/view",{method:"POST",
+    headers:{origin,cookie:"__Host-shamrock-v2="+token,"content-type":"application/json","x-shamrock-csrf":key},
+    body:JSON.stringify({workspace:"leadership",page:"System",paint:87})});
+  assert.equal((await view(random())).status,403);
+  assert.equal((await view(csrf)).status,200);
   const response=await usage();
   assert.equal(response.status,200);
   const body=await response.json();
   assert.equal(body.state,"unconfigured");
+  assert.deepEqual(body.analytics.periods[1].features,[["leadership/System",1]]);
   assert.deepEqual(body.aiBudget.features,[{feature:"Assistant chat",calls:1,spent:1234,held:0}]);
   assert.equal((await usage()).status,403,"authority revoked during read");
   assert.equal((await usage()).status,403,"no current monitoring permission");

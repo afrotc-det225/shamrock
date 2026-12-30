@@ -98,7 +98,7 @@
   .ai-breakdown :is(th,td) {padding:.6rem .4rem}
 }
 
-.cloudflare-limits {margin-top:1.65rem; font-variant-numeric:tabular-nums}
+.cloudflare-limits {scroll-margin-top:4.5rem; margin-top:1.65rem; font-variant-numeric:tabular-nums}
 .cloudflare-plans {
   display:grid;
   grid-template-columns:repeat(auto-fit,minmax(min(100%,28rem),1fr));
@@ -127,4 +127,40 @@
   .cloudflare-plans small {font-size:.76rem; white-space:normal}
   .cloudflare-limits nav {gap:.25rem 1rem}
   .cloudflare-limits a {padding:.35rem 0}
+}
+
+.cloudflare-plans {align-items:start}
+.cloudflare-plans td {width:31%; font-variant-numeric:tabular-nums; white-space:normal; overflow-wrap:anywhere}
+.cloudflare-plans progress {display:block; width:100%; height:.45rem; margin:.24rem 0; border:0; border-radius:1rem; overflow:hidden; background:#e3ebf2; color:#25725a}
+.cloudflare-plans progress.over {color:#b15c14}
+.cloudflare-plans progress::-webkit-progress-bar {background:#e3ebf2}
+.cloudflare-plans progress::-webkit-progress-value {background:currentColor}
+.cloudflare-plans progress::-moz-progress-bar {background:currentColor}
+.site-analytics {scroll-margin-top:4.5rem; margin-top:1.65rem; font-variant-numeric:tabular-nums}
+.analytics-header,.analytics-trend>div:not(.analytics-bars) {display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.45rem; margin-bottom:.65rem}
+.analytics-header a,.analytics-trend,.site-analytics small {font-size:.85rem}
+.site-analytics small {color:var(--muted); font-weight:400}
+.analytics-period {background:#ebf1f5; display:flex; border-radius:7px; padding:3px}
+.analytics-period button {background:none; color:#4a5f74; min-height:2.35rem; border:0; border-radius:5px; padding:.4rem .8rem}
+.analytics-period button[aria-pressed=true] {color:var(--navy); background:white; box-shadow:0 1px 4px #142f4726}
+.site-analytics dl,.site-analytics dd,.site-analytics ol {list-style:none; padding:0; margin:0}
+.site-analytics .analytics-counts {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); background:#eef4f7; border-radius:6px; padding:.85rem; gap:.5rem}
+.analytics-counts dt {font-size:.85rem; color:var(--muted)}
+.analytics-counts dd {font-size:1.55rem; font-weight:650; overflow-wrap:anywhere}
+.analytics-grid {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr)); gap:0 1.85rem; font-size:.93rem}
+.analytics-grid h4 {margin:1.2rem 0 .3rem; font-size:1rem}
+.analytics-grid dl>div,.analytics-grid li {display:flex; justify-content:space-between; gap:.6rem; padding:.52rem 0; border-bottom:1px solid var(--border)}
+.analytics-grid dd {font-weight:600; text-align:right}
+.analytics-trend {margin:1rem 0}
+.analytics-trend select {width:auto; max-width:100%; font-size:.9rem}
+.analytics-bars {display:flex; height:5rem; border-bottom:1px solid var(--border); margin-bottom:.25rem}
+.analytics-bars button {flex:1; min-width:0; align-items:end; justify-content:center; border:0; padding:0; background:none; height:100%}
+.analytics-bars button span {width:80%; max-width:2.25rem; min-height:2px; background:#7992a7; border-radius:2px 2px 0 0}
+.analytics-bars button[aria-pressed=true] span {background:var(--green)}
+@container system-tools (max-width:28rem) {
+  .site-analytics .analytics-counts {padding:.65rem; gap:.3rem}
+  .analytics-counts dt {font-size:.78rem}
+  .analytics-counts dd {font-size:1.12rem}
+  .analytics-grid {font-size:.88rem}
+  .analytics-period button {min-height:2.75rem; padding:.35rem .65rem}
 }

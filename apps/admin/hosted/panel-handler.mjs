@@ -1,4 +1,6 @@
 import {databaseUsage} from "./database-usage.mjs";
+import {accountUsage} from "./account-usage.mjs";
+import {pageMetric} from "./site-analytics.mjs";
 import {workspaceViewIdentity} from "../../../.build/v3/apps/worker/src/panel-view-as.js";
 import { browserOrigin } from "./public-hostname.mjs";
 import { publicOrigin } from "../../hostname-proxy/protocol.mjs";
@@ -37,7 +39,7 @@ import {semesterPanel} from "./semester-handoff.mjs";
 import {draftLimit} from "../semester-draft.mjs";
 import { semesterHistory } from "./semester-history.mjs";
 export default {
-  async fetch(request, env, controlStoreFactory) {
+  async fetch(request, env, controlStoreFactory, metric={}) {
     const url = new URL(request.url);
     // The permanent host is a second entrance to this same real-data staging
     // installation. Keep the control store, pending proposals and cleanup job shared.
@@ -111,6 +113,16 @@ export default {
           backend,
           new ProposalStore(env.PANEL_DB, backend.binding, user.principal_id, preview ? null : user.token_hash),
         );
+      if(url.pathname==="/api/analytics/view" && request.method==="POST") {
+        await csrfCheck(request,env,user);
+        const view=pageMetric(await boundedJson(request,512));
+        if(view && !preview) {
+          metric.record=env.PANEL_DB.recordMetric;
+          metric.view=view;
+        }
+        return secure(json({ok:true}));
+      }
+      if(!preview && url.pathname!=="/api/feedback/demo/scan") metric.record=env.PANEL_DB.recordMetric;
       // Only the personal handlers below may use a dual account outside
       // administrator view. Keep scoped attendance and excusal access intact.
       const demoScan=url.pathname==="/api/feedback/demo/scan";
@@ -242,6 +254,7 @@ export default {
           })));
         }
         const workspace=await cadetWorkspace(section);
+        if(!preview && !workspace.registration && request.method==="GET") metric.cadet=workspace.profile?.personId;
         if (feedbackEnabled && workspace.linked) workspace.feedback=true;
         if (section==="signature" && workspace.profile && request.method==="GET" && !preview && env.PANEL_DB.account) {
           const {middleName}=await env.PANEL_DB.account({op:"signatureMiddleName",email:user.schoolEmail});
@@ -395,14 +408,16 @@ export default {
       if (request.method === "GET" && url.pathname === "/api/system/usage" && !url.search) {
         const before = await backend.panelAuthority();
         if (!before.access.capabilities.canViewAs) throw new PanelError("FORBIDDEN","System monitoring requires Wing administrator access.",403);
-        const [usage,aiBudget] = await Promise.all([
+        const [usage,aiBudget,analytics,cloudflare] = await Promise.all([
           databaseUsage(env),
           env.PANEL_DB.aiBudget?.().catch(() => null),
+          env.PANEL_DB.analytics?.().catch(()=>null),
+          accountUsage(env),
         ]);
         const after = await backend.panelAuthority();
         if (!after.access.capabilities.canViewAs || JSON.stringify(before.revision) !== JSON.stringify(after.revision))
           throw new PanelError("FORBIDDEN","Reload with current account access.",403);
-        return secure(json({...usage,aiBudget}));
+        return secure(json({...usage,aiBudget,analytics,cloudflare}));
       }
       if (request.method === "GET" && url.pathname === "/api/system/diagnostics") {
         const view=await backend.send("/v1/admin/panel/browse",{...backend.identity(),profile:"diagnostics"});

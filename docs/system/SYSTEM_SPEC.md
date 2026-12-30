@@ -16,7 +16,9 @@ Personal guides remain readable regardless of assignment. Only the current works
 
 The production System tools monitor reads bounded queue and notification aggregates under current Wing administrator authority. The production workbook publisher reports a timestamp, outcome and allowlisted failure category through its signed bridge. The installation’s private control store retains the newest report, the most recent confirmed publication and the latest reported failure. A monitoring delivery failure preserves the underlying publication result. Optional Cloudflare analytics supplies aggregate daily reads and writes for one configured D1 database. Operators use their personal web change history to confirm a save and the Google publication evidence to confirm its downstream delivery.
 
-The System tools Cloudflare comparison uses published Workers Free and Paid limits independently of account analytics. It requires no subscription lookup or billing credentials. A single database’s usage cannot establish remaining account capacity.
+The Wing administrator usage read verifies current monitoring permission before and after collecting aggregates. Cloudflare account GraphQL totals cover Workers, D1, KV and Durable Objects. Comparisons use published Free daily and Paid monthly terms without a subscription lookup. Calendar months can differ from the billing period. Storage sums daily peaks per resource. Per-database size and Worker CPU p99 refer to the production application. The separate seven-day D1 graph is scoped to the configured database.
+
+The panel’s private control store uses 30 rotating UTC day slots for signed-in workspace analytics. A new day replaces its previous slot on the first event. For distinct counts, successful personal workspace reads contribute a keyed digest of the linked cadet ID. The key stays in the private store. No identifiers or digests are returned. Preview sessions do not contribute. Client events require session and CSRF checks and use catalog page names and bounded numeric timings only. The activity report excludes login, session housekeeping, demo scans and the measurement endpoint from API totals. A background call records each eligible response or view without delaying the user’s request. Latency percentiles use approximate histogram buckets. No operational D1 schema changes are required.
 
 The [shared semester draft](../runbooks/D1_TRANSITIONS.md#shared-draft-storage)
 is editable working data in the private panel control store. Only Wing
@@ -108,8 +110,10 @@ Production checks require a verified maintainer in their own full Wing view. The
 ## Identity and access
 
 The public hostname serves uncached HTML with a fresh script nonce so Cloudflare
-can run JavaScript Detections. Scripts otherwise stay restricted to the same
-origin. SHAMROCK excludes its hostname from Cloudflare Web Analytics injection.
+can run JavaScript Detections. Only the custom hostname’s successful HTML
+documents also allow Cloudflare’s versioned Web Analytics beacon script.
+Reports go to the same origin. The application sends no account identity
+or workspace event payload to Cloudflare Web Analytics.
 
 The hosted web application resolves a verified school email to one existing
 account across Google, Microsoft, email codes and passwords. Microsoft still

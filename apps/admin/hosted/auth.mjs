@@ -603,7 +603,7 @@ export async function authRoute(
       ? await env.PANEL_DB.guideProgress(guideAccount).catch(() => null) : null;
     const legacyGuideAccount = current.principal_id === current.bindingPrincipal ? guideAccount
       : await sha("shamrock-onboarding:" + current.principal_id);
-    return json({ authenticated: true, hosted: true, idleSession: current.idleSession, administratorView, cadetWorkspace:!!current.schoolEmail, schoolWingAccess:current.wingAccess===true, schoolLogin:current.principal_id.startsWith("school.") && !current.wingAccess, csrf: current.csrf, guideAccount, legacyGuideAccount, guideProgress, viewAs: previewResponse(preview) });
+    return json({ authenticated: true, hosted: true, analytics: !preview && !!env.PANEL_DB.recordMetric, idleSession: current.idleSession, administratorView, cadetWorkspace:!!current.schoolEmail, schoolWingAccess:current.wingAccess===true, schoolLogin:current.principal_id.startsWith("school.") && !current.wingAccess, csrf: current.csrf, guideAccount, legacyGuideAccount, guideProgress, viewAs: previewResponse(preview) });
   }
   if (url.pathname === "/api/guide-progress" && request.method === "POST") {
     const current = await session(request, env);

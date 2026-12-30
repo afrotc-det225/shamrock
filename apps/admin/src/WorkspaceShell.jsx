@@ -11,10 +11,39 @@ import GettingStarted from "./GettingStarted";
 import {pageHref,writePageUrl} from "./page-url";
 import {FlightAssignments,useFlightAccess} from "./CurrentSemester";
 
+let firstView=true, pendingLink=null;
+function usePageView(enabled,workspace,page) {
+  const last=useRef(null);
+  useEffect(()=>{
+    if(!enabled || !page) return;
+    const shownAt=performance.now();
+    const record=()=>{
+      if(document.visibilityState!=="visible" || last.current===workspace+"/"+page) return;
+      last.current=workspace+"/"+page;
+      const view={workspace,page};
+      if(firstView) {
+        firstView=false;
+        const navigation=performance.getEntriesByType("navigation")[0];
+        if(navigation?.responseStart>0) view.ttfb=Math.round(navigation.responseStart);
+        const paint=performance.getEntriesByName("first-contentful-paint")[0];
+        if(paint) view.paint=Math.round(paint.startTime);
+      }
+      if(pendingLink?.workspace===workspace && pendingLink.page===page)
+        view.switchMs=Math.round(shownAt-pendingLink.at);
+      pendingLink=null;
+      api("/analytics/view",view,{keepalive:true}).catch(()=>{});
+    };
+    record();
+    document.addEventListener("visibilitychange",record);
+    return ()=>document.removeEventListener("visibilitychange",record);
+  },[enabled,workspace,page]);
+}
+
 export function PageLink({workspace, title, navigate, children, className="", ...props}) {
   return <a {...props} className={`workspace-page-link ${className}`} href={pageHref(workspace,title)} onClick={event => {
     if (!navigate || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
+    pendingLink={workspace,page:title,at:performance.now()};
     navigate(title);
   }}>{children}</a>;
 }
@@ -39,6 +68,8 @@ export default function WorkspaceShell({ workspace="leadership", pages, navigati
   }, [workspace,page]);
   const [open, setOpen] = useState(false);
   const flightAccess=useFlightAccess(session?.hosted,preview);
+  const menuPending=navigationPending || flightAccess===undefined;
+  usePageView(!!session?.analytics && !preview && !navigationPending && pages.length>0,workspace,page);
   const [guideOpenFor, setGuideOpenFor] = useState(null);
   const guideIdentity = guides?.account || guides?.legacyAccount;
   const guideTrigger = useRef(null);
@@ -129,9 +160,9 @@ export default function WorkspaceShell({ workspace="leadership", pages, navigati
     onSignOut();
   }}><LogOut size={18} aria-hidden="true"/>Sign out</button>;
   const links = <>
-    <nav aria-label="Main navigation" aria-busy={navigationPending || undefined}>
-      {navigationPending && <div className="nav-placeholder" aria-hidden="true"/>}
-      {navigationGroups(workspace, fullWing, leadership, personal, !!flightAccess).map(([group, links]) =>
+    <nav aria-label="Main navigation" aria-busy={menuPending || undefined}>
+      {menuPending ? <div className="nav-placeholder" aria-hidden="true"/> :
+        navigationGroups(workspace, fullWing, leadership, personal, flightAccess && pages.length>0).map(([group, links]) =>
         <div className="nav-group" role="group" aria-label={group} key={group}>
           <div className="nav-group-label" aria-hidden="true">{group}</div>
           {links.map(([title, Icon, source]) => (

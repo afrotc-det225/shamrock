@@ -44,6 +44,8 @@ export function panelControlStore(env) {
     repositoryJob: input => call("repositoryJob",input),
     assistantTool: input => call("assistantTool",input),
     aiBudget: () => call("aiBudget"),
+    analytics: () => call("analytics"),
+    recordMetric: input => call("recordMetric",input),
     reserveAssistant: (kind,receipt) => call("reserveAssistant",kind,receipt),
     settleAssistant: (id,at,cost) => call("settleAssistant",id,at,cost),
     status: () => call("status"),

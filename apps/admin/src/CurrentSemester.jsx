@@ -21,20 +21,23 @@ const pending=job=>job && !["done","failed"].includes(job.state);
 export function useFlightAccess(hosted,preview) {
   const entry=preview?.entryAuditId;
   const key=hosted && (!preview || preview.status==="ready" && entry) ? entry || "self" : null;
-  const [allowed,setAllowed]=useState(null);
+  const [access,setAccess]=useState(null);
   useEffect(()=>{
-    setAllowed(null);
+    setAccess(null);
     if(!key)return;
     const controller=new AbortController();
     const {signal}=controller;
+    // A slow optional permission check must never strand the main menu.
+    const timeout=setTimeout(()=>setAccess({key,allowed:false}),1500);
     const load=()=>retryWorkspaceRequest(()=>api(path+"?access=1",undefined,{signal}),signal)
-      .then(result=>{if(!signal.aborted)setAllowed(result.allowed?key:null);})
-      .catch(()=>{if(!signal.aborted)setAllowed(null);});
+      .then(result=>{if(!signal.aborted)setAccess({key,allowed:!!result.allowed});})
+      .catch(()=>{if(!signal.aborted)setAccess({key,allowed:false});})
+      .finally(()=>clearTimeout(timeout));
     load();
     window.addEventListener("online",load);
-    return ()=>{controller.abort();window.removeEventListener("online",load);};
+    return ()=>{clearTimeout(timeout);controller.abort();window.removeEventListener("online",load);};
   },[key,entry]);
-  return allowed===key ? key : null;
+  return !key ? false : access?.key===key ? access.allowed : undefined;
 }
 
 export function useHandoff(enabled,busy,plans,overview=false,flightPreview) {

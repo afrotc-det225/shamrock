@@ -333,13 +333,15 @@ test("the public hostname issues a fresh CSP nonce only for HTML documents", asy
     const nonce = policy.match(/script-src 'self' 'nonce-([a-f0-9]{32})';/)?.[1];
     assert.ok(nonce && !seen.has(nonce));
     seen.add(nonce);
-    assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval|cloudflareinsights/);
+    assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval/);
+    assert.ok(policy.includes(`script-src-elem 'self' 'nonce-${nonce}' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/;`));
     assert.match(policy, /connect-src 'self';/);
     await page.body.cancel();
   }
   for (const path of ["/shamrock.svg", "/api/state"]) {
     const response = await f.mf.dispatchFetch(publicOrigin + path);
     assert.match(response.headers.get("content-security-policy"), /script-src 'self';/);
+    assert.doesNotMatch(response.headers.get("content-security-policy"), /cloudflareinsights/);
     await response.body.cancel();
   }
 });

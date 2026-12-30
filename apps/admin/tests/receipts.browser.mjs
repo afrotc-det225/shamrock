@@ -54,7 +54,15 @@ try {
       {feature:"Opening balance",calls:null,spent:1_500_000_000,held:0},
     ]};
   let aiBudget=budget;
-  await page.route("**/api/system/usage",route=>route.fulfill({json:!usageConnected ? {state:"unconfigured",aiBudget} : {state:"ready",aiBudget,days:dates.map((date,i)=>
+  const week={active:68,views:1452,requests:4260,p50:52,p95:220,ttfb:161,paint:1183,switchMs:59,errors:3,clientErrors:12,
+    features:[["cadet/My attendance",532],["cadet/My feedback",341],["cadet/My excusals",194],["leadership/Attendance",84]]};
+  const analytics={state:"ready",start:dates[0],history:dates.map((date,i)=>({...week,date,active:[15,34,28,6,22,51,7][i]})),
+    periods:{1:{...week,active:7},7:week,30:week}};
+  const cloudflare={workers:{today:3842,month:89142},read:{today:1603200,month:35143001},
+    written:{today:0,month:108342},objects:{today:2280,month:45204},kvRead:{today:87,month:5432},
+    kvWrite:{today:7,month:120},kvList:{today:2,month:17},kvDelete:null,cpu:12.701,
+    database:89999999,d1Bytes:123000000,kvBytes:1700000};
+  await page.route("**/api/system/usage",route=>route.fulfill({json:!usageConnected ? {state:"unconfigured",aiBudget} : {state:"ready",aiBudget,analytics,cloudflare,days:dates.map((date,i)=>
     ({date,rowsRead:[null,32021,28009,55024,33092,22019,15042][i],rowsWritten:[null,41,36,53,42,32,19][i]}))}}));
   const navigate = title => page.getByRole("navigation").getByRole("link", { name: title, exact: true }).click();
   await page.goto(`http://127.0.0.1:${server.address().port}/events`);
@@ -84,15 +92,24 @@ try {
   const usageTable=limits.getByRole("table",{name:"Account usage"});
   const resources=limits.getByRole("table",{name:"Storage and CPU"});
   const values=(table,label)=>table.getByRole("row").filter({hasText:label}).getByRole("cell").allTextContents();
-  await usageTable.getByText("Daily limit").waitFor();
-  await usageTable.getByText("Included monthly").waitFor();
-  assert.deepEqual(await values(usageTable,"Worker requests"),["100,000","10 million"]);
-  assert.deepEqual(await values(usageTable,"D1 rows read"),["5 million","25 billion"]);
-  assert.deepEqual(await values(usageTable,"D1 rows written"),["100,000","50 million"]);
-  assert.deepEqual(await values(usageTable,"KV keys written"),["1,000","1 million"]);
-  assert.deepEqual(await values(usageTable,"Durable Object requests"),["100,000","1 million"]);
-  assert.deepEqual(await values(resources,"D1 maximum per database"),["500 MB","10 GB"]);
-  assert.deepEqual(await values(resources,"D1 storage included"),["5 GB","5 GB"]);
+  await usageTable.getByText("Free daily limit").waitFor();
+  await usageTable.getByText("Paid allowance").waitFor();
+  assert.deepEqual(await values(usageTable,"Worker requests"),["3,842100,000","89,14210 million"]);
+  assert.deepEqual(await values(usageTable,"D1 rows read"),["1,603,2005 million","35,143,00125 billion"]);
+  assert.deepEqual(await values(usageTable,"D1 rows written"),["0100,000","108,34250 million"]);
+  assert.deepEqual(await values(usageTable,"KV deletes"),["Unavailable1,000","Unavailable1 million"]);
+  assert.deepEqual(await values(resources,"D1 maximum per database"),["90 MB500 MB","90 MB10 GB"]);
+  assert.equal(await usageTable.getByRole("progressbar",{name:"Worker requests free"}).getAttribute("aria-valuetext"),"3.84%");
+  const stats=page.getByRole("region",{name:"Analytics",exact:true});
+  await stats.getByText("68",{exact:true}).waitFor();
+  await stats.getByRole("button",{name:"Today"}).click();
+  await stats.getByText("7",{exact:true}).waitFor();
+  await stats.getByRole("button",{name:"30 days"}).click();
+  await stats.getByText(/Collecting since/).waitFor();
+  await stats.getByRole("button",{name:"7 days"}).click();
+  await stats.getByRole("combobox").selectOption("p95");
+  await stats.getByRole("group",{name:"API p95 by day"}).waitFor();
+  await stats.getByRole("combobox").selectOption("active");
   const ai=page.getByRole("region",{name:"AI spending"});
   const spendTable=ai.getByRole("table",{name:"AI spending by feature"});
   await ai.getByText("$16.43",{exact:true}).waitFor();
@@ -104,7 +121,11 @@ try {
   assert.equal(await page.locator("vite-error-overlay").count(),0);
   for(const width of [1366,390,320]){
     await page.setViewportSize({width,height:844});
+    assert(await stats.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"Analytics fits at "+width);
+    await stats.evaluate(el=>el.scrollIntoView({block:"start"}));
+    if(process.env.SHAMROCK_QA_DIR)await stats.screenshot({path:process.env.SHAMROCK_QA_DIR+"/analytics-"+width+".png"});
     assert(await limits.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"Cloudflare limits fit at "+width);
+    await limits.evaluate(el=>el.scrollIntoView({block:"start"}));
     if(process.env.SHAMROCK_QA_DIR)await limits.screenshot({path:process.env.SHAMROCK_QA_DIR+"/cf-limits-"+width+".png"});
     assert(await ai.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"budget fits at "+width);
     if(process.env.SHAMROCK_QA_DIR)await ai.screenshot({path:process.env.SHAMROCK_QA_DIR+"/ai-budget-"+width+".png"});
