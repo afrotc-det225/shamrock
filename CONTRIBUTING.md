@@ -7,7 +7,15 @@
 3. Add a regression test and update the affected operator guide. Run the checks below. Inspect the staged patch, including file names and new fixtures.
 4. Push each reviewed commit. Open or update the PR against `main`. Describe the user-visible result, test evidence and recovery path. Resolve review conversations and rerun checks after updating the branch.
 5. A merge to `main` authorizes a website release. Keep unfinished work in draft PRs. Use `dev` for shared integration when several branches need a rehearsal together. Never deploy a feature branch or `dev` to production.
-6. Check the [release procedure](docs/runbooks/WEBSITE_RELEASES.md) and the live release record. A green build alone does not establish that traffic switched. Keep the previous verified release available. Delete the merged topic branch once its commits are reachable from main.
+6. Check the [release procedure](docs/runbooks/WEBSITE_RELEASES.md) and the live release record. A green build alone does not establish that traffic switched. Keep the previous verified release available.
+
+## After a merge
+
+GitHub automatically deletes the merged topic branch in this repository. The pull request keeps the discussion and diff. Both `main` and `dev` are protected from deletion. Closing an unmerged PR leaves its branch available.
+
+Run `git fetch origin --prune` to clear stale remote references. Your local branches and worktrees stay in place. Check `git status` and `git worktree list` before removing a local branch. Start new work from the latest `origin/main`.
+
+## Start a change
 
 ```sh
 git status --short --branch
