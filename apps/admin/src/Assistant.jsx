@@ -70,9 +70,21 @@ function AssistantWorkspace({ meta }) {
   useLayoutEffect(()=>{
     const viewport=window.visualViewport, shell=page.current?.closest(".app");
     if(!viewport || !shell)return;
-    function fit(){if(viewport.scale===1)shell.style.setProperty("--chat-visible-height",viewport.height+"px");}
-    fit();viewport.addEventListener("resize",fit);
-    return ()=>{viewport.removeEventListener("resize",fit);shell.style.removeProperty("--chat-visible-height");};
+    function fit(){
+      if(viewport.scale!==1)return;
+      // Safari pans the page as well as shrinking the area above the keyboard.
+      shell.style.setProperty("--chat-visible-top",viewport.offsetTop+"px");
+      shell.style.setProperty("--chat-visible-height",viewport.height+"px");
+    }
+    fit();
+    viewport.addEventListener("resize",fit);
+    viewport.addEventListener("scroll",fit);
+    return ()=>{
+      viewport.removeEventListener("resize",fit);
+      viewport.removeEventListener("scroll",fit);
+      shell.style.removeProperty("--chat-visible-top");
+      shell.style.removeProperty("--chat-visible-height");
+    };
   },[]);
   const log=useRef(null);
   useLayoutEffect(()=>{

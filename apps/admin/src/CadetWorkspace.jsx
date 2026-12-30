@@ -361,6 +361,15 @@ function ExcusalSubmission({ events, save, disabled, clearReceipt }) {
 }
 function AttendanceCorrectionFields({label, codes, canClear=false, singleLine=false}) {
   const [code,setCode]=useState("");
+  function rememberPosition(event) {
+    // Safari pans the attendance table behind the fixed correction form.
+    // Restore the selected week only if the keyboard shifted the viewport.
+    if (!window.matchMedia("(max-width: 640px)").matches) return;
+    const top=window.scrollY;
+    event.currentTarget.addEventListener("blur",()=>{
+      if (window.visualViewport?.offsetTop>0) window.scrollTo({top,behavior:"instant"});
+    },{once:true});
+  }
   // If every remaining event already has this mark, require a fresh choice.
   if (code && !codes.includes(code) && !(canClear && code==="clear")) setCode("");
   return <>
@@ -369,8 +378,8 @@ function AttendanceCorrectionFields({label, codes, canClear=false, singleLine=fa
       {codes.map(code=><option key={code} value={code}>{code} ({attendanceMeanings[code]})</option>)}
       {canClear && <option value="clear">Clear attendance</option>}
     </select></Field>
-    <Field label="Reason">{singleLine ? <input name="reason" required maxLength={500}/> :
-      <textarea name="reason" required maxLength={500}/>}</Field>
+    <Field label="Reason">{singleLine ? <input name="reason" required maxLength={500} onFocus={rememberPosition}/> :
+      <textarea name="reason" required maxLength={500} onFocus={rememberPosition}/>}</Field>
   </>;
 }
 
@@ -630,7 +639,7 @@ function FlightReport({ state, save, disabled, previewId, onReportChange, clearR
       Searching keeps your earlier checkmarks.
     </p>}
     {event && !details && !error && <SkeletonStatus label="Loading event roster"><SkeletonTable columns={2} rows={4}/></SkeletonStatus>}
-    {event && details && (cadets.length ? <>
+    {event && details && (cadets.length ? <div className="report-results">
       {!groups.size && <Empty className="roster-no-matches">
         {showAll ? "No matches. Check the spelling or try part of the name." : <>
           {rosterLabel==="Event roster" || type==="secondary" ? "No matches on this roster." : "No matches in "+rosterLabel+"."}{" "}
@@ -649,7 +658,7 @@ function FlightReport({ state, save, disabled, previewId, onReportChange, clearR
         }}/>
         <span>{r.lastName}, {r.firstName}{showAll && flightLabels.has(r.flightId) &&
           <small className="report-cadet-scope">{flightLabels.get(r.flightId)}</small>}</span></label>)}</fieldset>)}
-    </> : <Empty>No eligible cadets for this event.</Empty>)}
+    </div> : <Empty>No eligible cadets for this event.</Empty>)}
   </form></section>;
 }
 function Flight({ state, save, disabled }) {

@@ -278,9 +278,29 @@ async function scenario(width,persona) {
     if(persona==="cadet"){
       await shot("library");
       const query=panel.getByRole("searchbox");
+      const originalY=(await query.boundingBox()).y;
+      if(mobile){
+        assert.ok(await query.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=16),"Avoid iPhone zoom on focus");
+        await query.focus();
+        // Mobile Safari can shrink the visual viewport without resizing the layout.
+        await page.evaluate(()=>{
+          Object.defineProperty(window.visualViewport,"height",{value:384,configurable:true});
+          window.visualViewport.dispatchEvent(new Event("resize"));
+        });
+        await page.waitForFunction(()=>document.querySelector(".guide-library").getBoundingClientRect().bottom<=384);
+      }
       await query.fill("secondary");
       await item("report-attendance").waitFor();
       assert.equal(await item("profile").count(),0);
+      assert.ok(Math.abs((await query.boundingBox()).y-originalY)<2,"Filtering moved the search box");
+      if(mobile){
+        const result=await item("report-attendance").boundingBox();
+        assert.ok(result.y+result.height<=384,"The first match must be above the keyboard");
+        await page.evaluate(()=>{
+          delete window.visualViewport.height;
+          window.visualViewport.dispatchEvent(new Event("resize"));
+        });
+      }
       await query.fill("");
       assert.equal(await item("flight-roll").count(),0);
     }
@@ -332,6 +352,8 @@ async function scenario(width,persona) {
             await activate(button("Resume guide"));
             await panel.getByRole("heading",{name:title,exact:true}).waitFor();
             assert.equal(await reason.inputValue(),"Class conflict");
+            const submit=page.locator(".cadet-compose button.primary");
+            await submit.tap({trial:true,timeout:3000});
           }
         }
         if (guide.id==="report-attendance" && index===2) {

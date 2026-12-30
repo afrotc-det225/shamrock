@@ -209,6 +209,8 @@ Open **Getting started** near the bottom of the sidebar. On a phone, open **Menu
 
 If you’re waiting for a Flight assignment, you can read the guides now. Contact your chain of command if you need an excusal before you’re assigned. Check the current OPLAN and your Flight’s instructions for deadlines.
 
+To find a guide on your phone, type a few words in **Search guides**. Swipe up through the results to see more matches. You can tap a guide while the keyboard is open.
+
 Use **Hide guide** for more room. On a phone, the guide also moves out of the way when you search the attendance roster, add another event to an excusal or start typing your reason. Choose **Resume guide** to pick up where you left off. Opening an editor pauses the guide until you close it. **Next** and **Close guide** only control the guide. Use **Submit** on the form to send your work. Return to **Getting started** to resume or replay a guide on any device.
 
 **Request an excusal** by 1700 on Sunday for the following week. Choose the kind of event and open the same list again for the training week. Use **+** to include another event with the same reason and code. Submit separate requests if either differs. After you submit, the form clears and SHAMROCK confirms the request. Check **My excusals** for each event. **Submitted** means your Squadron Commander still needs to decide. If you’re past the deadline or can’t find the event, contact your Flight Commander.
@@ -284,7 +286,7 @@ Squadron and university labels have distinct colors. Residence colors identify m
 
 The maintainer Assistant chooses its context from the question. Ask about Wing performance for a semester comparison, describe a bug for a source-backed proposal, or request a redesign for a plan and tests.
 
-On **Assistant**, type a question in the centered message box. During a conversation, the message box stays below the scrolling replies. Enter sends and Shift+Enter inserts a new line. Replies support headings, lists, tables and code blocks.
+In **Assistant**, type your question in the message box. On a phone, the box stays above the keyboard while you scroll through replies. Enter sends and Shift+Enter inserts a new line. Replies support headings, lists, tables and code blocks.
 
 In Assistant, select **New chat** to start a separate conversation or open **Recent chats** in the page header to revisit one. The hosted panel retains completed exchanges for 90 days for the authorized account. Conversations from before history was enabled are unavailable.
 
