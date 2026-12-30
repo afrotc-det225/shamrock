@@ -94,7 +94,7 @@ export async function scanDemo(env,actor,workspace,body,bytes,send) {
       !Array.isArray(codes) || !codes.length || new Set(codes).size!==codes.length ||
       codes.some(c=>typeof c!=="string" || !Object.hasOwn(objectives,c)))
     throw invalid("Check the LLAB objectives.");
-  return transcribe(env,bytes,codes,send);
+  return transcribe(env,bytes,codes,send,true);
 }
 
 async function context(env,actor,workspace) {

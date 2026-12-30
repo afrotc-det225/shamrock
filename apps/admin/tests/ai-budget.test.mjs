@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {reserve,settle,usageCost,requestAI} from "../hosted/ai-budget.mjs";
+import {aiBudget,reserve,settle,usageCost,requestAI} from "../hosted/ai-budget.mjs";
 import {answer,runReport,model as mini} from "../hosted/openai-assistant.mjs";
 
 const standard="gpt-5.4-2026-03-05", decisions="gpt-6-luna";
@@ -45,29 +45,29 @@ test("standard token costs include cache reads, router writes and reasoning once
 test("legacy reservations keep their daily limit and expire at exact times across a verified opening balance",async()=>{
   const book=ledger([...Array(197).fill(now-day),now-4*day,now-3*day,now-2*day]);
   const staging={ENVIRONMENT:"staging"};
-  assert.deepEqual(await charge(book,"scan",now,staging),{reason:"monthly",retryAt:now+30*day});
-  assert.equal(await charge(book,"scan",now+30*day,staging),true);
+  assert.deepEqual(await charge(book,"feedback",now,staging),{reason:"monthly",retryAt:now+30*day});
+  assert.equal(await charge(book,"feedback",now+30*day,staging),true);
   const old=Array(400).fill(now-2*day);
-  assert.equal(await charge(ledger(old),"mini"),"monthly");
+  assert.equal(await charge(ledger(old),"chat"),"monthly");
   const env={...prod,AI_SPEND_OPENING:JSON.stringify({through:now-day,cents:1800})};
   const reconciled=ledger([...old.slice(0,-1),{at:now-1,weight:3}]);
   for(let i=0;i<9;i++)assert.equal(await charge(reconciled,"coding",now,env),true);
   assert.equal(await charge(reconciled,"coding",now,env),"monthly");
-  assert.equal(await charge(reconciled,"mini",now,env),true);
-  assert.equal(await charge(ledger(Array(96).fill(now-10)),"mini",now,env),"daily");
-  assert.deepEqual(await charge(ledger(Array(96).fill(now-10)),"scan"),{reason:"daily",retryAt:now+day-10});
+  assert.equal(await charge(reconciled,"chat",now,env),true);
+  assert.equal(await charge(ledger(Array(96).fill(now-10)),"chat",now,env),"daily");
+  assert.deepEqual(await charge(ledger(Array(96).fill(now-10)),"feedback"),{reason:"daily",retryAt:now+day-10});
   await assert.rejects(charge(ledger([now+1]),"chart"));
 });
 
 test("simultaneous calls cannot exceed the ceiling, double settle, or erase another request",async()=>{
   const book=ledger(Array(399).fill(now-day)), one=ticket(),two=ticket();
-  assert.deepEqual(await Promise.all([one,two,ticket()].map(t=>book.reserveAssistant("mini",t))),[{at:now,prior:19_950_000_000},{at:now,prior:19_970_000_000},"monthly"]);
+  assert.deepEqual(await Promise.all([one,two,ticket()].map(t=>book.reserveAssistant("chat",t))),[{at:now,prior:19_950_000_000},{at:now,prior:19_970_000_000},"monthly"]);
   assert.equal(await book.settleAssistant(crypto.randomUUID(),now,0),false);
   assert.equal(await book.settleAssistant(one.id,now,-1),false);
   assert.deepEqual(await Promise.all([book.settleAssistant(one.id,now,200),book.settleAssistant(one.id,now,0)]),[true,false]);
   assert.deepEqual(book.rows().map(r=>r.cost),[200,20_000_000]);
-  assert.equal(await charge(book,"mini"),true);
-  assert.equal(await charge(book,"mini"),"monthly");
+  assert.equal(await charge(book,"chat"),true);
+  assert.equal(await charge(book,"chat"),"monthly");
   assert.equal(await charge(book,"coding",now+32*day),true);
   assert.equal(book.rows().length,1);
 });
@@ -80,9 +80,12 @@ test("router, fallback and model settle separately, share one daily turn and nev
   const body={messages:[{role:"user",content:"Example question to route"}]};
   const result=await answer({PANEL_DB:book},body,"Example guide",async()=>calls.shift());
   assert.equal(result.content,"Example answer");
-  assert.deepEqual(book.rows().map(r=>[r.kind,r.cost,r.daily]),[["decisions",0,true],["mini",120000,false],["mini",120000,false]]);
+  assert.deepEqual(book.rows().map(r=>[r.kind,r.cost,r.daily]),[["decisions",0,true],["fallback",120000,false],["chat",120000,false]]);
+  const usageSummary=await aiBudget(book,now,prod);
+  assert.deepEqual(usageSummary.features[1],{feature:"Assistant routing",calls:2,spent:120000,held:0});
+  assert.equal(usageSummary.daily,96);
   assert.doesNotMatch(JSON.stringify(book.rows()),/Example/);
-  assert.equal(await charge(book,"scan").then(r=>r.reason),"daily");
+  assert.equal(await charge(book,"feedback").then(r=>r.reason),"daily");
 });
 
 test("approval defers a report charge, with a paid router still counted once",async()=>{
@@ -95,13 +98,14 @@ test("approval defers a report charge, with a paid router still counted once",as
   await runReport(env,toolPlan,{readCharts:async()=>({dashboard:{}})},async()=>Response.json({
     ...usage(mini,100,10),output:[{type:"message",content:[{type:"output_text",text:"Example"}]}]}));
   assert.deepEqual(book.rows().map(r=>[r.cost,r.daily]),[[30000,true],[120000,false]]);
+  assert.equal((await aiBudget(book,now,prod)).features[0].feature,"Reports");
   await answer(env,{messages:[{role:"user",content:"How is our Wing doing?"}]},"guide",assert.fail);
   assert.equal(book.rows().length,2);
 });
 
 test("unknown charges stay reserved, definitive rejections clear, and paid invalid results count",async()=>{
   const book=ledger();
-  const call=send=>requestAI({PANEL_DB:book},"mini",mini,"{}",send,500);
+  const call=send=>requestAI({PANEL_DB:book},"chat",mini,"{}",send,500);
   await assert.rejects(call(async()=>{throw Error("offline");}));
   await call(async()=>Response.json({}));
   await call(async()=>Response.json({error:{}},{status:401}));
@@ -112,10 +116,48 @@ test("unknown charges stay reserved, definitive rejections clear, and paid inval
 
 test("the next call sees the exact combined cost across every AI feature",async()=>{
   const book=ledger(),env={PANEL_DB:book};
-  for(const kind of ["scan","chart","design","coding","mini","decisions"]){
-    const model=kind==="mini"?mini:kind==="decisions"?decisions:standard;
+  for(const kind of ["feedback","chart","design","coding","chat","decisions"]){
+    const model=kind==="chat"?mini:kind==="decisions"?decisions:standard;
     await requestAI(env,kind,model,"{}",async()=>Response.json(usage(model,1000,model===decisions?0:50,500)),500);
   }
   assert.deepEqual(book.rows().map(e=>e.cost),[2_125_000,2_125_000,2_125_000,2_125_000,637_500,55_000]);
-  assert.deepEqual(await book.reserveAssistant("scan",ticket()),{at:now,prior:9_192_500});
+  assert.deepEqual(await book.reserveAssistant("feedback",ticket()),{at:now,prior:9_192_500});
+});
+
+test("monitor separates holds and actual spend without changing the rolling allowance",async()=>{
+  const book=ledger([now-2*day,now-2*day,{at:now-day,weight:3}]);
+  const env={...prod,AI_SPEND_OPENING:JSON.stringify({through:now-2*day,cents:7})};
+  const spent=ticket();
+  await reserve(book,now-100,"feedback",spent,env);
+  await settle(book,spent.id,now-100,4_750_000);
+  await reserve(book,now,"demo",ticket(),env);
+  const before=structuredClone(book.rows());
+  const result=await aiBudget(book,now,env);
+  assert.deepEqual(result,{
+    days:32,limit:20_000_000_000,spent:74_750_000,held:300_000_000,remaining:19_625_250_000,
+    daily:2,dailyLimit:96,features:[
+      {feature:"Feedback scans",calls:1,spent:4_750_000,held:0},
+      {feature:"Demo scans",calls:1,spent:0,held:150_000_000},
+      {feature:"Opening balance",calls:null,spent:70_000_000,held:0},
+      {feature:"Earlier holds",calls:null,spent:0,held:150_000_000},
+    ],
+  });
+  assert.deepEqual(book.rows(),before);
+  const next=await reserve(book,now,"chat",ticket(),env);
+  assert.equal(next.prior,result.limit-result.remaining);
+  const empty=await aiBudget(book,now+32*day,env);
+  assert.deepEqual(empty.features,[]);
+  assert.equal(empty.remaining,empty.limit);
+  assert.equal(book.rows().length,3);
+});
+
+test("earlier mixed calls stay separate and no ledger content leaks through unknown categories",async()=>{
+  const book=ledger();
+  await book.put("ai-cost:v2:100",["scan","mini","private value"].map((kind,i)=>({
+    ...ticket(),kind,at:now,daily:true,cost:300-i,pending:false,
+  })));
+  const result=await aiBudget(book,now,prod);
+  assert.deepEqual(result.features.map(row=>row.feature),["Earlier feedback scans","Earlier Assistant calls","Other AI"]);
+  assert.doesNotMatch(JSON.stringify(result),/private value|[a-f0-9-]{36}/);
+  assert.equal(result.spent,897);
 });

@@ -4,7 +4,8 @@ import {PanelError} from "../errors.mjs";
 // The router uses Decisions pricing, not the Responses price for this model.
 // https://developers.openai.com/api/docs/guides/decisions#pricing-and-availability
 // https://developers.openai.com/api/docs/models/gpt-5.4 and gpt-5.4-mini
-const dollar=1_000_000_000, day=86_400_000;
+const dollar=1_000_000_000, day=86_400_000, days=32, dailyLimit=96;
+const budgetLimit=env=>(env.ENVIRONMENT==="production"?20:10)*dollar;
 export const fullModel="gpt-5.4-2026-03-05";
 export const miniModel="gpt-5.4-mini-2026-03-17";
 export const routerModel="gpt-6-luna";
@@ -29,10 +30,21 @@ export function usageCost(model,data){
 
 // Temporary ceilings based on the server's byte, image and output bounds.
 // No caller supplies a price. Each model call gets its own receipt.
+const miniCall={model:miniModel,cents:2};
+const photoCall={model:fullModel,cents:15,photo:true};
 const holds={
-  decisions:{model:routerModel,cents:1}, mini:{model:miniModel,cents:2},
-  design:{model:fullModel,cents:7}, coding:{model:fullModel,cents:20},
-  chart:{model:fullModel,cents:20}, scan:{model:fullModel,cents:15},
+  decisions:{model:routerModel,cents:1,feature:"Assistant routing"},
+  fallback:{...miniCall,feature:"Assistant routing"},
+  chat:{...miniCall,feature:"Assistant chat"},
+  reports:{...miniCall,feature:"Reports"},
+  records:{...miniCall,feature:"Directory and records"},
+  access:{...miniCall,feature:"Wing access"},
+  analysis:{...miniCall,feature:"Table analysis"},
+  design:{model:fullModel,cents:7,feature:"Technical planning"},
+  coding:{model:fullModel,cents:20,feature:"Code changes"},
+  chart:{model:fullModel,cents:20,feature:"OPLAN charts"},
+  feedback:{...photoCall,feature:"Feedback scans"},
+  demo:{...photoCall,feature:"Demo scans"},
 };
 const prefix="ai-cost:v2:";
 const bucket=at=>prefix+Math.floor(at/day);
@@ -54,52 +66,84 @@ function legacyUsage(entries,now,opening){
   }
   const rows=entries.map(e=>typeof e==="number"?{at:e,weight:1}:e);
   if(rows.some(e=>!count(e?.at) || e.at>now || ![1,3].includes(e.weight)))throw Error("Invalid AI reservation");
-  return rows.filter(e=>e.at>now-32*day).sort((a,b)=>b.at-a.at).map(e=>{
+  return rows.filter(e=>e.at>now-days*day).sort((a,b)=>b.at-a.at).map(e=>{
     let cost=e.weight*dollar/20;
     if(e.at<=through){
       cost=Math.min(cost,remaining);
       remaining-=cost;
     }
-    return {at:e.at,cost,daily:!e.continuation};
+    return {at:e.at,cost,daily:!e.continuation,pending:e.at>through};
+  });
+}
+
+async function activeUsage(tx,now,env,prune){
+  const legacy=await tx.get("assistant-reservations-v1");
+  const rows=legacyUsage(legacy ?? [],now,env.ENVIRONMENT==="production" && env.AI_SPEND_OPENING);
+  // Day-sized keys keep a full 32-day ledger well below the per-value
+  // Durable Object limit. Expiration still uses exact request timestamps.
+  const batches=await tx.list({prefix});
+  for(const [key,batch] of batches){
+    if(!Array.isArray(batch) || batch.some(e=>!count(e?.at) || e.at>now ||
+        bucket(e.at)!==key || !count(e.cost) || !receiptId(e.id) || !receiptId(e.turn)))
+      throw Error("Invalid AI metering data");
+    const live=batch.filter(e=>e.at>now-days*day);
+    if(prune && live.length!==batch.length){
+      if(live.length)await tx.put(key,live);
+      else await tx.delete(key);
+    }
+    rows.push(...live);
+  }
+  return {rows,batches,recent:rows.filter(e=>e.daily && e.at>now-day)};
+}
+
+// Read the same snapshot as admission without pruning or making a reservation.
+// Return only aggregate amounts and reviewed labels, never the ledger itself.
+export async function aiBudget(storage,now,env){
+  return storage.transaction(async tx=>{
+    const {rows,recent}=await activeUsage(tx,now,env,false);
+    const limit=budgetLimit(env), totals=new Map();
+    let spent=0, held=0;
+    for(const row of rows){
+      const legacy=!row.id;
+      if(legacy && !row.cost)continue;
+      // Earlier receipts combined all mini requests and both scan paths.
+      const feature=legacy ? (row.pending?"Earlier holds":"Opening balance") :
+        row.kind==="scan" ? "Earlier feedback scans" : row.kind==="mini" ? "Earlier Assistant calls" :
+        Object.hasOwn(holds,row.kind) ? holds[row.kind].feature : "Other AI";
+      const group=totals.get(feature) ?? {feature,calls:legacy?null:0,spent:0,held:0};
+      if(!legacy)group.calls++;
+      if(row.pending){group.held+=row.cost;held+=row.cost;}
+      else {group.spent+=row.cost;spent+=row.cost;}
+      totals.set(feature,group);
+    }
+    const features=[...totals.values()].sort((a,b)=>
+      Number(a.calls===null)-Number(b.calls===null) || b.spent-a.spent || b.held-a.held || a.feature.localeCompare(b.feature));
+    return {days,limit,spent,held,remaining:Math.max(0,limit-spent-held),daily:recent.length,dailyLimit,features};
   });
 }
 
 export async function reserve(storage,now,kind,{id,turn},env){
   if(!Object.hasOwn(holds,kind) || !receiptId(id) || !receiptId(turn))return false;
-  const prod=env.ENVIRONMENT==="production", limit=(prod?20:10)*dollar;
+  const limit=budgetLimit(env);
   const cost=holds[kind].cents*dollar/100;
   return storage.transaction(async tx=>{
-    const legacy=await tx.get("assistant-reservations-v1");
-    const rows=legacyUsage(legacy ?? [],now,prod && env.AI_SPEND_OPENING);
-    // Day-sized keys keep a full 32-day ledger well below the per-value
-    // Durable Object limit. Expiration still uses exact request timestamps.
-    const batches=await tx.list({prefix});
-    for(const [key,batch] of batches){
-      if(!Array.isArray(batch) || batch.some(e=>!count(e?.at) || e.at>now ||
-          bucket(e.at)!==key || !count(e.cost) || !receiptId(e.id) || !receiptId(e.turn)))
-        throw Error("Invalid AI metering data");
-      const live=batch.filter(e=>e.at>now-32*day);
-      if(!live.length)await tx.delete(key);
-      else if(live.length!==batch.length)await tx.put(key,live);
-      rows.push(...live);
-    }
+    const {rows,batches,recent}=await activeUsage(tx,now,env,true);
     if(rows.some(e=>e.id===id))return false;
     // A routed reply (including a fallback or one approved report) counts
     // once per day. Each coding round starts a new turn.
     const daily=!rows.some(e=>e.turn===turn && e.daily && e.at>now-day);
-    const recent=rows.filter(e=>e.daily && e.at>now-day);
     const prior=rows.reduce((n,e)=>n+e.cost,0);
     let excess=prior+cost-limit;
-    if(excess>0 || (daily && recent.length>=96)){
+    if(excess>0 || (daily && recent.length>=dailyLimit)){
       const reason=excess>0?"monthly":"daily";
-      if(kind!=="scan")return reason;
+      if(!holds[kind].photo)return reason;
       let retryAt=now;
       for(const row of rows.sort((a,b)=>a.at-b.at)){
         if(excess<=0)break;
         excess-=row.cost;
-        retryAt=row.at+32*day;
+        retryAt=row.at+days*day;
       }
-      if(recent.length>=96)retryAt=Math.max(retryAt,recent.sort((a,b)=>a.at-b.at)[recent.length-96].at+day);
+      if(recent.length>=dailyLimit)retryAt=Math.max(retryAt,recent.sort((a,b)=>a.at-b.at)[recent.length-dailyLimit].at+day);
       return {reason,retryAt};
     }
     const key=bucket(now);

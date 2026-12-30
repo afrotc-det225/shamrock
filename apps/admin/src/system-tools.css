@@ -66,3 +66,34 @@
   .system-sync th,.system-sync td {padding:.55rem .3rem}
   .system-facts {gap:.6rem}
 }
+
+.ai-spending {margin:1.65rem 0 0; font-variant-numeric:tabular-nums}
+.ai-spending header {display:flex; gap:.85rem; align-items:baseline; margin-bottom:.65rem}
+.ai-breakdown {
+  display:grid;
+  grid-template-columns:minmax(18rem, 1fr) minmax(0, 2fr);
+  gap:1.75rem;
+  align-items:start;
+  padding:1.1rem;
+  border:1px solid var(--border);
+  border-radius:6px;
+}
+.ai-remaining {color:var(--muted); font-weight:550}
+.ai-remaining strong {color:var(--navy); font-size:1.75rem; margin-right:.25rem}
+.ai-track {display:flex; overflow:hidden; height:.55rem; border-radius:1rem; background:#e6edf2; margin:.8rem 0 1rem}
+.ai-track span {background:var(--green); flex:none}
+.ai-track span + span {background:var(--gold)}
+.ai-balance dl {margin:0; display:grid; gap:.5rem}
+.ai-balance dl div {display:flex; justify-content:space-between; color:var(--muted)}
+.ai-balance dd {margin:0; font-weight:600; color:var(--navy)}
+.ai-breakdown .ai-held,.ai-breakdown .ai-held dd {color:#815308}
+.ai-breakdown table {min-width:0; width:100%; font-size:.95rem}
+.ai-breakdown :is(th,td) {text-align:right; padding:.6rem .75rem; white-space:nowrap}
+.ai-breakdown th {font-size:.88rem; font-weight:600; color:var(--muted); text-transform:none; letter-spacing:normal; position:static}
+.ai-breakdown :is(th,td):first-child {text-align:left; white-space:normal; overflow-wrap:anywhere}
+.ai-breakdown td:last-child {font-weight:600}
+.ai-opening {color:var(--muted)}
+@container system-tools (max-width: 49rem) {
+  .ai-breakdown {grid-template-columns:minmax(0, 1fr); padding:.9rem; gap:1rem}
+  .ai-breakdown :is(th,td) {padding:.6rem .4rem}
+}

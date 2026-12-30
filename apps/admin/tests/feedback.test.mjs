@@ -174,7 +174,7 @@ test("OGV demo scans use the production parser and budget without a live plan, D
   const reserved=[];
   env.PANEL_DB.reserveAssistant=async kind=>{reserved.push(kind);return {at:1,prior:0};};
   const {rows}=await scan("ogv");
-  assert.deepEqual(reserved,["scan"]);
+  assert.deepEqual(reserved,["demo"]);
   assert.equal(rows[0].comment,"Clear brief");
   env.PANEL_DB.reserveAssistant=async()=>({reason:"monthly",retryAt:Date.UTC(2027,1,8,14,18,45)});
   await assert.rejects(scan("ogv"),/32-day AI budget.*Feb 8.*9:19/);
@@ -516,7 +516,7 @@ test("scan metering counts even incomplete, priced provider usage and preserves 
   let id;
   const env={ASSISTANT_KEY:"fixture",PANEL_DB:{
     reserveAssistant:async(kind,receipt)=>{
-      assert.equal(kind,"scan");
+      assert.equal(kind,"feedback");
       id=receipt.id;
       return {at:1,prior:0};
     },

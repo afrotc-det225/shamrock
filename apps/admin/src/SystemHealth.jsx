@@ -3,6 +3,7 @@ import { CheckCircle2, CircleAlert, RefreshCw, Clock3 } from "lucide-react";
 import { api, displayDate } from "./api";
 import { PageLink } from "./WorkspaceShell";
 import { SkeletonStatus, SkeletonTable } from "./LoadingSkeleton";
+import AiBudget from "./AiBudget";
 import { handoffStatus } from "./handoff-status.mjs";
 
 const minute = 60_000;
@@ -300,6 +301,7 @@ export default function SystemHealth({ navigate }) {
           </SkeletonStatus>
         )
       )}
+      <AiBudget usage={usage}/>
       <section className="system-usage" aria-labelledby="system-usage-title">
         <h3 id="system-usage-title">Usage over the last 7 days</h3>
         <p>Daily totals in UTC. Today is still in progress.</p>

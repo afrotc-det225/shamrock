@@ -77,6 +77,14 @@ or inconsistent usage, transport errors and failed settlements retain the
 hold. The meter measures SHAMROCK model usage at standard rates before
 credits. It does not track other clients sharing an OpenAI project.
 
+The existing Wing administrator System tools usage route reads a
+transactional snapshot of this same window without pruning or reserving.
+It rechecks current authority after the read and excludes View as. The
+response includes only aggregate amounts, limits, daily turn count and
+per-feature call counts, spending and holds. The server chooses the
+feature label. Earlier undifferentiated calls and the opening balance
+remain separate. Failed reads must not display a zero balance.
+
 ### Hosted Assistant record access
 
 The hosted Assistant uses the signed-in account's full Wing access and existing Assistant gate. View as is excluded. Chat routing can propose a tool using text and a fixed field catalog. The server validates each plan and supplies the review text. Record access requires an explicit decision on POST /api/chat/tool. The private control store retains up to 16 pending request digests per account, bound to the session, chat and exact plan. Requests expire in 15 minutes. Approval and denial both consume a request atomically. A new lookup rechecks current access. An approval cannot expand a role or execute arbitrary code.

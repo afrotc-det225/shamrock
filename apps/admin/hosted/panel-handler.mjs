@@ -396,11 +396,14 @@ export default {
       if (request.method === "GET" && url.pathname === "/api/system/usage" && !url.search) {
         const before = await backend.panelAuthority();
         if (!before.access.capabilities.canViewAs) throw new PanelError("FORBIDDEN","System monitoring requires Wing administrator access.",403);
-        const usage = await databaseUsage(env);
+        const [usage,aiBudget] = await Promise.all([
+          databaseUsage(env),
+          env.PANEL_DB.aiBudget?.().catch(() => null),
+        ]);
         const after = await backend.panelAuthority();
         if (!after.access.capabilities.canViewAs || JSON.stringify(before.revision) !== JSON.stringify(after.revision))
           throw new PanelError("FORBIDDEN","Reload with current account access.",403);
-        return secure(json(usage));
+        return secure(json({...usage,aiBudget}));
       }
       if (request.method === "GET" && url.pathname === "/api/system/diagnostics") {
         const view=await backend.send("/v1/admin/panel/browse",{...backend.identity(),profile:"diagnostics"});

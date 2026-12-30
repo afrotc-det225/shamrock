@@ -320,6 +320,10 @@ test("sessions share the daily allowance and allow immediate follow-ups", async 
   assert.deepEqual(await Promise.all(results.map(r => r.json())), [true,true]);
   for(let i=2;i<96;i++)assert.equal(await (await f.request({reserve:true})).json(),true);
   assert.equal(await (await f.request({reserve:true})).json(),"daily");
+  const usage=await (await f.request({aiBudget:true})).json();
+  assert.equal(usage.daily,96);
+  assert.equal(usage.remaining,10_000_000_000-96*1234);
+  assert.deepEqual(usage.features,[{feature:"Assistant chat",calls:96,spent:96*1234,held:0}]);
   assert.equal((await (await f.request({status:true})).json()).ready,true);
 });
 
@@ -618,4 +622,24 @@ test("hosted chat requires a session-bound one-use approval before opening cadet
   const beforePreview=await ask();
   await f.run("INSERT INTO session_previews VALUES(?,?,?,'ready')",hash(token),"fixture-person","entry");
   assert.equal((await post("/tool",{ticket:beforePreview,approved:true})).status,403);
+});
+
+test("System tools exposes aggregate AI spending only to the current Wing administrator",async t=>{
+  const backendScript=`let reads=0;
+    export default {async fetch(request){
+      if(new URL(request.url).pathname!=="/v1/admin/panel/access")return new Response(null,{status:404});
+      return Response.json({contractVersion:"panel-access-v1",revision:{operations:1},
+        access:{capabilities:{fullSnapshot:true,canViewAs:++reads<=3}}});
+    }};`;
+  const f=await fixture(t,{backendScript}), token=random();
+  await f.run("INSERT INTO sessions VALUES(?,?,?,?)",hash(token),"owner-sub",random(),Date.now()+60000);
+  const usage=()=>f.mf.dispatchFetch(origin+"/api/system/usage",{headers:{cookie:"__Host-shamrock-v2="+token}});
+  assert.equal(await (await f.request({reserve:true})).json(),true);
+  const response=await usage();
+  assert.equal(response.status,200);
+  const body=await response.json();
+  assert.equal(body.state,"unconfigured");
+  assert.deepEqual(body.aiBudget.features,[{feature:"Assistant chat",calls:1,spent:1234,held:0}]);
+  assert.equal((await usage()).status,403,"authority revoked during read");
+  assert.equal((await usage()).status,403,"no current monitoring permission");
 });

@@ -43,6 +43,16 @@ The coding workflow depends on the exact, committed hosted release. Build with N
 
 ### AI metering
 
+In your own Wing administrator workspace, open **System tools** and find
+**AI spending**. The panel updates with System health. To check it after a
+demo scan, use **Refresh status** and verify the new call under **Demo scans**.
+Reading the panel is free. The remaining budget subtracts spending and
+outstanding holds from the rolling limit. Feature totals show smaller fractions
+of a dollar than the summary. Opening balances have no reliable call counts.
+Earlier scans combine demo and live calls. Each new scan appears in its own
+category. If the meter is unavailable, check the private control store before
+treating the budget as available.
+
 Use the private Worker log stream filtered to `SHAMROCK_AI cost` during a
 controlled test. Each settlement reports the call category, that call's
 cost and the rolling amount immediately before its hold, in billionths of

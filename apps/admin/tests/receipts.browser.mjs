@@ -45,7 +45,16 @@ try {
     statusReads++;
     return statusError ? route.fulfill({status:503,json:{error:{message:"Unavailable"}}}) : route.fulfill({json:monitor});
   });
-  await page.route("**/api/system/usage",route=>route.fulfill({json:!usageConnected ? {state:"unconfigured"} : {state:"ready",days:dates.map((date,i)=>
+  const budget={days:32,limit:20_000_000_000,spent:3_417_920_000,held:150_000_000,remaining:16_432_080_000,
+    daily:8,dailyLimit:96,features:[
+      {feature:"Assistant chat",calls:34,spent:1_100_000_000,held:0},
+      {feature:"Feedback scans",calls:22,spent:810_000_000,held:150_000_000},
+      {feature:"Demo scans",calls:2,spent:7_900_000,held:0},
+      {feature:"Assistant routing",calls:1,spent:20_000,held:0},
+      {feature:"Opening balance",calls:null,spent:1_500_000_000,held:0},
+    ]};
+  let aiBudget=budget;
+  await page.route("**/api/system/usage",route=>route.fulfill({json:!usageConnected ? {state:"unconfigured",aiBudget} : {state:"ready",aiBudget,days:dates.map((date,i)=>
     ({date,rowsRead:[null,32021,28009,55024,33092,22019,15042][i],rowsWritten:[null,41,36,53,42,32,19][i]}))}}));
   const navigate = title => page.getByRole("navigation").getByRole("link", { name: title, exact: true }).click();
   await page.goto(`http://127.0.0.1:${server.address().port}/events`);
@@ -71,6 +80,21 @@ try {
   await page.getByText("Spreadsheet sync failed",{exact:true}).waitFor();
   await page.getByText("Database rows read",{exact:true}).waitFor();
   assert.equal(statusReads,1,"status loads automatically");
+  const ai=page.getByRole("region",{name:"AI spending"});
+  const spendTable=ai.getByRole("table",{name:"AI spending by feature"});
+  await ai.getByText("$16.43",{exact:true}).waitFor();
+  await ai.getByText("$3.42",{exact:true}).waitFor();
+  await spendTable.getByText("$0.15 held",{exact:true}).waitFor();
+  await spendTable.getByText("$0.0079",{exact:true}).waitFor();
+  await spendTable.getByText("<$0.0001",{exact:true}).waitFor();
+  assert.equal(await spendTable.getByRole("row").count(),6);
+  assert.equal(await page.locator("vite-error-overlay").count(),0);
+  for(const width of [1366,390,320]){
+    await page.setViewportSize({width,height:844});
+    assert(await ai.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"budget fits at "+width);
+    if(process.env.SHAMROCK_QA_DIR)await ai.screenshot({path:process.env.SHAMROCK_QA_DIR+"/ai-budget-"+width+".png"});
+  }
+  await page.setViewportSize({width:1366,height:900});
   const filter = history.getByRole("checkbox", {name:/Needs follow-up only/});
   await history.getByText("Preview only", {exact:true}).waitFor();
   await filter.check();
@@ -92,10 +116,14 @@ try {
   monitor.publisher.latest={state:"idle",at:now-20*60000,reason:null};
   await refresh.click();
   await overall.getByText("Workbook publisher overdue",{exact:true}).waitFor();
+  aiBudget=null;
   statusError=true;
   await refresh.click();
   await page.getByRole("alert").filter({hasText:"System status is unavailable"}).waitFor();
   assert.equal(await overall.count(),0);
+  await ai.getByText("AI spending is unavailable.").waitFor();
+  assert.equal(await spendTable.count(),0);
+  aiBudget={...budget,features:[],spent:0,held:0,daily:0,remaining:budget.limit};
   statusError=false;
   const publisher=monitor.publisher;
   monitor.publisher=null;
@@ -104,12 +132,16 @@ try {
   await refresh.click();
   await overall.getByText("Publisher status unconfirmed",{exact:true}).waitFor();
   await page.getByText("Database usage monitoring is not connected.").waitFor();
+  await ai.getByText("No AI usage in this period.").waitFor();
+  await ai.getByText("$20.00",{exact:true}).first().waitFor();
+  aiBudget=budget;
   monitor.publisher={...publisher,latest:{state:"published",at:now,reason:null}};
   monitor.sheets=queue;
   monitor.handoff={operation:"transition.accept",state:"failed",updated:now};
   await refresh.click();
   await overall.getByText("Semester activation stopped",{exact:true}).waitFor();
   assert.equal(await overall.getByRole("link",{name:"Open Semester planning"}).getAttribute("href"),"/semester");
+  await spendTable.getByText("Feedback scans").waitFor();
   monitor.handoff={operation:"flights.publish",state:"publishing",updated:now-16*60000};
   await refresh.click();
   await overall.getByText("Semester update delayed",{exact:true}).waitFor();

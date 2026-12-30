@@ -61,7 +61,7 @@ function scanLimit(allowance){
   return new PanelError("SCAN_LIMIT",limit+retry,429);
 }
 
-export async function transcribe(env, bytes, codes, send=fetch) {
+export async function transcribe(env, bytes, codes, send=fetch, demo=false) {
   if (!canScan(env) || imageType(bytes)!=="jpeg" || bytes.length>3000000)
     throw new PanelError("SCAN_UNAVAILABLE","Enter the comments by hand or try a smaller photo.");
   const instructions = [
@@ -78,7 +78,7 @@ export async function transcribe(env, bytes, codes, send=fetch) {
     const body=JSON.stringify({model,service_tier:"default",store:false,reasoning:{effort:"none"},max_output_tokens:4800,
         instructions,text:{format},input:[{role:"user",content:[{type:"input_image",detail:"high",
           image_url:"data:image/jpeg;base64,"+Buffer.from(bytes).toString("base64")}]}]});
-    const response=await requestAI(env,"scan",model,body,send,45000,scanLimit);
+    const response=await requestAI(env,demo?"demo":"feedback",model,body,send,45000,scanLimit);
     received=true;
     if (!response.ok) throw scanFailure(response);
     const data=response.data;
