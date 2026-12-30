@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { PanelError } from "../errors.mjs";
 export async function boundedBytes(message, max) {
   const reader = message.body?.getReader();
@@ -50,14 +51,19 @@ export function originCheck(request, origin) {
       403,
     );
 }
-export function secure(response) {
+export function secure(response, { publicHostname = false } = {}) {
   const headers = new Headers(response.headers);
   headers.set("Cache-Control", "no-store");
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Referrer-Policy", "no-referrer");
+  // Cloudflare reads this nonce when it adds JavaScript Detections at the edge.
+  // Generate it after the asset cache lookup, once per public HTML response.
+  const nonce = publicHostname && response.status === 200 &&
+    headers.get("content-type")?.split(";")[0].trim().toLowerCase() === "text/html"
+    ? ` 'nonce-${randomBytes(16).toString("hex")}'` : "";
   headers.set(
     "Content-Security-Policy",
-    "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: https://drive.google.com https://drive.usercontent.google.com https://*.googleusercontent.com https://work.fife.usercontent.google.com; connect-src 'self'; frame-src 'self' https://drive.google.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    `default-src 'self'; script-src 'self'${nonce}; style-src 'self'; font-src 'self'; img-src 'self' data: https://drive.google.com https://drive.usercontent.google.com https://*.googleusercontent.com https://work.fife.usercontent.google.com; connect-src 'self'; frame-src 'self' https://drive.google.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
   );
   return new Response(response.body, { status: response.status, headers });
 }

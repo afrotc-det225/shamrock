@@ -13,6 +13,20 @@ The publisher uses the existing main-only environment in the separate runner rep
 
 For an unhealthy release, restore the last verified Worker version at 100% in Cloudflare, check both addresses and compare its tag. The scheduled publisher stops on a split, a rollback, an unpromoted upload or divergent history. Inspect the active and newest versions before recovery. Use a reviewed revert or fix PR and the controlled manual procedure below to reestablish a verified tip. Never bypass a failure by force-pushing main.
 
+## Verify public scripts
+
+After changes to the public security headers or Cloudflare rules, open a new
+browser session on each host. Check sign-in and a workspace link. Confirm that
+the console has no script policy errors and no Cloudflare Web Analytics beacon
+loads. On the custom host, verify that successive HTML responses have distinct
+script nonces and that any injected JavaScript Detections script uses the
+corresponding response nonce. See the [hostname settings](../../apps/admin/hosted/README.md#public-hostname-on-the-domain-owners-account).
+
+The pinned publisher checks the custom host's detection script against the
+response policy and the rest of the page against the build. The canonical
+hostname and all fingerprinted assets must match the build byte for byte.
+Rolling back the application leaves the hostname analytics exclusion intact.
+
 ## Find a deployed version
 
 ```sh

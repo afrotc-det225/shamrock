@@ -1,6 +1,7 @@
 import {databaseUsage} from "./database-usage.mjs";
 import {workspaceViewIdentity} from "../../../.build/v3/apps/worker/src/panel-view-as.js";
 import { browserOrigin } from "./public-hostname.mjs";
+import { publicOrigin } from "../../hostname-proxy/protocol.mjs";
 import { directoryPortrait,profileWithPortrait } from "./directory-photo.mjs";
 import {workspaceDocument} from "../src/page-url.js";
 import {isUnifiedSite, isProductionSite} from "./site.mjs";
@@ -90,7 +91,7 @@ export default {
         );
       if (!url.pathname.startsWith("/api/")) {
         const workspacePage = workspaceDocument(url, hasSessionCookie(request));
-        const asset = await env.ASSETS.fetch(workspacePage ? new Request(new URL(workspacePage.path,url),request) : request);
+        let asset = await env.ASSETS.fetch(workspacePage ? new Request(new URL(workspacePage.path,url),request) : request);
         // Asset uploads may retain a stale binary MIME type for the HTML entry.
         // Keep nosniff and fix only the known successful document routes.
         if (
@@ -99,11 +100,9 @@ export default {
         ) {
           const headers = new Headers(asset.headers);
           headers.set("content-type", "text/html; charset=utf-8");
-          return secure(
-            new Response(asset.body, { status: asset.status, headers }),
-          );
+          asset = new Response(asset.body, { status: asset.status, headers });
         }
-        return secure(asset);
+        return secure(asset, { publicHostname: env.PUBLIC_REQUEST_ORIGIN === publicOrigin });
       }
       const user = await session(request, env),
         preview = previewFromSession(user),
