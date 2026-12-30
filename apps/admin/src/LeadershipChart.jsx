@@ -139,8 +139,11 @@ function Branches({nodes=[],depth=1,onFocus,flightRoster=[]}) {
     <Branches nodes={n.children} depth={depth+1} onFocus={onFocus}/>
   </li>);
   if(flightRoster.length) offices.push(<li key=":roster" className="org-roster-branch">
-    <div className="command-office"><div className="command-primary"><strong>Flight roster</strong></div>
-      <div className="command-team"><Occupants people={flightRoster}/></div>
+    <div className="org-post">
+      <div className="command-office">
+        <div className="command-primary"><strong>Flight roster</strong></div>
+        <div className="command-team"><Occupants people={flightRoster}/></div>
+      </div>
     </div>
   </li>);
   if(depth>2) return <ul className="org-rail" data-tier={depth}>{offices}</ul>;

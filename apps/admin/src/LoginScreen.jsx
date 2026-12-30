@@ -66,8 +66,8 @@ export default function LoginScreen({message}) {
       {suggestReset && resetButton}
     </div>}
     {mode==="email" && !providers.password && providers.email && rememberControl}
-    {creating&&<p className="account-instruction">Use your school email to create your SHAMROCK account.</p>}
-    {(mode==="login"||creating)&&<a className="google-sign-in" onClick={rememberSignInPage} href="/auth/login">{creating?"Continue with Google":"Sign in with Google"}</a>}
+    {creating&&<p className="account-instruction" id="google-hint">If your school gave you a Google account, use it here.</p>}
+    {(mode==="login"||creating)&&<a className="google-sign-in" aria-describedby={creating?"google-hint":undefined} onClick={rememberSignInPage} href="/auth/login">{creating?"Continue with Google":"Sign in with Google"}</a>}
     {mode==="login"&&providerOptions===null&&<>
       <span className="sign-in-loading-status" role="status">Checking email sign-in availability</span>
       <div className="google-sign-in email-sign-in sign-in-placeholder" aria-hidden="true">Sign in with Email</div>
@@ -90,8 +90,8 @@ export default function LoginScreen({message}) {
       </div>
     </div>}
     {(creating||mode==="reset")&&<>
-      {providers.email&&<p className="account-instruction">{creating?"Prefer to use a password? Verify your school email first, then choose a password.":"Verify your school email to choose a new password."}</p>}
-      {providers.email&&<a className="google-sign-in email-sign-in" href={"/auth/email/login?intent="+(creating?"create":"reset")}>Verify school email</a>}
+      {providers.email&&<p className="account-instruction" id="verify-hint">{creating?"If you don’t have one or aren’t sure, verify your school email and choose a SHAMROCK password.":"Verify your school email to choose a new password."}</p>}
+      {providers.email&&<a className="google-sign-in email-sign-in" aria-describedby="verify-hint" href={"/auth/email/login?intent="+(creating?"create":"reset")}>Verify school email</a>}
       {mode!=="join"&&<button className="account-text-button" type="button" onClick={()=>change("email")}>Back to email sign in</button>}
     </>}
     {mode==="join"&&<button className="account-text-button" type="button" onClick={()=>change("login")}>Back to sign in</button>}

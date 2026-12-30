@@ -10,13 +10,18 @@ Internal architecture rules live in `docs/system/SYSTEM_SPEC.md`. Deployment and
 
 ## Web Sign-in
 
-If this is your first visit, choose **Create account**. Use your school email
-with Google or verify it by email. Complete both steps of your profile. When
+If this is your first visit, choose **Create account**. If your school gave
+you a Google account, choose **Continue with Google** and use that account.
+If you don’t have one or aren’t sure, choose **Verify school email**. Check
+your school inbox for a code and choose a SHAMROCK password.
+
+Complete both steps of your profile. When
 **My attendance** opens, look for the message confirming that your profile was saved.
 You can update **My profile** later. **Save changes** becomes available when you edit a field.
 
-If you already have an account, choose **Sign in with Google** or **Sign in with Email**. Use your school email
-and password on the email screen, or select **Send email code**.
+If you already have an account, use **Sign in with Google** with the Google
+account your school gave you. Otherwise, choose **Sign in with Email**.
+Enter your school email and SHAMROCK password, or choose **Send email code**.
 Either method opens the same SHAMROCK account for the same verified address.
 After two consecutive incorrect attempts with the same email, **Forgot password?**
 appears beside the error. If you choose **Create account** and verify an email
@@ -245,7 +250,7 @@ In **My profile**, cadets manage contact information, academics and career detai
 
 On **My Flight**, select a current flight member’s name in Flight attendance or Flagged attendance to open their contact card. Email and phone links use the cadet’s Directory contact information. Flight Commanders and deputies can select a colored attendance cell to correct or clear its mark for a current member of their Flight on the event roster. Enter a reason and save. The Flight roll refreshes with the saved mark, and D1 keeps an audit record.
 
-**Leadership** opens the Cadet Wing organization chart. The Detachment Commander supervises the Operations Officer, who supervises the Cadet Wing Commander. Cadre offices use their recorded supervisor. Each flight shows its commander, deputy, flight appointments and a roster of cadets without an appointment. Select an office or flight title to focus on its reporting chain. The full Wing and focused branches use the same reporting layout. On wide screens, direct reports can extend into the space below neighboring offices whose branches end earlier. Each horizontal line joins the offices or reporting columns that share one parent. On smaller laptops, search, **Job roster**, the branch selector and available editing actions share a row below the title. In narrow layouts the branch selector moves below search. Reporting lines run beside the stacked office cards. Selecting a branch brings its direct reports into view. Select a report title to continue down the chain. A focused flight also opens its cadet roster. Use **Back** to move up one level or choose **Entire Wing** to reset the chart. Select a person’s name to open their contact card. For cadets, the chart reads names, ranks, appointments, contact email and personal phone from the Directory. Leadership supplies office-specific details and maintains standalone cadre contacts. Authorized editors can manage the contact from that panel.
+**Leadership** opens the Cadet Wing organization chart. The Detachment Commander supervises the Operations Officer, who supervises the Cadet Wing Commander. Cadre offices use their recorded supervisor. On wider screens, the Operations Officer’s direct reports appear on both sides of the line leading to the Wing Commander. Each flight shows its commander, deputy, flight appointments and a roster of cadets without an appointment. Select an office or flight title to focus on its reporting chain. The full Wing and focused branches use the same reporting layout. On wide screens, direct reports can extend into the space below neighboring offices whose branches end earlier. Each horizontal line joins the offices or reporting columns that share one parent. On smaller laptops, search, **Job roster**, the branch selector and available editing actions share a row below the title. In narrow layouts the branch selector moves below search. Reporting lines run beside the stacked office cards. Selecting a branch brings its direct reports into view. Select a report title to continue down the chain. A focused flight also opens its cadet roster. Use **Back** to move up one level or choose **Entire Wing** to reset the chart. Select a person’s name to open their contact card. For cadets, the chart reads names, ranks, appointments, contact email and personal phone from the Directory. Leadership supplies office-specific details and maintains standalone cadre contacts. Authorized editors can manage the contact from that panel.
 
 **My Flight** opens to the Flight’s eligible roster for the current scheduled event, with each cadet’s effective attendance code. Overlapping events show the most recently started session. Between events the roster advances to the next scheduled event. Select the event name to inspect another scheduled event for the Flight. Choose **Follow current event** to resume automatic selection. Reload the page for fresh marks. Open attendance flags appear below the roster. Flight Commanders and Deputy Flight Commanders can approve or deny attendance corrections for their assigned Flight. The cadet must belong to the Flight both now and on the event roster. Squadron Commanders can also review requests in their own Squadron.
 

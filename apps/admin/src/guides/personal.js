@@ -1,6 +1,6 @@
 export const signInSteps = [
-  ["Which email should I use?", "Use the school email on your SHAMROCK profile. Use Google with that account, or choose Sign in with Email to use a password or an email code."],
-  ["New to SHAMROCK?", "Choose Create account on the sign-in page. Use your school email with Google or verify it to set a password. If you don’t know your Flight, ask the person who invited you."],
+  ["Which email should I use?", "Use the school email on your SHAMROCK profile. If your school gave you a Google account for that address, you can sign in with Google. Otherwise, choose Sign in with Email."],
+  ["New to SHAMROCK?", "Choose Create account on the sign-in page. If your school gave you a Google account, choose Continue with Google. If you don’t have one or aren’t sure, choose Verify school email and set a SHAMROCK password. If you don’t know your Flight, ask the person who invited you."],
   ["Already have a profile?", "On Create profile, choose Use my existing profile. Enter your original school email and check it for a code. If you can’t access that inbox, ask a SHAMROCK administrator."],
   ["Forgot your password?", "Under Sign in with Email, choose “Forgot password?” and follow the instructions in your school inbox. You can also sign in without a password if you see Send email code."],
   ["Sharing a computer?", "Leave Remember me unchecked. Sign out of SHAMROCK when you’re done, even if you used Google to sign in."],
