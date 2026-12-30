@@ -26,11 +26,18 @@ try {
     afsc:i === 0 ? "14N, Intelligence" : "13N",
     flightPathStatus:"Active 3/4", photoLink:i < 2 ? "https://drive.google.com/open?id=fixture"+i+"&resourcekey=test" : "",
   }));
-  const leadership = people.map(p => ({...snapshot.leadership[0], ...p, contactId:"contact-"+p.personId}));
-  for(let i=0;i<9;i++) leadership.push({contactId:"staff-"+i,role:"Instructor "+i,lastName:"Example",reportsTo:"Commander",active:true});
-  leadership.push({contactId:"training",role:"Training Coordinator",lastName:"Sample",reportsTo:"Operations Officer",active:true});
-  leadership.push({contactId:"education",role:"Education Officer",lastName:"Sample",reportsTo:"Operations Officer",active:true});
-  leadership.push({contactId:"assistant",role:"Training Assistant",lastName:"Sample",reportsTo:"Training Coordinator",active:true});
+  const contacts = people.map(p => ({...snapshot.leadership[0], ...p, contactId:"contact-"+p.personId}));
+  const alignedStaff = [
+    ["Training Coordinator","Commander"], ["Training Assistant","Training Coordinator"],
+    ["Staff Assistant","Commander"], ["Office Assistant","Staff Assistant"],
+    ["Officer Accessions Instruction","Operations Officer"],
+  ].map(([role,reportsTo],i)=>({contactId:"office-"+i,role,reportsTo,lastName:"Sample",active:true}));
+  let leadership = [...contacts,...alignedStaff];
+  const largeStaff = [...contacts];
+  for(let i=0;i<9;i++) largeStaff.push({contactId:"staff-"+i,role:"Instructor "+i,lastName:"Example",reportsTo:"Commander",active:true});
+  largeStaff.push({contactId:"training",role:"Training Coordinator",lastName:"Sample",reportsTo:"Operations Officer",active:true});
+  largeStaff.push({contactId:"education",role:"Education Officer",lastName:"Sample",reportsTo:"Operations Officer",active:true});
+  largeStaff.push({contactId:"assistant",role:"Training Assistant",lastName:"Sample",reportsTo:"Training Coordinator",active:true});
   await page.route("**/api/state*", route => route.fulfill({json:{
     snapshot:{...snapshot, access:{...snapshot.access,capabilities:{fullSnapshot:true,canViewAs:true}},
       people:[...people.map((p,i)=>({...p,flightId:i%2 ? "blue-flight" : "gold-flight"})),
@@ -200,9 +207,17 @@ try {
           const wing=el.querySelector('.org-root > [data-office="wing"]');
           if(ops && wing) {
             const stem=x(ops)+parseFloat(getComputedStyle(ops,"::before").left);
-            if(!line(y(ops),y(wing),stem,false))missing.push("Operations Officer line stops before the Wing");
             const staff=ops.querySelectorAll(":scope > ul > li > .org-post > .command-office");
             const rem=parseFloat(getComputedStyle(document.documentElement).fontSize);
+            if(origin.width>=65*rem && staff.length===1 && ops.closest(".cadre-fork")){
+              const center=x(wing)+wing.getBoundingClientRect().width/2;
+              const turn=y(wing)-rem;
+              const card=staff[0];
+              if(!line(y(ops),turn,stem,false) || !line(stem,center,turn-.5,true) || !line(turn,y(wing),center,false))
+                missing.push("Operations Officer line must turn back to the Wing Commander");
+              if(!line(stem,x(card),(y(card)+bottom(card))/2-.5,true))
+                missing.push("Missing connection to the single cadre report");
+            } else if(!line(y(ops),y(wing),stem,false))missing.push("Operations Officer line stops before the Wing");
             if(origin.width>=48*rem && staff.length>=2){
               const right=x(staff[0])+staff[0].getBoundingClientRect().width;
               if(right>=stem || stem>=x(staff[1]) || y(staff[0])!==y(staff[1]))
@@ -253,6 +268,23 @@ try {
         },png);
         assert.deepEqual(failures,[], "Every parent stem and its reporting rail are continuous at "+page.viewportSize().width+"px");
       }
+      for(const width of [402,1024,1440,1920]){
+        await page.setViewportSize({width,height:850});
+        await assertChartFits();
+        await assertConnectedRails();
+        if(width>=1440){
+          const reports=await region.locator(".cadre-fork > li > .cadre-reports > ul > li > .org-post > .command-office")
+            .evaluateAll(cards=>cards.map(card=>card.getBoundingClientRect().toJSON()));
+          assert.equal(reports.length,3);
+          for(const card of reports){
+            assert(Math.abs(card.top-reports[0].top)<1 && Math.abs(card.width-reports[0].width)<1,
+              "The three cadre reports share a row and a common width");
+          }
+        }
+      }
+      leadership=largeStaff;
+      await page.reload();
+      await region.getByText("Instructor 0",{exact:true}).waitFor();
       for(const width of [320,390,640,768,1024,1280,1440,1920]){
         const stacked=width<=768;
         await page.setViewportSize({width,height:850});
