@@ -136,7 +136,20 @@ async function scenario(width,persona) {
       const emailSignIn=page.getByRole("button",{name:"Sign in with Email"});
       await emailSignIn.waitFor();
       await checkScreen("Sign in");
+      const google=page.getByRole("link",{name:"Sign in with Google"});
+      assert.match(await google.getAttribute("href"),/^\/auth\/login$/);
+      assert.match(await page.locator("#google-hint").innerText(),/school gave you a Google account.*Otherwise, choose Sign in with Email/);
+      const checkCreate=async()=>{
+        await checkScreen("Create account");
+        assert.equal(await page.getByRole("link",{name:"Continue with Google"}).getAttribute("href"),"/auth/login");
+        assert.match(await page.locator("#google-hint").innerText(),/school gave you a Google account/);
+        assert.match(await page.locator("#verify-hint").innerText(),/aren’t sure.*verify your school email.*SHAMROCK password/);
+        assert.equal(await page.getByRole("link",{name:"Verify school email"}).getAttribute("href"),"/auth/email/login?intent=create");
+      };
       await shot("login");
+      await activate(page.getByRole("button",{name:"Create account"}));
+      await checkCreate();
+      await activate(page.getByRole("button",{name:"Back to sign in",exact:true}));
       await activate(emailSignIn);
       await checkScreen("Sign in with Email");
       const email=page.getByLabel("School email"),alert=page.getByRole("alert");
@@ -165,8 +178,10 @@ async function scenario(width,persona) {
       assert.equal(await page.getByRole("link",{name:"Verify school email"}).getAttribute("href"),"/auth/email/login?intent=reset");
       await activate(page.getByRole("button",{name:"Back to email sign in"}));
       await activate(page.getByRole("button",{name:"Create account"}));
-      await checkScreen("Create account");
-      assert.equal(await page.getByRole("link",{name:"Verify school email"}).getAttribute("href"),"/auth/email/login?intent=create");
+      await checkCreate();
+      await page.goto(origin+"/?join=1");
+      await page.getByRole("link",{name:"Verify school email"}).waitFor();
+      await checkCreate();
       assert.deepEqual(errors.filter(error=>!error.includes("Failed to load resource")),[]);
       return;
     }

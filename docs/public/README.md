@@ -10,13 +10,18 @@ Internal architecture rules live in `docs/system/SYSTEM_SPEC.md`. Deployment and
 
 ## Web Sign-in
 
-If this is your first visit, choose **Create account**. Use your school email
-with Google or verify it by email. Complete both steps of your profile. When
+If this is your first visit, choose **Create account**. If your school gave
+you a Google account, choose **Continue with Google** and use that account.
+If you don’t have one or aren’t sure, choose **Verify school email**. Check
+your school inbox for a code and choose a SHAMROCK password.
+
+Complete both steps of your profile. When
 **My attendance** opens, look for the message confirming that your profile was saved.
 You can update **My profile** later. **Save changes** becomes available when you edit a field.
 
-If you already have an account, choose **Sign in with Google** or **Sign in with Email**. Use your school email
-and password on the email screen, or select **Send email code**.
+If you already have an account, use **Sign in with Google** with the Google
+account your school gave you. Otherwise, choose **Sign in with Email**.
+Enter your school email and SHAMROCK password, or choose **Send email code**.
 Either method opens the same SHAMROCK account for the same verified address.
 After two consecutive incorrect attempts with the same email, **Forgot password?**
 appears beside the error. If you choose **Create account** and verify an email

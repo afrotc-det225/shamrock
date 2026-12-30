@@ -2,15 +2,18 @@ import React,{useEffect,useState} from "react";
 import Brand from "./Brand";
 import {rememberSignInPage} from "./page-url";
 
+const googleHint="If your school gave you a Google account, use it here.";
+const emailHint="Otherwise, choose Sign in with Email.";
+
 export function SignInSkeleton() {
   return <div className="login sign-in-startup">
     <section className="login-brand" aria-hidden="true"><div className="brand"><img className="brand-mark" src="/shamrock.svg" alt="" /><div>SHAMROCK<small>Detachment 225</small></div></div></section>
     <main className="login-form">
       <span className="sign-in-loading-status" role="status">Checking access to SHAMROCK</span>
       <h1 className="sign-in-title-placeholder" aria-hidden="true"><span>Sign in</span></h1>
+      <p className="account-instruction" aria-hidden="true"><span className="sign-in-placeholder">{googleHint} {emailHint}</span></p>
       <div className="google-sign-in sign-in-placeholder" aria-hidden="true">Sign in with Google</div>
       <div className="google-sign-in email-sign-in sign-in-placeholder" aria-hidden="true">Sign in with Email</div>
-      <small aria-hidden="true"><span className="sign-in-placeholder">Use your school email to sign in.</span></small>
     </main>
   </div>;
 }
@@ -66,8 +69,12 @@ export default function LoginScreen({message}) {
       {suggestReset && resetButton}
     </div>}
     {mode==="email" && !providers.password && providers.email && rememberControl}
-    {creating&&<p className="account-instruction">Use your school email to create your SHAMROCK account.</p>}
-    {(mode==="login"||creating)&&<a className="google-sign-in" onClick={rememberSignInPage} href="/auth/login">{creating?"Continue with Google":"Sign in with Google"}</a>}
+    {(mode==="login"||creating)&&<p className="account-instruction" id="google-hint">
+      {googleHint}
+      {mode==="login"&&(providers.password||providers.email)&&" "+emailHint}
+      {mode==="login"&&providerOptions===null&&<span className="sign-in-placeholder" aria-hidden="true"> {emailHint}</span>}
+    </p>}
+    {(mode==="login"||creating)&&<a className="google-sign-in" aria-describedby="google-hint" onClick={rememberSignInPage} href="/auth/login">{creating?"Continue with Google":"Sign in with Google"}</a>}
     {mode==="login"&&providerOptions===null&&<>
       <span className="sign-in-loading-status" role="status">Checking email sign-in availability</span>
       <div className="google-sign-in email-sign-in sign-in-placeholder" aria-hidden="true">Sign in with Email</div>
@@ -90,14 +97,11 @@ export default function LoginScreen({message}) {
       </div>
     </div>}
     {(creating||mode==="reset")&&<>
-      {providers.email&&<p className="account-instruction">{creating?"Prefer to use a password? Verify your school email first, then choose a password.":"Verify your school email to choose a new password."}</p>}
-      {providers.email&&<a className="google-sign-in email-sign-in" href={"/auth/email/login?intent="+(creating?"create":"reset")}>Verify school email</a>}
+      {providers.email&&<p className="account-instruction" id="verify-hint">{creating?"If you don’t have one or aren’t sure, verify your school email and choose a SHAMROCK password.":"Verify your school email to choose a new password."}</p>}
+      {providers.email&&<a className="google-sign-in email-sign-in" aria-describedby="verify-hint" href={"/auth/email/login?intent="+(creating?"create":"reset")}>Verify school email</a>}
       {mode!=="join"&&<button className="account-text-button" type="button" onClick={()=>change("email")}>Back to email sign in</button>}
     </>}
     {mode==="join"&&<button className="account-text-button" type="button" onClick={()=>change("login")}>Back to sign in</button>}
-    {mode==="login"&&<>
-      <small>Use your school email to sign in.</small>
-      <div className="login-account-links"><button type="button" onClick={()=>change("join")}>Create account</button></div>
-    </>}
+    {mode==="login"&&<div className="login-account-links"><button type="button" onClick={()=>change("join")}>Create account</button></div>}
   </main></div>;
 }
