@@ -116,17 +116,11 @@ test("production approval, branch and independent publisher are gated and bound 
   const publish=(action,body={},token=key)=>publisherRequest(new Request(origin,{method:"POST",
     headers:{authorization:"Bearer "+token},body:JSON.stringify(body)}),env,action);
   assert.equal(await publish("claim"),null);
-  assert.equal((await status({deployProduction:true})).state,"deploy_requested");
+  await assert.rejects(status({deployProduction:true}));
   assert.equal(await job("claim",{run:"3/1"}),null);
   await assert.rejects(publish("claim",{},"invalid"));
-  const {run}=await publish("claim");
   assert.equal(await publish("claim"),null);
-  assert.equal(await publish("preflight",{id,run}),true);
-  assert.equal(await publish("preflight",{id,run:crypto.randomUUID()}),false);
-  assert.equal((await job("finish",{run,passed:true})).state,"deploying");
-  env.maintenanceSource.commit="b".repeat(40);
-  assert.equal(await publish("preflight",{id,run}),false);
-  assert.equal((await publish("finish",{id,run,passed:true,revision:env.maintenanceSource.commit})).state,"live");
+  await assert.rejects(publish("googleClaim"),{status:403});
 });
 test("cancelled work cannot be claimed and a failed patch remains available for revision",async()=>{
   const env=setup(),send=env.PANEL_DB.repositoryJob;

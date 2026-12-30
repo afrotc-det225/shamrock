@@ -21,12 +21,11 @@ const forbidden=()=>new PanelError("FORBIDDEN","Website changes require the conf
 
 export async function changeStatus(env,user,id,body,owner){
   if(!isMaintainer(env,user))throw forbidden();
-  const production=isProductionSite(env),canDeploy=publisherEnabled(env);
+  const production=isProductionSite(env);
   let operation="status";
   if(body){
     if(body.cancel===true)operation="cancel";
     else if(production && body.publishBranch===true)operation="approve";
-    else if(production && canDeploy && body.deployProduction===true)operation="deploy";
     else if(!production && body.publishWebsite===true)operation="release";
     else throw new PanelError("INVALID_REQUEST","Review the change and confirm the intended action.");
   }
@@ -34,7 +33,7 @@ export async function changeStatus(env,user,id,body,owner){
   if(!currentCommit)throw forbidden();
   const result=await env.PANEL_DB.repositoryJob({operation,id:checkChatId(id),currentCommit,owner});
   if(!production && body && result?.state==="approved")await wakeRunner(env);
-  return {...result,state:result?.state ?? "expired",production,canDeploy};
+  return {...result,state:result?.state ?? "expired",production,canDeploy:false};
 }
 
 // The owner setting is a ceiling. Read-only and draft wording in the
@@ -57,9 +56,12 @@ export async function publisherRequest(request,env,action){
     !timingSafeEqual(Buffer.from(token),Buffer.from(expected)))throw forbidden();
   const currentCommit=env.maintenanceSource?.commit;
   if(!currentCommit)throw forbidden();
-  if(action==="pending")return env.PANEL_DB.repositoryJob({operation:"pending",currentCommit});
-  if(action==="claim" || action==="googleClaim")
-    return env.PANEL_DB.repositoryJob({operation:google?"googleClaim":"deployClaim",run:crypto.randomUUID(),currentCommit});
+  if(action==="pending"){
+    const pending=await env.PANEL_DB.repositoryJob({operation:"pending",currentCommit});
+    return {...pending,website:false,google:false};
+  }
+  // Already queued proposals cannot bypass GitHub branch protection after cutover.
+  if(action==="claim" || action==="googleClaim")return null;
   const {id,run,passed,revision,tag,version}=await boundedJson(request,512);
   const job={id:checkChatId(id),run:checkChatId(run),currentCommit};
   if(action==="preflight" || action==="googlePreflight")return env.PANEL_DB.repositoryJob({...job,operation:action});

@@ -38,13 +38,13 @@ try{
           actions.push(body);
           state=body.publishBranch ? "published" : "live";
         }
-        return respond({production:true,canDeploy:true,state,...(state==="failed" && {stage:"candidate/browser"})});
+        return respond({production:true,primary:true,revision:state==="published"?"a".repeat(40):undefined,state,...(state==="failed" && {stage:"candidate/browser"})});
       }
       return route.abort();
     });
     await page.goto(origin+"/assistant");
     const field=page.getByLabel("Ask SHAMROCK"),change=page.getByRole("region",{name:"Website change"});
-    const automatic=page.getByRole("checkbox",{name:"Auto-deploy"});
+    const automatic=page.getByRole("checkbox",{name:"Auto-publish branch"});
     await automatic.waitFor();
     assert.ok(await automatic.isChecked());
     await automatic.uncheck();
@@ -64,14 +64,11 @@ try{
       document.querySelector(".conversation").scrollWidth<=document.querySelector(".conversation").clientWidth));
     if(process.env.SHAMROCK_QA_DIR)await page.screenshot({path:process.env.SHAMROCK_QA_DIR+"/assistant-"+width+".png"});
     await approve.check();await branch.click();
-    const deploy=change.getByRole("button",{name:"Update production website"});
-    await deploy.waitFor();
-    assert.ok(await deploy.isDisabled());
-    assert.equal(await approve.isChecked(),false);
+    const review=change.getByRole("link",{name:"Open pull request"});
+    await review.waitFor();
+    assert.equal(await review.getAttribute("href"),"https://github.com/afrotc-det225/shamrock/compare/main...proposals/"+jobId+"?expand=1");
+    assert.equal(await change.getByRole("button",{name:"Update production website"}).count(),0);
     assert.deepEqual(actions,[{id:jobId,publishBranch:true}]);
-    await approve.check();await deploy.click();
-    await change.getByText("Live on the production website").waitFor();
-    assert.deepEqual(actions[1],{id:jobId,deployProduction:true});
     state="failed";
     await page.reload();
     await automatic.waitFor();

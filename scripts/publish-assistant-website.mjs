@@ -110,7 +110,7 @@ export function releaseTag(date=new Date()){
   return "web-"+date.toISOString().slice(0,19).replaceAll("-",".").replace("T","-").replaceAll(":","");
 }
 
-export async function publishWebsite({api,build,preflight,database,verify=verifyWebsite,pause=wait,report=()=>{},receipt=()=>{}}){
+export async function publishWebsite({api,build,preflight,database,verify=verifyWebsite,label="SHAMROCK Assistant website",pause=wait,report=()=>{},receipt=()=>{}}){
   const panel=(suffix,body)=>api("/scripts/shamrock"+suffix,body);
   const active=async()=>(await panel("/deployments")).deployments[0].versions;
   const deploy=versions=>panel("/deployments",{strategy:"percentage",versions});
@@ -134,7 +134,7 @@ export async function publishWebsite({api,build,preflight,database,verify=verify
     bindings:bindings.map(({name,type})=>({name,type:type==="assets"?"assets":"inherit"})),
     assets:{jwt,config:{html_handling:config.html_handling,not_found_handling:config.not_found_handling,
       _headers:config.raw_headers,run_worker_first:config.raw_run_worker_first}},
-    annotations:{"workers/message":"SHAMROCK Assistant website "+revision,"workers/commit_sha":revision,"workers/tag":releaseTag()},
+    annotations:{"workers/message":label+" "+revision,"workers/commit_sha":revision,"workers/tag":releaseTag()},
   };
   const form=new FormData();
   form.append("metadata",new Blob([JSON.stringify(metadata)],{type:"application/json"}));
